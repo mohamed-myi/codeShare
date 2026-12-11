@@ -94,6 +94,8 @@ export class Room {
   executionStartedAt: Date | null = null;
   // Token of the current owner. A late owner with an older token can't clear the flag.
   executionClaim: string | null = null;
+  // A switch couldn't reset the editor, so it still holds the old problem's code.
+  isEditorResetPending = false;
   hintStreaming = false;
   hintStreamStartedAt: Date | null = null;
   hintStreamClaim: string | null = null;
@@ -366,6 +368,8 @@ export class Room {
     this.executionInProgress = false;
     this.executionStartedAt = null;
     this.executionClaim = null;
+    // The caller resets the editor next, and marks it again if that fails.
+    this.isEditorResetPending = false;
     this.lastActivityAt = new Date();
   }
 
@@ -412,6 +416,7 @@ export class Room {
       submissionLimit: this.submissionLimit,
       // Stale-aware, so a flag left by a failed release doesn't lock clients.
       executionInProgress: this.isExecutionActive(),
+      isEditorResetPending: this.isEditorResetPending,
       interviewerEnabled: this.interviewerEnabled,
       createdAt: this.createdAt.toISOString(),
       lastActivityAt: this.lastActivityAt.toISOString(),

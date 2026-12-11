@@ -60,6 +60,7 @@ export const serializedRoomSchema = z.looseObject({
   executionInProgress: z.boolean(),
   executionStartedAt: isoDateSchema.nullable(),
   executionClaim: z.string().min(1).nullable(),
+  isEditorResetPending: z.boolean().default(false),
   hintStreaming: z.boolean(),
   hintStreamStartedAt: isoDateSchema.nullable(),
   hintStreamClaim: z.string().min(1).nullable(),
@@ -125,6 +126,7 @@ export function serializeRoom(
     executionInProgress: room.executionInProgress,
     executionStartedAt: room.executionStartedAt?.toISOString() ?? null,
     executionClaim: room.executionClaim,
+    isEditorResetPending: room.isEditorResetPending,
     hintStreaming: room.hintStreaming,
     hintStreamStartedAt: room.hintStreamStartedAt?.toISOString() ?? null,
     hintStreamClaim: room.hintStreamClaim,
@@ -161,6 +163,7 @@ export function restoreRoomState(room: Room, data: SerializedRoom): void {
   room.executionInProgress = data.executionInProgress;
   room.executionStartedAt = toDate(data.executionStartedAt);
   room.executionClaim = data.executionClaim;
+  room.isEditorResetPending = data.isEditorResetPending;
   room.hintStreaming = data.hintStreaming;
   room.hintStreamStartedAt = toDate(data.hintStreamStartedAt);
   room.hintStreamClaim = data.hintStreamClaim;

@@ -44,6 +44,7 @@ function buildBusyRoom(): Room {
   room.interviewerScorecardsUsed = 1;
   room.llmCallsUsed = 6;
   room.importsUsed = 1;
+  room.isEditorResetPending = true;
   room.lastActivityAt = new Date(Date.now() + 1_000);
   return room;
 }
@@ -128,6 +129,13 @@ describe("Room serialization", () => {
     expect(users.map((user) => user.disconnectedAt)).toEqual([null, null]);
     expect(users.map((user) => user.previousReconnectToken)).toEqual([null, null]);
     expect(users.map((user) => user.previousTokenRotatedAt)).toEqual([null, null]);
+  });
+
+  it("loads a room stored before isEditorResetPending existed as not pending", () => {
+    const json = JSON.parse(JSON.stringify(buildBusyRoom().toJSON()));
+    delete json.isEditorResetPending;
+
+    expect(Room.fromJSON(json).isEditorResetPending).toBe(false);
   });
 
   it("writes dates as ISO strings", () => {

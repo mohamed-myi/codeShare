@@ -1,5 +1,5 @@
 import { Writable } from "node:stream";
-import type { ProblemDetail, ProblemLoadedPayload } from "@codeshare/shared";
+import type { ProblemDetail, ProblemLoadedPayload, RoomState } from "@codeshare/shared";
 import { ROOM_LIMITS, SocketEvents } from "@codeshare/shared";
 import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -197,6 +197,13 @@ describe("Problem handler", () => {
     await userJoinedPromise;
   }
 
+  /** Joins and waits for the join's own room sync, so later syncs belong to the test. */
+  async function joinAndSync(client: ClientSocket, displayName: string) {
+    const synced = waitForEvent(client, SocketEvents.ROOM_SYNC);
+    await joinUser(client, displayName);
+    await synced;
+  }
+
   // --- Valid problem selection ---
 
   describe("valid problem selection", () => {
@@ -329,7 +336,7 @@ describe("Problem handler", () => {
       expect(ytext.toString()).toBe("");
     });
 
-    it("retries a failed editor reset once, then loads the problem without an error", async () => {
+    it("retries a failed editor reset once, then loads the problem with nothing pending", async () => {
       mockGetById.mockResolvedValue(mockProblemDetail);
       const docs = roomDocsFrom(getDoc);
       const replaceText = vi
@@ -342,8 +349,6 @@ describe("Problem handler", () => {
       const alice = connectClient(server.port, room.roomCode);
       await waitForEvent(alice, "connect");
       await joinUser(alice, "Alice");
-      const errors: unknown[] = [];
-      alice.on(SocketEvents.PROBLEM_ERROR, (payload: unknown) => errors.push(payload));
 
       const loaded = waitForEvent(alice, SocketEvents.PROBLEM_LOADED);
       alice.emit(SocketEvents.PROBLEM_SELECT, { problemId: VALID_UUID });
@@ -351,10 +356,10 @@ describe("Problem handler", () => {
 
       expect(replaceText).toHaveBeenCalledTimes(2);
       expect(doc.getText("monaco").toString()).toBe("def twoSum(nums, target):\n    pass");
-      expect(errors).toEqual([]);
+      expect(room.isEditorResetPending).toBe(false);
     });
 
-    it("tells the room to select the problem again when the editor can't be reset", async () => {
+    it("marks the editor reset pending for the room when the editor can't be reset", async () => {
       mockGetById.mockResolvedValue(mockProblemDetail);
       const replaceText = vi.fn().mockRejectedValue(new DocUnavailableError("lease_unavailable"));
       const { server, room, doc } = await setupWithOptions({
@@ -363,16 +368,37 @@ describe("Problem handler", () => {
       doc.getText("monaco").insert(0, "old code");
       const alice = connectClient(server.port, room.roomCode);
       await waitForEvent(alice, "connect");
-      await joinUser(alice, "Alice");
+      await joinAndSync(alice, "Alice");
+      const events: string[] = [];
+      alice.onAny((event: string) => events.push(event));
+
+      const sync = waitForEvent<RoomState>(alice, SocketEvents.ROOM_SYNC);
+      alice.emit(SocketEvents.PROBLEM_SELECT, { problemId: VALID_UUID });
+
+      expect((await sync).isEditorResetPending).toBe(true);
+      expect(events).toEqual([SocketEvents.PROBLEM_LOADED, SocketEvents.ROOM_SYNC]);
+      expect(replaceText).toHaveBeenCalledTimes(2);
+      expect(room.isEditorResetPending).toBe(true);
+      expect(doc.getText("monaco").toString()).toBe("old code");
+    });
+
+    it("clears a pending editor reset for the room when a later switch resets the editor", async () => {
+      mockGetById.mockResolvedValue(mockProblemDetail);
+      const { server, room, doc } = await setup();
+      room.isEditorResetPending = true;
+      doc.getText("monaco").insert(0, "old code");
+      const alice = connectClient(server.port, room.roomCode);
+      await waitForEvent(alice, "connect");
+      await joinAndSync(alice, "Alice");
 
       const loaded = waitForEvent(alice, SocketEvents.PROBLEM_LOADED);
-      const error = waitForEvent<{ message: string }>(alice, SocketEvents.PROBLEM_ERROR);
+      const sync = waitForEvent<RoomState>(alice, SocketEvents.ROOM_SYNC);
       alice.emit(SocketEvents.PROBLEM_SELECT, { problemId: VALID_UUID });
       await loaded;
 
-      expect((await error).message).toContain("select the problem again");
-      expect(replaceText).toHaveBeenCalledTimes(2);
-      expect(doc.getText("monaco").toString()).toBe("old code");
+      expect((await sync).isEditorResetPending).toBe(false);
+      expect(room.isEditorResetPending).toBe(false);
+      expect(doc.getText("monaco").toString()).toBe("def twoSum(nums, target):\n    pass");
     });
   });
 

@@ -29,6 +29,8 @@ const EXECUTION_UNAVAILABLE = "Code execution is unavailable right now. Try agai
 const CLAIM_LOST = "Execution was cancelled because another run started.";
 const PROBLEM_CHANGED = "The problem changed during the run. Run it again.";
 const ROOM_NOT_FOUND = "Room not found.";
+const EDITOR_RESET_PENDING =
+  "The editor still holds the previous problem's code. Reset the editor before you run or submit.";
 
 type ExecutionType = "run" | "submit";
 
@@ -59,7 +61,9 @@ interface ClaimedExecution {
   customTestCases: CustomTestCase[];
 }
 
-type ClaimAttempt = ({ ok: true } & ClaimedExecution) | { ok: false; reason: string };
+type ClaimAttempt =
+  | ({ ok: true } & ClaimedExecution)
+  | { ok: false; reason: string; errorType: ExecutionErrorType };
 
 type ExecutionOutcome =
   | { kind: "result"; result: ExecutionResult }
@@ -211,9 +215,20 @@ async function checkIpExecutionLimit(session: ExecutionSession): Promise<boolean
 
 /** Mutator: checks the room limits and takes the claim, reserving 1 submission. */
 function claimExecution(room: Room): ClaimAttempt {
+  if (room.isEditorResetPending) {
+    return {
+      ok: false,
+      reason: EDITOR_RESET_PENDING,
+      errorType: ExecutionErrorType.EDITOR_RESET_PENDING,
+    };
+  }
   const check = room.canExecute();
   if (!check.allowed || room.problemId === null) {
-    return { ok: false, reason: check.reason ?? "Execution not allowed." };
+    return {
+      ok: false,
+      reason: check.reason ?? "Execution not allowed.",
+      errorType: ExecutionErrorType.ROOM_LIMIT,
+    };
   }
 
   return {
@@ -223,6 +238,16 @@ function claimExecution(room: Room): ClaimAttempt {
     language: room.language,
     customTestCases: structuredClone(room.customTestCases),
   };
+}
+
+function rejectWhileResetPending(session: ExecutionSession): void {
+  session.logger.info({
+    event: "execution_rejected",
+    ...handlerLogContext(session.roomCode, session.socket),
+    execution_type: session.executionType,
+    reason: "editor_reset_pending",
+  });
+  emitToRequester(session, ExecutionErrorType.EDITOR_RESET_PENDING, EDITOR_RESET_PENDING);
 }
 
 async function takeClaim(session: ExecutionSession): Promise<ClaimedExecution | null> {
@@ -254,7 +279,7 @@ async function takeClaim(session: ExecutionSession): Promise<ClaimedExecution | 
       execution_type: session.executionType,
       reason: attempt.reason,
     });
-    emitToRequester(session, ExecutionErrorType.ROOM_LIMIT, attempt.reason);
+    emitToRequester(session, attempt.errorType, attempt.reason);
     return null;
   }
 
@@ -632,6 +657,11 @@ function deliverOutcome(session: ExecutionSession, outcome: ExecutionOutcome): v
 }
 
 async function handleExecution(session: ExecutionSession): Promise<void> {
+  // Fails fast on the snapshot, before an IP token is spent. The claim checks it again.
+  if (session.room.isEditorResetPending) {
+    rejectWhileResetPending(session);
+    return;
+  }
   if (!(await checkIpExecutionLimit(session))) {
     return;
   }

@@ -7,6 +7,7 @@ import {
 import { type Hint, SocketEvents } from "@codeshare/shared";
 import type { Logger } from "pino";
 import { Server, type Socket } from "socket.io";
+import { registerEditorResetHandler } from "../handlers/editorResetHandler.js";
 import { registerExecutionHandler } from "../handlers/executionHandler.js";
 import { registerHintHandler } from "../handlers/hintHandler.js";
 import { registerInterviewerHandler } from "../handlers/interviewerHandler.js";
@@ -405,6 +406,11 @@ function registerSocketHandlers(
       importProblem: deps.importProblem,
       generateTestCases: deps.generateTestCases,
       importLimiter: deps.operationLimiters?.imports,
+    });
+    registerEditorResetHandler(io, socket, logger, {
+      roomStore: config.roomStore,
+      roomDocs: deps.roomDocs,
+      ipRateLimiter: config.ipRateLimiter,
     });
   }
 

@@ -18,6 +18,7 @@ const BYPASS_EVENTS = new Set<string>([SocketEvents.USER_JOIN]);
 const INTERVIEWER_ONLY_EVENTS = new Set<string>([
   SocketEvents.PROBLEM_SELECT,
   SocketEvents.PROBLEM_IMPORT,
+  SocketEvents.EDITOR_RESET,
   SocketEvents.SOLUTION_REVEAL,
   SocketEvents.INTERVIEWER_TOGGLE,
   SocketEvents.INTERVIEWER_END,

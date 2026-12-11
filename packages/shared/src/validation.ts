@@ -20,6 +20,9 @@ export const problemSelectSchema = z.object({
   problemId: z.string().uuid(),
 });
 
+// The server resets to the room's current problem, so the event carries nothing.
+export const editorResetSchema = z.strictObject({}).optional();
+
 export const problemImportSchema = z.object({
   leetcodeUrl: z
     .string()

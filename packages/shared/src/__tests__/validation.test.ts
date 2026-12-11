@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  editorResetSchema,
   executionResultSchema,
   harnessResultSchema,
   hintResponseSchema,
@@ -16,6 +17,18 @@ describe("userJoinSchema", () => {
     });
 
     expect(result.success).toBe(false);
+  });
+});
+
+describe("editorResetSchema", () => {
+  it("accepts no payload or an empty object", () => {
+    expect(editorResetSchema.safeParse(undefined).success).toBe(true);
+    expect(editorResetSchema.safeParse({}).success).toBe(true);
+  });
+
+  it("rejects any field, so a client can't pick the problem", () => {
+    expect(editorResetSchema.safeParse({ problemId: "p1" }).success).toBe(false);
+    expect(editorResetSchema.safeParse("reset").success).toBe(false);
   });
 });
 

@@ -135,6 +135,25 @@ describe("authMiddleware logging", () => {
     expect(next).not.toHaveBeenCalled();
   });
 
+  it("lets only the interviewer reset the editor in interview mode", async () => {
+    const room = mockRoom({
+      mode: "interview",
+      users: [
+        { id: "u1", socketId: "sock-1", role: "candidate", connected: true },
+        { id: "u2", socketId: "sock-2", role: "interviewer", connected: true },
+      ],
+    });
+    const middleware = createAuthMiddleware({ get: vi.fn().mockResolvedValue(room) });
+    const candidateNext = vi.fn();
+    const interviewerNext = vi.fn();
+
+    await middleware(mockSocket())([SocketEvents.EDITOR_RESET], candidateNext);
+    await middleware(mockSocket({ id: "sock-2" }))([SocketEvents.EDITOR_RESET], interviewerNext);
+
+    expect(candidateNext).not.toHaveBeenCalled();
+    expect(interviewerNext).toHaveBeenCalledWith();
+  });
+
   it("logs info when hint request is blocked in interview mode", async () => {
     const logger = mockLogger();
     const room = mockRoom({
