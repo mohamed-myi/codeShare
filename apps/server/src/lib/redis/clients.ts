@@ -15,7 +15,7 @@ export interface RedisClientOptions {
 export interface RedisClients {
   /** Commands and PUBLISH. */
   readonly command: RedisClient;
-  /** SUBSCRIBE only; a subscribed connection can't run other commands. */
+  /** Only runs SUBSCRIBE; a subscribed connection can't run other commands. */
   readonly subscriber: RedisClient;
   close(): Promise<void>;
 }

@@ -9,7 +9,7 @@ export type RedisTestMode =
   | { kind: "fail"; reason: string };
 
 export interface RedisTestContext {
-  /** Connection URL of the test Redis. Read it only inside hooks and tests. */
+  /** Connection URL of the test Redis. Only read it inside hooks and tests. */
   readonly url: string;
   /** A fresh key prefix, so suites sharing one Redis don't see each other's keys. */
   uniqueKeyPrefix(): string;

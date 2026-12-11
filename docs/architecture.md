@@ -43,7 +43,7 @@ The client opens two connections to the same server:
 
 The split keeps each protocol simple. Yjs merges concurrent edits without a central lock, and Socket.io gives named events and rooms for everything else. One HTTP `upgrade` handler routes each connection by path (`apps/server/src/ws/upgrade.ts`).
 
-Socket.io uses the websocket transport only, on the client and the server. HTTP long-polling sends each request of a session separately, and Cloud Run doesn't route them all to one instance.
+Socket.io only uses the websocket transport, on the client and the server. HTTP long-polling sends each request of a session separately, and Cloud Run doesn't route them all to one instance.
 
 Code is never sent in a Socket.io event. The server keeps its own Yjs document for each room and reads the code from it when it runs a solution or builds an LLM prompt. A client can't run code that differs from what both people see.
 

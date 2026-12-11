@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { FixedWindowTable, type FixedWindowTableOptions } from "./fixedWindowTable.js";
 
 export type ReliabilityStoreKind = "memory" | "redis";
@@ -162,6 +163,10 @@ export interface RedisReliabilityStoreOptions {
   keyPrefix: string;
 }
 
+const reserveReplySchema = z.tuple([z.number().int(), z.number().int(), z.number().int()]);
+const counterReplySchema = z.string().regex(/^\d+$/).nullable();
+const keysReplySchema = z.array(z.string());
+
 const RESERVE_SCRIPT = `
 local current = redis.call("INCR", KEYS[1])
 if current == 1 then
@@ -212,8 +217,9 @@ export class RedisReliabilityStore implements ReliabilityStore {
   async getUsageSnapshot(now = Date.now()): Promise<DailyUsageSnapshot> {
     const entries = await Promise.all(
       DAILY_RESOURCES.map(async (resource) => {
-        const value = await this.client.sendCommand(["GET", this.dailyQuotaKey(resource, now)]);
-        return [resource, Number(value ?? 0)] as const;
+        const reply = await this.client.sendCommand(["GET", this.dailyQuotaKey(resource, now)]);
+        const counter = counterReplySchema.safeParse(reply);
+        return [resource, counter.success ? Number(counter.data ?? 0) : 0] as const;
       }),
     );
 
@@ -236,12 +242,12 @@ export class RedisReliabilityStore implements ReliabilityStore {
     }
   }
 
-  /** Deletes this store's counters only; other state under the prefix stays. */
+  /** Only deletes this store's counters; other state under the prefix stays. */
   async clear(): Promise<void> {
     for (const pattern of [this.redisKey("fixed", "*"), this.redisKey("daily", "*")]) {
-      const keys = await this.client.sendCommand(["KEYS", pattern]);
-      if (Array.isArray(keys) && keys.length > 0) {
-        await this.client.sendCommand(["DEL", ...keys.map(String)]);
+      const keys = keysReplySchema.safeParse(await this.client.sendCommand(["KEYS", pattern]));
+      if (keys.success && keys.data.length > 0) {
+        await this.client.sendCommand(["DEL", ...keys.data]);
       }
     }
   }
@@ -264,18 +270,13 @@ export class RedisReliabilityStore implements ReliabilityStore {
       String(Math.max(1, ttlMs)),
     ]);
 
-    if (!Array.isArray(raw) || raw.length < 3) {
+    const reply = reserveReplySchema.safeParse(raw);
+    if (!reply.success) {
       throw new Error("Unexpected Redis quota response.");
     }
 
-    const allowed = Number(raw[0]) === 1;
-    const used = Number(raw[1]);
-    const ttl = Number(raw[2]);
-    return {
-      allowed,
-      used: Number.isFinite(used) ? used : 0,
-      ttlMs: Number.isFinite(ttl) && ttl > 0 ? ttl : 1,
-    };
+    const [allowed, used, ttl] = reply.data;
+    return { allowed: allowed === 1, used, ttlMs: ttl > 0 ? ttl : 1 };
   }
 
   private dailyQuotaKey(resource: DailyQuotaResource, now: number): string {

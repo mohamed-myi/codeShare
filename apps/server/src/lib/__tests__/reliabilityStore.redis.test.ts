@@ -69,7 +69,7 @@ describeWithRedis("RedisReliabilityStore", (redis) => {
     expect(await keysUnder(keyPrefix)).toEqual([`${keyPrefix}daily:judge0:2026-01-15`]);
   });
 
-  it("clears only its own counters", async () => {
+  it("only clears its own counters", async () => {
     const otherKey = `${keyPrefix}room:abc-xyz`;
     await clients.command.set(otherKey, "kept");
     await store.consumeFixedWindow({ bucket: "join", key: "a", limit: 5, windowMs: 60_000 });

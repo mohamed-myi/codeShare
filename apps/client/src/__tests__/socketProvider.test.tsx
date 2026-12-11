@@ -86,7 +86,7 @@ describe("SocketProvider", () => {
     expect(mockGetBrowserLogger).toHaveBeenCalledWith();
   });
 
-  it("connects over the websocket transport only", () => {
+  it("only connects over the websocket transport", () => {
     mockIo.mockReturnValue(createMockSocket());
 
     render(
