@@ -1,0 +1,100 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createCapturingLogger } from "../../../__tests__/helpers/logCaptureHelper.js";
+import { InstanceHeartbeat } from "../instanceHeartbeat.js";
+import { type FakeClient, failing, fakeClient, healthy } from "./fakeHeartbeatClient.js";
+
+const INTERVAL_MS = 1_000;
+const TTL_MS = 3_000;
+
+function heartbeatWith(client: FakeClient, logs = createCapturingLogger()) {
+  return new InstanceHeartbeat({
+    client,
+    commandTimeoutMs: 100,
+    keyPrefix: "test:",
+    instanceId: "11111111-1111-4111-8111-111111111111",
+    logger: logs.logger,
+    ttlMs: TTL_MS,
+    intervalMs: INTERVAL_MS,
+  });
+}
+
+describe("InstanceHeartbeat lapse", () => {
+  let client: FakeClient;
+  let heartbeat: InstanceHeartbeat;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    client = fakeClient(healthy);
+  });
+
+  afterEach(async () => {
+    await heartbeat.close();
+    vi.useRealTimers();
+  });
+
+  it("tells listeners when a beat lands a TTL or more after the last landed one", async () => {
+    heartbeat = heartbeatWith(client);
+    const onLapse = vi.fn();
+    heartbeat.onLapse(onLapse);
+    await heartbeat.start();
+
+    client.setReply(failing);
+    await vi.advanceTimersByTimeAsync(TTL_MS);
+    expect(onLapse).not.toHaveBeenCalled();
+    client.setReply(healthy);
+    await vi.advanceTimersByTimeAsync(INTERVAL_MS);
+
+    expect(onLapse).toHaveBeenCalledExactlyOnceWith(TTL_MS + INTERVAL_MS);
+    await vi.advanceTimersByTimeAsync(INTERVAL_MS);
+    expect(onLapse).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays quiet after a shorter gap and on the first beat", async () => {
+    heartbeat = heartbeatWith(client);
+    const onLapse = vi.fn();
+    heartbeat.onLapse(onLapse);
+    await heartbeat.start();
+
+    client.setReply(failing);
+    await vi.advanceTimersByTimeAsync(INTERVAL_MS);
+    client.setReply(healthy);
+    await vi.advanceTimersByTimeAsync(INTERVAL_MS);
+
+    expect(onLapse).not.toHaveBeenCalled();
+  });
+
+  it("logs a failing listener, still runs the others and counts the beat as landed", async () => {
+    const logs = createCapturingLogger();
+    heartbeat = heartbeatWith(client, logs);
+    const after = vi.fn();
+    heartbeat.onLapse(() => {
+      throw new Error("listener failed");
+    });
+    heartbeat.onLapse(after);
+    await heartbeat.start();
+    client.setReply(failing);
+    await vi.advanceTimersByTimeAsync(TTL_MS);
+    client.setReply(healthy);
+
+    await vi.advanceTimersByTimeAsync(INTERVAL_MS);
+
+    expect(after).toHaveBeenCalledTimes(1);
+    expect(heartbeat.isBeating()).toBe(true);
+    expect(logs.byEvent("instance_heartbeat_lapse_listener_failed")).toHaveLength(1);
+  });
+
+  it("stops telling a listener that unsubscribed", async () => {
+    heartbeat = heartbeatWith(client);
+    const onLapse = vi.fn();
+    const unsubscribe = heartbeat.onLapse(onLapse);
+    await heartbeat.start();
+    unsubscribe();
+
+    client.setReply(failing);
+    await vi.advanceTimersByTimeAsync(TTL_MS);
+    client.setReply(healthy);
+    await vi.advanceTimersByTimeAsync(INTERVAL_MS);
+
+    expect(onLapse).not.toHaveBeenCalled();
+  });
+});

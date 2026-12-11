@@ -26,6 +26,9 @@ export interface InstanceHeartbeatOptions {
 
 const DEFAULT_TTL_MS = 15_000;
 
+/** Gets the time between the last 2 landed beats. */
+export type LapseListener = (gapMs: number) => void;
+
 export function instanceKey(keyPrefix: string, instanceId: string): string {
   return `${keyPrefix}instance:${instanceId}`;
 }
@@ -41,6 +44,9 @@ export class InstanceHeartbeat {
   private isClosed = false;
   /** Start of the current run of successful beats; undefined after a failure. */
   private beatingSince: number | undefined;
+  /** When the last landed beat was sent. Its key lives at least a TTL from then. */
+  private lastLandedSentAt: number | undefined;
+  private readonly lapseListeners = new Set<LapseListener>();
   private readonly onReady = () => {
     // Peers may still be reconnecting, so this instance's own view starts over.
     this.beatingSince = undefined;
@@ -67,14 +73,30 @@ export class InstanceHeartbeat {
     return this.isBeating();
   }
 
-  /** True while the last beat landed. Until then peers may read this instance as dead. */
+  /**
+   * True while the key surely outlives a write started now: the last landed beat is under
+   * the TTL minus a command deadline old. Readiness and joins use it, so 1 failed beat is fine.
+   */
   isBeating(): boolean {
-    return !this.isClosed && this.beatingSince !== undefined;
+    if (this.isClosed || this.lastLandedSentAt === undefined) return false;
+    return Date.now() - this.lastLandedSentAt < this.ttlMs - this.options.commandTimeoutMs;
+  }
+
+  /**
+   * Called when a beat lands a TTL or more after the last one. The key may have expired in
+   * between, so peers may have released this instance's users. Returns an unsubscribe.
+   */
+  onLapse(listener: LapseListener): () => void {
+    this.lapseListeners.add(listener);
+    return () => {
+      this.lapseListeners.delete(listener);
+    };
   }
 
   /** Sets the key with a full TTL. */
   async beat(): Promise<void> {
     const key = instanceKey(this.options.keyPrefix, this.instanceId);
+    const sentAt = Date.now();
     try {
       const reply = await this.send(["SET", key, "1", "PX", String(this.ttlMs)]);
       if (reply !== "OK") throw new RoomStoreUnavailableError("SET");
@@ -83,6 +105,11 @@ export class InstanceHeartbeat {
       throw error;
     }
     this.beatingSince ??= Date.now();
+    const previous = this.lastLandedSentAt;
+    this.lastLandedSentAt = sentAt;
+    if (previous !== undefined && Date.now() - previous >= this.ttlMs) {
+      this.notifyLapse(Date.now() - previous);
+    }
   }
 
   /**
@@ -112,6 +139,7 @@ export class InstanceHeartbeat {
     if (this.isClosed) return;
     this.isClosed = true;
     this.beatingSince = undefined;
+    this.lapseListeners.clear();
     clearInterval(this.timer);
     this.timer = undefined;
     this.options.client.off("ready", this.onReady);
@@ -122,6 +150,19 @@ export class InstanceHeartbeat {
         { event: "instance_heartbeat_close_failed", ...redisErrorLogFields(error) },
         "Could not delete the heartbeat key; it expires on its own",
       );
+    }
+  }
+
+  private notifyLapse(gapMs: number): void {
+    for (const listener of [...this.lapseListeners]) {
+      try {
+        listener(gapMs);
+      } catch (err) {
+        this.options.logger.error(
+          { event: "instance_heartbeat_lapse_listener_failed", err },
+          "A heartbeat lapse listener failed",
+        );
+      }
     }
   }
 
