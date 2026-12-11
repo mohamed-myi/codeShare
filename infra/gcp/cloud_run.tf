@@ -26,11 +26,12 @@ resource "google_cloud_run_v2_service" "app" {
           memory = var.container_memory
         }
         # Request-based billing. Open WebSockets are active requests, so instances with connected users bill as active.
+        # An instance with no requests gets no CPU, so its heartbeat lapses and the next join there reconnects once.
         cpu_idle          = true
         startup_cpu_boost = true
       }
 
-      # Ready checks the database, so a revision that can't reach it takes no traffic.
+      # Ready needs the database, Redis and a first heartbeat. 12 x 10s stays under the 4 minute start limit.
       startup_probe {
         failure_threshold = 12
         period_seconds    = 10
