@@ -165,6 +165,27 @@ describeWithRedis("rooms shared by 2 instances", (redis) => {
     expect(await b.redis.command.exists(instanceKey(keyPrefix, a.runtime.instance.id))).toBe(0);
   });
 
+  it("keeps the room when its sockets close before the instance shuts down", async () => {
+    const [a, b] = await instances(2);
+    const { roomCode } = await a.runtime.store.create("collaboration");
+    await a.join(roomCode, "Alice");
+    const bob = await b.join(roomCode, "Bob");
+    const rejected = collectEvents(bob.client, SocketEvents.EVENT_REJECTED);
+
+    // The graceful shutdown closes Socket.io before it releases rooms.
+    a.io.local.disconnectSockets(true);
+    await vi.waitFor(async () =>
+      expect((await b.runtime.store.get(roomCode))?.users[0]?.connected).toBe(false),
+    );
+    await a.runtime.shutDown();
+
+    const room = await b.runtime.store.get(roomCode);
+    expect(room?.users.map((user) => user.connected)).toEqual([false, true]);
+    expect(await b.redis.command.exists(instanceKey(keyPrefix, a.runtime.instance.id))).toBe(0);
+    expect(rejected).toEqual([]);
+    expect(bob.client.connected).toBe(true);
+  });
+
   it("lets a reconnect take a crashed instance's seat only after its heartbeat expires", async () => {
     const [a, b] = await instances(2);
     const { roomCode } = await a.runtime.store.create("collaboration");
