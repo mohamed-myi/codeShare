@@ -46,6 +46,8 @@ load-tests/results*.json
 .firecrawl/
 .serena/
 .worktrees/
+.playwright-mcp/
+local-notes/
 
 # Local Docker overrides
 docker-compose.override.yml
