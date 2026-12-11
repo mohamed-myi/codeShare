@@ -26,8 +26,10 @@ const DEFAULT_EXECUTION_STALE_MS = TIMEOUTS.JUDGE0_REQUEST_MS + STALE_LOCK_MARGI
 const DEFAULT_HINT_STREAM_STALE_MS = 15_000 + STALE_LOCK_MARGIN_MS;
 
 export type HintBlockReason =
+  | "problem_changed"
   | "hint_streaming_in_progress"
   | "hint_limit_reached"
+  | "hint_already_delivered"
   | "room_llm_limit_reached";
 
 export type HintStreamStart = { ok: true; claim: string } | { ok: false; reason: HintBlockReason };
@@ -207,11 +209,12 @@ export class Room {
 
   /**
    * Checks the limits and takes the hint stream flag in one step, reserving 1 hint and 1 LLM
-   * call. A stale flag can be taken over, a fresh one can't.
+   * call. A stale flag can be taken over, a fresh one can't. problemId is the problem the
+   * request started on.
    */
-  startHintStream(options: { llmCallLimit: number }): HintStreamStart {
+  startHintStream(options: { problemId: string; llmCallLimit: number }): HintStreamStart {
     const reason =
-      this.hintBlockReason() ??
+      this.hintBlockReason(options.problemId) ??
       (this.llmCallsUsed >= options.llmCallLimit ? "room_llm_limit_reached" : null);
     if (reason) return { ok: false, reason };
 
@@ -224,17 +227,24 @@ export class Room {
     return { ok: true, claim };
   }
 
-  /** Checks the limits and records a stored hint in one step. */
-  recordStoredHint(hintText: string): { ok: true } | { ok: false; reason: HintBlockReason } {
-    const reason = this.hintBlockReason();
+  /** Checks the limits and records a stored hint in one step. hintIndex is the lookup index. */
+  recordStoredHint(options: {
+    problemId: string;
+    hintIndex: number;
+    hintText: string;
+  }): { ok: true } | { ok: false; reason: HintBlockReason } {
+    const reason =
+      this.hintBlockReason(options.problemId) ??
+      (this.hintsUsed !== options.hintIndex ? "hint_already_delivered" : null);
     if (reason) return { ok: false, reason };
 
     this.hintsUsed += 1;
-    this.hintHistory.push(hintText);
+    this.hintHistory.push(options.hintText);
     return { ok: true };
   }
 
-  private hintBlockReason(): HintBlockReason | null {
+  private hintBlockReason(problemId: string): HintBlockReason | null {
+    if (this.problemId !== problemId) return "problem_changed";
     if (this.isHintStreamActive()) return "hint_streaming_in_progress";
     if (this.hintsUsed >= this.hintLimit) return "hint_limit_reached";
     return null;

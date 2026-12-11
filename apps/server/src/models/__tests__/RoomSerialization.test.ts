@@ -3,6 +3,7 @@ import { Room, type SerializedRoom } from "../Room.js";
 
 // Not serialized: timers belong to the process, maxUsers is a constant.
 const NOT_SERIALIZED = new Set(["gracePeriodTimers", "maxUsers"]);
+const PROBLEM_ID = "11111111-1111-4111-8111-111111111111";
 
 function buildBusyRoom(): Room {
   const room = new Room("abc-xyz", "interview", {
@@ -19,7 +20,7 @@ function buildBusyRoom(): Room {
   interviewer.socketId = null;
   room.rotateYjsToken();
   room.version = 4;
-  room.problemId = "11111111-1111-4111-8111-111111111111";
+  room.problemId = PROBLEM_ID;
   room.hintsUsed = 1;
   room.hintLimit = 3;
   room.pendingHintRequest = { requestedBy: interviewer.id, requestedAt: new Date().toISOString() };
@@ -27,7 +28,7 @@ function buildBusyRoom(): Room {
   room.hintHistory = ["Try a hash map."];
   room.submissionsUsed = 3;
   room.startExecution();
-  room.startHintStream({ llmCallLimit: 15 });
+  room.startHintStream({ problemId: PROBLEM_ID, llmCallLimit: 15 });
   room.interviewerEnabled = true;
   room.interviewerInterventionsUsed = 2;
   room.interviewerLastInterventionAt = Date.now() - 5_000;

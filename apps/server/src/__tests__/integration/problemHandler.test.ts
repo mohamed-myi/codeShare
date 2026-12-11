@@ -883,10 +883,11 @@ describe("Problem handler", () => {
 
   describe("switch blocked by a hint that started during the lookup", () => {
     const BLOCKED_MESSAGE = "Cannot switch problems while a hint is being delivered.";
+    const CURRENT_PROBLEM_ID = "00000000-0000-4000-8000-000000000002";
 
     function claimHintStream(room: Room): string {
-      room.hintLimit = 2;
-      const start = room.startHintStream({ llmCallLimit: 15 });
+      room.switchProblem(CURRENT_PROBLEM_ID, 2);
+      const start = room.startHintStream({ problemId: CURRENT_PROBLEM_ID, llmCallLimit: 15 });
       if (!start.ok) throw new Error(`hint stream blocked: ${start.reason}`);
       return start.claim;
     }
@@ -910,9 +911,9 @@ describe("Problem handler", () => {
       releaseLookup();
 
       expect((await error).message).toBe(BLOCKED_MESSAGE);
-      expect(room.problemId).toBeNull();
+      expect(room.problemId).toBe(CURRENT_PROBLEM_ID);
       expect(room.hintStreamClaim).toBe(claim);
-      expect(room.startHintStream({ llmCallLimit: 15 })).toEqual({
+      expect(room.startHintStream({ problemId: CURRENT_PROBLEM_ID, llmCallLimit: 15 })).toEqual({
         ok: false,
         reason: "hint_streaming_in_progress",
       });
@@ -948,10 +949,10 @@ describe("Problem handler", () => {
 
       await vi.waitFor(() => expect(statuses.at(-1)?.status).toBe("failed"));
       expect(statuses.at(-1)?.message).toBe(BLOCKED_MESSAGE);
-      expect(room.problemId).toBeNull();
+      expect(room.problemId).toBe(CURRENT_PROBLEM_ID);
       expect(room.importsUsed).toBe(0);
       expect(room.hintStreamClaim).toBe(claim);
-      expect(room.startHintStream({ llmCallLimit: 15 })).toEqual({
+      expect(room.startHintStream({ problemId: CURRENT_PROBLEM_ID, llmCallLimit: 15 })).toEqual({
         ok: false,
         reason: "hint_streaming_in_progress",
       });

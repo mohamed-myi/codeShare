@@ -4,9 +4,14 @@ import { Room } from "../Room.js";
 const EXECUTION_STALE_MS = 45_000;
 const HINT_STREAM_STALE_MS = 30_000;
 const LLM_CALL_LIMIT = 15;
+const PROBLEM_ID = "problem-1";
+
+function storedHint(hintText: string, hintIndex = 0) {
+  return { problemId: PROBLEM_ID, hintIndex, hintText };
+}
 
 function claimHintStream(target: Room): string {
-  const start = target.startHintStream({ llmCallLimit: LLM_CALL_LIMIT });
+  const start = target.startHintStream({ problemId: PROBLEM_ID, llmCallLimit: LLM_CALL_LIMIT });
   if (!start.ok) throw new Error(`hint stream blocked: ${start.reason}`);
   return start.claim;
 }
@@ -20,7 +25,7 @@ describe("Room lock flags", () => {
       executionStaleMs: EXECUTION_STALE_MS,
       hintStreamStaleMs: HINT_STREAM_STALE_MS,
     });
-    room.problemId = "problem-1";
+    room.problemId = PROBLEM_ID;
     room.hintLimit = 3;
   });
 
@@ -187,6 +192,7 @@ describe("Room lock flags", () => {
 
     it("uses 30 seconds as the default limit", () => {
       const defaults = new Room("abc-xyz", "collaboration");
+      defaults.problemId = PROBLEM_ID;
       defaults.hintLimit = 1;
       claimHintStream(defaults);
 
@@ -217,7 +223,7 @@ describe("Room lock flags", () => {
       const first = claimHintStream(room);
       vi.advanceTimersByTime(HINT_STREAM_STALE_MS);
 
-      const second = room.startHintStream({ llmCallLimit: LLM_CALL_LIMIT });
+      const second = room.startHintStream({ problemId: PROBLEM_ID, llmCallLimit: LLM_CALL_LIMIT });
 
       expect(second).toEqual({ ok: false, reason: "hint_streaming_in_progress" });
       expect(room.hintStreamClaim).toBe(first);
@@ -228,7 +234,7 @@ describe("Room lock flags", () => {
     it("rejects a start when no hints are left", () => {
       room.hintsUsed = room.hintLimit;
 
-      const start = room.startHintStream({ llmCallLimit: LLM_CALL_LIMIT });
+      const start = room.startHintStream({ problemId: PROBLEM_ID, llmCallLimit: LLM_CALL_LIMIT });
 
       expect(start).toEqual({ ok: false, reason: "hint_limit_reached" });
       expect(room.hintStreaming).toBe(false);
@@ -238,11 +244,22 @@ describe("Room lock flags", () => {
     it("rejects a start when the LLM call cap is reached", () => {
       room.llmCallsUsed = LLM_CALL_LIMIT;
 
-      const start = room.startHintStream({ llmCallLimit: LLM_CALL_LIMIT });
+      const start = room.startHintStream({ problemId: PROBLEM_ID, llmCallLimit: LLM_CALL_LIMIT });
 
       expect(start).toEqual({ ok: false, reason: "room_llm_limit_reached" });
       expect(room.hintStreaming).toBe(false);
       expect(room.llmCallsUsed).toBe(LLM_CALL_LIMIT);
+    });
+
+    it("rejects a start for a problem the room no longer has", () => {
+      room.switchProblem("problem-2", 2);
+
+      const start = room.startHintStream({ problemId: PROBLEM_ID, llmCallLimit: LLM_CALL_LIMIT });
+
+      expect(start).toEqual({ ok: false, reason: "problem_changed" });
+      expect(room.hintStreaming).toBe(false);
+      expect(room.hintsUsed).toBe(0);
+      expect(room.llmCallsUsed).toBe(0);
     });
 
     it("a late finish with an old claim doesn't clear or refund the newer claim", () => {
@@ -275,7 +292,7 @@ describe("Room lock flags", () => {
 
   describe("stored hints", () => {
     it("records the hint and counts it", () => {
-      expect(room.recordStoredHint("Try a hash map.")).toEqual({ ok: true });
+      expect(room.recordStoredHint(storedHint("Try a hash map."))).toEqual({ ok: true });
 
       expect(room.hintsUsed).toBe(1);
       expect(room.hintHistory).toEqual(["Try a hash map."]);
@@ -284,7 +301,10 @@ describe("Room lock flags", () => {
     it("rejects a hint when no hints are left", () => {
       room.hintsUsed = room.hintLimit;
 
-      expect(room.recordStoredHint("extra")).toEqual({ ok: false, reason: "hint_limit_reached" });
+      expect(room.recordStoredHint(storedHint("extra"))).toEqual({
+        ok: false,
+        reason: "hint_limit_reached",
+      });
       expect(room.hintsUsed).toBe(room.hintLimit);
       expect(room.hintHistory).toEqual([]);
     });
@@ -292,11 +312,43 @@ describe("Room lock flags", () => {
     it("rejects a hint while a fresh stream is active", () => {
       claimHintStream(room);
 
-      expect(room.recordStoredHint("extra")).toEqual({
+      expect(room.recordStoredHint(storedHint("extra"))).toEqual({
         ok: false,
         reason: "hint_streaming_in_progress",
       });
       expect(room.hintsUsed).toBe(1);
+    });
+
+    it("rejects a hint for a problem the room no longer has", () => {
+      room.switchProblem("problem-2", 2);
+
+      expect(room.recordStoredHint(storedHint("old"))).toEqual({
+        ok: false,
+        reason: "problem_changed",
+      });
+      expect(room.hintsUsed).toBe(0);
+      expect(room.hintHistory).toEqual([]);
+    });
+
+    it("rejects a hint looked up at an index that was already delivered", () => {
+      expect(room.recordStoredHint(storedHint("first", 0))).toEqual({ ok: true });
+
+      expect(room.recordStoredHint(storedHint("first", 0))).toEqual({
+        ok: false,
+        reason: "hint_already_delivered",
+      });
+      expect(room.recordStoredHint(storedHint("second", 1))).toEqual({ ok: true });
+      expect(room.hintHistory).toEqual(["first", "second"]);
+    });
+
+    it("reports the hint limit before an index mismatch", () => {
+      room.hintLimit = 1;
+      room.recordStoredHint(storedHint("first", 0));
+
+      expect(room.recordStoredHint(storedHint("first", 0))).toEqual({
+        ok: false,
+        reason: "hint_limit_reached",
+      });
     });
   });
 
