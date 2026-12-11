@@ -96,6 +96,7 @@ export const initialRoomState: ClientRoomState = {
   executionInProgress: false,
   isEditorResetPending: false,
   interviewerEnabled: false,
+  isInterviewerSessionEnded: false,
   createdAt: "",
   lastActivityAt: "",
   currentUserId: null,
@@ -130,6 +131,8 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
         ...sync,
         isHintStreaming: sync.hintStreamActive,
         lastError: null,
+        // A client that joins after End gets no interviewer state, only this sync.
+        ...(sync.isInterviewerSessionEnded ? { interviewerPhase: "wrapped" as const } : {}),
       };
     }
 

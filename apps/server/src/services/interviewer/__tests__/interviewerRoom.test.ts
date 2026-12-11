@@ -97,6 +97,28 @@ describe("interviewer room sessions", () => {
   });
 });
 
+describe("ended sessions in the room sync", () => {
+  it("shows an ended session only while the room stays on the ended problem", () => {
+    const room = roomWithProblem();
+    enableInterviewerOn(room, "session-1");
+    expect(room.toSyncPayload().isInterviewerSessionEnded).toBe(false);
+
+    endSessionOn(room, { sessionId: "session-1", problemId: PROBLEM_ID });
+    expect(room.toSyncPayload().isInterviewerSessionEnded).toBe(true);
+
+    room.problemId = OTHER_PROBLEM_ID;
+    expect(room.toSyncPayload().isInterviewerSessionEnded).toBe(false);
+  });
+
+  it("shows no ended session once the interviewer is off", () => {
+    const room = roomWithProblem();
+    enableInterviewerOn(room, "session-1");
+    endSessionOn(room, { sessionId: "session-1", problemId: PROBLEM_ID });
+
+    expect(disableInterviewerOn(room).sync.isInterviewerSessionEnded).toBe(false);
+  });
+});
+
 describe("interviewer room budgets", () => {
   const limits = { maxInterventions: 2, cooldownMs: 1_000 };
 

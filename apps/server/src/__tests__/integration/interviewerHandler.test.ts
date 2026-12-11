@@ -8,6 +8,7 @@ import { createLogger } from "../../lib/logger.js";
 import { metricsRegistry } from "../../lib/metrics/registry.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
 import type { InterviewerSupervisor } from "../../services/interviewer/InterviewerSupervisor.js";
+import { INTERVIEWER_ENDED } from "../../services/interviewer/interviewerRoom.js";
 import { type SocketIODeps, setupSocketIO } from "../../ws/socketio.js";
 import { createDeferredCompletion } from "../helpers/deferredCompletion.js";
 import { wrapStoreForPurity } from "../helpers/frozenStoreHelper.js";
@@ -82,11 +83,12 @@ function collectEvents<T>(client: ClientSocket, event: string): T[] {
 }
 
 /** Joins and waits for the join's own ROOM_SYNC too, so a later sync wait sees only new ones. */
-async function joinAs(client: ClientSocket, displayName: string): Promise<void> {
+async function joinAs(client: ClientSocket, displayName: string): Promise<RoomState> {
   const joinedP = waitForEvent(client, SocketEvents.USER_JOINED);
-  const hydratedP = waitForEvent(client, SocketEvents.ROOM_SYNC);
+  const hydratedP = waitForEvent<RoomState>(client, SocketEvents.ROOM_SYNC);
   client.emit(SocketEvents.USER_JOIN, { displayName });
-  await Promise.all([joinedP, hydratedP]);
+  const [, hydrated] = await Promise.all([joinedP, hydratedP]);
+  return hydrated;
 }
 
 async function waitForCount<T>(received: T[], count: number, timeoutMs = 3000): Promise<void> {
@@ -440,6 +442,27 @@ describe("interviewer handler", () => {
     expect(pending).toHaveLength(1);
     expect(complete).toHaveBeenCalledTimes(1);
     expect((await room.read()).interviewerScorecardsUsed).toBe(1);
+  });
+
+  it("tells a late client the session ended and answers its message and End", async () => {
+    const { client, room, server } = await setup({
+      deps: { openaiComplete: vi.fn().mockResolvedValue(scorecardResponse) },
+    });
+    await enableAndWaitForIntro(client);
+    client.emit(SocketEvents.INTERVIEWER_END);
+    await vi.waitFor(async () => expect((await room.read()).interviewerSessionId).toBeNull());
+
+    const late = createTestClient(server.port, room.roomCode);
+    clients.push(late);
+    await waitForEvent(late, "connect");
+    const hydrated = await joinAs(late, "Bob");
+    const errors = collectEvents<{ message: string }>(late, SocketEvents.INTERVIEWER_ERROR);
+    late.emit(SocketEvents.INTERVIEWER_USER_MESSAGE, { text: "Still there?" });
+    late.emit(SocketEvents.INTERVIEWER_END);
+
+    expect(hydrated.isInterviewerSessionEnded).toBe(true);
+    await waitForCount(errors, 2);
+    expect(errors.map((error) => error.message)).toEqual([INTERVIEWER_ENDED, INTERVIEWER_ENDED]);
   });
 
   it("keeps the room counters when 2 sockets toggle at the same time", async () => {

@@ -18,6 +18,7 @@ import {
   disabledStatePayload,
   disableInterviewerOn,
   enableInterviewerOn,
+  INTERVIEWER_ENDED,
 } from "../services/interviewer/interviewerRoom.js";
 import { INTERVIEWER_UNAVAILABLE } from "../services/interviewer/outageNotices.js";
 
@@ -111,6 +112,15 @@ async function checkIpLimit(session: InterviewerSession, action: LimitedAction):
   return false;
 }
 
+/** No runner answers after the session ended, so the handler tells the requester. */
+function isSessionOpen(session: InterviewerSession): boolean {
+  if (!session.room.isInterviewerSessionEnded()) {
+    return true;
+  }
+  emitError(session, INTERVIEWER_ENDED);
+  return false;
+}
+
 /** Tells the user when the event couldn't reach the interviewer. */
 async function sendEvent(session: InterviewerSession, event: RoomEvent): Promise<void> {
   const isSent = (await session.deps.interviewers?.send(session.roomCode, event)) ?? false;
@@ -186,7 +196,7 @@ async function handleToggle(session: InterviewerSession, payload: unknown): Prom
 }
 
 async function handleUserMessage(session: InterviewerSession, payload: unknown): Promise<void> {
-  if (!session.room.interviewerEnabled) {
+  if (!session.room.interviewerEnabled || !isSessionOpen(session)) {
     return;
   }
 
@@ -214,7 +224,7 @@ async function handleEnd(session: InterviewerSession): Promise<void> {
     return;
   }
 
-  if (!(await checkIpLimit(session, "end"))) {
+  if (!isSessionOpen(session) || !(await checkIpLimit(session, "end"))) {
     return;
   }
   await sendEvent(session, { type: "interviewer_end" });

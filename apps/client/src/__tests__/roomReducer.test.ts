@@ -24,6 +24,7 @@ function roomSync(overrides: Partial<RoomState> = {}): RoomState {
     executionInProgress: false,
     isEditorResetPending: false,
     interviewerEnabled: false,
+    isInterviewerSessionEnded: false,
     createdAt: "2024-01-01T00:00:00.000Z",
     lastActivityAt: "2024-01-01T00:00:00.000Z",
     ...overrides,
@@ -223,6 +224,26 @@ describe("roomReducer", () => {
     });
 
     expect(next.pendingHintRequest).toEqual(pendingHintRequest);
+  });
+
+  it("ROOM_SYNC shows an interview that ended before the join as complete", () => {
+    const next = roomReducer(initialRoomState, {
+      type: "ROOM_SYNC",
+      payload: roomSync({ interviewerEnabled: true, isInterviewerSessionEnded: true }),
+    });
+
+    expect(next.interviewerPhase).toBe("wrapped");
+  });
+
+  it("ROOM_SYNC keeps the interviewer's phase while no session ended", () => {
+    const coding = { ...initialRoomState, interviewerPhase: "coding" as const };
+
+    const next = roomReducer(coding, {
+      type: "ROOM_SYNC",
+      payload: roomSync({ interviewerEnabled: true }),
+    });
+
+    expect(next.interviewerPhase).toBe("coding");
   });
 
   it("handles HINT_ERROR", () => {

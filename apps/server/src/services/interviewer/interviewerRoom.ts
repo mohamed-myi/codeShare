@@ -1,6 +1,10 @@
 import type { InterviewerStatePayload, RoomState } from "@codeshare/shared";
 import type { Room } from "../../models/Room.js";
 
+/** Sent to a client that messages or ends an interview after its session ended. */
+export const INTERVIEWER_ENDED =
+  "This interview has ended. Pick another problem to start a new one.";
+
 // Mutators for store.update: synchronous and pure, and they return copies, not room parts.
 
 export interface EnableResult {
@@ -73,8 +77,7 @@ export function canStartNextSession(room: Room): boolean {
   return (
     room.interviewerEnabled &&
     room.interviewerSessionId === null &&
-    room.problemId !== null &&
-    room.problemId !== room.interviewerEndedProblemId
+    !room.isInterviewerSessionEnded()
   );
 }
 

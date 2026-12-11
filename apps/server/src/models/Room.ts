@@ -375,6 +375,15 @@ export class Room {
     return this.users.length >= this.maxUsers;
   }
 
+  /** The interviewer is on, and its session ended on the current problem or with none picked. */
+  isInterviewerSessionEnded(): boolean {
+    return (
+      this.interviewerEnabled &&
+      this.interviewerSessionId === null &&
+      (this.problemId === null || this.problemId === this.interviewerEndedProblemId)
+    );
+  }
+
   connectedUserCount(): number {
     return this.users.filter((u) => u.connected).length;
   }
@@ -417,6 +426,7 @@ export class Room {
       ...executionStaleInField(this.executionStaleAtMs()),
       isEditorResetPending: this.isEditorResetPending,
       interviewerEnabled: this.interviewerEnabled,
+      isInterviewerSessionEnded: this.isInterviewerSessionEnded(),
       createdAt: this.createdAt.toISOString(),
       lastActivityAt: this.lastActivityAt.toISOString(),
     };
