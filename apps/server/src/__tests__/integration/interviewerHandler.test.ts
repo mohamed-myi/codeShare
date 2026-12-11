@@ -278,15 +278,18 @@ describe("interviewer handler", () => {
   it("sends the disabled state with the version of the disable's commit", async () => {
     const { client, room } = await setup();
     await enableAndWaitForIntro(client);
-    const disabled = new Promise<InterviewerStatePayload>((resolve) => {
-      client.on(SocketEvents.INTERVIEWER_STATE, (state: InterviewerStatePayload) => {
-        if (!state.enabled) resolve(state);
-      });
+    const disabled = waitForEvent<InterviewerStatePayload>(client, SocketEvents.INTERVIEWER_STATE, {
+      accept: (state) => !state.enabled,
+    });
+    // Sent with the room sync of the same commit.
+    const disabledSync = waitForEvent<RoomState>(client, SocketEvents.ROOM_SYNC, {
+      accept: (sync) => !sync.interviewerEnabled,
     });
 
     client.emit(SocketEvents.INTERVIEWER_TOGGLE, { enabled: false });
 
-    expect((await disabled).stateVersion).toBe((await room.read()).version);
+    expect((await disabled).stateVersion).toBe((await disabledSync).stateVersion);
+    expect((await disabled).stateVersion).toBeGreaterThan(0);
     expect((await room.read()).interviewerEnabled).toBe(false);
   });
 
