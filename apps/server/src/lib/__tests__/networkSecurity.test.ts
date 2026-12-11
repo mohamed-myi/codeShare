@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractClientIp, isOriginAllowed } from "../networkSecurity.js";
+import { extractClientIp, isOriginAllowed, rateLimitKey } from "../networkSecurity.js";
 
 describe("networkSecurity", () => {
   it("uses the remote address when the proxy is not trusted", () => {
@@ -252,6 +252,17 @@ describe("extractClientIp with trusted proxy hops", () => {
     ).toBe("2001:db8::1");
   });
 
+  it("keeps the full IPv6 address, so logs show the exact client", () => {
+    expect(
+      extractClientIp({
+        remoteAddress: "169.254.8.1",
+        forwardedForHeader: "2001:db8:1:2::abcd",
+        trustedProxyIps: [],
+        trustedProxyHops: 1,
+      }),
+    ).toBe("2001:db8:1:2::abcd");
+  });
+
   it("reads repeated headers in order, so the last header holds the last entry", () => {
     expect(
       extractClientIp({
@@ -261,5 +272,38 @@ describe("extractClientIp with trusted proxy hops", () => {
         trustedProxyHops: 1,
       }),
     ).toBe("203.0.113.5");
+  });
+});
+
+describe("rateLimitKey", () => {
+  it("keeps IPv4 addresses as they are", () => {
+    expect(rateLimitKey("203.0.113.5")).toBe("203.0.113.5");
+  });
+
+  it("uses the IPv4 address inside an IPv4-mapped IPv6 address", () => {
+    expect(rateLimitKey("::ffff:203.0.113.5")).toBe("203.0.113.5");
+  });
+
+  it("gives 2 addresses in one IPv6 /64 the same key", () => {
+    expect(rateLimitKey("2001:db8:1:2::a")).toBe(rateLimitKey("2001:db8:1:2:ffff:ffff:ffff:ffff"));
+  });
+
+  it("gives addresses in different IPv6 /64s different keys", () => {
+    expect(rateLimitKey("2001:db8:1:2::a")).not.toBe(rateLimitKey("2001:db8:1:3::a"));
+  });
+
+  it.each([
+    ["a full address", "2001:0DB8:0001:0002:0003:0004:0005:0006", "2001:db8:1:2::/64"],
+    ["a compressed prefix", "2001:db8::1", "2001:db8:0:0::/64"],
+    ["a gap that ends inside the prefix", "1::2:3:4:5:6:7", "1:0:2:3::/64"],
+    ["an embedded IPv4 suffix", "64:ff9b::192.0.2.1", "64:ff9b:0:0::/64"],
+    ["a zone id", "fe80::1%eth0", "fe80:0:0:0::/64"],
+    ["the loopback address", "::1", "0:0:0:0::/64"],
+  ])("masks %s to its /64 prefix", (_label, address, key) => {
+    expect(rateLimitKey(address)).toBe(key);
+  });
+
+  it("leaves values that are not IP addresses unchanged", () => {
+    expect(rateLimitKey("unknown")).toBe("unknown");
   });
 });

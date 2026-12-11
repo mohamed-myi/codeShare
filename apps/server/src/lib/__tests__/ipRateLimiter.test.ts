@@ -90,4 +90,30 @@ describe("IpRateLimiter", () => {
       });
     });
   });
+
+  describe("IPv6 keys", () => {
+    it("shares one bucket between 2 addresses in the same /64", async () => {
+      await limiter.consume("ws-connect", "2001:db8:1:2::a", 1, 60_000, 1000);
+
+      await expect(
+        limiter.consume("ws-connect", "2001:db8:1:2::b", 1, 60_000, 1000),
+      ).resolves.toMatchObject({ allowed: false });
+    });
+
+    it("keeps separate buckets for addresses in different /64s", async () => {
+      await limiter.consume("ws-connect", "2001:db8:1:2::a", 1, 60_000, 1000);
+
+      await expect(
+        limiter.consume("ws-connect", "2001:db8:1:3::a", 1, 60_000, 1000),
+      ).resolves.toMatchObject({ allowed: true });
+    });
+
+    it("keeps separate buckets for different IPv4 addresses", async () => {
+      await limiter.consume("ws-connect", "203.0.113.1", 1, 60_000, 1000);
+
+      await expect(
+        limiter.consume("ws-connect", "203.0.113.2", 1, 60_000, 1000),
+      ).resolves.toMatchObject({ allowed: true });
+    });
+  });
 });

@@ -83,7 +83,28 @@ describe("HTTP rate limits behind a proxy", () => {
     expect(first.statusCode).toBe(200);
     expect(otherClient.statusCode).toBe(200);
     expect(spoofedRetry.statusCode).toBe(429);
-    expect(spoofedRetry.headers["retry-after"]).toBeDefined();
+    expect(spoofedRetry.headers["retry-after"]).toBe("60");
+  });
+
+  it("limits IPv6 clients per /64 and logs the full address", async () => {
+    const chunks: string[] = [];
+    const app = await buildApp({ config: { TRUSTED_PROXY_HOPS: 1 }, logChunks: chunks });
+
+    const first = await getFrom(app, "/limited-a", "2001:db8:1:2::a");
+    const sameNetwork = await getFrom(app, "/limited-a", "2001:db8:1:2::b");
+    const otherNetwork = await getFrom(app, "/limited-a", "2001:db8:1:3::a");
+
+    expect(first.statusCode).toBe(200);
+    expect(sameNetwork.statusCode).toBe(429);
+    expect(otherNetwork.statusCode).toBe(200);
+    const completed = logEntries(chunks).filter(
+      (entry) => entry.event === "http_request_completed",
+    );
+    expect(completed.map((entry) => entry.client_ip)).toEqual([
+      "2001:db8:1:2::a",
+      "2001:db8:1:2::b",
+      "2001:db8:1:3::a",
+    ]);
   });
 
   it("reads from the right after a trusted proxy IP when hops is 0", async () => {

@@ -118,3 +118,60 @@ describe("MemoryReliabilityStore", () => {
     await expect(store.health()).resolves.toEqual({ available: true, kind: "memory" });
   });
 });
+
+describe("MemoryReliabilityStore fixed-window cleanup", () => {
+  const consume = (store: MemoryReliabilityStore, key: string, now: number, limit = 1) =>
+    store.consumeFixedWindow({ bucket: "http:GET:/limited", key, limit, windowMs: 1_000, now });
+
+  it("removes expired windows on the periodic sweep", async () => {
+    const store = new MemoryReliabilityStore({ sweepEveryInserts: 3 });
+    await consume(store, "198.51.100.1", 1_000);
+    await consume(store, "198.51.100.2", 1_000);
+    expect(store.fixedWindowCount()).toBe(2);
+
+    await consume(store, "198.51.100.3", 5_000);
+
+    expect(store.fixedWindowCount()).toBe(1);
+  });
+
+  it("keeps live windows through a sweep", async () => {
+    const store = new MemoryReliabilityStore({ sweepEveryInserts: 2 });
+    await consume(store, "198.51.100.1", 1_000);
+
+    await consume(store, "198.51.100.2", 1_500);
+
+    expect(store.fixedWindowCount()).toBe(2);
+    await expect(consume(store, "198.51.100.1", 1_600)).resolves.toMatchObject({
+      allowed: false,
+    });
+  });
+
+  it("stays bounded when every window is live, evicting the oldest first", async () => {
+    const store = new MemoryReliabilityStore({ maxFixedWindows: 3 });
+    for (let index = 1; index <= 5; index += 1) {
+      await consume(store, `198.51.100.${index}`, 1_000);
+    }
+
+    expect(store.fixedWindowCount()).toBe(3);
+    await expect(consume(store, "198.51.100.5", 1_100)).resolves.toMatchObject({
+      allowed: false,
+    });
+    await expect(consume(store, "198.51.100.1", 1_100)).resolves.toMatchObject({
+      allowed: true,
+    });
+  });
+
+  it("drops expired windows before evicting live ones when full", async () => {
+    const store = new MemoryReliabilityStore({ maxFixedWindows: 2 });
+    const hourly = { bucket: "http:POST:/api/rooms", limit: 1, windowMs: 3_600_000 };
+    await store.consumeFixedWindow({ ...hourly, key: "198.51.100.1", now: 1_000 });
+    await consume(store, "198.51.100.2", 1_000);
+
+    await consume(store, "198.51.100.3", 5_000);
+
+    expect(store.fixedWindowCount()).toBe(2);
+    await expect(
+      store.consumeFixedWindow({ ...hourly, key: "198.51.100.1", now: 5_100 }),
+    ).resolves.toMatchObject({ allowed: false });
+  });
+});
