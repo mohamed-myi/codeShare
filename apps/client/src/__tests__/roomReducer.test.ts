@@ -396,10 +396,13 @@ describe("roomReducer", () => {
   });
 
   it("handles SOLUTION_REVEALED", () => {
-    const next = roomReducer(initialRoomState, {
-      type: "SOLUTION_REVEALED",
-      payload: { solution: "def solve(): return 42" },
-    });
+    const next = roomReducer(
+      { ...initialRoomState, problemId: "p1" },
+      {
+        type: "SOLUTION_REVEALED",
+        payload: { solution: "def solve(): return 42", problemId: "p1" },
+      },
+    );
     expect(next.solution).toBe("def solve(): return 42");
   });
 

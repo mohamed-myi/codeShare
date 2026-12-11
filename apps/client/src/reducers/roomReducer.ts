@@ -12,6 +12,7 @@ import type {
   ProblemLoadedPayload,
   RoomState,
   Scorecard,
+  SolutionRevealedPayload,
   TestCase,
   UserJoinedPayload,
 } from "@codeshare/shared";
@@ -26,6 +27,7 @@ export type RoomAction =
   | { type: "EXECUTION_STARTED"; payload: { executionType: ExecutionType } }
   | { type: "EXECUTION_RESULT"; payload: ExecutionResult }
   | { type: "EXECUTION_ERROR"; payload: ExecutionError }
+  | { type: "EXECUTION_LOCK_EXPIRED" }
   | { type: "HINT_PENDING"; payload: HintPendingPayload }
   | { type: "HINT_CHUNK"; payload: { text: string } }
   | { type: "HINT_DONE"; payload: HintDonePayload }
@@ -34,7 +36,7 @@ export type RoomAction =
   | { type: "IMPORT_STATUS"; payload: { status: ImportStatus; message?: string } }
   | { type: "TESTCASE_ADDED"; payload: { testCase: CustomTestCase } }
   | { type: "TESTCASE_ERROR"; payload: { message: string } }
-  | { type: "SOLUTION_REVEALED"; payload: { solution: string } }
+  | { type: "SOLUTION_REVEALED"; payload: SolutionRevealedPayload }
   | { type: "EVENT_REJECTED"; payload: { event: string; reason: string } }
   | { type: "YJS_TOKEN_ROTATED" }
   | { type: "INTERVIEWER_STATE"; payload: InterviewerStatePayload }
@@ -45,7 +47,8 @@ export type RoomAction =
   | { type: "SCORECARD_READY"; payload: Scorecard }
   | { type: "SCORECARD_DISMISS" };
 
-export interface ClientRoomState extends RoomState {
+// The stale time only arms a timer in the socket bindings.
+export interface ClientRoomState extends Omit<RoomState, "executionStaleInMs"> {
   currentUserId: string | null;
   currentProblem: Problem | null;
   visibleTestCases: TestCase[];
@@ -103,14 +106,16 @@ export const initialRoomState: ClientRoomState = {
 
 export function roomReducer(state: ClientRoomState, action: RoomAction): ClientRoomState {
   switch (action.type) {
-    case "ROOM_SYNC":
+    case "ROOM_SYNC": {
+      const { executionStaleInMs: _staleInMs, ...sync } = action.payload;
       // Covers a HINT_DONE or HINT_ERROR missed while disconnected.
       return {
         ...state,
-        ...action.payload,
-        isHintStreaming: action.payload.hintStreamActive,
+        ...sync,
+        isHintStreaming: sync.hintStreamActive,
         lastError: null,
       };
+    }
 
     case "USER_JOINED": {
       const newUser = {
@@ -142,6 +147,9 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
     case "PROBLEM_LOADED":
       return {
         ...state,
+        // A switch ends any run. The join sends the current problem again after the sync.
+        executionInProgress:
+          action.payload.problem.id === state.problemId && state.executionInProgress,
         problemId: action.payload.problem.id,
         currentProblem: action.payload.problem,
         visibleTestCases: action.payload.visibleTestCases,
@@ -201,9 +209,13 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
     case "EXECUTION_ERROR":
       return {
         ...state,
-        executionInProgress: false,
+        // The newer run's own result unlocks.
+        executionInProgress: action.payload.isRunStillActive === true && state.executionInProgress,
         lastError: action.payload.message,
       };
+
+    case "EXECUTION_LOCK_EXPIRED":
+      return { ...state, executionInProgress: false };
 
     case "HINT_CHUNK":
       return { ...state, hintText: state.hintText + action.payload.text, isHintStreaming: true };
@@ -236,6 +248,8 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       return { ...state, lastError: action.payload.message };
 
     case "SOLUTION_REVEALED":
+      // A reveal can arrive after a switch.
+      if (action.payload.problemId !== state.problemId) return state;
       return { ...state, solution: action.payload.solution };
 
     case "EVENT_REJECTED":

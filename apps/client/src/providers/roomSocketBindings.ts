@@ -15,12 +15,13 @@ import type {
   UserJoinedPayload,
   YjsTokenRotatedPayload,
 } from "@codeshare/shared";
-import { CLIENT_LOG_EVENTS, SocketEvents } from "@codeshare/shared";
+import { CLIENT_LOG_EVENTS, SocketEvents, solutionRevealedPayloadSchema } from "@codeshare/shared";
 import type { Dispatch } from "react";
 import type { Socket } from "socket.io-client";
 import type { BrowserLogInput } from "../lib/logger.ts";
 import { getJoinAckDelayMs } from "../lib/testControls.ts";
 import type { RoomAction } from "../reducers/roomReducer.ts";
+import { createExecutionLockTimer } from "./executionLockTimer.ts";
 
 const JOIN_MARKER = "__codeshareJoinedSocketId";
 
@@ -76,7 +77,7 @@ interface RoomSocketHandlers {
   onHintError: (payload: { message: string }) => void;
   onTestcaseAdded: (payload: { testCase: CustomTestCase }) => void;
   onTestcaseError: (payload: { message: string }) => void;
-  onSolutionRevealed: (payload: { solution: string }) => void;
+  onSolutionRevealed: (payload: unknown) => void;
   onYjsTokenRotated: (payload: YjsTokenRotatedPayload) => void;
   onInterviewerState: (payload: InterviewerStatePayload) => void;
   onInterviewerMessage: (payload: InterviewerMessage) => void;
@@ -179,6 +180,7 @@ export function createRoomSocketHandlers({
 }: RoomSocketHandlerOptions): RoomSocketHandlers {
   const pendingTimers = new Set<number>();
   const joinAckDelayMs = getJoinAckDelayMs();
+  const lockTimer = createExecutionLockTimer(() => dispatch({ type: "EXECUTION_LOCK_EXPIRED" }));
 
   return {
     onConnect: () => {
@@ -206,14 +208,18 @@ export function createRoomSocketHandlers({
     },
     onRoomSync: (payload) => {
       dispatch({ type: "ROOM_SYNC", payload });
+      lockTimer.armFromSync(payload);
     },
     onExecutionStarted: (payload) => {
+      lockTimer.clear();
       dispatch({ type: "EXECUTION_STARTED", payload });
     },
     onExecutionResult: (payload) => {
+      lockTimer.clear();
       dispatch({ type: "EXECUTION_RESULT", payload });
     },
     onExecutionError: (payload) => {
+      lockTimer.clear();
       dispatch({ type: "EXECUTION_ERROR", payload });
     },
     onHintPending: (payload) => {
@@ -286,7 +292,17 @@ export function createRoomSocketHandlers({
       dispatch({ type: "TESTCASE_ERROR", payload });
     },
     onSolutionRevealed: (payload) => {
-      dispatch({ type: "SOLUTION_REVEALED", payload });
+      const parsed = solutionRevealedPayloadSchema.safeParse(payload);
+      if (!parsed.success) {
+        void logger.warn({
+          event: CLIENT_LOG_EVENTS.CLIENT_SOCKET_PAYLOAD_INVALID,
+          roomCode,
+          socketId: socket.id,
+          context: { socket_event: SocketEvents.SOLUTION_REVEALED },
+        });
+        return;
+      }
+      dispatch({ type: "SOLUTION_REVEALED", payload: parsed.data });
     },
     onYjsTokenRotated: (payload) => {
       storeSessionValue(payload.yjsToken, "yjsToken", logSessionPersistFailure);
@@ -317,6 +333,7 @@ export function createRoomSocketHandlers({
       dispatch({ type: "SCORECARD_READY", payload });
     },
     cleanup: () => {
+      lockTimer.clear();
       for (const timer of pendingTimers) {
         window.clearTimeout(timer);
       }
