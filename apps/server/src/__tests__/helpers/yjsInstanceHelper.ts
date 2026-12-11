@@ -37,6 +37,7 @@ export interface YjsInstanceOptions {
 export interface YjsTestInstance {
   readonly url: string;
   readonly server: ReturnType<typeof setupYjsServer>;
+  readonly httpServer: http.Server;
   readonly clients: RedisClients;
   /** Fires this instance's room destroy event, as its room store would. */
   destroyRoom(roomCode: string): void;
@@ -70,6 +71,7 @@ export async function startYjsInstance(options: YjsInstanceOptions): Promise<Yjs
   const port = await listenOnLocalhost(httpServer);
   return {
     url: `ws://${TEST_HOST}:${port}`,
+    httpServer,
     server,
     clients,
     destroyRoom: (roomCode) => destroyEvents.emit("destroy", roomCode),
