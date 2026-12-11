@@ -186,6 +186,29 @@ describe("InterviewerSupervisor with memory stores", () => {
     await expect(cluster.store.acquireLease(roomCode, "probe")).resolves.toBe(true);
   });
 
+  it("deletes the keys once, where the room was removed, and stops the runner elsewhere", async () => {
+    const destroy = vi.fn((code: string) => cluster.store.destroy(code));
+    const store = overriding(cluster.store, { destroy });
+    const holder = cluster.launch({ store });
+    await enableInterviewer(holder, roomCode);
+    await vi.waitFor(() => expect(holder.supervisor.isRunning(roomCode)).toBe(true));
+    holder.local.delete(roomCode);
+    const remover = cluster.launch({ store });
+    remover.local.delete(roomCode);
+
+    await cluster.roomStore.destroy(roomCode);
+    // What each instance's room-destroy listeners run.
+    await remover.supervisor.destroyInterviewer(roomCode);
+    await holder.supervisor.forgetRoom(roomCode);
+
+    expect(destroy).toHaveBeenCalledTimes(1);
+    for (const instance of [holder, remover]) {
+      expect(instance.supervisor.footprint(roomCode)).toEqual(NOTHING_TRACKED);
+    }
+    expect(cluster.states.has(roomCode)).toBe(false);
+    await expect(cluster.store.acquireLease(roomCode, "probe")).resolves.toBe(true);
+  });
+
   it("releases the lease and starts nothing when it closes while a runner loads", async () => {
     let releaseLoad: () => void = () => undefined;
     const loadGate = new Promise<void>((resolve) => {

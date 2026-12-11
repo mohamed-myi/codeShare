@@ -3,6 +3,7 @@ import type { Server } from "socket.io";
 import type { RoomStoreKind } from "../../lib/deadlines/createDeadlineScheduler.js";
 import type { RedisCommandClient } from "../../lib/reliabilityStore.js";
 import { createRoomBus, type RoomBus } from "../../lib/roomBus.js";
+import type { RoomDestroySource } from "../../lib/roomClosures.js";
 import type { RoomStore } from "../../models/RoomStore.js";
 import type { AgentConfig } from "./agentDeps.js";
 import { InterviewerSupervisor } from "./InterviewerSupervisor.js";
@@ -63,6 +64,15 @@ export interface CreateInterviewersOptions {
   agent?: AgentConfig;
   /** Defaults to the memory backend, for a memory room store. */
   backend?: InterviewerBackend;
+  rooms?: InterviewerRoomEvents;
+}
+
+/** Room events from the room runtime that the supervisor acts on. */
+export interface InterviewerRoomEvents {
+  /** Every instance: stops the runner here. */
+  onRoomDestroy?: RoomDestroySource;
+  /** Only the instance that removed the room: deletes the state and lease once. */
+  onRoomRemovedHere?: RoomDestroySource;
 }
 
 /** The instance's interviewer supervisor, already sweeping; undefined when it can't run. */
@@ -84,6 +94,8 @@ export function createInterviewers(
     // Holds socket ids too; the supervisor keeps only room codes.
     localRoomCodes: () => io.of("/").adapter.rooms.keys(),
   });
+  options.rooms?.onRoomDestroy?.((roomCode) => void supervisor.forgetRoom(roomCode));
+  options.rooms?.onRoomRemovedHere?.((roomCode) => void supervisor.destroyInterviewer(roomCode));
   supervisor.start();
   return supervisor;
 }

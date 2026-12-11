@@ -217,18 +217,18 @@ describeWithRedis("interviewer runner across 2 instances", (redis) => {
     expect(await storedStepOf(a, keyPrefix, roomCode)).toBe("announced");
   });
 
-  it("deletes the state and lease when the room is destroyed", async () => {
+  it("deletes the state and lease when the room is destroyed on the other instance", async () => {
     const { a, b, roomCode } = await startOnA();
     await vi.waitFor(async () =>
       expect(await interviewerKeysExist(a.clients, keyPrefix, roomCode)).toBe(2),
     );
 
-    // What each instance's room-destroy path does: drop the sockets, then the interviewer.
+    // What each instance's room-destroy listeners run once its sockets are gone.
     await b.roomStore.destroy(roomCode);
-    for (const instance of [b, a]) {
-      instance.local.delete(roomCode);
-      await instance.supervisor.destroyInterviewer(roomCode);
-    }
+    b.local.delete(roomCode);
+    await b.supervisor.destroyInterviewer(roomCode);
+    a.local.delete(roomCode);
+    await a.supervisor.forgetRoom(roomCode);
 
     for (const instance of [a, b]) {
       await vi.waitFor(() =>

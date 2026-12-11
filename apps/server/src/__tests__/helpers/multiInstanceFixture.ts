@@ -42,6 +42,7 @@ export interface InstanceOptions {
     | "roomDocs"
     | "deadlines"
     | "onRoomDestroy"
+    | "onRoomRemovedHere"
     | "interviewerBackend"
   >;
 }
@@ -135,6 +136,7 @@ export async function startInstance(options: InstanceOptions): Promise<TestInsta
     roomTimers: runtime.timers,
     deadlines: runtime.deadlines,
     onRoomDestroy: runtime.closures.onRoomDestroy,
+    onRoomRemovedHere: runtime.closures.onRoomRemovedHere,
     instance: runtime.instance,
     roomDocs: yjs.docs,
     interviewerBackend: runtime.interviewerBackend,

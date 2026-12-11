@@ -66,8 +66,10 @@ export interface SocketIODeps {
   roomTimers?: RoomTimers;
   // Disconnect cleanup that shutdown waits for; defaults to a fresh set.
   disconnectWork?: PendingWork;
-  /** Room destroys this instance sees. Each one cancels the room's deadlines. */
+  /** Room destroys this instance sees. Each one cancels the room's deadlines and runner here. */
   onRoomDestroy?: RoomDestroySource;
+  /** Rooms this instance removed. Each one deletes the interviewer's shared keys. */
+  onRoomRemovedHere?: RoomDestroySource;
   // Defaults to a server with no peers.
   instance?: InstanceIdentity;
   judge0Client?: Judge0Client;
@@ -190,6 +192,7 @@ export function setupSocketIO(io: Server, logger: Logger, deps?: SocketIODeps): 
     roomStore: resolved.roomStore,
     agent: interviewerAgentConfig(deps),
     backend: deps?.interviewerBackend,
+    rooms: { onRoomDestroy: deps?.onRoomDestroy, onRoomRemovedHere: deps?.onRoomRemovedHere },
   });
   const config: SocketIOConfig = { ...resolved, interviewers };
   activeIpRateLimiter = config.ipRateLimiter;

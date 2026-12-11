@@ -55,6 +55,8 @@ export interface ServerRuntimeDeps {
   instance: InstanceIdentity;
   /** Destroyed rooms; each one closes its sockets and frees its doc here. */
   onRoomDestroy: RoomDestroySource;
+  /** Rooms this instance removed; each one deletes the interviewer's shared keys. */
+  onRoomRemovedHere: RoomDestroySource;
   /** Heartbeat lapses; each one makes local clients reconnect to take their seats back. */
   onHeartbeatLapse?: (listener: LapseListener) => () => void;
   /** Interviewer state, lease and events, of the room store's kind. In-process when omitted. */
@@ -141,6 +143,7 @@ export async function setupUpgradeRouting(
     roomTimers: runtimeDeps.roomTimers,
     disconnectWork: runtimeDeps.disconnectWork,
     onRoomDestroy: runtimeDeps.onRoomDestroy,
+    onRoomRemovedHere: runtimeDeps.onRoomRemovedHere,
     instance: runtimeDeps.instance,
     judge0Client,
     dailyLimit: config.JUDGE0_DAILY_LIMIT,
@@ -196,10 +199,6 @@ export async function setupUpgradeRouting(
         }
       : undefined,
   });
-
-  if (interviewers) {
-    runtimeDeps.onRoomDestroy((roomCode) => void interviewers.destroyInterviewer(roomCode));
-  }
 
   // Replace Socket.io's default upgrade listener with our unified router
   httpServer.removeAllListeners("upgrade");

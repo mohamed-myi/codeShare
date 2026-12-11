@@ -114,6 +114,19 @@ describe("createRoomRuntime", () => {
     expect(roomTimer).not.toHaveBeenCalled();
   });
 
+  it("tells removal listeners once per room, for a direct destroy and an idle sweep's", async () => {
+    const direct = await runtime.store.create("collaboration");
+    const idle = await runtime.store.create("interview");
+    const removed = vi.fn();
+    runtime.closures.onRoomRemovedHere(removed);
+
+    await runtime.store.destroy(direct.roomCode);
+    await runtime.store.destroy(direct.roomCode);
+    await runtime.store.destroyIf(idle.roomCode, () => true);
+
+    expect(removed.mock.calls).toEqual([[direct.roomCode], [idle.roomCode]]);
+  });
+
   it("destroys every room on shutdown in memory mode", async () => {
     await runtime.store.create("collaboration");
     await runtime.store.create("interview");

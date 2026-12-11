@@ -1,9 +1,16 @@
-import { describe, expect, it } from "vitest";
+import type { Server } from "socket.io";
+import { describe, expect, it, vi } from "vitest";
 import { createCapturingLogger } from "../../../__tests__/helpers/logCaptureHelper.js";
 import { createRedisClient } from "../../../lib/redis/clients.js";
 import { createRoomBus } from "../../../lib/roomBus.js";
-import { createInterviewerBackend, INTERVIEWER_LEASE_TTL_MS } from "../createInterviewers.js";
+import { MemoryRoomStore } from "../../../models/MemoryRoomStore.js";
+import {
+  createInterviewerBackend,
+  createInterviewers,
+  INTERVIEWER_LEASE_TTL_MS,
+} from "../createInterviewers.js";
 import { MemoryInterviewerStore } from "../interviewerStore.js";
+import { fakeAgentConfig } from "./supervisorHarness.js";
 
 const logger = createCapturingLogger().logger;
 
@@ -59,5 +66,44 @@ describe("createInterviewerBackend", () => {
 
     expect(standard.leaseTtlMs).toBe(INTERVIEWER_LEASE_TTL_MS);
     expect(short.leaseTtlMs).toBe(600);
+  });
+});
+
+/** A listener source like RoomClosures', which the test fires by hand. */
+function manualSource() {
+  const listeners: Array<(roomCode: string) => void> = [];
+  return {
+    source: (listener: (roomCode: string) => void) => {
+      listeners.push(listener);
+      return () => undefined;
+    },
+    fire: (roomCode: string) => {
+      for (const listener of listeners) listener(roomCode);
+    },
+  };
+}
+
+describe("createInterviewers", () => {
+  it("stops the runner on every room destroy and deletes the keys only where it was removed", async () => {
+    const destroyed = manualSource();
+    const removedHere = manualSource();
+    const io = { of: () => ({ adapter: { rooms: new Map() } }) } as unknown as Server;
+    const supervisor = createInterviewers({
+      io,
+      logger,
+      roomStore: new MemoryRoomStore(),
+      agent: fakeAgentConfig(),
+      rooms: { onRoomDestroy: destroyed.source, onRoomRemovedHere: removedHere.source },
+    });
+    if (!supervisor) throw new Error("expected a supervisor");
+    const forgetRoom = vi.spyOn(supervisor, "forgetRoom");
+    const destroyInterviewer = vi.spyOn(supervisor, "destroyInterviewer");
+
+    destroyed.fire("abc-def");
+    removedHere.fire("ghj-kmn");
+    await supervisor.close();
+
+    expect(forgetRoom).toHaveBeenCalledExactlyOnceWith("abc-def");
+    expect(destroyInterviewer).toHaveBeenCalledExactlyOnceWith("ghj-kmn");
   });
 });

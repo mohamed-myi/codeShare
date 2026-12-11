@@ -48,6 +48,23 @@ describe("RoomClosures", () => {
     expect(onSecond).toHaveBeenCalledExactlyOnceWith(ROOM);
   });
 
+  it("tells removal listeners only on the instance that removed the room", async () => {
+    const first = await instance(FIRST_ID);
+    const second = await instance(SECOND_ID);
+    const removedOnFirst = vi.fn();
+    const removedOnSecond = vi.fn();
+    first.onRoomRemovedHere(removedOnFirst);
+    second.onRoomRemovedHere(removedOnSecond);
+
+    await first.announce(ROOM);
+    await flush();
+    // A room found gone, like the touch finds it, was removed by no one here.
+    second.cleanUp(ROOM);
+
+    expect(removedOnFirst).toHaveBeenCalledExactlyOnceWith(ROOM);
+    expect(removedOnSecond).not.toHaveBeenCalled();
+  });
+
   it("keeps running cleanups when one throws, and logs it", async () => {
     const closures = await instance(FIRST_ID);
     const after = vi.fn();

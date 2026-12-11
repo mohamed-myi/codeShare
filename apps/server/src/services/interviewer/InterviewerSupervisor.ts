@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { roomCodeSchema, SocketEvents } from "@codeshare/shared";
+import { roomCodeSchema } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server } from "socket.io";
 import { roomCodeLogFields } from "../../lib/logger.js";
@@ -9,20 +9,13 @@ import type { RoomStore } from "../../models/RoomStore.js";
 import type { AgentConfig } from "./agentDeps.js";
 import { sessionToRun } from "./agentSession.js";
 import { InterviewerRunner, type RunnerStopReason } from "./InterviewerRunner.js";
-import {
-  activeSessionOf,
-  canStartNextSession,
-  disabledStatePayload,
-  disableInterviewerOn,
-  startNextSessionOn,
-} from "./interviewerRoom.js";
+import { resetInterviewer } from "./interviewerReset.js";
+import { activeSessionOf, canStartNextSession, startNextSessionOn } from "./interviewerRoom.js";
 import { InterviewerStateInvalidError } from "./interviewerState.js";
 import type { InterviewerStore } from "./interviewerStore.js";
 import { OutageNotices } from "./outageNotices.js";
 import { RoomLocks } from "./roomLocks.js";
 import { RoomWatches } from "./roomWatches.js";
-
-const INTERVIEWER_RESET = "The AI interviewer stopped after an error. Turn it on again to restart.";
 
 const DEFAULT_RENEW_INTERVAL_MS = 5_000;
 const DEFAULT_SWEEP_INTERVAL_MS = 5_000;
@@ -96,18 +89,21 @@ export class InterviewerSupervisor {
     return this.options.bus.publish(roomCode, event);
   }
 
-  /** Room destroyed: stops its runner anywhere and deletes its state and lease. */
-  async destroyInterviewer(roomCode: string): Promise<void> {
+  /** Room destroyed by another instance or found gone: stops the runner here and forgets it. */
+  async forgetRoom(roomCode: string): Promise<void> {
     if (this.isClosed) return;
     // After any takeover already under way, so it can't start a runner or a watch again.
+    await this.locks.run(roomCode, () => this.forgetLocally(roomCode));
+  }
+
+  /** This instance removed the room: also deletes its state and lease, once for all instances. */
+  async destroyInterviewer(roomCode: string): Promise<void> {
+    if (this.isClosed) return;
     await this.locks.run(roomCode, async () => {
-      await this.runners.get(roomCode)?.stop("room_gone");
+      await this.forgetLocally(roomCode);
       await this.options.store.destroy(roomCode).catch((error: unknown) => {
         this.warn("interviewer_destroy_failed", roomCode, error);
       });
-      await this.options.bus.publish(roomCode, { type: "interviewer_stop" });
-      await this.watches.unwatch(roomCode);
-      this.notices.forget(roomCode);
     });
   }
 
@@ -231,7 +227,7 @@ export class InterviewerSupervisor {
       stored = await store.load(roomCode);
     } catch (error) {
       if (!(error instanceof InterviewerStateInvalidError)) throw error;
-      await this.reset(roomCode, token, error.reason);
+      await resetInterviewer(this.options, { roomCode, token, reason: error.reason });
       return null;
     }
     // close() may have run during the load, and it only stops runners that exist.
@@ -274,34 +270,19 @@ export class InterviewerSupervisor {
     if (reason === "unavailable") {
       this.notices.runnerUnavailable(roomCode);
     } else if (reason === "invalid_state") {
-      void this.locks.run(roomCode, () => this.reset(roomCode, runner.token, "too_large"));
+      void this.locks.run(roomCode, () =>
+        resetInterviewer(this.options, { roomCode, token: runner.token, reason: "too_large" }),
+      );
     } else if (reason === "stopped" || reason === "session_ended") {
       // Picks up a session that started while this one stopped.
       void this.takeOver(roomCode);
     }
   }
 
-  /** Turns the interviewer off after its state became unusable, and tells the room. */
-  private async reset(roomCode: string, token: string, reason: string): Promise<void> {
-    const { logger, roomStore, store, io } = this.options;
-    logger.error(
-      { event: "interviewer_state_invalid", ...roomCodeLogFields(roomCode), reason },
-      "Interviewer state is unusable; turning the interviewer off",
-    );
-    try {
-      const disabled = await roomStore.update(roomCode, disableInterviewerOn);
-      await store.end(roomCode, token);
-      if (disabled) {
-        io.to(roomCode).emit(SocketEvents.ROOM_SYNC, disabled.sync);
-        io.to(roomCode).emit(
-          SocketEvents.INTERVIEWER_STATE,
-          disabledStatePayload(disabled.interventionsUsed),
-        );
-      }
-      io.to(roomCode).emit(SocketEvents.INTERVIEWER_ERROR, { message: INTERVIEWER_RESET });
-    } catch (error) {
-      this.warn("interviewer_reset_failed", roomCode, error);
-    }
+  private async forgetLocally(roomCode: string): Promise<void> {
+    await this.runners.get(roomCode)?.stop("room_gone");
+    await this.watches.unwatch(roomCode);
+    this.notices.forget(roomCode);
   }
 
   private warn(event: string, roomCode: string, error: unknown): void {
