@@ -1,0 +1,139 @@
+import type {
+  InterviewerMessage,
+  InterviewerRole,
+  InterviewerStatePayload,
+  InterviewerTrigger,
+} from "@codeshare/shared";
+import { INTERVIEWER_LIMITS } from "@codeshare/shared";
+import { z } from "zod";
+import type { ExecutionHistory } from "./ScorecardService.js";
+import type { EditEvent } from "./triggerEngine.js";
+
+export type InterviewerPhase = InterviewerStatePayload["phase"];
+/** Where a scorecard is, so a runner that takes over never generates it twice. */
+export type ScorecardProgress = "none" | "in_flight" | "delivered";
+
+export const EDIT_BUFFER_LIMIT = 300;
+// The largest legal state (200 escaped messages and 300 edits) is about 1.5 MiB.
+export const INTERVIEWER_STATE_MAX_BYTES = 2 * 1024 * 1024;
+
+/** What the agent needs to continue a session on another instance. */
+export interface AgentSnapshot {
+  phase: InterviewerPhase;
+  transcript: InterviewerMessage[];
+  armedProblemId: string | null;
+  sessionStartedAt: number | null;
+  codingStartedAt: number | null;
+  history: ExecutionHistory;
+  edits: EditEvent[];
+  lastEditAt: number | null;
+  charsSinceLastAnalysis: number;
+  scorecard: ScorecardProgress;
+}
+
+/** The stored form: the snapshot plus the room session it belongs to. */
+export interface StoredInterviewerState extends AgentSnapshot {
+  sessionId: string | null;
+}
+
+export type InterviewerStateInvalidReason = "too_large" | "not_json" | "invalid";
+
+export class InterviewerStateInvalidError extends Error {
+  override readonly name = "InterviewerStateInvalidError";
+  readonly reason: InterviewerStateInvalidReason;
+
+  constructor(reason: InterviewerStateInvalidReason, options?: { cause?: unknown }) {
+    super(`Stored interviewer state is unusable: ${reason}`, options);
+    this.reason = reason;
+  }
+}
+
+// Records keyed by the shared unions, so a new member fails the type check here.
+const ROLES: Record<InterviewerRole, true> = { interviewer: true, user: true };
+const TRIGGERS: Record<InterviewerTrigger, true> = {
+  session_start: true,
+  approach_reply: true,
+  premature_coding: true,
+  milestone: true,
+  idle_stall: true,
+  churn: true,
+  execution_failed: true,
+  user_message: true,
+  solved: true,
+};
+const PHASES: Record<InterviewerPhase, true> = {
+  awaiting_approach: true,
+  coding: true,
+  wrapped: true,
+};
+
+const countSchema = z.number().int().nonnegative();
+const timeSchema = z.number().int().nonnegative().nullable();
+
+const messageSchema: z.ZodType<InterviewerMessage> = z.object({
+  id: z.string().min(1),
+  role: z.enum(keysOf(ROLES)),
+  text: z.string(),
+  timestamp: z.string().min(1),
+  lineRef: z.number().int().positive().optional(),
+  trigger: z.enum(keysOf(TRIGGERS)).optional(),
+});
+
+const historySchema: z.ZodType<ExecutionHistory> = z.object({
+  runAttempts: countSchema,
+  submitAttempts: countSchema,
+  bestPassed: countSchema,
+  bestTotal: countSchema,
+  solved: z.boolean(),
+  customTestsAdded: countSchema,
+});
+
+const editSchema: z.ZodType<EditEvent> = z.object({
+  at: z.number().int(),
+  sizeDelta: z.number().int(),
+  line: z.number().int().positive(),
+});
+
+// Unknown keys are dropped, so a state from a newer release still loads.
+const storedStateSchema = z.object({
+  sessionId: z.string().min(1).nullable(),
+  phase: z.enum(keysOf(PHASES)),
+  transcript: z.array(messageSchema).max(INTERVIEWER_LIMITS.MAX_TRANSCRIPT_MESSAGES),
+  armedProblemId: z.string().min(1).nullable(),
+  sessionStartedAt: timeSchema,
+  codingStartedAt: timeSchema,
+  history: historySchema,
+  edits: z.array(editSchema).max(EDIT_BUFFER_LIMIT).default([]),
+  lastEditAt: timeSchema.default(null),
+  charsSinceLastAnalysis: countSchema.default(0),
+  scorecard: z.enum(["none", "in_flight", "delivered"]).default("none"),
+});
+
+/** Serializes a state; throws InterviewerStateInvalidError when it is over the size cap. */
+export function encodeInterviewerState(state: StoredInterviewerState): string {
+  const raw = JSON.stringify(state);
+  if (Buffer.byteLength(raw) > INTERVIEWER_STATE_MAX_BYTES) {
+    throw new InterviewerStateInvalidError("too_large");
+  }
+  return raw;
+}
+
+/** Parses and validates stored text; throws InterviewerStateInvalidError when it is unusable. */
+export function decodeInterviewerState(raw: string): StoredInterviewerState {
+  if (Buffer.byteLength(raw) > INTERVIEWER_STATE_MAX_BYTES) {
+    throw new InterviewerStateInvalidError("too_large");
+  }
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch (error) {
+    throw new InterviewerStateInvalidError("not_json", { cause: error });
+  }
+  const parsed = storedStateSchema.safeParse(value);
+  if (!parsed.success) throw new InterviewerStateInvalidError("invalid", { cause: parsed.error });
+  return parsed.data;
+}
+
+function keysOf<K extends string>(record: Record<K, true>): [K, ...K[]] {
+  return Object.keys(record) as [K, ...K[]];
+}
