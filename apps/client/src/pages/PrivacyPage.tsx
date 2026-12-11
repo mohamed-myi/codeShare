@@ -13,9 +13,9 @@ export function PrivacyPage() {
 
       <LegalSection title="Rooms and code">
         <p>
-          Rooms and the code typed in them are kept in server memory only. By default, a room is
-          deleted after 30 minutes with no one connected, and a server restart ends every room. Your
-          code isn't saved to the database.
+          Rooms and the code typed in them are only kept in server memory. By default, a room is
+          deleted once no one is connected and it has had no activity for 30 minutes. A server
+          restart ends every room. Your code isn't saved to the database.
         </p>
       </LegalSection>
 
@@ -50,9 +50,9 @@ export function PrivacyPage() {
       <LegalSection title="Browser storage">
         <p>
           Session storage, which your browser clears when you close the tab, holds your display name
-          and 2 tokens that let you rejoin a room. Local storage keeps your panel layout. When the
-          site is invite only, a cookie keeps your invite session for 30 days by default. CodeShare
-          uses no analytics or advertising trackers.
+          and 2 room tokens: 1 to rejoin after a disconnect and 1 to sync the editor. Local storage
+          keeps your panel layout. When the site is invite only, a cookie keeps your invite session
+          for 30 days by default. CodeShare uses no analytics or advertising trackers.
         </p>
       </LegalSection>
 

@@ -33,8 +33,9 @@ export function TermsPage() {
 
       <LegalSection title="AI features">
         <p>
-          AI hints, AI interviewer replies and scorecards are written by language models. They can
-          be wrong, so check them yourself. A scorecard is practice feedback, not a hiring decision.
+          AI hints, AI interviewer replies and most of each scorecard come from language models.
+          They can be wrong, so check them yourself. A scorecard is practice feedback, not a hiring
+          decision.
         </p>
       </LegalSection>
 
