@@ -3,6 +3,13 @@ import { Room } from "../Room.js";
 
 const EXECUTION_STALE_MS = 45_000;
 const HINT_STREAM_STALE_MS = 30_000;
+const LLM_CALL_LIMIT = 15;
+
+function claimHintStream(target: Room): string {
+  const start = target.startHintStream({ llmCallLimit: LLM_CALL_LIMIT });
+  if (!start.ok) throw new Error(`hint stream blocked: ${start.reason}`);
+  return start.claim;
+}
 
 describe("Room lock flags", () => {
   let room: Room;
@@ -14,6 +21,7 @@ describe("Room lock flags", () => {
       hintStreamStaleMs: HINT_STREAM_STALE_MS,
     });
     room.problemId = "problem-1";
+    room.hintLimit = 3;
   });
 
   afterEach(() => {
@@ -147,7 +155,7 @@ describe("Room lock flags", () => {
 
   describe("hint streaming", () => {
     it("sets and clears the start time and claim together with the flag", () => {
-      const claim = room.startHintStream();
+      const claim = claimHintStream(room);
       expect(room.hintStreaming).toBe(true);
       expect(room.hintStreamStartedAt).toEqual(new Date());
       expect(room.hintStreamClaim).toBe(claim);
@@ -159,7 +167,7 @@ describe("Room lock flags", () => {
     });
 
     it("blocks canSwitchProblem while the flag is fresh", () => {
-      room.startHintStream();
+      claimHintStream(room);
       vi.advanceTimersByTime(HINT_STREAM_STALE_MS);
 
       expect(room.canSwitchProblem()).toEqual({
@@ -170,7 +178,7 @@ describe("Room lock flags", () => {
     });
 
     it("does not block once the flag is older than the limit", () => {
-      room.startHintStream();
+      claimHintStream(room);
       vi.advanceTimersByTime(HINT_STREAM_STALE_MS + 1);
 
       expect(room.canSwitchProblem()).toEqual({ allowed: true });
@@ -179,7 +187,8 @@ describe("Room lock flags", () => {
 
     it("uses 30 seconds as the default limit", () => {
       const defaults = new Room("abc-xyz", "collaboration");
-      defaults.startHintStream();
+      defaults.hintLimit = 1;
+      claimHintStream(defaults);
 
       vi.advanceTimersByTime(30_000);
       expect(defaults.isHintStreamActive()).toBe(true);
@@ -190,24 +199,56 @@ describe("Room lock flags", () => {
 
   describe("hint stream claims", () => {
     it("reserves a hint and an LLM call when the claim is taken", () => {
-      room.startHintStream();
+      claimHintStream(room);
 
       expect(room.hintsUsed).toBe(1);
       expect(room.llmCallsUsed).toBe(1);
     });
 
     it("refunds the reserved hint and LLM call when the owner asks for it", () => {
-      const claim = room.startHintStream();
+      const claim = claimHintStream(room);
 
       expect(room.finishHintStream(claim, { refundUsage: true })).toBe(true);
       expect(room.hintsUsed).toBe(0);
       expect(room.llmCallsUsed).toBe(0);
     });
 
+    it("never takes over a fresh claim", () => {
+      const first = claimHintStream(room);
+      vi.advanceTimersByTime(HINT_STREAM_STALE_MS);
+
+      const second = room.startHintStream({ llmCallLimit: LLM_CALL_LIMIT });
+
+      expect(second).toEqual({ ok: false, reason: "hint_streaming_in_progress" });
+      expect(room.hintStreamClaim).toBe(first);
+      expect(room.hintsUsed).toBe(1);
+      expect(room.llmCallsUsed).toBe(1);
+    });
+
+    it("rejects a start when no hints are left", () => {
+      room.hintsUsed = room.hintLimit;
+
+      const start = room.startHintStream({ llmCallLimit: LLM_CALL_LIMIT });
+
+      expect(start).toEqual({ ok: false, reason: "hint_limit_reached" });
+      expect(room.hintStreaming).toBe(false);
+      expect(room.hintsUsed).toBe(room.hintLimit);
+    });
+
+    it("rejects a start when the LLM call cap is reached", () => {
+      room.llmCallsUsed = LLM_CALL_LIMIT;
+
+      const start = room.startHintStream({ llmCallLimit: LLM_CALL_LIMIT });
+
+      expect(start).toEqual({ ok: false, reason: "room_llm_limit_reached" });
+      expect(room.hintStreaming).toBe(false);
+      expect(room.llmCallsUsed).toBe(LLM_CALL_LIMIT);
+    });
+
     it("a late finish with an old claim doesn't clear or refund the newer claim", () => {
-      const first = room.startHintStream();
+      const first = claimHintStream(room);
       vi.advanceTimersByTime(HINT_STREAM_STALE_MS + 1);
-      const second = room.startHintStream();
+      const second = claimHintStream(room);
 
       expect(second).not.toBe(first);
       expect(room.finishHintStream(first, { refundUsage: true })).toBe(false);
@@ -219,7 +260,7 @@ describe("Room lock flags", () => {
     });
 
     it("switching problems drops a stale claim so its late refund can't lower the new count", () => {
-      const stale = room.startHintStream();
+      const stale = claimHintStream(room);
       vi.advanceTimersByTime(HINT_STREAM_STALE_MS + 1);
       expect(room.canSwitchProblem().allowed).toBe(true);
 
@@ -228,6 +269,33 @@ describe("Room lock flags", () => {
 
       expect(room.hintStreaming).toBe(false);
       expect(room.finishHintStream(stale, { refundUsage: true })).toBe(false);
+      expect(room.hintsUsed).toBe(1);
+    });
+  });
+
+  describe("stored hints", () => {
+    it("records the hint and counts it", () => {
+      expect(room.recordStoredHint("Try a hash map.")).toEqual({ ok: true });
+
+      expect(room.hintsUsed).toBe(1);
+      expect(room.hintHistory).toEqual(["Try a hash map."]);
+    });
+
+    it("rejects a hint when no hints are left", () => {
+      room.hintsUsed = room.hintLimit;
+
+      expect(room.recordStoredHint("extra")).toEqual({ ok: false, reason: "hint_limit_reached" });
+      expect(room.hintsUsed).toBe(room.hintLimit);
+      expect(room.hintHistory).toEqual([]);
+    });
+
+    it("rejects a hint while a fresh stream is active", () => {
+      claimHintStream(room);
+
+      expect(room.recordStoredHint("extra")).toEqual({
+        ok: false,
+        reason: "hint_streaming_in_progress",
+      });
       expect(room.hintsUsed).toBe(1);
     });
   });

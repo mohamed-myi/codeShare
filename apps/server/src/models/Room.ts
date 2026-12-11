@@ -25,6 +25,13 @@ const DEFAULT_EXECUTION_STALE_MS = TIMEOUTS.JUDGE0_REQUEST_MS + STALE_LOCK_MARGI
 // 15s is the default Groq request timeout.
 const DEFAULT_HINT_STREAM_STALE_MS = 15_000 + STALE_LOCK_MARGIN_MS;
 
+export type HintBlockReason =
+  | "hint_streaming_in_progress"
+  | "hint_limit_reached"
+  | "room_llm_limit_reached";
+
+export type HintStreamStart = { ok: true; claim: string } | { ok: false; reason: HintBlockReason };
+
 interface RoomUserInternal extends RoomUser {
   reconnectToken: string;
   socketId: string | null;
@@ -198,15 +205,39 @@ export class Room {
     return true;
   }
 
-  /** Takes the hint stream flag and reserves 1 hint and 1 LLM call. Returns the claim token. */
-  startHintStream(): string {
+  /**
+   * Checks the limits and takes the hint stream flag in one step, reserving 1 hint and 1 LLM
+   * call. A stale flag can be taken over, a fresh one can't.
+   */
+  startHintStream(options: { llmCallLimit: number }): HintStreamStart {
+    const reason =
+      this.hintBlockReason() ??
+      (this.llmCallsUsed >= options.llmCallLimit ? "room_llm_limit_reached" : null);
+    if (reason) return { ok: false, reason };
+
     const claim = crypto.randomUUID();
     this.hintStreaming = true;
     this.hintStreamStartedAt = new Date();
     this.hintStreamClaim = claim;
     this.hintsUsed += 1;
     this.llmCallsUsed += 1;
-    return claim;
+    return { ok: true, claim };
+  }
+
+  /** Checks the limits and records a stored hint in one step. */
+  recordStoredHint(hintText: string): { ok: true } | { ok: false; reason: HintBlockReason } {
+    const reason = this.hintBlockReason();
+    if (reason) return { ok: false, reason };
+
+    this.hintsUsed += 1;
+    this.hintHistory.push(hintText);
+    return { ok: true };
+  }
+
+  private hintBlockReason(): HintBlockReason | null {
+    if (this.isHintStreamActive()) return "hint_streaming_in_progress";
+    if (this.hintsUsed >= this.hintLimit) return "hint_limit_reached";
+    return null;
   }
 
   /** Clears the flag only for its current owner. Returns false when the claim was lost. */

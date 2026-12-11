@@ -12,7 +12,7 @@ import { appMetrics } from "../lib/metrics/appMetrics.js";
 import { isOperationLimitExceededError, type OperationLimiter } from "../lib/operationLimiter.js";
 import { globalCounters } from "../lib/rateLimitCounters.js";
 import { createHandlerSession } from "../lib/sessionFactory.js";
-import type { Room } from "../models/Room.js";
+import type { HintBlockReason, Room } from "../models/Room.js";
 import { hintService } from "../services/HintService.js";
 
 interface RoomLookup {
@@ -286,10 +286,32 @@ function emitHintDelivered(session: HintSession, fullHint: string, source: "stor
   } satisfies HintDonePayload);
 }
 
+const HINT_BLOCK_MESSAGES: Record<HintBlockReason, string> = {
+  hint_streaming_in_progress: "A hint is currently being delivered.",
+  hint_limit_reached: "No more hints available.",
+  room_llm_limit_reached: "AI hint limit for this room has been reached.",
+};
+
 function deliverStoredHint(session: HintSession, hint: Hint): void {
-  session.room.hintsUsed += 1;
-  session.room.hintHistory.push(hint.hintText);
+  // Re-checked here because the early checks ran before the hint lookup.
+  const recorded = session.room.recordStoredHint(hint.hintText);
+  if (!recorded.ok) {
+    rejectHintRequest(session, {
+      reason: recorded.reason,
+      message: HINT_BLOCK_MESSAGES[recorded.reason],
+    });
+    return;
+  }
   emitHintDelivered(session, hint.hintText, "stored");
+}
+
+function claimHintStream(session: HintSession): string | null {
+  const start = session.room.startHintStream({ llmCallLimit: session.deps.maxLLMCallsPerRoom });
+  if (start.ok) {
+    return start.claim;
+  }
+  rejectHintRequest(session, { reason: start.reason, message: HINT_BLOCK_MESSAGES[start.reason] });
+  return null;
 }
 
 function rejectLLMHintRequest(session: HintSession, rejection: HintRejection): null {
@@ -446,9 +468,28 @@ async function reserveLLMQuota(session: HintSession): Promise<boolean> {
   return false;
 }
 
-async function streamLLMHint(session: HintSession, request: PreparedLLMHintRequest): Promise<void> {
-  const claim = session.room.startHintStream();
-  const outcome = await generateLLMHint(session, request);
+// Claims before the quota and the provider call because the early checks ran several awaits ago.
+async function claimAndStreamLLMHint(
+  session: HintSession,
+  request: PreparedLLMHintRequest,
+): Promise<void> {
+  const claim = claimHintStream(session);
+  if (!claim) {
+    return;
+  }
+  if (!(await reserveLLMQuota(session))) {
+    session.room.finishHintStream(claim, { refundUsage: true });
+    return;
+  }
+  await streamLLMHint(session, { request, claim });
+}
+
+async function streamLLMHint(
+  session: HintSession,
+  options: { request: PreparedLLMHintRequest; claim: string },
+): Promise<void> {
+  const { claim } = options;
+  const outcome = await generateLLMHint(session, options.request);
   // A stream that lost its claim keeps its reserved counts and records nothing.
   const isOwner = session.room.finishHintStream(claim, { refundUsage: !outcome.ok });
   if (!isOwner) {
@@ -537,12 +578,7 @@ async function deliverHint(session: HintSession): Promise<void> {
       return;
     }
 
-    await runLLMHintOperation(session, async () => {
-      if (!(await reserveLLMQuota(session))) {
-        return;
-      }
-      await streamLLMHint(session, llmRequest);
-    });
+    await runLLMHintOperation(session, () => claimAndStreamLLMHint(session, llmRequest));
   } catch (err) {
     if (isOperationLimitExceededError(err)) {
       session.logger.warn({

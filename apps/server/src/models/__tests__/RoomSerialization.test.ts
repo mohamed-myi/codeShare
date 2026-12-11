@@ -27,7 +27,7 @@ function buildBusyRoom(): Room {
   room.hintHistory = ["Try a hash map."];
   room.submissionsUsed = 3;
   room.startExecution();
-  room.startHintStream();
+  room.startHintStream({ llmCallLimit: 15 });
   room.interviewerEnabled = true;
   room.interviewerInterventionsUsed = 2;
   room.interviewerLastInterventionAt = Date.now() - 5_000;
