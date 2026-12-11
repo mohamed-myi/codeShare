@@ -4,10 +4,10 @@ region     = "us-central1"
 service_name = "codeshare"
 environment  = "production"
 
-runtime_service_account_id            = "codeshare-runtime"
-deployer_service_account_id           = "codeshare-deployer"
-github_workload_identity_pool_id      = "codeshare-github"
-github_workload_identity_provider_id  = "github"
+runtime_service_account_id           = "codeshare-runtime"
+deployer_service_account_id          = "codeshare-deployer"
+github_workload_identity_pool_id     = "codeshare-github"
+github_workload_identity_provider_id = "github"
 
 github_owner = "your-github-owner"
 github_repo  = "your-repo-name"
@@ -19,18 +19,32 @@ deletion_protection      = true
 artifact_repository_id = "codeshare"
 
 cloud_sql_edition           = "ENTERPRISE"
-cloud_sql_tier              = "db-custom-1-3840"
-cloud_sql_availability_type = "REGIONAL"
+cloud_sql_tier              = "db-f1-micro"
+cloud_sql_availability_type = "ZONAL"
 
-redis_tier           = "STANDARD_HA"
+redis_tier           = "BASIC"
 redis_memory_size_gb = 1
+redis_auth_enabled   = true
 
-min_instances = 1
-max_instances = 1
+min_instances         = 2
+max_instances         = 4
+container_cpu         = "1"
+container_memory      = "512Mi"
+cloud_run_concurrency = 250
+
+# max_instances x pg_pool_max + 2 must stay within 22 on db-f1-micro.
+pg_pool_max = 4
 
 # Add custom domains here after they are mapped. The generated Cloud Run URL is
 # same-origin and does not need to be listed.
 allowed_origins = []
 
 # Set this to the digest-pinned image for first deployment, then let CD update it.
+# Before a later apply, set both values to what CD deployed, or the apply rolls them back.
 container_image = "us-docker.pkg.dev/cloudrun/container/hello"
+app_version     = "commit-sha-of-container-image"
+
+# Add a secret version before you turn one of these on.
+enable_groq_api_key_secret       = false
+enable_openai_api_key_secret     = false
+enable_metrics_auth_token_secret = false
