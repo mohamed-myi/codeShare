@@ -150,8 +150,8 @@ With `memory`, each room's Yjs document lives in the process. With `redis` (`app
 - Updates go out as binary on `{prefix}ydoc:{code}:u`, and cursors on `{prefix}ydoc:{code}:a`. Each message carries the sender's instance id. An instance ignores its own messages and never sends on what it receives.
 - A load subscribes first, then reads the snapshot, then asks the other instances for their state and waits up to one command timeout for the replies. Messages from a client wait in a bounded buffer until the load ends.
 - The snapshot `{prefix}ydoc:{code}` is a hash with a version. A save reads it, merges, and writes only if the version didn't change. It runs 1 second after a local edit (at most 5 seconds), 5 seconds after an edit from another instance, when the last local client leaves, before an idle document is freed after 10 seconds, and on shutdown. Its TTL matches the room key's backstop.
-- A merged document over the size limit isn't saved. It stays loaded while it's in use, and an idle one is freed after 3 tries.
-- A problem switch writes the boilerplate under the lease `{prefix}switch:{code}`, so it appears once. If the write fails twice, the room gets `PROBLEM_ERROR` asking to select the problem again.
+- A merged document over the size limit isn't saved. It stays loaded while it's in use, and an idle one is freed after 3 tries. While it hasn't changed since a rejected save, a client leaving doesn't read Redis again.
+- A problem switch writes the boilerplate under the lease `{prefix}switch:{code}`, so it appears once. If the write fails twice, the room's `isEditorResetPending` is set. Until `editor:reset` or a later switch resets the editor, Run and Submit are rejected with `editor_reset_pending`.
 - Destroying a room deletes the snapshot and tells the other instances to free their copy.
 - Cursors from an instance that sends no cursor update for 30 seconds are removed.
 - If a publish fails, local clients keep working and the room resyncs when Redis answers. If a load fails, the socket closes with code 1013 so the client tries again.
