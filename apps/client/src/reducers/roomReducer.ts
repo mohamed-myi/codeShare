@@ -51,9 +51,12 @@ export type RoomAction =
   | { type: "SCORECARD_READY"; payload: Scorecard }
   | { type: "SCORECARD_DISMISS" };
 
-// The stale time only arms a timer in the socket bindings; the scorecard flag sets scorecardPending.
+// The stale time only arms a timer in the socket bindings; the interviewer flags set its phase.
 export interface ClientRoomState
-  extends Omit<RoomState, "executionStaleInMs" | "isScorecardPending"> {
+  extends Omit<
+    RoomState,
+    "executionStaleInMs" | "isInterviewerSessionEnded" | "isScorecardPending"
+  > {
   currentUserId: string | null;
   currentProblem: Problem | null;
   visibleTestCases: TestCase[];
@@ -97,7 +100,6 @@ export const initialRoomState: ClientRoomState = {
   executionInProgress: false,
   isEditorResetPending: false,
   interviewerEnabled: false,
-  isInterviewerSessionEnded: false,
   createdAt: "",
   lastActivityAt: "",
   currentUserId: null,
@@ -140,14 +142,19 @@ function interviewerFromSync(
 export function roomReducer(state: ClientRoomState, action: RoomAction): ClientRoomState {
   switch (action.type) {
     case "ROOM_SYNC": {
-      const { executionStaleInMs: _staleInMs, isScorecardPending, ...sync } = action.payload;
+      const {
+        executionStaleInMs: _staleInMs,
+        isInterviewerSessionEnded,
+        isScorecardPending,
+        ...sync
+      } = action.payload;
       // Covers a HINT_DONE or HINT_ERROR missed while disconnected.
       return {
         ...state,
         ...sync,
         isHintStreaming: sync.hintStreamActive,
         lastError: null,
-        ...interviewerFromSync(sync.isInterviewerSessionEnded, isScorecardPending),
+        ...interviewerFromSync(isInterviewerSessionEnded ?? false, isScorecardPending),
       };
     }
 

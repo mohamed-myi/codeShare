@@ -25,7 +25,6 @@ function roomSync(overrides: Partial<RoomState> = {}): RoomState {
     executionInProgress: false,
     isEditorResetPending: false,
     interviewerEnabled: false,
-    isInterviewerSessionEnded: false,
     createdAt: "2024-01-01T00:00:00.000Z",
     lastActivityAt: "2024-01-01T00:00:00.000Z",
     ...overrides,
@@ -262,10 +261,21 @@ describe("roomReducer", () => {
 
     const next = roomReducer(coding, {
       type: "ROOM_SYNC",
-      payload: roomSync({ interviewerEnabled: true }),
+      payload: roomSync({ interviewerEnabled: true, isInterviewerSessionEnded: false }),
     });
 
     expect(next.interviewerPhase).toBe("coding");
+  });
+
+  it("ROOM_SYNC from an older server without the ended flag treats the session as open", () => {
+    const coding = { ...initialRoomState, interviewerPhase: "coding" as const };
+    const sync = roomSync({ interviewerEnabled: true });
+
+    const next = roomReducer(coding, { type: "ROOM_SYNC", payload: sync });
+
+    expect("isInterviewerSessionEnded" in sync).toBe(false);
+    expect(next.interviewerPhase).toBe("coding");
+    expect(next.scorecardPending).toBe(false);
   });
 
   describe("a scorecard pending before the join", () => {
