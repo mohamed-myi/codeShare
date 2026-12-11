@@ -37,6 +37,9 @@ export interface JoinRequest {
   nowMs: number;
 }
 
+// How long the token a reconnect replaced still works.
+export const REPLACED_TOKEN_WINDOW_MS = 60_000;
+
 /** Joins a socket to the room: same socket again, reconnect by token, or a new user. */
 export function applyJoin(room: Room, request: JoinRequest): JoinOutcome {
   const current = room.findBySocketId(request.socketId);
@@ -44,6 +47,9 @@ export function applyJoin(room: Room, request: JoinRequest): JoinOutcome {
     return { kind: "duplicate", ...joinView(room, current) };
   }
 
+  for (const user of room.users) {
+    dropStaleReplacedToken(user, request.nowMs);
+  }
   const owner = request.reconnectToken ? findTokenOwner(room, request.reconnectToken) : null;
   if (owner) {
     // The replaced token never takes a seat from a connected user: that is a twin of a
@@ -54,7 +60,7 @@ export function applyJoin(room: Room, request: JoinRequest): JoinOutcome {
     if (isTaken) {
       return { kind: "session_active" };
     }
-    return { kind: "reconnected", ...joinView(room, reseat(room, owner.user, request)) };
+    return { kind: "reconnected", ...joinView(room, reseat(room, owner, request)) };
   }
 
   if (room.isFull()) {
@@ -79,6 +85,7 @@ export function markDisconnected(
   user.connected = false;
   user.socketId = null;
   user.disconnectedAt = request.nowMs;
+  dropStaleReplacedToken(user, request.nowMs);
   return { userId: user.id };
 }
 
@@ -159,7 +166,7 @@ export function releaseDroppedJoin(room: Room, drop: DroppedJoin): DropRelease {
   user.socketId = null;
   user.disconnectedAt = drop.nowMs;
   user.reconnectToken = drop.presentedToken;
-  user.previousReconnectToken = null;
+  clearReplacedToken(user);
   return { kind: "released" };
 }
 
@@ -183,11 +190,13 @@ function isGhost(user: RoomUserRecord, liveSocketIds: readonly string[] | null):
   return !liveSocketIds.includes(user.socketId);
 }
 
+interface TokenOwner {
+  user: RoomUserRecord;
+  viaReplacedToken: boolean;
+}
+
 /** The user holding this token, or the token their last reconnect replaced. */
-function findTokenOwner(
-  room: Room,
-  token: string,
-): { user: RoomUserRecord; viaReplacedToken: boolean } | null {
+function findTokenOwner(room: Room, token: string): TokenOwner | null {
   const current = findUser(room, (user) => hexTokensMatch(user.reconnectToken, token));
   if (current) return { user: current, viaReplacedToken: false };
   const replaced = findUser(
@@ -198,13 +207,18 @@ function findTokenOwner(
   return replaced ? { user: replaced, viaReplacedToken: true } : null;
 }
 
-function reseat(room: Room, user: RoomUserRecord, request: JoinRequest): RoomUserRecord {
+function reseat(room: Room, owner: TokenOwner, request: JoinRequest): RoomUserRecord {
+  const { user } = owner;
   user.connected = true;
   user.socketId = request.socketId;
   user.disconnectedAt = null;
-  // The client may never get the new token, so the one it sent stays valid while it's away.
-  // Sending the new token later replaces this one.
-  user.previousReconnectToken = request.reconnectToken;
+  if (owner.viaReplacedToken) {
+    // Works only once.
+    clearReplacedToken(user);
+  } else {
+    user.previousReconnectToken = user.reconnectToken;
+    user.previousTokenRotatedAt = request.nowMs;
+  }
   user.reconnectToken = request.newReconnectToken;
   room.lastActivityAt = new Date(request.nowMs);
   return user;
@@ -220,10 +234,25 @@ function seatNewUser(room: Room, request: JoinRequest): RoomUserRecord {
     socketId: request.socketId,
     disconnectedAt: null,
     previousReconnectToken: null,
+    previousTokenRotatedAt: null,
   };
   room.users.push(user);
   room.lastActivityAt = new Date(request.nowMs);
   return user;
+}
+
+function dropStaleReplacedToken(user: RoomUserRecord, nowMs: number): void {
+  const rotatedAt = user.previousTokenRotatedAt;
+  const isFresh = rotatedAt !== null && nowMs - rotatedAt < REPLACED_TOKEN_WINDOW_MS;
+  const hasReplacedToken = user.previousReconnectToken !== null || rotatedAt !== null;
+  if (hasReplacedToken && !isFresh) {
+    clearReplacedToken(user);
+  }
+}
+
+function clearReplacedToken(user: RoomUserRecord): void {
+  user.previousReconnectToken = null;
+  user.previousTokenRotatedAt = null;
 }
 
 function chooseRole(room: Room): UserRole {

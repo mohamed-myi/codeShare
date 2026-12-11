@@ -6,6 +6,7 @@ import {
   isIdle,
   type JoinRequest,
   markDisconnected,
+  REPLACED_TOKEN_WINDOW_MS,
   releaseDroppedJoin,
   removeExpiredUser,
 } from "../roomLifecycle.js";
@@ -39,6 +40,25 @@ function roomWithDisconnectedAlice(): Room {
   applyJoin(room, request());
   markDisconnected(room, { socketId: "socket-1", nowMs: T0 });
   return room;
+}
+
+/** Alice reconnects with TOKEN_A at T0 + 1s (rotated to TOKEN_B), then disconnects at T0 + 2s. */
+function roomWithReplacedToken(): Room {
+  const room = roomWithDisconnectedAlice();
+  applyJoin(room, reconnect());
+  markDisconnected(room, { socketId: "socket-2", nowMs: T0 + 2_000 });
+  return room;
+}
+
+/** A later join that presents TOKEN_A, which Alice's last reconnect replaced. */
+function replacedTokenJoin(overrides: Partial<JoinRequest> = {}): JoinRequest {
+  return reconnect({
+    socketId: "socket-3",
+    newUserId: "user-2",
+    newReconnectToken: TOKEN_C,
+    nowMs: T0 + 3_000,
+    ...overrides,
+  });
 }
 
 function reconnect(overrides: Partial<JoinRequest> = {}): JoinRequest {
@@ -148,6 +168,7 @@ describe("applyJoin", () => {
       socketId: "socket-2",
       disconnectedAt: null,
       previousReconnectToken: TOKEN_A,
+      previousTokenRotatedAt: T0 + 1_000,
     });
   });
 
@@ -202,46 +223,92 @@ describe("applyJoin", () => {
     expect(room.users).toHaveLength(1);
   });
 
-  it("restores a disconnected user with the token their last reconnect replaced", () => {
-    const room = roomWithDisconnectedAlice();
+  it("accepts the replaced token inside the window while its owner is disconnected, then retires it", () => {
     // The client never got TOKEN_B, so it still holds TOKEN_A.
-    applyJoin(room, reconnect());
-    markDisconnected(room, { socketId: "socket-2", nowMs: T0 + 2_000 });
+    const room = roomWithReplacedToken();
 
-    const outcome = applyJoin(
-      room,
-      reconnect({ socketId: "socket-3", newUserId: "user-2", newReconnectToken: TOKEN_C }),
-    );
+    const outcome = applyJoin(room, replacedTokenJoin());
 
     expect(outcome).toMatchObject({ kind: "reconnected", user: { id: "user-1" } });
     expect(room.users).toHaveLength(1);
     expect(room.users[0]).toMatchObject({
       socketId: "socket-3",
       reconnectToken: TOKEN_C,
-      previousReconnectToken: TOKEN_A,
+      previousReconnectToken: null,
+      previousTokenRotatedAt: null,
     });
   });
 
-  it("stops accepting the older token once the client reconnects with the rotated one", () => {
-    const room = roomWithDisconnectedAlice();
-    applyJoin(room, reconnect());
-    markDisconnected(room, { socketId: "socket-2", nowMs: T0 + 2_000 });
-    applyJoin(
-      room,
-      reconnect({ socketId: "socket-3", reconnectToken: TOKEN_B, newReconnectToken: TOKEN_C }),
-    );
-    markDisconnected(room, { socketId: "socket-3", nowMs: T0 + 3_000 });
+  it("rejects the replaced token once the window after the rotation has passed, and drops it", () => {
+    const room = roomWithReplacedToken();
 
     const outcome = applyJoin(
       room,
-      reconnect({ socketId: "socket-4", newUserId: "user-2", newReconnectToken: "d".repeat(32) }),
+      replacedTokenJoin({ nowMs: T0 + 1_000 + REPLACED_TOKEN_WINDOW_MS }),
     );
 
-    expect(outcome.kind).toBe("joined");
+    expect(outcome).toMatchObject({ kind: "joined", user: { id: "user-2" } });
     expect(room.users.find((user) => user.id === "user-1")).toMatchObject({
       connected: false,
-      previousReconnectToken: TOKEN_B,
+      reconnectToken: TOKEN_B,
+      previousReconnectToken: null,
+      previousTokenRotatedAt: null,
     });
+  });
+
+  it("rejects the replaced token on a second use", () => {
+    const room = roomWithReplacedToken();
+    applyJoin(room, replacedTokenJoin());
+    markDisconnected(room, { socketId: "socket-3", nowMs: T0 + 4_000 });
+
+    const outcome = applyJoin(
+      room,
+      replacedTokenJoin({
+        socketId: "socket-4",
+        newReconnectToken: "d".repeat(32),
+        nowMs: T0 + 5_000,
+      }),
+    );
+
+    expect(outcome).toMatchObject({ kind: "joined", user: { id: "user-2" } });
+    expect(room.users.find((user) => user.id === "user-1")).toMatchObject({
+      connected: false,
+      reconnectToken: TOKEN_C,
+    });
+  });
+
+  it("gives the same result when the join mutator re-runs on a copy of the room", () => {
+    const stored = roomWithReplacedToken().toJSON();
+    const first = Room.fromJSON(stored);
+    const second = Room.fromJSON(stored);
+
+    const outcomes = [
+      applyJoin(first, replacedTokenJoin()),
+      applyJoin(second, replacedTokenJoin()),
+    ];
+
+    expect(outcomes[0]).toEqual(outcomes[1]);
+    expect(first.toJSON()).toEqual(second.toJSON());
+    expect(outcomes[0].kind).toBe("reconnected");
+  });
+
+  it("replaces the previous token and its time on a reconnect with the current token", () => {
+    const room = roomWithReplacedToken();
+
+    applyJoin(
+      room,
+      replacedTokenJoin({ reconnectToken: TOKEN_B, newUserId: "unused-id", nowMs: T0 + 5_000 }),
+    );
+    markDisconnected(room, { socketId: "socket-3", nowMs: T0 + 6_000 });
+
+    expect(room.users[0]).toMatchObject({
+      reconnectToken: TOKEN_C,
+      previousReconnectToken: TOKEN_B,
+      previousTokenRotatedAt: T0 + 5_000,
+    });
+    expect(
+      applyJoin(room, replacedTokenJoin({ socketId: "socket-4", nowMs: T0 + 7_000 })).kind,
+    ).toBe("joined");
   });
 });
 
@@ -358,6 +425,7 @@ describe("releaseDroppedJoin", () => {
       socketId: null,
       reconnectToken: TOKEN_A,
       previousReconnectToken: null,
+      previousTokenRotatedAt: null,
       disconnectedAt: T0 + 3_000,
     });
     expect(applyJoin(room, reconnect({ socketId: "socket-3" })).kind).toBe("reconnected");

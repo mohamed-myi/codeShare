@@ -51,8 +51,11 @@ interface RoomUserInternal extends RoomUser {
   socketId: string | null;
   // Epoch ms of the last disconnect. Null while connected.
   disconnectedAt: number | null;
-  // The token the last reconnect replaced. Only used to reject a late twin of that reconnect.
+  // The token the last reconnect replaced, in case the reply with the new one was lost.
+  // Works once, while the user is disconnected, for a short time after the rotation.
   previousReconnectToken: string | null;
+  // Epoch ms of that rotation.
+  previousTokenRotatedAt: number | null;
 }
 
 export interface RoomOptions {
@@ -140,6 +143,7 @@ export class Room {
       socketId,
       disconnectedAt: null,
       previousReconnectToken: null,
+      previousTokenRotatedAt: null,
     };
     this.users.push(user);
     this.lastActivityAt = new Date();
@@ -372,6 +376,7 @@ export class Room {
           socketId: _sid,
           disconnectedAt: _da,
           previousReconnectToken: _prt,
+          previousTokenRotatedAt: _ptr,
           ...u
         }) => u,
       ),

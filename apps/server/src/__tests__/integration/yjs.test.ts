@@ -67,7 +67,7 @@ describe("y-websocket server", () => {
   const providers: YWebsocketProvider[] = [];
   const createdRoomCodes: string[] = [];
 
-  it("observes empty code with the browser origin required by the server", async () => {
+  it("observes empty code when the observer sends a browser origin", async () => {
     const origin = "http://client.test";
     const server = await startServer();
     cleanup = server.cleanup;

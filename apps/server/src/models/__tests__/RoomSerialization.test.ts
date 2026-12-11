@@ -20,6 +20,7 @@ function buildBusyRoom(): Room {
   interviewer.socketId = null;
   interviewer.disconnectedAt = Date.now() - 2_000;
   candidate.previousReconnectToken = "c".repeat(32);
+  candidate.previousTokenRotatedAt = Date.now() - 1_000;
   room.rotateYjsToken();
   room.version = 4;
   room.problemId = PROBLEM_ID;
@@ -109,7 +110,9 @@ describe("Room serialization", () => {
     expect(interviewer.disconnectedAt).toBe(Date.now() - 2_000);
     expect(candidate.disconnectedAt).toBeNull();
     expect(candidate.previousReconnectToken).toBe("c".repeat(32));
+    expect(candidate.previousTokenRotatedAt).toBe(Date.now() - 1_000);
     expect(interviewer.previousReconnectToken).toBeNull();
+    expect(interviewer.previousTokenRotatedAt).toBeNull();
   });
 
   it("loads a room stored before users had disconnectedAt or previousReconnectToken", () => {
@@ -117,12 +120,14 @@ describe("Room serialization", () => {
     for (const user of json.users) {
       delete user.disconnectedAt;
       delete user.previousReconnectToken;
+      delete user.previousTokenRotatedAt;
     }
 
     const users = Room.fromJSON(json).users;
 
     expect(users.map((user) => user.disconnectedAt)).toEqual([null, null]);
     expect(users.map((user) => user.previousReconnectToken)).toEqual([null, null]);
+    expect(users.map((user) => user.previousTokenRotatedAt)).toEqual([null, null]);
   });
 
   it("writes dates as ISO strings", () => {
