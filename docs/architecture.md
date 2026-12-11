@@ -112,7 +112,7 @@ Both the status endpoint and `/metrics` are public, also when private access is 
 
 Rate limits and daily quotas go through a reliability store (`apps/server/src/lib/reliabilityStore.ts`). It runs in memory by default. With `RELIABILITY_STORE=redis` the counts are kept in Redis, so they survive restarts and are shared between instances. This includes the HTTP route limits.
 
-The client IP for limits and logs comes from `extractClientIp` in `apps/server/src/lib/networkSecurity.ts`. It uses the peer address unless a proxy is trusted. With `TRUSTED_PROXY_HOPS=N`, it takes the Nth `X-Forwarded-For` entry from the right. With `TRUSTED_PROXY_IPS`, it reads the header from the right when the peer is a listed proxy. It never uses the first entry, because the client controls it. If the chosen entry isn't a valid IP, it uses the peer address.
+The client IP for limits and logs comes from `extractClientIp` in `apps/server/src/lib/networkSecurity.ts`. It uses the peer address unless a proxy is trusted. With `TRUSTED_PROXY_HOPS=N`, it takes the Nth `X-Forwarded-For` entry from the right. With `TRUSTED_PROXY_IPS`, it reads the header from the right when the peer is a listed proxy. It never uses the first entry, because the client controls it. If the chosen entry isn't a valid IP, it uses the peer address. Rate limits key IPv6 clients by their /64, and logs keep the full address.
 
 ## Data model
 

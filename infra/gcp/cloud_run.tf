@@ -75,7 +75,11 @@ resource "google_cloud_run_v2_service" "app" {
         name  = "RELIABILITY_STORE"
         value = "redis"
       }
-      # Google's front end appends the client IP as the last X-Forwarded-For entry.
+      # 1 fits direct run.app traffic: Google's front end appends the client IP as the last
+      # X-Forwarded-For entry. Behind an external Application Load Balancer, set this to 2 and
+      # change ingress to INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER in the same change. Otherwise a
+      # caller can reach run.app directly and choose its own IP.
+      # After the first deploy, log the raw header once to confirm the format.
       env {
         name  = "TRUSTED_PROXY_HOPS"
         value = "1"
