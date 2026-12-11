@@ -32,6 +32,7 @@ import { createAuthMiddleware } from "../middleware/authMiddleware.js";
 import { type InstanceIdentity, soloInstance } from "../models/connectionOwner.js";
 import { MemoryRoomStore } from "../models/MemoryRoomStore.js";
 import type { RoomStore } from "../models/RoomStore.js";
+import type { LapseListener } from "../models/redisRoomStore/instanceHeartbeat.js";
 import type { AccessService } from "../services/AccessService.js";
 import type { AgentConfig } from "../services/interviewer/agentDeps.js";
 import {
@@ -70,6 +71,8 @@ export interface SocketIODeps {
   onRoomDestroy?: RoomDestroySource;
   /** Rooms this instance removed. Each one deletes the interviewer's shared keys. */
   onRoomRemovedHere?: RoomDestroySource;
+  /** This instance's heartbeat lapses. Each one makes interviewer runners re-check leases. */
+  onHeartbeatLapse?: (listener: LapseListener) => () => void;
   // Defaults to a server with no peers.
   instance?: InstanceIdentity;
   judge0Client?: Judge0Client;
@@ -192,7 +195,11 @@ export function setupSocketIO(io: Server, logger: Logger, deps?: SocketIODeps): 
     roomStore: resolved.roomStore,
     agent: interviewerAgentConfig(deps),
     backend: deps?.interviewerBackend,
-    rooms: { onRoomDestroy: deps?.onRoomDestroy, onRoomRemovedHere: deps?.onRoomRemovedHere },
+    rooms: {
+      onRoomDestroy: deps?.onRoomDestroy,
+      onRoomRemovedHere: deps?.onRoomRemovedHere,
+      onHeartbeatLapse: deps?.onHeartbeatLapse,
+    },
   });
   const config: SocketIOConfig = { ...resolved, interviewers };
   activeIpRateLimiter = config.ipRateLimiter;

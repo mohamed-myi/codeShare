@@ -43,6 +43,7 @@ export interface InstanceOptions {
     | "deadlines"
     | "onRoomDestroy"
     | "onRoomRemovedHere"
+    | "onHeartbeatLapse"
     | "interviewerBackend"
   >;
 }
@@ -137,6 +138,7 @@ export async function startInstance(options: InstanceOptions): Promise<TestInsta
     deadlines: runtime.deadlines,
     onRoomDestroy: runtime.closures.onRoomDestroy,
     onRoomRemovedHere: runtime.closures.onRoomRemovedHere,
+    onHeartbeatLapse: runtime.heartbeat?.onLapse.bind(runtime.heartbeat),
     instance: runtime.instance,
     roomDocs: yjs.docs,
     interviewerBackend: runtime.interviewerBackend,

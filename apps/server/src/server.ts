@@ -57,7 +57,7 @@ export interface ServerRuntimeDeps {
   onRoomDestroy: RoomDestroySource;
   /** Rooms this instance removed; each one deletes the interviewer's shared keys. */
   onRoomRemovedHere: RoomDestroySource;
-  /** Heartbeat lapses; each one makes local clients reconnect to take their seats back. */
+  /** Heartbeat lapses; local clients reconnect and interviewer runners re-check leases. */
   onHeartbeatLapse?: (listener: LapseListener) => () => void;
   /** Interviewer state, lease and events, of the room store's kind. In-process when omitted. */
   interviewerBackend?: InterviewerBackend;
@@ -144,6 +144,7 @@ export async function setupUpgradeRouting(
     disconnectWork: runtimeDeps.disconnectWork,
     onRoomDestroy: runtimeDeps.onRoomDestroy,
     onRoomRemovedHere: runtimeDeps.onRoomRemovedHere,
+    onHeartbeatLapse: runtimeDeps.onHeartbeatLapse,
     instance: runtimeDeps.instance,
     judge0Client,
     dailyLimit: config.JUDGE0_DAILY_LIMIT,

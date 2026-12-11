@@ -19,6 +19,7 @@ export const LEASE_TTL_MS = 1_000;
 export interface LaunchOptions {
   agent?: Partial<AgentConfig>;
   store?: InterviewerStore;
+  renewIntervalMs?: number;
 }
 
 export interface MemoryCluster {
@@ -57,7 +58,7 @@ export async function openMemoryCluster(): Promise<MemoryCluster> {
       logger: logs.logger,
       agent: fakeAgentConfig({ now: clock.now, ...options.agent }),
       local: new Set([roomCode]),
-      renewIntervalMs: 200,
+      renewIntervalMs: options.renewIntervalMs ?? 200,
       sweepIntervalMs: 50,
     });
     instances.push(instance);

@@ -110,4 +110,25 @@ describe("InterviewerSupervisor when a step fails", () => {
     expect(payloadsOf(instance.emitted, SocketEvents.INTERVIEWER_ERROR)).toHaveLength(1);
     expect(cluster.logs.byEvent("interviewer_takeover_failed")).toHaveLength(1);
   });
+
+  it("re-checks the lease after a heartbeat lapse and stops before the next event", async () => {
+    const complete = vi.fn();
+    // Renewal far off, so only the lapse can find the lost lease.
+    const instance = cluster.launch({ agent: { complete }, renewIntervalMs: 60_000 });
+    await enableInterviewer(instance, roomCode);
+    await vi.waitFor(() => expect(greetingsIn(instance.emitted)).toHaveLength(1));
+    // While this instance couldn't reach Redis, its lease expired and another took it.
+    cluster.clock.advance(LEASE_TTL_MS);
+    expect(await cluster.store.acquireLease(roomCode, "other-runner")).toBe(true);
+
+    const rechecked = instance.supervisor.recheckLeases();
+    await cluster.bus.publish(roomCode, { type: "interviewer_user_message", text: "Hash map." });
+    await rechecked;
+
+    expect(instance.supervisor.isRunning(roomCode)).toBe(false);
+    expect(cluster.logs.byEvent("interviewer_lease_lost")).toHaveLength(1);
+    await waitForSweeps([instance]);
+    expect(complete).not.toHaveBeenCalled();
+    expect(payloadsOf(instance.emitted, SocketEvents.INTERVIEWER_MESSAGE)).toHaveLength(1);
+  });
 });

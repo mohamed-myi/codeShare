@@ -107,6 +107,12 @@ export class InterviewerSupervisor {
     });
   }
 
+  /** After this instance lost Redis for a while: each runner checks its lease before it acts. */
+  async recheckLeases(): Promise<void> {
+    if (this.isClosed) return;
+    await Promise.all([...this.runners.values()].map((runner) => runner.recheckLease()));
+  }
+
   /** What this instance still keeps for the room; all false once it is forgotten. */
   footprint(roomCode: string): RoomFootprint {
     return {

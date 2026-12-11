@@ -4,6 +4,7 @@ import { createCapturingLogger } from "../../../__tests__/helpers/logCaptureHelp
 import { createRedisClient } from "../../../lib/redis/clients.js";
 import { createRoomBus } from "../../../lib/roomBus.js";
 import { MemoryRoomStore } from "../../../models/MemoryRoomStore.js";
+import type { LapseListener } from "../../../models/redisRoomStore/instanceHeartbeat.js";
 import {
   createInterviewerBackend,
   createInterviewers,
@@ -105,5 +106,29 @@ describe("createInterviewers", () => {
 
     expect(forgetRoom).toHaveBeenCalledExactlyOnceWith("abc-def");
     expect(destroyInterviewer).toHaveBeenCalledExactlyOnceWith("ghj-kmn");
+  });
+
+  it("re-checks the runners' leases when this instance's heartbeat lapses", async () => {
+    let onLapse: LapseListener = () => undefined;
+    const io = { of: () => ({ adapter: { rooms: new Map() } }) } as unknown as Server;
+    const supervisor = createInterviewers({
+      io,
+      logger,
+      roomStore: new MemoryRoomStore(),
+      agent: fakeAgentConfig(),
+      rooms: {
+        onHeartbeatLapse: (listener) => {
+          onLapse = listener;
+          return () => undefined;
+        },
+      },
+    });
+    if (!supervisor) throw new Error("expected a supervisor");
+    const recheckLeases = vi.spyOn(supervisor, "recheckLeases");
+
+    onLapse(20_000);
+    await supervisor.close();
+
+    expect(recheckLeases).toHaveBeenCalledTimes(1);
   });
 });

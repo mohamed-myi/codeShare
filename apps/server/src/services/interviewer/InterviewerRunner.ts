@@ -57,7 +57,7 @@ export class InterviewerRunner {
   private readonly options: RunnerOptions;
   private readonly agent: InterviewerAgent;
   private renewTimer: NodeJS.Timeout | null = null;
-  private isRenewing = false;
+  private renewing: Promise<void> | null = null;
   private ready: Promise<void> = Promise.resolve();
   private stopping: Promise<void> | null = null;
 
@@ -82,6 +82,13 @@ export class InterviewerRunner {
     this.renewTimer.unref();
     this.ready = this.agent.start();
     return this.ready;
+  }
+
+  /** After this instance lost Redis for a while: renews now and holds events until it knows. */
+  recheckLease(): Promise<void> {
+    const check = this.renew();
+    this.ready = this.ready.then(() => check);
+    return check;
   }
 
   /** Hands a bus event to the agent once it is ready. */
@@ -178,21 +185,26 @@ export class InterviewerRunner {
     }
   }
 
-  private async renew(): Promise<void> {
-    if (this.isRenewing || this.stopping) return;
-    this.isRenewing = true;
+  /** Joins a renewal already under way, so a re-check waits for its answer. */
+  private renew(): Promise<void> {
+    if (this.stopping) return Promise.resolve();
+    this.renewing ??= this.renewOnce().finally(() => {
+      this.renewing = null;
+    });
+    return this.renewing;
+  }
+
+  private async renewOnce(): Promise<void> {
     try {
       if (!(await this.options.store.renewLease(this.roomCode, this.token))) {
         this.log("warn", "interviewer_lease_lost");
-        void this.stop("lease_lost");
+        await this.stop("lease_lost");
         return;
       }
       await this.agent.flush();
     } catch (error) {
       this.logFailure("interviewer_lease_renew_failed", error);
-      void this.stop("unavailable");
-    } finally {
-      this.isRenewing = false;
+      await this.stop("unavailable");
     }
   }
 

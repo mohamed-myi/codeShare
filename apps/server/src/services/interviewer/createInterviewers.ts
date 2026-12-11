@@ -5,6 +5,7 @@ import type { RedisCommandClient } from "../../lib/reliabilityStore.js";
 import { createRoomBus, type RoomBus } from "../../lib/roomBus.js";
 import type { RoomDestroySource } from "../../lib/roomClosures.js";
 import type { RoomStore } from "../../models/RoomStore.js";
+import type { LapseListener } from "../../models/redisRoomStore/instanceHeartbeat.js";
 import type { AgentConfig } from "./agentDeps.js";
 import { InterviewerSupervisor } from "./InterviewerSupervisor.js";
 import { type InterviewerStore, MemoryInterviewerStore } from "./interviewerStore.js";
@@ -73,6 +74,8 @@ export interface InterviewerRoomEvents {
   onRoomDestroy?: RoomDestroySource;
   /** Only the instance that removed the room: deletes the state and lease once. */
   onRoomRemovedHere?: RoomDestroySource;
+  /** This instance lost Redis for a TTL or more: runners re-check their leases. */
+  onHeartbeatLapse?: (listener: LapseListener) => () => void;
 }
 
 /** The instance's interviewer supervisor, already sweeping; undefined when it can't run. */
@@ -96,6 +99,7 @@ export function createInterviewers(
   });
   options.rooms?.onRoomDestroy?.((roomCode) => void supervisor.forgetRoom(roomCode));
   options.rooms?.onRoomRemovedHere?.((roomCode) => void supervisor.destroyInterviewer(roomCode));
+  options.rooms?.onHeartbeatLapse?.(() => void supervisor.recheckLeases());
   supervisor.start();
   return supervisor;
 }
