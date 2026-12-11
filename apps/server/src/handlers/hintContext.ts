@@ -10,6 +10,7 @@ import { handlerLogContext } from "../lib/handlerContext.js";
 import type { RateLimitConsumer } from "../lib/ipRateLimiter.js";
 import { appMetrics } from "../lib/metrics/appMetrics.js";
 import { isOperationLimitExceededError, type OperationLimiter } from "../lib/operationLimiter.js";
+import type { PendingWork } from "../lib/pendingWork.js";
 import type { HintBlockReason } from "../models/Room.js";
 import type { RoomStore } from "../models/RoomStore.js";
 import type { HintMessage } from "../services/HintService.js";
@@ -34,6 +35,7 @@ export interface HintHandlerDeps {
   llmDailyLimit?: number;
   findStoredHint: (problemId: string, hintsUsed: number) => Promise<Hint | null>;
   findProblem: (problemId: string) => Promise<Problem | null>;
+  disconnectWork?: PendingWork;
 }
 
 export interface HintContext {

@@ -17,6 +17,8 @@ export interface ShutdownDeps {
   releaseUsers?: () => Promise<void>;
   /** Runs before the servers close, so running handlers can still emit and use Redis. */
   stopDeadlines?: () => Promise<void>;
+  /** Waits for the disconnect cleanup that closing Socket.io starts, before the stores close. */
+  drainDisconnects?: () => Promise<void>;
   closeReliabilityStore?: () => Promise<void>;
   /** Runs last: Socket.io and the stores use the Redis clients until then. */
   closeRedis?: () => Promise<void>;
@@ -96,6 +98,11 @@ export function createGracefulShutdown(deps: ShutdownDeps): GracefulShutdownResu
         new Promise<void>((resolve) => {
           deps.io.close(() => resolve());
         }),
+    );
+    await safeStep(
+      "drainDisconnects",
+      () => deps.drainDisconnects?.() ?? Promise.resolve(),
+      Boolean(deps.drainDisconnects),
     );
     await safeStep("httpServer.close", () => httpClosed);
   }

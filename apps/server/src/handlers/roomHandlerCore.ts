@@ -7,6 +7,7 @@ import type { DeadlineScheduler } from "../lib/deadlines/deadline.js";
 import { handlerLogContext } from "../lib/handlerContext.js";
 import { checkRateLimit, type RateLimitConsumer } from "../lib/ipRateLimiter.js";
 import { getClientIp } from "../lib/ipUtils.js";
+import type { PendingWork } from "../lib/pendingWork.js";
 import { generateReconnectToken } from "../lib/reconnectToken.js";
 import { normalizeRoomCode } from "../lib/roomCode.js";
 import type { RoomTimers } from "../lib/roomTimers.js";
@@ -27,6 +28,7 @@ export interface RoomHandlerDeps {
   timers: RoomTimers;
   // Binds joined users here and judges other instances on a reconnect.
   instance: InstanceIdentity;
+  disconnectWork?: PendingWork;
 }
 
 export interface RoomHandlerContext {
