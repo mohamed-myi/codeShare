@@ -3,6 +3,7 @@ import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLogger } from "../../lib/logger.js";
 import { createAuthMiddleware } from "../../middleware/authMiddleware.js";
+import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
 import { roomManager } from "../../models/RoomManager.js";
 import { setupSocketIO } from "../../ws/socketio.js";
 import { createTestClient, createTestServer, waitForEvent } from "../helpers/socketTestHelper.js";
@@ -34,7 +35,7 @@ describe("Auth middleware", () => {
     setupSocketIO(server.io, logger);
 
     // Apply per-event middleware to each connecting socket
-    const authMiddleware = createAuthMiddleware(roomManager);
+    const authMiddleware = createAuthMiddleware(new MemoryRoomStore());
     server.io.on("connection", (socket) => {
       socket.use(authMiddleware(socket));
     });

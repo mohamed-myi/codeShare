@@ -33,15 +33,15 @@ function mockLogger() {
 }
 
 describe("authMiddleware logging", () => {
-  it("logs warn when roomCode is missing", () => {
+  it("logs warn when roomCode is missing", async () => {
     const logger = mockLogger();
-    const roomLookup = { getRoom: vi.fn() };
-    const middleware = createAuthMiddleware(roomLookup, logger as never);
+    const roomStore = { get: vi.fn() };
+    const middleware = createAuthMiddleware(roomStore, logger as never);
     const socket = mockSocket({ data: {} });
     const next = vi.fn();
 
     const perEventFn = middleware(socket);
-    perEventFn([SocketEvents.CODE_RUN], next);
+    await perEventFn([SocketEvents.CODE_RUN], next);
 
     expect(logger.warn).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -55,15 +55,15 @@ describe("authMiddleware logging", () => {
     expect(next).toHaveBeenCalledWith(expect.any(Error));
   });
 
-  it("logs warn when room is not found", () => {
+  it("logs warn when room is not found", async () => {
     const logger = mockLogger();
-    const roomLookup = { getRoom: vi.fn().mockReturnValue(undefined) };
-    const middleware = createAuthMiddleware(roomLookup, logger as never);
+    const roomStore = { get: vi.fn().mockResolvedValue(undefined) };
+    const middleware = createAuthMiddleware(roomStore, logger as never);
     const socket = mockSocket();
     const next = vi.fn();
 
     const perEventFn = middleware(socket);
-    perEventFn([SocketEvents.CODE_RUN], next);
+    await perEventFn([SocketEvents.CODE_RUN], next);
 
     expect(logger.warn).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -77,16 +77,16 @@ describe("authMiddleware logging", () => {
     );
   });
 
-  it("logs warn when user is not in room", () => {
+  it("logs warn when user is not in room", async () => {
     const logger = mockLogger();
     const room = mockRoom({ users: [] });
-    const roomLookup = { getRoom: vi.fn().mockReturnValue(room) };
-    const middleware = createAuthMiddleware(roomLookup, logger as never);
+    const roomStore = { get: vi.fn().mockResolvedValue(room) };
+    const middleware = createAuthMiddleware(roomStore, logger as never);
     const socket = mockSocket();
     const next = vi.fn();
 
     const perEventFn = middleware(socket);
-    perEventFn([SocketEvents.CODE_RUN], next);
+    await perEventFn([SocketEvents.CODE_RUN], next);
 
     expect(logger.warn).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -100,19 +100,19 @@ describe("authMiddleware logging", () => {
     );
   });
 
-  it("logs info when interviewer-only event is rejected for candidate", () => {
+  it("logs info when interviewer-only event is rejected for candidate", async () => {
     const logger = mockLogger();
     const room = mockRoom({
       mode: "interview",
       users: [{ id: "u1", socketId: "sock-1", role: "candidate", connected: true }],
     });
-    const roomLookup = { getRoom: vi.fn().mockReturnValue(room) };
-    const middleware = createAuthMiddleware(roomLookup, logger as never);
+    const roomStore = { get: vi.fn().mockResolvedValue(room) };
+    const middleware = createAuthMiddleware(roomStore, logger as never);
     const socket = mockSocket();
     const next = vi.fn();
 
     const perEventFn = middleware(socket);
-    perEventFn([SocketEvents.PROBLEM_SELECT], next);
+    await perEventFn([SocketEvents.PROBLEM_SELECT], next);
 
     expect(logger.info).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -133,19 +133,19 @@ describe("authMiddleware logging", () => {
     expect(next).not.toHaveBeenCalled();
   });
 
-  it("logs info when hint request is blocked in interview mode", () => {
+  it("logs info when hint request is blocked in interview mode", async () => {
     const logger = mockLogger();
     const room = mockRoom({
       mode: "interview",
       users: [{ id: "u1", socketId: "sock-1", role: "interviewer", connected: true }],
     });
-    const roomLookup = { getRoom: vi.fn().mockReturnValue(room) };
-    const middleware = createAuthMiddleware(roomLookup, logger as never);
+    const roomStore = { get: vi.fn().mockResolvedValue(room) };
+    const middleware = createAuthMiddleware(roomStore, logger as never);
     const socket = mockSocket();
     const next = vi.fn();
 
     const perEventFn = middleware(socket);
-    perEventFn([SocketEvents.HINT_REQUEST], next);
+    await perEventFn([SocketEvents.HINT_REQUEST], next);
 
     expect(logger.info).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -160,30 +160,30 @@ describe("authMiddleware logging", () => {
     expect(next).not.toHaveBeenCalled();
   });
 
-  it("works without logger (backward compatible)", () => {
+  it("works without logger (backward compatible)", async () => {
     const room = mockRoom();
-    const roomLookup = { getRoom: vi.fn().mockReturnValue(room) };
-    const middleware = createAuthMiddleware(roomLookup);
+    const roomStore = { get: vi.fn().mockResolvedValue(room) };
+    const middleware = createAuthMiddleware(roomStore);
     const socket = mockSocket();
     const next = vi.fn();
 
     const perEventFn = middleware(socket);
-    perEventFn([SocketEvents.CODE_RUN], next);
+    await perEventFn([SocketEvents.CODE_RUN], next);
 
     expect(next).toHaveBeenCalledWith();
   });
 
-  it("does not call next when execution is rejected by room state", () => {
+  it("does not call next when execution is rejected by room state", async () => {
     const room = mockRoom({
       canExecute: () => ({ allowed: false, reason: "Execution already in progress." }),
     });
-    const roomLookup = { getRoom: vi.fn().mockReturnValue(room) };
-    const middleware = createAuthMiddleware(roomLookup);
+    const roomStore = { get: vi.fn().mockResolvedValue(room) };
+    const middleware = createAuthMiddleware(roomStore);
     const socket = mockSocket();
     const next = vi.fn();
 
     const perEventFn = middleware(socket);
-    perEventFn([SocketEvents.CODE_RUN], next);
+    await perEventFn([SocketEvents.CODE_RUN], next);
 
     expect(socket.emit).toHaveBeenCalledWith(SocketEvents.EVENT_REJECTED, {
       event: SocketEvents.CODE_RUN,
@@ -192,20 +192,20 @@ describe("authMiddleware logging", () => {
     expect(next).not.toHaveBeenCalled();
   });
 
-  it("does not call next when problem switching is rejected by room state", () => {
+  it("does not call next when problem switching is rejected by room state", async () => {
     const room = mockRoom({
       canSwitchProblem: () => ({
         allowed: false,
         reason: "Cannot switch problems while code is running.",
       }),
     });
-    const roomLookup = { getRoom: vi.fn().mockReturnValue(room) };
-    const middleware = createAuthMiddleware(roomLookup);
+    const roomStore = { get: vi.fn().mockResolvedValue(room) };
+    const middleware = createAuthMiddleware(roomStore);
     const socket = mockSocket();
     const next = vi.fn();
 
     const perEventFn = middleware(socket);
-    perEventFn([SocketEvents.PROBLEM_IMPORT], next);
+    await perEventFn([SocketEvents.PROBLEM_IMPORT], next);
 
     expect(socket.emit).toHaveBeenCalledWith(SocketEvents.EVENT_REJECTED, {
       event: SocketEvents.PROBLEM_IMPORT,
@@ -214,15 +214,15 @@ describe("authMiddleware logging", () => {
     expect(next).not.toHaveBeenCalled();
   });
 
-  it("calls next for an allowed guarded event", () => {
+  it("calls next for an allowed guarded event", async () => {
     const room = mockRoom();
-    const roomLookup = { getRoom: vi.fn().mockReturnValue(room) };
-    const middleware = createAuthMiddleware(roomLookup);
+    const roomStore = { get: vi.fn().mockResolvedValue(room) };
+    const middleware = createAuthMiddleware(roomStore);
     const socket = mockSocket();
     const next = vi.fn();
 
     const perEventFn = middleware(socket);
-    perEventFn([SocketEvents.CODE_RUN], next);
+    await perEventFn([SocketEvents.CODE_RUN], next);
 
     expect(socket.emit).not.toHaveBeenCalled();
     expect(next).toHaveBeenCalledWith();
@@ -230,29 +230,29 @@ describe("authMiddleware logging", () => {
 });
 
 describe("authMiddleware requestId", () => {
-  it("assigns UUID requestId to socket.data on every event", () => {
+  it("assigns UUID requestId to socket.data on every event", async () => {
     const room = mockRoom();
-    const roomLookup = { getRoom: vi.fn().mockReturnValue(room) };
-    const middleware = createAuthMiddleware(roomLookup);
+    const roomStore = { get: vi.fn().mockResolvedValue(room) };
+    const middleware = createAuthMiddleware(roomStore);
     const socket = mockSocket();
     const next = vi.fn();
 
     const perEventFn = middleware(socket);
-    perEventFn([SocketEvents.CODE_RUN], next);
+    await perEventFn([SocketEvents.CODE_RUN], next);
 
     expect(socket.data.requestId).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
     );
   });
 
-  it("assigns requestId for bypass events (USER_JOIN)", () => {
-    const roomLookup = { getRoom: vi.fn() };
-    const middleware = createAuthMiddleware(roomLookup);
+  it("assigns requestId for bypass events (USER_JOIN)", async () => {
+    const roomStore = { get: vi.fn() };
+    const middleware = createAuthMiddleware(roomStore);
     const socket = mockSocket();
     const next = vi.fn();
 
     const perEventFn = middleware(socket);
-    perEventFn([SocketEvents.USER_JOIN], next);
+    await perEventFn([SocketEvents.USER_JOIN], next);
 
     expect(socket.data.requestId).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
@@ -260,32 +260,32 @@ describe("authMiddleware requestId", () => {
     expect(next).toHaveBeenCalledWith();
   });
 
-  it("each event gets a unique requestId", () => {
+  it("each event gets a unique requestId", async () => {
     const room = mockRoom();
-    const roomLookup = { getRoom: vi.fn().mockReturnValue(room) };
-    const middleware = createAuthMiddleware(roomLookup);
+    const roomStore = { get: vi.fn().mockResolvedValue(room) };
+    const middleware = createAuthMiddleware(roomStore);
     const socket = mockSocket();
     const next = vi.fn();
 
     const perEventFn = middleware(socket);
-    perEventFn([SocketEvents.CODE_RUN], next);
+    await perEventFn([SocketEvents.CODE_RUN], next);
     const firstId = socket.data.requestId;
 
-    perEventFn([SocketEvents.CODE_RUN], next);
+    await perEventFn([SocketEvents.CODE_RUN], next);
     const secondId = socket.data.requestId;
 
     expect(firstId).not.toBe(secondId);
   });
 
-  it("requestId appears in rejection log entries", () => {
+  it("requestId appears in rejection log entries", async () => {
     const logger = mockLogger();
-    const roomLookup = { getRoom: vi.fn().mockReturnValue(undefined) };
-    const middleware = createAuthMiddleware(roomLookup, logger as never);
+    const roomStore = { get: vi.fn().mockResolvedValue(undefined) };
+    const middleware = createAuthMiddleware(roomStore, logger as never);
     const socket = mockSocket();
     const next = vi.fn();
 
     const perEventFn = middleware(socket);
-    perEventFn([SocketEvents.CODE_RUN], next);
+    await perEventFn([SocketEvents.CODE_RUN], next);
 
     expect(logger.warn).toHaveBeenCalledWith(
       expect.objectContaining({
