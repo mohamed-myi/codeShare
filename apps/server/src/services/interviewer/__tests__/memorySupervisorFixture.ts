@@ -5,7 +5,6 @@ import {
 } from "../../../__tests__/helpers/logCaptureHelper.js";
 import { createRoomBus, type RoomBus } from "../../../lib/roomBus.js";
 import { MemoryRoomStore } from "../../../models/MemoryRoomStore.js";
-import { roomManager } from "../../../models/RoomManager.js";
 import type { AgentConfig } from "../agentDeps.js";
 import { type InterviewerStore, MemoryInterviewerStore } from "../interviewerStore.js";
 import {
@@ -67,7 +66,6 @@ export async function openMemoryCluster(): Promise<MemoryCluster> {
   const close = async (): Promise<void> => {
     await Promise.all(instances.map((instance) => instance.supervisor.close()));
     await bus.close();
-    roomManager.resetRooms();
   };
   return { logs, bus, states, store, roomStore, roomCode, clock, launch, close };
 }
