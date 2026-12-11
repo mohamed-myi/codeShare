@@ -32,8 +32,14 @@ export const serializedRoomSchema = z.object({
   hintsUsed: countSchema,
   hintLimit: countSchema,
   pendingHintRequest: z
-    .object({ requestedBy: z.string().min(1), requestedAt: isoDateSchema })
+    .object({
+      requestedBy: z.string().min(1),
+      requestedAt: isoDateSchema,
+      requestId: z.string().min(1),
+      expiresAt: isoDateSchema,
+    })
     .nullable(),
+  lastHintRequestAt: z.record(z.string().min(1), countSchema),
   customTestCases: z.array(testcaseAddSchema),
   hintHistory: z.array(z.string()),
   submissionsUsed: countSchema,
@@ -74,6 +80,7 @@ export function serializeRoom(room: Room): SerializedRoom {
     hintsUsed: room.hintsUsed,
     hintLimit: room.hintLimit,
     pendingHintRequest: room.pendingHintRequest ? { ...room.pendingHintRequest } : null,
+    lastHintRequestAt: { ...room.lastHintRequestAt },
     customTestCases: structuredClone(room.customTestCases),
     hintHistory: [...room.hintHistory],
     submissionsUsed: room.submissionsUsed,
@@ -110,6 +117,7 @@ export function restoreRoomState(room: Room, data: SerializedRoom): void {
   room.hintsUsed = data.hintsUsed;
   room.hintLimit = data.hintLimit;
   room.pendingHintRequest = data.pendingHintRequest;
+  room.lastHintRequestAt = data.lastHintRequestAt;
   room.customTestCases = data.customTestCases;
   room.hintHistory = data.hintHistory;
   room.submissionsUsed = data.submissionsUsed;

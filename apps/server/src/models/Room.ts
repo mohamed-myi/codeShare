@@ -34,6 +34,19 @@ export type HintBlockReason =
 
 export type HintStreamStart = { ok: true; claim: string } | { ok: false; reason: HintBlockReason };
 
+export interface HintStreamStartOptions {
+  problemId: string;
+  hintIndex: number;
+  llmCallLimit: number;
+  claim: string;
+}
+
+/** Server copy of a pending request. requestId and expiresAt stay off the sync payload. */
+export interface PendingHintRequestState extends PendingHintRequest {
+  requestId: string;
+  expiresAt: string;
+}
+
 interface RoomUserInternal extends RoomUser {
   reconnectToken: string;
   socketId: string | null;
@@ -60,7 +73,9 @@ export class Room {
   language: SupportedLanguage = "python";
   hintsUsed = 0;
   hintLimit = 0;
-  pendingHintRequest: PendingHintRequest | null = null;
+  pendingHintRequest: PendingHintRequestState | null = null;
+  // Keyed by user id, so a user's hint cooldown holds across sockets.
+  lastHintRequestAt: Record<string, number> = {};
   customTestCases: CustomTestCase[] = [];
   hintHistory: string[] = [];
   submissionsUsed = 0;
@@ -209,22 +224,22 @@ export class Room {
 
   /**
    * Checks the limits and takes the hint stream flag in one step, reserving 1 hint and 1 LLM
-   * call. A stale flag can be taken over, a fresh one can't. problemId is the problem the
-   * request started on.
+   * call. A stale flag can be taken over, a fresh one can't. problemId and hintIndex are where
+   * the request started. The caller makes the claim, so a re-run mutator keeps the same token.
    */
-  startHintStream(options: { problemId: string; llmCallLimit: number }): HintStreamStart {
+  startHintStream(options: HintStreamStartOptions): HintStreamStart {
     const reason =
       this.hintBlockReason(options.problemId) ??
-      (this.llmCallsUsed >= options.llmCallLimit ? "room_llm_limit_reached" : null);
+      (this.llmCallsUsed >= options.llmCallLimit ? "room_llm_limit_reached" : null) ??
+      (this.hintsUsed !== options.hintIndex ? "hint_already_delivered" : null);
     if (reason) return { ok: false, reason };
 
-    const claim = crypto.randomUUID();
     this.hintStreaming = true;
     this.hintStreamStartedAt = new Date();
-    this.hintStreamClaim = claim;
+    this.hintStreamClaim = options.claim;
     this.hintsUsed += 1;
     this.llmCallsUsed += 1;
-    return { ok: true, claim };
+    return { ok: true, claim: options.claim };
   }
 
   /** Checks the limits and records a stored hint in one step. hintIndex is the lookup index. */
@@ -250,8 +265,14 @@ export class Room {
     return null;
   }
 
-  /** Clears the flag only for its current owner. Returns false when the claim was lost. */
-  finishHintStream(claim: string, options: { refundUsage?: boolean } = {}): boolean {
+  /**
+   * Clears the flag only for its current owner, then refunds the reservation or records the
+   * delivered hint. Returns false when the claim was lost.
+   */
+  finishHintStream(
+    claim: string,
+    options: { refundUsage?: boolean; deliveredHint?: string } = {},
+  ): boolean {
     if (this.hintStreamClaim !== claim) return false;
     this.hintStreaming = false;
     this.hintStreamStartedAt = null;
@@ -260,7 +281,14 @@ export class Room {
       this.hintsUsed = Math.max(0, this.hintsUsed - 1);
       this.llmCallsUsed = Math.max(0, this.llmCallsUsed - 1);
     }
+    if (options.deliveredHint !== undefined) {
+      this.hintHistory.push(options.deliveredHint);
+    }
     return true;
+  }
+
+  hintsRemaining(): number {
+    return Math.max(0, this.hintLimit - this.hintsUsed);
   }
 
   isExecutionActive(): boolean {
@@ -337,7 +365,10 @@ export class Room {
       language: this.language,
       hintsUsed: this.hintsUsed,
       hintLimit: this.hintLimit,
-      pendingHintRequest: this.pendingHintRequest,
+      pendingHintRequest: this.pendingHintRequest && {
+        requestedBy: this.pendingHintRequest.requestedBy,
+        requestedAt: this.pendingHintRequest.requestedAt,
+      },
       customTestCases: this.customTestCases,
       submissionsUsed: this.submissionsUsed,
       submissionLimit: this.submissionLimit,

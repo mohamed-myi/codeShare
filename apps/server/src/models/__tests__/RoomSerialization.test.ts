@@ -23,12 +23,18 @@ function buildBusyRoom(): Room {
   room.problemId = PROBLEM_ID;
   room.hintsUsed = 1;
   room.hintLimit = 3;
-  room.pendingHintRequest = { requestedBy: interviewer.id, requestedAt: new Date().toISOString() };
+  room.pendingHintRequest = {
+    requestedBy: interviewer.id,
+    requestedAt: new Date().toISOString(),
+    requestId: "request-1",
+    expiresAt: new Date(Date.now() + 30_000).toISOString(),
+  };
+  room.lastHintRequestAt = { [interviewer.id]: Date.now() - 1_000 };
   room.customTestCases = [{ input: { nums: [1, 2, 3], target: 5 }, expectedOutput: [1, 2] }];
   room.hintHistory = ["Try a hash map."];
   room.submissionsUsed = 3;
   room.startExecution();
-  room.startHintStream({ problemId: PROBLEM_ID, llmCallLimit: 15 });
+  room.startHintStream({ problemId: PROBLEM_ID, hintIndex: 1, llmCallLimit: 15, claim: "claim-1" });
   room.interviewerEnabled = true;
   room.interviewerInterventionsUsed = 2;
   room.interviewerLastInterventionAt = Date.now() - 5_000;
@@ -142,6 +148,11 @@ describe("Room.fromJSON validation", () => {
     ["a claim that is not a string", (json) => (json.hintStreamClaim = 7)],
     ["a room code in the wrong format", (json) => (json.roomCode = "not a code")],
     ["a bad pending hint request", (json) => (json.pendingHintRequest = { requestedBy: 1 })],
+    [
+      "a pending hint request without an expiry",
+      (json) => delete (json.pendingHintRequest as Record<string, unknown>).expiresAt,
+    ],
+    ["a cooldown time that is not a number", (json) => (json.lastHintRequestAt = { u1: "now" })],
     ["custom test input that is not an object", (json) => (json.customTestCases = [{ input: 1 }])],
   ])("rejects %s", (_label, corrupt) => {
     const json = validJson();

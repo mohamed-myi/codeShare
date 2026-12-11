@@ -218,7 +218,12 @@ describe("Room", () => {
   describe("switchProblem", () => {
     it("resets hintsUsed, pendingHintRequest, customTestCases", () => {
       room.hintsUsed = 3;
-      room.pendingHintRequest = { requestedBy: "u1", requestedAt: new Date().toISOString() };
+      room.pendingHintRequest = {
+        requestedBy: "u1",
+        requestedAt: new Date().toISOString(),
+        requestId: "request-1",
+        expiresAt: new Date().toISOString(),
+      };
       room.customTestCases = [{ input: { n: 1 }, expectedOutput: 1 }];
 
       room.switchProblem("problem-1", 5);
