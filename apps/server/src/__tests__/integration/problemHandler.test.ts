@@ -1,5 +1,10 @@
 import { Writable } from "node:stream";
-import type { ProblemDetail, ProblemLoadedPayload, RoomState } from "@codeshare/shared";
+import type {
+  ImportStatusPayload,
+  ProblemDetail,
+  ProblemLoadedPayload,
+  RoomState,
+} from "@codeshare/shared";
 import { ROOM_LIMITS, SocketEvents } from "@codeshare/shared";
 import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -559,11 +564,13 @@ describe("Problem handler", () => {
 
       const aliceStatuses: string[] = [];
       const bobStatuses: string[] = [];
+      const bobVersions: Array<number | undefined> = [];
       alice.on(SocketEvents.PROBLEM_IMPORT_STATUS, (payload: { status: string }) => {
         aliceStatuses.push(payload.status);
       });
-      bob.on(SocketEvents.PROBLEM_IMPORT_STATUS, (payload: { status: string }) => {
+      bob.on(SocketEvents.PROBLEM_IMPORT_STATUS, (payload: ImportStatusPayload) => {
         bobStatuses.push(payload.status);
+        bobVersions.push(payload.stateVersion);
       });
       const aliceLoaded = waitForEvent<ProblemLoadedPayload>(alice, SocketEvents.PROBLEM_LOADED);
       const bobLoaded = waitForEvent<ProblemLoadedPayload>(bob, SocketEvents.PROBLEM_LOADED);
@@ -579,6 +586,9 @@ describe("Problem handler", () => {
         expect(aliceStatuses).toEqual(["scraping", "saved"]);
         expect(bobStatuses).toEqual(["scraping", "saved"]);
       });
+      // Scraping follows the slot's commit; saved follows the switch's.
+      const switchVersion = (await bobLoaded).stateVersion ?? 0;
+      expect(bobVersions).toEqual([switchVersion - 1, switchVersion]);
 
       expect(mockImportFromUrl).toHaveBeenCalledWith("https://leetcode.com/problems/two-sum/");
       expect(canImportSpy).toHaveBeenCalledOnce();
