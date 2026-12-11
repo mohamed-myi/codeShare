@@ -126,7 +126,7 @@ export function InterviewerPanel({
     <div className="flex h-full flex-col" data-testid="interviewer-panel">
       <div className="flex shrink-0 items-center justify-between border-b border-[var(--color-border-subtle)] px-3 py-2">
         <span className="text-xs text-[var(--color-text-secondary)]">{PHASE_LABELS[phase]}</span>
-        {phase !== "wrapped" ? (
+        {phase !== "wrapped" && canToggle ? (
           <button
             type="button"
             data-testid="interviewer-end-button"

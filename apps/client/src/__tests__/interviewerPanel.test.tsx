@@ -95,6 +95,13 @@ describe("InterviewerPanel", () => {
     expect(props.onEndInterview).toHaveBeenCalled();
   });
 
+  it("hides End interview from candidates in interview mode but keeps the chat input", () => {
+    renderPanel({ canToggle: false });
+
+    expect(screen.queryByTestId("interviewer-end-button")).toBeNull();
+    expect(screen.getByTestId("interviewer-input")).toBeDefined();
+  });
+
   it("hides the input after the interview wraps", () => {
     renderPanel({ phase: "wrapped" });
 
