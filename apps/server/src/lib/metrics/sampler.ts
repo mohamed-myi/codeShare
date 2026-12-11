@@ -50,9 +50,20 @@ export function planNextTick(options: TickPlanOptions): TickPlan {
   const currentStartMs = Math.floor(nowMs / intervalMs) * intervalMs;
   const labelMs =
     previousLabelMs === null
-      ? currentStartMs + intervalMs
+      ? firstLabelMs({ nowMs, intervalMs, currentStartMs })
       : Math.max(previousLabelMs + intervalMs, currentStartMs);
   return { labelMs, delayMs: Math.max(0, labelMs + intervalMs / 2 - nowMs) };
+}
+
+// Use the current interval while its middle is ahead, so a restart doesn't skip it.
+function firstLabelMs(options: {
+  nowMs: number;
+  intervalMs: number;
+  currentStartMs: number;
+}): number {
+  const { nowMs, intervalMs, currentStartMs } = options;
+  const isBeforeMiddle = nowMs < currentStartMs + intervalMs / 2;
+  return isBeforeMiddle ? currentStartMs : currentStartMs + intervalMs;
 }
 
 export function createMetricsSampler(options: MetricsSamplerOptions): MetricsSampler {
@@ -144,6 +155,7 @@ export function createMetricsSampler(options: MetricsSamplerOptions): MetricsSam
       scheduleNextTick();
     },
     stop() {
+      // The partial interval since the last tick is dropped on purpose.
       isRunning = false;
       if (timer) {
         clearTimeout(timer);
