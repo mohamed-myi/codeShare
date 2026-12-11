@@ -84,11 +84,30 @@ function retryAfterSeconds(ms: number): number {
   return Math.max(1, Math.ceil(ms / 1000));
 }
 
+export interface MemoryReliabilityStoreOptions {
+  /** Most fixed windows kept at once; the oldest is dropped past this. */
+  maxFixedWindows?: number;
+  /** Expired windows are removed after this many new windows. */
+  sweepEveryInserts?: number;
+}
+
 export class MemoryReliabilityStore implements ReliabilityStore {
   readonly kind = "memory" as const;
 
   private readonly fixedWindows = new Map<string, FixedWindowEntry>();
   private readonly dailyCounters = new Map<string, DailyCounterMap>();
+  private readonly maxFixedWindows: number;
+  private readonly sweepEveryInserts: number;
+  private insertsSinceSweep = 0;
+
+  constructor(options: MemoryReliabilityStoreOptions = {}) {
+    this.maxFixedWindows = Math.max(1, options.maxFixedWindows ?? 50_000);
+    this.sweepEveryInserts = Math.max(1, options.sweepEveryInserts ?? 1_000);
+  }
+
+  fixedWindowCount(): number {
+    return this.fixedWindows.size;
+  }
 
   async consumeFixedWindow(options: FixedWindowLimitOptions): Promise<RateLimitCheckResult> {
     const now = options.now ?? Date.now();
@@ -96,10 +115,7 @@ export class MemoryReliabilityStore implements ReliabilityStore {
     const existing = this.fixedWindows.get(key);
 
     if (!existing || existing.resetAt <= now) {
-      this.fixedWindows.set(key, {
-        count: 1,
-        resetAt: now + options.windowMs,
-      });
+      this.startFixedWindow(key, now + options.windowMs, now);
       return { allowed: true, retryAfterSeconds: 0 };
     }
 
@@ -150,10 +166,35 @@ export class MemoryReliabilityStore implements ReliabilityStore {
   async clear(): Promise<void> {
     this.fixedWindows.clear();
     this.dailyCounters.clear();
+    this.insertsSinceSweep = 0;
   }
 
   async close(): Promise<void> {
     await this.clear();
+  }
+
+  private startFixedWindow(key: string, resetAt: number, now: number): void {
+    // Re-insert so Map order stays oldest first for eviction.
+    this.fixedWindows.delete(key);
+    this.insertsSinceSweep += 1;
+    const isFull = this.fixedWindows.size >= this.maxFixedWindows;
+    if (isFull || this.insertsSinceSweep >= this.sweepEveryInserts) {
+      this.removeExpiredWindows(now);
+    }
+    for (const oldestKey of this.fixedWindows.keys()) {
+      if (this.fixedWindows.size < this.maxFixedWindows) break;
+      this.fixedWindows.delete(oldestKey);
+    }
+    this.fixedWindows.set(key, { count: 1, resetAt });
+  }
+
+  private removeExpiredWindows(now: number): void {
+    this.insertsSinceSweep = 0;
+    for (const [key, entry] of this.fixedWindows) {
+      if (entry.resetAt <= now) {
+        this.fixedWindows.delete(key);
+      }
+    }
   }
 
   private getOrCreateDailyCounters(day: string): DailyCounterMap {
