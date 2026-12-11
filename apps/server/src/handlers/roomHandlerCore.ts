@@ -167,13 +167,14 @@ async function finishJoin(
   roomCode: string,
   outcome: SeatedOutcome,
 ): Promise<void> {
-  if (outcome.kind === "reconnected") {
-    cancelGraceTimer(roomCode, outcome.user.id);
-  }
   if (!context.socket.connected) {
-    // The socket closed during the join, so its disconnect found no user to release.
+    // The socket closed during the join, so its disconnect may have found no user to release.
     await handleDisconnect(context);
     return;
+  }
+  // Only while the socket is open, so a timer from its own disconnect is never cancelled.
+  if (outcome.kind === "reconnected") {
+    cancelGraceTimer(roomCode, outcome.user.id);
   }
 
   await emitJoinedPayload(context, roomCode, outcome);

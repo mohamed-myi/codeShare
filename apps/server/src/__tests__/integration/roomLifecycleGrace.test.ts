@@ -175,30 +175,41 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle grace period: $name", ({
     }
   });
 
-  it("marks a user disconnected when the socket drops while its join is in flight", async () => {
-    let releaseJoin: () => void = () => {};
-    const joinGate = new Promise<void>((resolve) => {
-      releaseJoin = resolve;
-    });
-    let joinStarted = false;
-    const { roomCode, port, serverDisconnects } = await setup({
+  // Holds join attempts at the rate limiter while armed, so a test can drop the socket mid-join.
+  function gatedJoinLimiter() {
+    const gate = { armed: true, started: false, release: () => {} };
+    const limiter: RateLimitConsumer = {
       consume: async (bucket) => {
-        if (bucket === "join-attempt") {
-          joinStarted = true;
-          await joinGate;
+        if (bucket === "join-attempt" && gate.armed) {
+          gate.started = true;
+          await new Promise<void>((resolve) => {
+            gate.release = resolve;
+          });
         }
         return { allowed: true, retryAfterSeconds: 0 };
       },
+    };
+    return { gate, limiter };
+  }
+
+  async function dropDuringJoin(options: {
+    client: ClientSocket;
+    gate: ReturnType<typeof gatedJoinLimiter>["gate"];
+    serverDisconnects: string[];
+    reconnectToken?: string;
+  }) {
+    const socketId = options.client.id;
+    options.client.emit(SocketEvents.USER_JOIN, {
+      displayName: "Alice",
+      reconnectToken: options.reconnectToken,
     });
-    const alice = await connect(port, roomCode);
-    const aliceSocketId = alice.id;
+    await vi.waitFor(() => expect(options.gate.started).toBe(true));
+    options.client.disconnect();
+    await vi.waitFor(() => expect(options.serverDisconnects).toContain(socketId));
+    options.gate.release();
+  }
 
-    alice.emit(SocketEvents.USER_JOIN, { displayName: "Alice" });
-    await vi.waitFor(() => expect(joinStarted).toBe(true));
-    alice.disconnect();
-    await vi.waitFor(() => expect(serverDisconnects).toContain(aliceSocketId));
-    releaseJoin();
-
+  async function expectReleasedAndExpiring(roomCode: string) {
     await vi.waitFor(async () => {
       const user = (await store.get(roomCode))?.users[0];
       expect(user?.connected).toBe(false);
@@ -208,6 +219,36 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle grace period: $name", ({
 
     await vi.advanceTimersByTimeAsync(GRACE_MS + 50);
     await vi.waitFor(async () => expect(await store.get(roomCode)).toBeUndefined());
+  }
+
+  it("marks a new user disconnected when the socket drops while its join is in flight", async () => {
+    const { gate, limiter } = gatedJoinLimiter();
+    const { roomCode, port, serverDisconnects } = await setup(limiter);
+    const alice = await connect(port, roomCode);
+
+    await dropDuringJoin({ client: alice, gate, serverDisconnects });
+
+    await expectReleasedAndExpiring(roomCode);
+  });
+
+  it("keeps the grace timer when the socket drops while its reconnect is in flight", async () => {
+    const { gate, limiter } = gatedJoinLimiter();
+    gate.armed = false;
+    const { roomCode, port, serverDisconnects } = await setup(limiter);
+    const alice = await connect(port, roomCode);
+    const aliceJoined = await joinedPayload(alice, "Alice");
+    await disconnectAndWait(roomCode, alice, aliceJoined.userId);
+    gate.armed = true;
+    const returning = await connect(port, roomCode);
+
+    await dropDuringJoin({
+      client: returning,
+      gate,
+      serverDisconnects,
+      reconnectToken: aliceJoined.reconnectToken,
+    });
+
+    await expectReleasedAndExpiring(roomCode);
   });
 });
 
