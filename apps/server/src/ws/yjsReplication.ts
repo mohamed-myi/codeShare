@@ -8,6 +8,15 @@ export interface ReplicationHost {
 
 export type FlushMode = "if_dirty" | "always";
 
+/** A flush rejects with this when the merged doc is over the size limit. */
+export class DocTooLargeError extends Error {
+  override readonly name = "DocTooLargeError";
+
+  constructor(readonly sizeBytes: number) {
+    super("Yjs document is over the size limit");
+  }
+}
+
 export interface ReplicationInspection {
   readonly rooms: number;
   readonly listeners: number;

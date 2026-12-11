@@ -4,7 +4,7 @@ import { roomCodeLogFields } from "../lib/logger.js";
 import { redisErrorLogFields } from "../lib/redis/clients.js";
 import type { SnapshotRecord, YjsSnapshotStore } from "../lib/redis/yjsSnapshotStore.js";
 import type { RoomReplica } from "./yjsRedisRoom.js";
-import type { FlushMode } from "./yjsReplication.js";
+import { DocTooLargeError, type FlushMode } from "./yjsReplication.js";
 import { SNAPSHOT_ORIGIN } from "./yjsSharedDoc.js";
 
 const MAX_SAVE_ATTEMPTS = 5;
@@ -31,15 +31,6 @@ export class SnapshotTooLargeError extends Error {
 
 export class SnapshotConflictError extends Error {
   override readonly name = "SnapshotConflictError";
-}
-
-/** The merged doc is over the size limit, so it can't be saved. */
-export class DocTooLargeError extends Error {
-  override readonly name = "DocTooLargeError";
-
-  constructor(readonly sizeBytes: number) {
-    super("Yjs document is over the size limit");
-  }
 }
 
 /** Debounced saves of each room's full state, merged with the stored snapshot. */

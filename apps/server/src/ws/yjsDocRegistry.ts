@@ -3,7 +3,12 @@ import type { WebSocket } from "ws";
 import { roomCodeLogFields } from "../lib/logger.js";
 import { redisErrorLogFields } from "../lib/redis/clients.js";
 import { type DocLease, DocUnavailableError } from "./roomDocs.js";
-import type { CreateReplication, DocReplication, ReplicationInspection } from "./yjsReplication.js";
+import {
+  type CreateReplication,
+  type DocReplication,
+  DocTooLargeError,
+  type ReplicationInspection,
+} from "./yjsReplication.js";
 import { closeConn, type SharedDocEvents, WSSharedDoc } from "./yjsSharedDoc.js";
 
 const wsReadyStateOpen = 1;
@@ -34,7 +39,11 @@ interface DocEntry {
   ready: Promise<void>;
   leases: number;
   idleTimer: NodeJS.Timeout | undefined;
+  /** Idle saves rejected because the doc is over the size limit. */
+  oversizedSaves: number;
 }
+
+const MAX_OVERSIZED_IDLE_SAVES = 3;
 
 /** The room docs this instance serves, loaded on demand and freed when idle or destroyed. */
 export class YjsDocRegistry {
@@ -162,7 +171,13 @@ export class YjsDocRegistry {
 
   private openEntry(roomCode: string): DocEntry {
     const doc = new WSSharedDoc(roomCode, this.docEvents);
-    const entry: DocEntry = { doc, ready: Promise.resolve(), leases: 0, idleTimer: undefined };
+    const entry: DocEntry = {
+      doc,
+      ready: Promise.resolve(),
+      leases: 0,
+      idleTimer: undefined,
+      oversizedSaves: 0,
+    };
     entry.ready = this.replication.attach(doc).catch((error: unknown) => {
       this.logger.warn(
         {
@@ -212,11 +227,31 @@ export class YjsDocRegistry {
     try {
       // Always write, so an expired snapshot is recreated before the doc is freed.
       await this.replication.flush(entry.doc, "always");
-    } catch {
+    } catch (error) {
+      if (this.shouldDropOversized(entry, error)) {
+        if (this.isIdle(entry)) this.teardown(entry);
+        return;
+      }
       this.scheduleIdleCheck(entry);
       return;
     }
     if (this.isIdle(entry)) this.teardown(entry);
+  }
+
+  /** An idle doc that can never be saved would pin memory, so it's freed after a few tries. */
+  private shouldDropOversized(entry: DocEntry, error: unknown): boolean {
+    if (!(error instanceof DocTooLargeError)) return false;
+    entry.oversizedSaves += 1;
+    if (entry.oversizedSaves < MAX_OVERSIZED_IDLE_SAVES) return false;
+    this.logger.error(
+      {
+        event: "yjs_oversized_doc_dropped",
+        ...roomCodeLogFields(entry.doc.name),
+        size_bytes: error.sizeBytes,
+      },
+      "Freed an idle Yjs doc over the size limit; its unsaved edits are lost",
+    );
+    return true;
   }
 
   private dropDoc(roomCode: string): void {
