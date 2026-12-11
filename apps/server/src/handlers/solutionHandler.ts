@@ -5,13 +5,10 @@ import type { Server, Socket } from "socket.io";
 import { emitMessageEvent } from "../lib/errorEmitter.js";
 import { handlerLogContext } from "../lib/handlerContext.js";
 import type { Room } from "../models/Room.js";
-
-interface RoomLookup {
-  getRoom(roomCode: string): Room | undefined;
-}
+import type { RoomStore } from "../models/RoomStore.js";
 
 export interface SolutionHandlerDeps {
-  roomLookup: RoomLookup;
+  roomStore: RoomStore;
   findProblem: (problemId: string) => Promise<Problem | null>;
 }
 
@@ -28,10 +25,13 @@ export function registerSolutionHandler(
 ): void {
   socket.on(SocketEvents.SOLUTION_REVEAL, async () => {
     const roomCode = socket.data.roomCode as string;
-    const room = deps.roomLookup.getRoom(roomCode);
-    if (!room) return;
+    let room: Room | undefined;
 
     try {
+      // A read-only snapshot. The reveal changes no room state.
+      room = await deps.roomStore.get(roomCode);
+      if (!room) return;
+
       if (room.mode !== "interview") {
         logger.info({
           event: "solution_reveal_rejected",
@@ -57,6 +57,22 @@ export function registerSolutionHandler(
       }
 
       const problem = await deps.findProblem(room.problemId);
+      const current = await deps.roomStore.get(roomCode);
+      if (current?.problemId !== room.problemId) {
+        logger.info({
+          event: "solution_reveal_rejected",
+          ...handlerLogContext(roomCode, socket),
+          problem_id: room.problemId,
+          reason: "problem_changed",
+        });
+        emitMessageEvent(
+          { socket },
+          SocketEvents.HINT_ERROR,
+          "The problem changed. Reveal the solution again.",
+        );
+        return;
+      }
+
       if (!problem) {
         logger.warn({
           event: "solution_reveal_rejected",
@@ -94,6 +110,7 @@ export function registerSolutionHandler(
 
       io.to(roomCode).emit(SocketEvents.SOLUTION_REVEALED, {
         solution: problem.solution,
+        problemId: room.problemId,
       });
     } catch (err) {
       logger.error(
@@ -101,7 +118,7 @@ export function registerSolutionHandler(
           event: "solution_reveal_failed",
           err,
           ...handlerLogContext(roomCode, socket),
-          problem_id: room.problemId,
+          problem_id: room?.problemId ?? null,
         },
         "Failed to reveal solution",
       );

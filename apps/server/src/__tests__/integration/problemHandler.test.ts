@@ -6,9 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { createLogger } from "../../lib/logger.js";
 import { globalCounters } from "../../lib/rateLimitCounters.js";
+import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
 import type { Room } from "../../models/Room.js";
 import { roomManager } from "../../models/RoomManager.js";
 import { setupSocketIO } from "../../ws/socketio.js";
+import { wrapStoreForPurity } from "../helpers/frozenStoreHelper.js";
 import { createTestClient, createTestServer, waitForEvent } from "../helpers/socketTestHelper.js";
 
 const VALID_UUID = "00000000-0000-4000-8000-000000000001";
@@ -131,7 +133,10 @@ describe("Problem handler", () => {
     const server = await createTestServer();
     cleanup = server.cleanup;
 
-    setupSocketIO(server.io, logger, { getDoc });
+    setupSocketIO(server.io, logger, {
+      getDoc,
+      roomStore: wrapStoreForPurity(new MemoryRoomStore()),
+    });
 
     return { server, room, doc };
   }
@@ -150,7 +155,11 @@ describe("Problem handler", () => {
     const server = await createTestServer();
     cleanup = server.cleanup;
 
-    setupSocketIO(server.io, logger, { getDoc, rateLimits });
+    setupSocketIO(server.io, logger, {
+      getDoc,
+      rateLimits,
+      roomStore: wrapStoreForPurity(new MemoryRoomStore()),
+    });
 
     return { server, room, doc };
   }
@@ -167,6 +176,7 @@ describe("Problem handler", () => {
 
     setupSocketIO(server.io, logger, {
       getDoc,
+      roomStore: wrapStoreForPurity(new MemoryRoomStore()),
       ...options,
     });
 
@@ -744,7 +754,8 @@ describe("Problem handler", () => {
 
       expect(aliceStatuses[1]?.message).toBe("Imported problem could not be loaded.");
       expect(bobStatuses[1]?.message).toBe("Imported problem could not be loaded.");
-      expect(room.importsUsed).toBe(0);
+      // The scrape ran, so the room import slot stays used.
+      expect(room.importsUsed).toBe(1);
       expect(recordImportSpy).not.toHaveBeenCalled();
     });
 
@@ -950,7 +961,8 @@ describe("Problem handler", () => {
       await vi.waitFor(() => expect(statuses.at(-1)?.status).toBe("failed"));
       expect(statuses.at(-1)?.message).toBe(BLOCKED_MESSAGE);
       expect(room.problemId).toBe(CURRENT_PROBLEM_ID);
-      expect(room.importsUsed).toBe(0);
+      // The scrape ran, so the room import slot stays used.
+      expect(room.importsUsed).toBe(1);
       expect(room.hintStreamClaim).toBe(claim);
       expect(room.startHintStream({ problemId: CURRENT_PROBLEM_ID, llmCallLimit: 15 })).toEqual({
         ok: false,

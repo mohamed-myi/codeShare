@@ -397,7 +397,7 @@ function registerSocketHandlers(
   });
 
   if (deps?.getDoc) {
-    registerProblemHandler(io, socket, logger, roomManager, deps.getDoc, {
+    registerProblemHandler(io, socket, logger, config.roomStore, deps.getDoc, {
       ipRateLimiter: config.ipRateLimiter,
       importsPerHour: config.importsPerHour,
       enableProblemImport: deps.enableProblemImport ?? true,
@@ -408,7 +408,7 @@ function registerSocketHandlers(
     });
   }
 
-  registerTestcaseHandler(io, socket, logger, roomManager, (problemId, language) =>
+  registerTestcaseHandler(io, socket, logger, config.roomStore, (problemId, language) =>
     boilerplateRepository.findByProblemAndLanguage(problemId, language),
   );
   registerHintHandler(io, socket, logger, {
@@ -435,7 +435,7 @@ function registerSocketHandlers(
     findProblem: (problemId) => problemRepository.findById(problemId),
   });
   registerSolutionHandler(io, socket, logger, {
-    roomLookup: roomManager,
+    roomStore: config.roomStore,
     findProblem: (problemId) => problemRepository.findById(problemId),
   });
 
@@ -460,7 +460,7 @@ function registerSocketHandlers(
   }
 
   registerExecutionHandler(io, socket, logger, {
-    roomLookup: roomManager,
+    roomStore: config.roomStore,
     getDoc: deps.getDoc,
     judge0Client: deps.judge0Client,
     dailyLimit: deps.dailyLimit ?? 100,

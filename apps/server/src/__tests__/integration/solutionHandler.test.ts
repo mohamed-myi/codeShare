@@ -3,8 +3,10 @@ import { SocketEvents } from "@codeshare/shared";
 import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLogger } from "../../lib/logger.js";
+import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
 import { roomManager } from "../../models/RoomManager.js";
 import { setupSocketIO } from "../../ws/socketio.js";
+import { wrapStoreForPurity } from "../helpers/frozenStoreHelper.js";
 import { createTestClient, createTestServer, waitForEvent } from "../helpers/socketTestHelper.js";
 
 const VALID_UUID = "00000000-0000-4000-8000-000000000001";
@@ -82,7 +84,7 @@ describe("Solution handler", () => {
 
     const server = await createTestServer();
     cleanup = server.cleanup;
-    setupSocketIO(server.io, logger);
+    setupSocketIO(server.io, logger, { roomStore: wrapStoreForPurity(new MemoryRoomStore()) });
 
     // Interviewer joins first (gets role=interviewer)
     const interviewer = createTestClient(server.port, room.roomCode);
@@ -113,7 +115,7 @@ describe("Solution handler", () => {
 
     const server = await createTestServer();
     cleanup = server.cleanup;
-    setupSocketIO(server.io, logger);
+    setupSocketIO(server.io, logger, { roomStore: wrapStoreForPurity(new MemoryRoomStore()) });
 
     const interviewer = createTestClient(server.port, room.roomCode);
     clients.push(interviewer);
@@ -145,6 +147,39 @@ describe("Solution handler", () => {
 
     expect(iPayload.solution).toBe("Use a hash map to store complements");
     expect(cPayload.solution).toBe("Use a hash map to store complements");
+  });
+
+  it("names the problem the revealed solution belongs to", async () => {
+    const { room, interviewer } = await setupSingleUser();
+    room.problemId = VALID_UUID;
+    mockFindProblemById.mockResolvedValue(mockProblem);
+
+    const revealed = waitForEvent(interviewer, SocketEvents.SOLUTION_REVEALED);
+    interviewer.emit(SocketEvents.SOLUTION_REVEAL);
+
+    expect(await revealed).toEqual({ solution: mockProblem.solution, problemId: VALID_UUID });
+  });
+
+  it("rejects a reveal when the problem changes during the lookup", async () => {
+    const { room, interviewer } = await setupSingleUser();
+    room.problemId = VALID_UUID;
+    let finishLookup: (problem: Problem) => void = () => {};
+    mockFindProblemById.mockReturnValue(
+      new Promise<Problem>((resolve) => {
+        finishLookup = resolve;
+      }),
+    );
+    const revealed = vi.fn();
+    interviewer.on(SocketEvents.SOLUTION_REVEALED, revealed);
+    const error = waitForEvent<{ message: string }>(interviewer, SocketEvents.HINT_ERROR);
+
+    interviewer.emit(SocketEvents.SOLUTION_REVEAL);
+    await vi.waitFor(() => expect(mockFindProblemById).toHaveBeenCalled());
+    room.problemId = "00000000-0000-4000-8000-000000000002";
+    finishLookup(mockProblem);
+
+    expect((await error).message).toBe("The problem changed. Reveal the solution again.");
+    expect(revealed).not.toHaveBeenCalled();
   });
 
   it("rejects solution reveal when no problem selected", async () => {
@@ -182,7 +217,7 @@ describe("Solution handler", () => {
 
     const server = await createTestServer();
     cleanup = server.cleanup;
-    setupSocketIO(server.io, logger);
+    setupSocketIO(server.io, logger, { roomStore: wrapStoreForPurity(new MemoryRoomStore()) });
 
     const client = createTestClient(server.port, room.roomCode);
     clients.push(client);

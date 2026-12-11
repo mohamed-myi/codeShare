@@ -304,11 +304,14 @@ export class Room {
     this.hintHistory = [];
     this.pendingHintRequest = null;
     this.customTestCases = [];
-    // Callers check canSwitchProblem() in the same tick, so a claim here is stale.
-    // Its late finish must not touch the new problem's counts.
+    // Callers check canSwitchProblem() in the same mutator, so any claim here is stale.
+    // Its late finish must not touch the new problem's state.
     this.hintStreaming = false;
     this.hintStreamStartedAt = null;
     this.hintStreamClaim = null;
+    this.executionInProgress = false;
+    this.executionStartedAt = null;
+    this.executionClaim = null;
     this.lastActivityAt = new Date();
   }
 
@@ -338,7 +341,8 @@ export class Room {
       customTestCases: this.customTestCases,
       submissionsUsed: this.submissionsUsed,
       submissionLimit: this.submissionLimit,
-      executionInProgress: this.executionInProgress,
+      // Stale-aware, so a flag left by a failed release doesn't lock clients.
+      executionInProgress: this.isExecutionActive(),
       interviewerEnabled: this.interviewerEnabled,
       createdAt: this.createdAt.toISOString(),
       lastActivityAt: this.lastActivityAt.toISOString(),

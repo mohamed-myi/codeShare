@@ -14,8 +14,10 @@ import * as Y from "yjs";
 import type { RateLimitConsumer } from "../../lib/ipRateLimiter.js";
 import { createLogger } from "../../lib/logger.js";
 import { globalCounters } from "../../lib/rateLimitCounters.js";
+import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
 import { roomManager } from "../../models/RoomManager.js";
 import { setupSocketIO } from "../../ws/socketio.js";
+import { wrapStoreForPurity } from "../helpers/frozenStoreHelper.js";
 import { createTestClient, createTestServer, waitForEvent } from "../helpers/socketTestHelper.js";
 
 const VALID_UUID = "00000000-0000-4000-8000-000000000001";
@@ -218,6 +220,7 @@ describe("Execution handler", () => {
 
     setupSocketIO(server.io, logger, {
       getDoc,
+      roomStore: wrapStoreForPurity(new MemoryRoomStore()),
       judge0Client: { submit: mockSubmit },
       dailyLimit: opts?.dailyLimit ?? 100,
       ipRateLimiter: opts?.ipRateLimiter,
@@ -449,6 +452,7 @@ describe("Execution handler", () => {
 
       setupSocketIO(server.io, logger, {
         getDoc,
+        roomStore: wrapStoreForPurity(new MemoryRoomStore()),
         judge0Client: { submit: mockSubmit },
         dailyLimit: 100,
         maxCodeBytes: 32,
@@ -982,7 +986,7 @@ describe("Execution handler", () => {
       expect(room.submissionsUsed).toBe(2);
     });
 
-    it("a late finish sends its result but doesn't clear the newer claim", async () => {
+    it("a late finish sends its requester an error and doesn't clear the newer claim", async () => {
       const { server, room } = await setup();
       room.problemId = VALID_UUID;
       let finishSubmit!: () => void;
@@ -1001,10 +1005,16 @@ describe("Execution handler", () => {
       alice.emit(SocketEvents.CODE_RUN);
       await vi.waitFor(() => expect(mockSubmit).toHaveBeenCalled());
       const newer = room.startExecution();
-      const result = waitForEvent<RunResult>(alice, SocketEvents.EXECUTION_RESULT);
+      const onResult = vi.fn();
+      alice.on(SocketEvents.EXECUTION_RESULT, onResult);
+      const error = waitForEvent<ExecutionError>(alice, SocketEvents.EXECUTION_ERROR);
       finishSubmit();
 
-      expect((await result).type).toBe("run");
+      expect(await error).toEqual({
+        errorType: ExecutionErrorType.API_ERROR,
+        message: "Execution was cancelled because another run started.",
+      });
+      expect(onResult).not.toHaveBeenCalled();
       await vi.waitFor(() => expect(hasLog("execution_claim_lost")).toBe(true));
       expect(room.executionInProgress).toBe(true);
       expect(room.executionClaim).toBe(newer);

@@ -67,6 +67,14 @@ describe("Room lock flags", () => {
       expect(room.isExecutionActive()).toBe(false);
     });
 
+    it("syncs a fresh flag as running and a stale flag as not running", () => {
+      room.startExecution();
+      expect(room.toSyncPayload().executionInProgress).toBe(true);
+
+      vi.advanceTimersByTime(EXECUTION_STALE_MS + 1);
+      expect(room.toSyncPayload().executionInProgress).toBe(false);
+    });
+
     it("still blocks when the flag has no start time", () => {
       room.executionInProgress = true;
       vi.advanceTimersByTime(EXECUTION_STALE_MS * 10);
@@ -155,6 +163,20 @@ describe("Room lock flags", () => {
       limited.finishExecution(first, { refundSubmission: true });
       limited.finishExecution(second);
       expect(limited.submissionsUsed).toBe(2);
+    });
+
+    it("switching problems drops a stale run claim so its late finish changes nothing", () => {
+      const stale = room.startExecution();
+      vi.advanceTimersByTime(EXECUTION_STALE_MS + 1);
+      expect(room.canSwitchProblem().allowed).toBe(true);
+
+      room.switchProblem("problem-2", 2);
+
+      expect(room.executionInProgress).toBe(false);
+      expect(room.executionStartedAt).toBeNull();
+      expect(room.executionClaim).toBeNull();
+      expect(room.finishExecution(stale, { refundSubmission: true })).toBe(false);
+      expect(room.submissionsUsed).toBe(1);
     });
   });
 

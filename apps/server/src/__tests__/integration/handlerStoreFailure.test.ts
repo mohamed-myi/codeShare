@@ -1,0 +1,361 @@
+import type { ProblemDetail, RoomMode, RunResult } from "@codeshare/shared";
+import { ExecutionErrorType, SocketEvents } from "@codeshare/shared";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { globalCounters } from "../../lib/rateLimitCounters.js";
+import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
+import type { Room } from "../../models/Room.js";
+import type { RoomStore } from "../../models/RoomStore.js";
+import { waitForEvent } from "../helpers/socketTestHelper.js";
+import {
+  collect,
+  createDeferred,
+  createGatedIpLimiter,
+  createHeldJudge0,
+  createStoreFixture,
+  LEETCODE_URL,
+  makeBoilerplate,
+  makeProblem,
+  makeProblemDetail,
+  makeVisibleCase,
+  NEW_PROBLEM_ID,
+  OLD_PROBLEM_ID,
+  type StoreFixture,
+} from "../helpers/storeHandlerFixture.js";
+
+const mockGetById = vi.hoisted(() => vi.fn());
+const mockFindBoilerplate = vi.hoisted(() => vi.fn());
+const mockFindProblem = vi.hoisted(() => vi.fn());
+const mockFindVisible = vi.hoisted(() => vi.fn());
+
+vi.mock("../../services/ProblemService.js", () => ({ problemService: { getById: mockGetById } }));
+
+vi.mock("@codeshare/db", () => ({
+  testCaseRepository: { findVisible: mockFindVisible, findByProblemId: mockFindVisible },
+  boilerplateRepository: { findByProblemAndLanguage: mockFindBoilerplate },
+  problemRepository: { findById: mockFindProblem, findAll: vi.fn().mockResolvedValue([]) },
+  hintRepository: { findByProblemId: vi.fn().mockResolvedValue([]) },
+}));
+
+interface StoreFailures {
+  get?: boolean;
+  // 1-based numbers of the update calls that reject.
+  updateCalls?: number[];
+}
+
+/** Store whose reads or chosen updates reject, like a shared store during an outage. */
+function failingStore(inner: RoomStore, failures: StoreFailures): RoomStore {
+  let updates = 0;
+  return {
+    create: (mode) => inner.create(mode),
+    async get(code) {
+      if (failures.get) throw new Error("store unavailable");
+      return inner.get(code);
+    },
+    async update<T>(code: string, mutate: (room: Room) => T) {
+      updates += 1;
+      if (failures.updateCalls?.includes(updates)) throw new Error("store unavailable");
+      return inner.update(code, mutate);
+    },
+    destroy: (code) => inner.destroy(code),
+    count: () => inner.count(),
+  };
+}
+
+interface FailureCase {
+  name: string;
+  send: [string, unknown?];
+  reply: string;
+  expected: Record<string, unknown>;
+}
+
+const RUN_UNAVAILABLE = {
+  errorType: ExecutionErrorType.API_ERROR,
+  message: "Code execution is unavailable right now. Try again shortly.",
+};
+
+const REQUESTS: FailureCase[] = [
+  {
+    name: "run",
+    send: [SocketEvents.CODE_RUN],
+    reply: SocketEvents.EXECUTION_ERROR,
+    expected: RUN_UNAVAILABLE,
+  },
+  {
+    name: "problem select",
+    send: [SocketEvents.PROBLEM_SELECT, { problemId: NEW_PROBLEM_ID }],
+    reply: SocketEvents.PROBLEM_ERROR,
+    expected: { message: "Failed to load problem. Please try again." },
+  },
+  {
+    name: "problem import",
+    send: [SocketEvents.PROBLEM_IMPORT, { leetcodeUrl: LEETCODE_URL }],
+    reply: SocketEvents.PROBLEM_IMPORT_STATUS,
+    expected: {
+      status: "failed",
+      message: "Problem import is unavailable right now. Try again shortly.",
+    },
+  },
+  {
+    name: "custom test case add",
+    send: [SocketEvents.TESTCASE_ADD, { input: { nums: [1], target: 1 }, expectedOutput: [0] }],
+    reply: SocketEvents.TESTCASE_ERROR,
+    expected: { message: "Failed to add test case. Please try again." },
+  },
+];
+
+describe("handlers when the room store fails", () => {
+  let fixture: StoreFixture | undefined;
+  const importProblem = vi.fn();
+
+  beforeEach(async () => {
+    await globalCounters.reset();
+    for (const mock of [mockGetById, mockFindBoilerplate, mockFindProblem, mockFindVisible]) {
+      mock.mockReset();
+    }
+    importProblem.mockReset();
+    importProblem.mockResolvedValue({ id: NEW_PROBLEM_ID, sourceUrl: LEETCODE_URL });
+    mockGetById.mockResolvedValue(makeProblemDetail(NEW_PROBLEM_ID));
+    mockFindBoilerplate.mockImplementation(async (id: string) => makeBoilerplate(id));
+    mockFindProblem.mockImplementation(async (id: string) => makeProblem(id));
+    mockFindVisible.mockImplementation(async (id: string) => [makeVisibleCase(id)]);
+  });
+
+  afterEach(async () => {
+    await fixture?.cleanup();
+    fixture = undefined;
+  });
+
+  async function setup(options: {
+    failures: StoreFailures;
+    mode?: RoomMode;
+    deps?: Parameters<typeof createStoreFixture>[0]["deps"];
+  }) {
+    const inner = new MemoryRoomStore({ cloneOnRead: true });
+    fixture = await createStoreFixture({
+      store: failingStore(inner, options.failures),
+      createWith: inner,
+      mode: options.mode,
+      deps: { enableProblemImport: true, importProblem, ...options.deps },
+    });
+    const client = await fixture.join(options.mode === "interview" ? "Interviewer" : "Alice");
+    await fixture.setRoom((room) => {
+      room.problemId = OLD_PROBLEM_ID;
+    });
+    return { f: fixture, client };
+  }
+
+  it.each(REQUESTS)("answers a $name with an error when the store read fails", async (request) => {
+    const { client: alice } = await setup({
+      failures: { get: true },
+      deps: { judge0Client: createHeldJudge0() },
+    });
+
+    const reply = waitForEvent(alice, request.reply);
+    alice.emit(...request.send);
+
+    expect(await reply).toEqual(request.expected);
+  });
+
+  it.each(
+    REQUESTS.filter((request) => request.name !== "problem import"),
+  )("answers a $name with an error when the store write fails", async (request) => {
+    const judge0 = createHeldJudge0();
+    const { client: alice } = await setup({
+      failures: { updateCalls: [1] },
+      deps: { judge0Client: judge0 },
+    });
+    const started = collect(alice, SocketEvents.EXECUTION_STARTED);
+
+    const reply = waitForEvent(alice, request.reply);
+    alice.emit(...request.send);
+
+    expect(await reply).toEqual(request.expected);
+    expect(started).toEqual([]);
+    expect(judge0.submit).not.toHaveBeenCalled();
+  });
+
+  it("answers an import with no scrape or quota when the room slot write fails", async () => {
+    const { f, client: alice } = await setup({ failures: { updateCalls: [1] } });
+    const failed = waitForEvent(alice, SocketEvents.PROBLEM_IMPORT_STATUS);
+
+    alice.emit(SocketEvents.PROBLEM_IMPORT, { leetcodeUrl: LEETCODE_URL });
+
+    expect(await failed).toEqual({
+      status: "failed",
+      message: "Problem import is unavailable right now. Try again shortly.",
+    });
+    expect(importProblem).not.toHaveBeenCalled();
+    expect((await globalCounters.getStore().getUsageSnapshot()).imports).toBe(0);
+    expect(f.room().importsUsed).toBe(0);
+  });
+
+  it("fails an import for the room and keeps its quota when the switch write fails", async () => {
+    const { f, client: alice } = await setup({ failures: { updateCalls: [2] } });
+    const statuses = collect<{ status: string; message?: string }>(
+      alice,
+      SocketEvents.PROBLEM_IMPORT_STATUS,
+    );
+
+    alice.emit(SocketEvents.PROBLEM_IMPORT, { leetcodeUrl: LEETCODE_URL });
+
+    await vi.waitFor(() => expect(statuses.at(-1)?.status).toBe("failed"));
+    expect(statuses.at(-1)?.message).toBe("Failed to load the imported problem. Please try again.");
+    expect((await globalCounters.getStore().getUsageSnapshot()).imports).toBe(1);
+    expect(f.room().problemId).toBe(OLD_PROBLEM_ID);
+  });
+
+  it("sends a failed claim renewal to the whole room so nobody stays locked", async () => {
+    const judge0 = createHeldJudge0();
+    const { f, client: alice } = await setup({
+      failures: { updateCalls: [2] },
+      deps: { judge0Client: judge0 },
+    });
+    const bob = await f.join("Bob");
+    const errors = [alice, bob].map((client) => waitForEvent(client, SocketEvents.EXECUTION_ERROR));
+
+    alice.emit(SocketEvents.CODE_RUN);
+
+    expect(await Promise.all(errors)).toEqual([RUN_UNAVAILABLE, RUN_UNAVAILABLE]);
+    expect(judge0.submit).not.toHaveBeenCalled();
+  });
+
+  it("still sends the run result when the store rejects the finish", async () => {
+    const judge0 = createHeldJudge0();
+    const { f, client: alice } = await setup({
+      failures: { updateCalls: [3] },
+      deps: { judge0Client: judge0 },
+    });
+
+    alice.emit(SocketEvents.CODE_RUN);
+    await vi.waitFor(() => expect(judge0.submit).toHaveBeenCalled());
+    const result = waitForEvent<RunResult>(alice, SocketEvents.EXECUTION_RESULT);
+    judge0.releaseAll();
+
+    expect((await result).type).toBe("run");
+    // The claim stays until it goes stale.
+    expect(f.room().executionClaim).not.toBeNull();
+  });
+
+  it("answers a solution reveal with an error when the store read fails", async () => {
+    const { client: interviewer } = await setup({ failures: { get: true }, mode: "interview" });
+
+    const reply = waitForEvent(interviewer, SocketEvents.HINT_ERROR);
+    interviewer.emit(SocketEvents.SOLUTION_REVEAL);
+
+    expect(await reply).toEqual({ message: "Failed to reveal solution. Please try again." });
+  });
+});
+
+describe("handlers when the room is destroyed during a request", () => {
+  let fixture: StoreFixture | undefined;
+
+  beforeEach(async () => {
+    await globalCounters.reset();
+    mockGetById.mockReset();
+    mockFindBoilerplate.mockReset();
+  });
+
+  afterEach(async () => {
+    await fixture?.cleanup();
+    fixture = undefined;
+  });
+
+  async function setup(deps: Parameters<typeof createStoreFixture>[0]["deps"] = {}) {
+    const f = await createStoreFixture({ store: new MemoryRoomStore({ cloneOnRead: true }), deps });
+    fixture = f;
+    const alice = await f.join("Alice");
+    await f.setRoom((room) => {
+      room.problemId = OLD_PROBLEM_ID;
+    });
+    return { f, alice };
+  }
+
+  it("answers a run with an error when the room goes before the claim", async () => {
+    const ip = createGatedIpLimiter("judge0-exec");
+    const judge0 = createHeldJudge0();
+    const { f, alice } = await setup({ judge0Client: judge0, ipRateLimiter: ip.limiter });
+
+    alice.emit(SocketEvents.CODE_RUN);
+    await vi.waitFor(() => expect(ip.gatedCalls()).toBe(1));
+    const error = waitForEvent(alice, SocketEvents.EXECUTION_ERROR);
+    await f.destroyRoom();
+    ip.open();
+
+    expect(await error).toEqual({
+      errorType: ExecutionErrorType.API_ERROR,
+      message: "Room not found.",
+    });
+    expect(judge0.submit).not.toHaveBeenCalled();
+  });
+
+  it("answers a select with an error when the room goes during the lookup", async () => {
+    const lookup = createDeferred<ProblemDetail>();
+    mockGetById.mockReturnValue(lookup.promise);
+    const { f, alice } = await setup();
+
+    alice.emit(SocketEvents.PROBLEM_SELECT, { problemId: NEW_PROBLEM_ID });
+    await vi.waitFor(() => expect(mockGetById).toHaveBeenCalled());
+    const error = waitForEvent(alice, SocketEvents.PROBLEM_ERROR);
+    await f.destroyRoom();
+    lookup.resolve(makeProblemDetail(NEW_PROBLEM_ID));
+
+    expect(await error).toEqual({ message: "Room not found." });
+  });
+
+  it("keeps an import's daily quota when the room goes during the scrape", async () => {
+    const imported = createDeferred<{ id: string; sourceUrl: string | null }>();
+    const importProblem = vi.fn(() => imported.promise);
+    mockGetById.mockResolvedValue(makeProblemDetail(NEW_PROBLEM_ID));
+    const { f, alice } = await setup({ enableProblemImport: true, importProblem });
+
+    alice.emit(SocketEvents.PROBLEM_IMPORT, { leetcodeUrl: LEETCODE_URL });
+    await vi.waitFor(() => expect(importProblem).toHaveBeenCalled());
+    const failed = waitForEvent<{ status: string }>(alice, SocketEvents.PROBLEM_IMPORT_STATUS, {
+      accept: (payload) => payload.status === "failed",
+    });
+    await f.destroyRoom();
+    imported.resolve({ id: NEW_PROBLEM_ID, sourceUrl: LEETCODE_URL });
+
+    expect(await failed).toEqual({ status: "failed", message: "Room not found." });
+    expect((await globalCounters.getStore().getUsageSnapshot()).imports).toBe(1);
+  });
+
+  it("rejects an import with no scrape or quota when the room goes before the scrape", async () => {
+    const ip = createGatedIpLimiter("problem-import");
+    const importProblem = vi.fn();
+    const { f, alice } = await setup({
+      enableProblemImport: true,
+      importProblem,
+      ipRateLimiter: ip.limiter,
+    });
+
+    alice.emit(SocketEvents.PROBLEM_IMPORT, { leetcodeUrl: LEETCODE_URL });
+    await vi.waitFor(() => expect(ip.gatedCalls()).toBe(1));
+    const failed = waitForEvent<{ status: string }>(alice, SocketEvents.PROBLEM_IMPORT_STATUS, {
+      accept: (payload) => payload.status === "failed",
+    });
+    await f.destroyRoom();
+    ip.open();
+
+    expect(await failed).toEqual({ status: "failed", message: "Room not found." });
+    expect(importProblem).not.toHaveBeenCalled();
+    expect((await globalCounters.getStore().getUsageSnapshot()).imports).toBe(0);
+  });
+
+  it("answers a custom test case add with an error when the room goes during the lookup", async () => {
+    const lookup = createDeferred<void>();
+    mockFindBoilerplate.mockImplementation(async (id: string) => {
+      await lookup.promise;
+      return makeBoilerplate(id);
+    });
+    const { f, alice } = await setup();
+
+    alice.emit(SocketEvents.TESTCASE_ADD, { input: { nums: [1], target: 1 }, expectedOutput: [0] });
+    await vi.waitFor(() => expect(mockFindBoilerplate).toHaveBeenCalled());
+    const error = waitForEvent(alice, SocketEvents.TESTCASE_ERROR);
+    await f.destroyRoom();
+    lookup.resolve();
+
+    expect(await error).toEqual({ message: "Room not found." });
+  });
+});
