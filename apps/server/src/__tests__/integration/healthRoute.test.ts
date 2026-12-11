@@ -261,4 +261,27 @@ describe("GET /api/health (extended)", () => {
     expect(body).toMatchObject({ status: "degraded", roomCount: 0 });
     expect(body).not.toHaveProperty("maxActiveRooms");
   });
+
+  it("keeps the last room count through 1 failed count, but not past a short window", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const counts = vi
+      .fn<() => Promise<{ activeRooms: number; maxActiveRooms: number }>>()
+      .mockResolvedValueOnce({ activeRooms: 3, maxActiveRooms: 8 })
+      .mockRejectedValue(new Error("count timed out"));
+    app = buildApp({ getJudge0State: () => "closed", getRoomCapacity: counts });
+    const ready = () => app.inject({ method: "GET", url: "/api/ready" });
+
+    try {
+      expect((await ready()).statusCode).toBe(200);
+      const reused = await ready();
+      vi.advanceTimersByTime(31_000);
+      const stale = await ready();
+
+      expect(reused.statusCode).toBe(200);
+      expect(reused.json<HealthResponse>()).toMatchObject({ roomCount: 3, maxActiveRooms: 8 });
+      expect(stale.statusCode).toBe(503);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

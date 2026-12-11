@@ -33,12 +33,25 @@ function toDependencyHealth(circuitState: CircuitState | undefined): DependencyH
   };
 }
 
-/** Undefined without a source, null when the source failed. */
-async function readRoomCapacity(
+// How long a counted value stands in for a failed or slow count.
+const CAPACITY_REUSE_MS = 30_000;
+
+/** Undefined without a source, null when it failed with no recent value to reuse. */
+function roomCapacityReader(
   deps: HealthRouteDeps | undefined,
-): Promise<RoomCapacity | null | undefined> {
-  if (!deps?.getRoomCapacity) return undefined;
-  return deps.getRoomCapacity().catch(() => null);
+): () => Promise<RoomCapacity | null | undefined> {
+  let last: { capacity: RoomCapacity; atMs: number } | undefined;
+  return async () => {
+    if (!deps?.getRoomCapacity) return undefined;
+    try {
+      const capacity = await deps.getRoomCapacity();
+      last = { capacity, atMs: Date.now() };
+      return capacity;
+    } catch {
+      // One slow count doesn't flip readiness.
+      return last && Date.now() - last.atMs <= CAPACITY_REUSE_MS ? last.capacity : null;
+    }
+  };
 }
 
 function capacityFields(capacity: RoomCapacity | null | undefined) {
@@ -56,6 +69,7 @@ export async function healthRoutes(
 ): Promise<void> {
   const deps = options?.deps;
   let previousState: HealthResponse["status"] | null = null;
+  const readRoomCapacity = roomCapacityReader(deps);
 
   async function buildHealthResponse(): Promise<HealthResponse> {
     let dbConnected = true;
@@ -70,7 +84,7 @@ export async function healthRoutes(
     const reliabilityStore = await deps?.getReliabilityStoreHealth?.();
     // Store health already reports the outage, so a failed read only leaves usage out.
     const dailyUsage = await deps?.getDailyUsage?.().catch(() => undefined);
-    const capacity = await readRoomCapacity(deps);
+    const capacity = await readRoomCapacity();
 
     const judge0 = toDependencyHealth(judge0State);
     const groq = toDependencyHealth(groqState);

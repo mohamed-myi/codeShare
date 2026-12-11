@@ -40,7 +40,9 @@ describeWithRedis("grace periods across 2 instances", (redis) => {
   }
 
   async function names(instance: TestInstance, roomCode: string): Promise<string[]> {
-    return (await instance.runtime.store.get(roomCode))?.users.map((user) => user.displayName) ?? [];
+    return (
+      (await instance.runtime.store.get(roomCode))?.users.map((user) => user.displayName) ?? []
+    );
   }
 
   async function untilDead(observer: TestInstance, gone: TestInstance): Promise<void> {
