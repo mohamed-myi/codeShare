@@ -49,6 +49,28 @@ describe("room session banners", () => {
     expect(screen.queryByTestId("waiting-banner")).not.toBeInTheDocument();
   });
 
+  it("shows the reconnecting banner while a held seat's join is retried", () => {
+    renderSession({ isRejoining: true }, { connected: true });
+
+    expect(screen.getByTestId("reconnecting-banner")).toBeInTheDocument();
+    expect(screen.queryByTestId("room-error-banner")).not.toBeInTheDocument();
+  });
+
+  it("offers a reload with the refusal once the join retries run out", () => {
+    const reason = "This session is already open in another tab.";
+    renderSession({ isReloadNeeded: true, lastError: reason }, { connected: true });
+
+    expect(screen.getByTestId("room-error-banner")).toHaveTextContent(reason);
+    expect(screen.getByRole("button", { name: "Reload" })).toBeInTheDocument();
+    expect(screen.queryByTestId("reconnecting-banner")).not.toBeInTheDocument();
+  });
+
+  it("offers no reload for other errors", () => {
+    renderSession({ lastError: "Room not found." }, { connected: true });
+
+    expect(screen.queryByRole("button", { name: "Reload" })).not.toBeInTheDocument();
+  });
+
   it("keeps the reconnecting banner while an open room's socket is down", () => {
     renderSession({ roomClosed: false }, { connected: false });
 

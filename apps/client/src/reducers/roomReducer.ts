@@ -17,7 +17,7 @@ import type {
   TestCase,
   UserJoinedPayload,
 } from "@codeshare/shared";
-import { HINT_LIMIT_BY_DIFFICULTY } from "@codeshare/shared";
+import { HINT_LIMIT_BY_DIFFICULTY, SocketEvents } from "@codeshare/shared";
 
 export type RoomAction =
   | { type: "USER_JOINED"; payload: UserJoinedPayload }
@@ -40,6 +40,8 @@ export type RoomAction =
   | { type: "SOLUTION_REVEALED"; payload: SolutionRevealedPayload }
   | { type: "EVENT_REJECTED"; payload: { event: string; reason: string } }
   | { type: "ROOM_CLOSED"; payload: RoomClosedPayload }
+  | { type: "JOIN_RETRYING" }
+  | { type: "JOIN_RETRY_EXHAUSTED"; payload: { reason: string } }
   | { type: "YJS_TOKEN_ROTATED" }
   | { type: "INTERVIEWER_STATE"; payload: InterviewerStatePayload }
   | { type: "INTERVIEWER_MESSAGE"; payload: InterviewerMessage }
@@ -58,6 +60,10 @@ export interface ClientRoomState extends Omit<RoomState, "executionStaleInMs"> {
   lastError: string | null;
   /** The server destroyed the room, so nothing reconnects to it. */
   roomClosed: boolean;
+  /** The seat is still held, so the join is retried. */
+  isRejoining: boolean;
+  /** The join retries ran out; only a reload tries again. */
+  isReloadNeeded: boolean;
   executionResult: ExecutionResult | null;
   importStatus: { status: ImportStatus; message?: string } | null;
   hintText: string;
@@ -96,6 +102,8 @@ export const initialRoomState: ClientRoomState = {
   parameterNames: [],
   lastError: null,
   roomClosed: false,
+  isRejoining: false,
+  isReloadNeeded: false,
   executionResult: null,
   importStatus: null,
   hintText: "",
@@ -129,16 +137,18 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
         role: action.payload.role,
         connected: true,
       };
-      const currentUserId = action.payload.reconnectToken
-        ? action.payload.userId
-        : state.currentUserId;
+      const isOwnJoin = Boolean(action.payload.reconnectToken);
+      const currentUserId = isOwnJoin ? action.payload.userId : state.currentUserId;
+      const joined = isOwnJoin
+        ? { ...state, currentUserId, isRejoining: false, isReloadNeeded: false }
+        : { ...state, currentUserId };
       const existingIndex = state.users.findIndex((u) => u.id === action.payload.userId);
       if (existingIndex >= 0) {
         const updated = [...state.users];
         updated[existingIndex] = newUser;
-        return { ...state, users: updated, currentUserId };
+        return { ...joined, users: updated };
       }
-      return { ...state, users: [...state.users, newUser], currentUserId };
+      return { ...joined, users: [...state.users, newUser] };
     }
 
     case "USER_LEFT":
@@ -259,11 +269,28 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       return { ...state, solution: action.payload.solution };
     }
 
-    case "EVENT_REJECTED":
-      return { ...state, lastError: action.payload.reason };
+    case "EVENT_REJECTED": {
+      const isJoin = action.payload.event === SocketEvents.USER_JOIN;
+      return {
+        ...state,
+        lastError: action.payload.reason,
+        isRejoining: isJoin ? false : state.isRejoining,
+      };
+    }
 
     case "ROOM_CLOSED":
-      return { ...state, roomClosed: true, lastError: action.payload.reason };
+      return { ...state, roomClosed: true, isRejoining: false, lastError: action.payload.reason };
+
+    case "JOIN_RETRYING":
+      return { ...state, isRejoining: true, lastError: null };
+
+    case "JOIN_RETRY_EXHAUSTED":
+      return {
+        ...state,
+        isRejoining: false,
+        isReloadNeeded: true,
+        lastError: action.payload.reason,
+      };
 
     // Forces a re-render so YjsProvider picks up the rotated yjsToken from sessionStorage.
     // Returning a new object reference (even with identical data) triggers React's state update.
