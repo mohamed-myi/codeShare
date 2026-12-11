@@ -75,10 +75,10 @@ export function joinViewForSocket(room: Room, socketId: string): JoinView | null
   return user ? joinView(room, user) : null;
 }
 
-/** A user who left their seat, and how long they have to come back. */
+/** A user who left their seat, and when their grace period ends on the caller's clock. */
 export interface ReleasedUser {
   userId: string;
-  gracePeriodMs: number;
+  graceEndsAtMs: number;
 }
 
 /** Marks the user on this socket as disconnected. Returns null when no connected user has it. */
@@ -93,7 +93,7 @@ export function markDisconnected(
   user.connectedInstanceId = null;
   user.disconnectedAt = request.nowMs;
   dropStaleReplacedToken(user, request.nowMs);
-  return { userId: user.id, gracePeriodMs: room.gracePeriodMs };
+  return { userId: user.id, graceEndsAtMs: request.nowMs + room.gracePeriodMs };
 }
 
 export type GraceExpiryOutcome =
@@ -154,7 +154,7 @@ export type DroppedJoin =
 
 export type DropRelease =
   | { kind: "removed" }
-  | { kind: "released"; gracePeriodMs: number }
+  | { kind: "released"; graceEndsAtMs: number }
   | { kind: "unchanged" };
 
 /**
@@ -178,7 +178,7 @@ export function releaseDroppedJoin(room: Room, drop: DroppedJoin): DropRelease {
   user.disconnectedAt = drop.nowMs;
   user.reconnectToken = drop.presentedToken;
   clearReplacedToken(user);
-  return { kind: "released", gracePeriodMs: room.gracePeriodMs };
+  return { kind: "released", graceEndsAtMs: drop.nowMs + room.gracePeriodMs };
 }
 
 export function isEmpty(room: Room): boolean {

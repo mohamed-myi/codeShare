@@ -107,7 +107,8 @@ async function releaseSocket(context: RoomHandlerContext, release: SocketRelease
   await armGraceExpiry(context, {
     roomCode: release.roomCode,
     userId: left.userId,
-    delayMs: left.gracePeriodMs,
+    // From the disconnect, so retries don't make it later.
+    dueAt: left.graceEndsAtMs,
     attempt: 0,
   });
 }

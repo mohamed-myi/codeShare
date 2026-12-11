@@ -319,7 +319,7 @@ describe("markDisconnected", () => {
 
     expect(markDisconnected(room, { socketId: "socket-1", nowMs: T0 + 5 })).toEqual({
       userId: "user-1",
-      gracePeriodMs: GRACE_MS,
+      graceEndsAtMs: T0 + 5 + GRACE_MS,
     });
     expect(room.users[0]).toMatchObject({
       connected: false,
@@ -420,7 +420,7 @@ describe("releaseDroppedJoin", () => {
       nowMs: T0 + 3_000,
     });
 
-    expect(outcome).toEqual({ kind: "released", gracePeriodMs: GRACE_MS });
+    expect(outcome).toEqual({ kind: "released", graceEndsAtMs: T0 + 3_000 + GRACE_MS });
     expect(room.users[0]).toMatchObject({
       connected: false,
       socketId: null,

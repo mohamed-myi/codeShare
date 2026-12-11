@@ -99,7 +99,7 @@ async function runUndo(context: RoomHandlerContext, undo: JoinUndo): Promise<voi
     await cancelGraceExpiry(context, roomCode, drop.userId);
   }
   if (result?.kind === "released") {
-    const grace = { roomCode, userId: drop.userId, delayMs: result.gracePeriodMs, attempt: 0 };
+    const grace = { roomCode, userId: drop.userId, dueAt: result.graceEndsAtMs, attempt: 0 };
     await armGraceExpiry(context, grace);
   }
 }

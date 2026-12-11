@@ -28,7 +28,7 @@ describe("Room instance binding", () => {
 
     expect(markDisconnected(room, { socketId: "socket-1", nowMs: 5_000 })).toEqual({
       userId: user.id,
-      gracePeriodMs: room.gracePeriodMs,
+      graceEndsAtMs: 5_000 + room.gracePeriodMs,
     });
     expect(room.users[0]).toMatchObject({
       connected: false,
@@ -70,7 +70,7 @@ describe("Room instance binding", () => {
       nowMs: 5_000,
     });
 
-    expect(release).toEqual({ kind: "released", gracePeriodMs: room.gracePeriodMs });
+    expect(release).toEqual({ kind: "released", graceEndsAtMs: 5_000 + room.gracePeriodMs });
     expect(room.users[0]).toMatchObject({ connected: false, connectedInstanceId: null });
   });
 

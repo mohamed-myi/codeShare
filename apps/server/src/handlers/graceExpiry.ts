@@ -9,22 +9,20 @@ type RemovedUser = Extract<GraceExpiryOutcome, { kind: "removed" }>;
 export interface GraceExpiry {
   roomCode: string;
   userId: string;
-  delayMs: number;
+  // From this instance's clock.
+  dueAt: number;
 }
 
 export function graceKey(roomCode: string, userId: string): DeadlineKey {
   return { kind: "grace_expiry", roomCode, subject: userId };
 }
 
-/** Starts or restarts a user's grace period, due `delayMs` from now on this instance's clock. */
+/** Starts or restarts a user's grace period. */
 export function scheduleGraceExpiry(
   deadlines: DeadlineScheduler,
   grace: GraceExpiry,
 ): Promise<void> {
-  return deadlines.schedule({
-    ...graceKey(grace.roomCode, grace.userId),
-    dueAt: Date.now() + grace.delayMs,
-  });
+  return deadlines.schedule({ ...graceKey(grace.roomCode, grace.userId), dueAt: grace.dueAt });
 }
 
 /** Deadline handler: removes the user if their grace period ended. Store errors reject. */
@@ -37,7 +35,8 @@ export async function expireGracePeriod(deps: RoomDeadlineDeps, deadline: Deadli
   }
   if (outcome.kind === "pending") {
     // The user disconnected again after this deadline was set, or it ran early.
-    await scheduleGraceExpiry(deps.deadlines, { roomCode, userId, delayMs: outcome.remainingMs });
+    const dueAt = Date.now() + outcome.remainingMs;
+    await scheduleGraceExpiry(deps.deadlines, { roomCode, userId, dueAt });
     return;
   }
 
