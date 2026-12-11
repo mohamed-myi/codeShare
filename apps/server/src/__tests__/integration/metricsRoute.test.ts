@@ -53,8 +53,8 @@ async function buildApp(options: BuildOptions = {}): Promise<FastifyInstance> {
     METRICS_AUTH_TOKEN: options.metricsAuthToken,
   });
 
-  await registerRateLimit(app, config);
-  await registerRequestLogging(app);
+  await registerRateLimit(app, { config });
+  await registerRequestLogging(app, config);
   await app.register(statusRoutes, {
     deps: createStatusRouteDeps({
       metricsAuthToken: config.METRICS_AUTH_TOKEN,
