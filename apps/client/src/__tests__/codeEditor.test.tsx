@@ -16,6 +16,8 @@ vi.mock("y-monaco", () => ({
   MonacoBinding: mockMonacoBinding,
 }));
 
+vi.mock("../lib/monacoEnvironment.ts", () => ({}));
+
 vi.mock("@monaco-editor/react", () => ({
   default: (props: { onMount?: (editor: unknown) => void; options?: { readOnly?: boolean } }) => {
     if (props.onMount) mockOnMount.mockImplementation(props.onMount);

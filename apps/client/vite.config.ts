@@ -19,10 +19,11 @@ export default defineConfig(({ mode }) => {
           codeSplitting: {
             groups: [
               {
+                // No maxSize: size-based splitting breaks monaco's circular
+                // module graph (TDZ "not a constructor" in static initializers).
                 name: "monaco",
                 test: /node_modules[\\/]monaco-editor[\\/]/,
                 priority: 20,
-                maxSize: 450_000,
               },
               {
                 name: "collaboration",

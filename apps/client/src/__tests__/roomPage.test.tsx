@@ -86,6 +86,8 @@ vi.mock("@monaco-editor/react", () => ({
   default: () => <div data-testid="mock-editor" />,
 }));
 
+vi.mock("../lib/monacoEnvironment.ts", () => ({}));
+
 vi.mock("react-resizable-panels", () => ({
   Panel: ({ children, ...props }: { children: React.ReactNode; [key: string]: unknown }) => (
     <div data-testid={`panel-${props.id ?? "unknown"}`}>{children}</div>

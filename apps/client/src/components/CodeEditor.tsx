@@ -1,6 +1,7 @@
 import Editor, { type BeforeMount, type OnMount } from "@monaco-editor/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MonacoBinding } from "y-monaco";
+import "../lib/monacoEnvironment.ts";
 import { useYjsContext } from "../providers/YjsProvider.tsx";
 
 interface CodeEditorProps {
