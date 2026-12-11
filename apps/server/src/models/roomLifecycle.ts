@@ -1,4 +1,5 @@
 import type { RoomMode, RoomState, UserRole } from "@codeshare/shared";
+import { hexTokensMatch } from "../lib/tokenMatch.js";
 import type { Room } from "./Room.js";
 
 // Pure room changes for RoomStore.update. Each one re-checks its preconditions on the room it gets.
@@ -21,13 +22,16 @@ export interface JoinView {
 
 export type JoinOutcome =
   | ({ kind: "duplicate" | "reconnected" | "joined" } & JoinView)
-  | { kind: "full" };
+  | { kind: "full" }
+  | { kind: "session_active" };
 
 export interface JoinRequest {
   socketId: string;
   displayName: string;
   // Already checked for format. Null when the client sent none or a malformed one.
   reconnectToken: string | null;
+  // Socket ids in the room when the join started. Null when unknown.
+  liveSocketIds: readonly string[] | null;
   newUserId: string;
   newReconnectToken: string;
   nowMs: number;
@@ -40,32 +44,23 @@ export function applyJoin(room: Room, request: JoinRequest): JoinOutcome {
     return { kind: "duplicate", ...joinView(room, current) };
   }
 
-  const returning = request.reconnectToken
-    ? room.findByReconnectToken(request.reconnectToken)
-    : null;
-  if (returning) {
-    returning.connected = true;
-    returning.socketId = request.socketId;
-    returning.reconnectToken = request.newReconnectToken;
-    room.lastActivityAt = new Date(request.nowMs);
-    return { kind: "reconnected", ...joinView(room, returning) };
+  const token = request.reconnectToken;
+  const owner = token ? findUser(room, (user) => hexTokensMatch(user.reconnectToken, token)) : null;
+  if (owner) {
+    if (owner.connected && !isGhost(owner, request.liveSocketIds)) {
+      return { kind: "session_active" };
+    }
+    return { kind: "reconnected", ...joinView(room, reseat(room, owner, request)) };
+  }
+  if (token && holdsReplacedToken(room, token)) {
+    // A twin of a reconnect that already won. It never gets a seat of its own.
+    return { kind: "session_active" };
   }
 
   if (room.isFull()) {
     return { kind: "full" };
   }
-
-  const user: RoomUserRecord = {
-    id: request.newUserId,
-    displayName: request.displayName,
-    role: chooseRole(room),
-    connected: true,
-    reconnectToken: request.newReconnectToken,
-    socketId: request.socketId,
-  };
-  room.users.push(user);
-  room.lastActivityAt = new Date(request.nowMs);
-  return { kind: "joined", ...joinView(room, user) };
+  return { kind: "joined", ...joinView(room, seatNewUser(room, request)) };
 }
 
 /** What a socket that already joined is sent again. Null when it hasn't joined. */
@@ -75,40 +70,93 @@ export function joinViewForSocket(room: Room, socketId: string): JoinView | null
 }
 
 /** Marks the user on this socket as disconnected. Returns null when no connected user has it. */
-export function markDisconnected(room: Room, socketId: string): { userId: string } | null {
-  const user = room.findBySocketId(socketId);
+export function markDisconnected(
+  room: Room,
+  request: { socketId: string; nowMs: number },
+): { userId: string } | null {
+  const user = room.findBySocketId(request.socketId);
   if (!user) return null;
   user.connected = false;
   user.socketId = null;
+  user.disconnectedAt = request.nowMs;
   return { userId: user.id };
 }
 
 export type GraceExpiryOutcome =
   | { kind: "kept" }
+  | { kind: "pending"; remainingMs: number }
   | {
       kind: "removed";
       yjsToken: string;
       remainingUsers: number;
+      // Only these sockets get the rotated Yjs token.
+      connectedSocketIds: string[];
       createdAtMs: number;
       submissionsUsed: number;
     };
 
 /** Removes a user whose grace period ended, if they are still disconnected. */
-export function removeExpiredUser(room: Room, userId: string): GraceExpiryOutcome {
-  const user = room.users.find((candidate) => candidate.id === userId);
+export function removeExpiredUser(
+  room: Room,
+  request: { userId: string; nowMs: number },
+): GraceExpiryOutcome {
+  const user = findUser(room, (candidate) => candidate.id === request.userId);
   if (!user || user.connected || user.socketId !== null) {
     return { kind: "kept" };
   }
+  // Rooms stored before disconnectedAt existed have null. Those users are past grace.
+  const elapsedMs = request.nowMs - (user.disconnectedAt ?? Number.NEGATIVE_INFINITY);
+  if (elapsedMs < room.gracePeriodMs) {
+    return { kind: "pending", remainingMs: room.gracePeriodMs - elapsedMs };
+  }
 
-  room.users = room.users.filter((candidate) => candidate.id !== userId);
+  room.users = room.users.filter((candidate) => candidate.id !== request.userId);
   // Rotate even when the room is now empty, so the removed user's token stops working.
   return {
     kind: "removed",
     yjsToken: room.rotateYjsToken(),
     remainingUsers: room.users.length,
+    connectedSocketIds: room.users.flatMap((other) =>
+      other.connected && other.socketId ? [other.socketId] : [],
+    ),
     createdAtMs: room.createdAt.getTime(),
     submissionsUsed: room.submissionsUsed,
   };
+}
+
+export type DroppedJoin =
+  | { kind: "joined"; userId: string; issuedToken: string }
+  | {
+      kind: "reconnected";
+      userId: string;
+      issuedToken: string;
+      presentedToken: string;
+      nowMs: number;
+    };
+
+export type DropRelease = { kind: "removed" } | { kind: "released" } | { kind: "unchanged" };
+
+/**
+ * Undoes a join whose socket closed before the client got its token. A new user is removed.
+ * A reconnected user is disconnected again and gets back the token the client still holds.
+ */
+export function releaseDroppedJoin(room: Room, drop: DroppedJoin): DropRelease {
+  const user = findUser(room, (candidate) => candidate.id === drop.userId);
+  // A different token means a later reconnect took the seat.
+  if (!user || user.reconnectToken !== drop.issuedToken) {
+    return { kind: "unchanged" };
+  }
+  if (drop.kind === "joined") {
+    room.users = room.users.filter((candidate) => candidate.id !== drop.userId);
+    return { kind: "removed" };
+  }
+
+  user.connected = false;
+  user.socketId = null;
+  user.disconnectedAt = drop.nowMs;
+  user.reconnectToken = drop.presentedToken;
+  user.previousReconnectToken = null;
+  return { kind: "released" };
 }
 
 export function isEmpty(room: Room): boolean {
@@ -119,6 +167,51 @@ export function isEmpty(room: Room): boolean {
 export function isIdle(room: Room, options: { idleTtlMs: number; nowMs: number }): boolean {
   if (room.connectedUserCount() > 0) return false;
   return options.nowMs - room.lastActivityAt.getTime() >= options.idleTtlMs;
+}
+
+function findUser(room: Room, matches: (user: RoomUserRecord) => boolean): RoomUserRecord | null {
+  return room.users.find(matches) ?? null;
+}
+
+// Connected in the room, but its socket left, as when the disconnect write failed.
+function isGhost(user: RoomUserRecord, liveSocketIds: readonly string[] | null): boolean {
+  if (liveSocketIds === null || user.socketId === null) return false;
+  return !liveSocketIds.includes(user.socketId);
+}
+
+function holdsReplacedToken(room: Room, token: string): boolean {
+  return room.users.some(
+    (user) =>
+      user.connected &&
+      user.previousReconnectToken !== null &&
+      hexTokensMatch(user.previousReconnectToken, token),
+  );
+}
+
+function reseat(room: Room, user: RoomUserRecord, request: JoinRequest): RoomUserRecord {
+  user.connected = true;
+  user.socketId = request.socketId;
+  user.disconnectedAt = null;
+  user.previousReconnectToken = user.reconnectToken;
+  user.reconnectToken = request.newReconnectToken;
+  room.lastActivityAt = new Date(request.nowMs);
+  return user;
+}
+
+function seatNewUser(room: Room, request: JoinRequest): RoomUserRecord {
+  const user: RoomUserRecord = {
+    id: request.newUserId,
+    displayName: request.displayName,
+    role: chooseRole(room),
+    connected: true,
+    reconnectToken: request.newReconnectToken,
+    socketId: request.socketId,
+    disconnectedAt: null,
+    previousReconnectToken: null,
+  };
+  room.users.push(user);
+  room.lastActivityAt = new Date(request.nowMs);
+  return user;
 }
 
 function chooseRole(room: Room): UserRole {

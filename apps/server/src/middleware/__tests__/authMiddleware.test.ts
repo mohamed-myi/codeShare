@@ -1,6 +1,7 @@
 import { SocketEvents } from "@codeshare/shared";
 import type { Socket } from "socket.io";
 import { describe, expect, it, vi } from "vitest";
+import type { Room } from "../../models/Room.js";
 import { createAuthMiddleware } from "../authMiddleware.js";
 
 function mockSocket(overrides: Record<string, unknown> = {}): Socket {
@@ -275,6 +276,30 @@ describe("authMiddleware requestId", () => {
     const secondId = socket.data.requestId;
 
     expect(firstId).not.toBe(secondId);
+  });
+
+  it("keeps each event's own requestId when a later event's room read finishes first", async () => {
+    const reads: Array<(room: Room) => void> = [];
+    const roomStore = {
+      get: vi.fn(() => new Promise<Room | undefined>((resolve) => reads.push(resolve))),
+    };
+    const socket = mockSocket();
+    const perEvent = createAuthMiddleware(roomStore)(socket);
+    const seen: Record<string, unknown> = {};
+    const nextFor = (name: string) => () => {
+      seen[name] = socket.data.requestId;
+    };
+
+    const first = perEvent([SocketEvents.CODE_RUN], nextFor("first"));
+    const second = perEvent([SocketEvents.CODE_SUBMIT], nextFor("second"));
+    reads[1](mockRoom() as unknown as Room);
+    await second;
+    reads[0](mockRoom() as unknown as Room);
+    await first;
+
+    expect(seen.first).toEqual(expect.any(String));
+    expect(seen.second).toEqual(expect.any(String));
+    expect(seen.first).not.toBe(seen.second);
   });
 
   it("requestId appears in rejection log entries", async () => {

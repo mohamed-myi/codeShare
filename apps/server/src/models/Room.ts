@@ -49,6 +49,10 @@ export interface PendingHintRequestState extends PendingHintRequest {
 interface RoomUserInternal extends RoomUser {
   reconnectToken: string;
   socketId: string | null;
+  // Epoch ms of the last disconnect. Null while connected.
+  disconnectedAt: number | null;
+  // The token the last reconnect replaced. Only used to reject a late twin of that reconnect.
+  previousReconnectToken: string | null;
 }
 
 export interface RoomOptions {
@@ -134,6 +138,8 @@ export class Room {
       connected: true,
       reconnectToken: generateReconnectToken(),
       socketId,
+      disconnectedAt: null,
+      previousReconnectToken: null,
     };
     this.users.push(user);
     this.lastActivityAt = new Date();
@@ -150,6 +156,7 @@ export class Room {
     if (!user) return null;
     user.connected = true;
     user.socketId = socketId;
+    user.disconnectedAt = null;
     user.reconnectToken = generateReconnectToken();
     this.cancelGracePeriod(userId);
     this.lastActivityAt = new Date();
@@ -176,11 +183,11 @@ export class Room {
     );
   }
 
-  startGracePeriod(userId: string, onExpire: () => void): void {
+  startGracePeriod(userId: string, onExpire: () => void, delayMs = this.gracePeriodMs): void {
     const timer = setTimeout(() => {
       this.gracePeriodTimers.delete(userId);
       onExpire();
-    }, this.gracePeriodMs);
+    }, delayMs);
     this.gracePeriodTimers.set(userId, timer);
   }
 
@@ -359,7 +366,15 @@ export class Room {
       roomCode: this.roomCode,
       mode: this.mode,
       maxUsers: this.maxUsers,
-      users: this.users.map(({ reconnectToken: _rt, socketId: _sid, ...u }) => u),
+      users: this.users.map(
+        ({
+          reconnectToken: _rt,
+          socketId: _sid,
+          disconnectedAt: _da,
+          previousReconnectToken: _prt,
+          ...u
+        }) => u,
+      ),
       problemId: this.problemId,
       language: this.language,
       hintsUsed: this.hintsUsed,

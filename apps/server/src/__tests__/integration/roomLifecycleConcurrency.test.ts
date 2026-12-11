@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createLogger } from "../../lib/logger.js";
 import { roomManager } from "../../models/RoomManager.js";
 import type { RoomStore } from "../../models/RoomStore.js";
+import { isEmpty } from "../../models/roomLifecycle.js";
 import { setupSocketIO } from "../../ws/socketio.js";
 import {
   type JoinResult,
@@ -14,6 +15,7 @@ import {
 import { createTestClient, createTestServer, waitForEvent } from "../helpers/socketTestHelper.js";
 
 const logger = createLogger("silent");
+const SESSION_ACTIVE = "This session is already open in another tab.";
 
 describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle concurrency: $name", ({ make }) => {
   let store: RoomStore;
@@ -98,15 +100,14 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle concurrency: $name", ({ 
     expect((await store.get(roomCode))?.users).toHaveLength(1);
   });
 
-  it("gives 1 session when 2 sockets reconnect with the same token at once", async () => {
+  it("gives 1 session and rejects the other when 2 sockets reconnect with the same token into a room with a free seat", async () => {
     const { roomCode, port } = await setup();
-    const [alice, bob] = await Promise.all([connect(port, roomCode), connect(port, roomCode)]);
+    const alice = await connect(port, roomCode);
     const [aliceJoined] = joinedPayloads(await joinAll([alice], () => ({ displayName: "Alice" })));
-    await joinAll([bob], () => ({ displayName: "Bob" }));
-
-    const left = waitForEvent(bob, SocketEvents.USER_LEFT);
     alice.disconnect();
-    await left;
+    await vi.waitFor(async () =>
+      expect((await store.get(roomCode))?.users[0].connected).toBe(false),
+    );
 
     const returning = await Promise.all([connect(port, roomCode), connect(port, roomCode)]);
     const results = await joinAll(returning, () => ({
@@ -117,11 +118,59 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle concurrency: $name", ({ 
     const restored = joinedPayloads(results);
     expect(restored).toHaveLength(1);
     expect(restored[0].userId).toBe(aliceJoined.userId);
-    expect(results.filter((result) => result.kind === "full")).toHaveLength(1);
+    expect(results.filter((result) => result.kind === "rejected")).toEqual([
+      { kind: "rejected", reason: SESSION_ACTIVE },
+    ]);
 
     const room = await store.get(roomCode);
     const winner = returning[results.findIndex((result) => result.kind === "joined")];
-    expect(room?.users).toHaveLength(2);
-    expect(room?.users.find((user) => user.id === aliceJoined.userId)?.socketId).toBe(winner.id);
+    expect(room?.users).toHaveLength(1);
+    expect(room?.users[0].socketId).toBe(winner.id);
+  });
+
+  it("rejects a second socket that presents the token of a user who is still connected", async () => {
+    const { roomCode, port } = await setup();
+    const alice = await connect(port, roomCode);
+    const [aliceJoined] = joinedPayloads(await joinAll([alice], () => ({ displayName: "Alice" })));
+    const twin = await connect(port, roomCode);
+
+    const [result] = await joinAll([twin], () => ({
+      displayName: "Alice",
+      reconnectToken: aliceJoined.reconnectToken,
+    }));
+
+    expect(result).toEqual({ kind: "rejected", reason: SESSION_ACTIVE });
+    const room = await store.get(roomCode);
+    expect(room?.users).toHaveLength(1);
+    expect(room?.users[0].socketId).toBe(alice.id);
+  });
+
+  it.each([
+    ["the join starts first", true],
+    ["the destroy starts first", false],
+  ])("never seats a user in a destroyed room when a join races destroyIf and %s", async (_label, joinFirst) => {
+    const { roomCode, port } = await setup();
+    const alice = await connect(port, roomCode);
+
+    const result = nextJoinResult(alice);
+    const destroy = () => store.destroyIf(roomCode, isEmpty);
+    let destroyed: Promise<boolean>;
+    if (joinFirst) {
+      alice.emit(SocketEvents.USER_JOIN, { displayName: "Alice" });
+      destroyed = destroy();
+    } else {
+      destroyed = destroy();
+      alice.emit(SocketEvents.USER_JOIN, { displayName: "Alice" });
+    }
+
+    const [joinResult, wasDestroyed] = await Promise.all([result, destroyed]);
+    const room = await store.get(roomCode);
+    if (wasDestroyed) {
+      expect(joinResult).toEqual({ kind: "rejected", reason: "Room not found." });
+      expect(room).toBeUndefined();
+    } else {
+      expect(joinResult.kind).toBe("joined");
+      expect(room?.users).toHaveLength(1);
+    }
   });
 });

@@ -58,7 +58,7 @@ Code is never sent in a Socket.io event. The server keeps its own Yjs document f
 
 Each socket event passes a middleware first (`apps/server/src/middleware/authMiddleware.ts`). It drops events from sockets that aren't in the room, checks the role, and checks that the room is in a state that allows the event.
 
-The room lifecycle code reads rooms through `RoomStore` (`apps/server/src/models/RoomStore.ts`) and changes them only inside `store.update`. This covers join, reconnect, disconnect, grace expiry, idle cleanup, the room routes, the auth middleware and the Yjs token check. The changes themselves are pure functions in `apps/server/src/models/roomLifecycle.ts`. Grace timers and the idle sweep still run in each process.
+The room lifecycle code reads rooms through `RoomStore` (`apps/server/src/models/RoomStore.ts`) and changes them only inside `store.update`. This covers join, reconnect, disconnect, grace expiry, idle cleanup, the room routes, the auth middleware and the Yjs token check. The changes themselves are pure functions in `apps/server/src/models/roomLifecycle.ts`. The upgrade handler checks the Yjs room and token before it accepts a WebSocket, and answers 401 or 503 over HTTP. A failed disconnect write is retried a few times. If it still fails, the user's own reconnect token can take the seat back once their old socket is gone. Grace timers and the idle sweep still run in each process.
 
 **Rooms and Yjs documents live in server memory only.** A restart ends every active room, and two server instances can't share a room. See [Limits of the current design](#limits-of-the-current-design).
 

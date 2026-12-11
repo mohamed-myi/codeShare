@@ -6,12 +6,21 @@ import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
 import { roomManager } from "../../models/RoomManager.js";
 import type { RoomStore } from "../../models/RoomStore.js";
 import { setupSocketIO } from "../../ws/socketio.js";
-import { type CapturedLogs, captureLogs } from "../helpers/roomLifecycleTestHelper.js";
+import {
+  type CapturedLogs,
+  captureLogs,
+  countEvents,
+  type JoinResult,
+  nextJoinResult,
+} from "../helpers/roomLifecycleTestHelper.js";
 import { createTestClient, createTestServer, waitForEvent } from "../helpers/socketTestHelper.js";
 
 const GRACE_MS = 10_000;
 const JOIN_UNAVAILABLE = "Joining is unavailable right now. Try again shortly.";
 const ROOM_UNAVAILABLE = "The room is unavailable right now. Try again shortly.";
+const SESSION_ACTIVE = "This session is already open in another tab.";
+// Sum of the disconnect retry delays, plus slack.
+const ALL_DISCONNECT_RETRIES_MS = 16_000;
 
 interface Outage {
   get: boolean;
@@ -65,20 +74,47 @@ describe("room lifecycle when the room store fails", () => {
     const server = await createTestServer({ pingInterval: 60_000, pingTimeout: 60_000 });
     cleanup = server.cleanup;
     setupSocketIO(server.io, logs.logger, { roomStore: store });
-    const client = createTestClient(server.port, roomCode);
-    clients.push(client);
-    await waitForEvent(client, "connect");
-    return { roomCode, client };
+    const connect = async () => {
+      const client = createTestClient(server.port, roomCode);
+      clients.push(client);
+      await waitForEvent(client, "connect");
+      return client;
+    };
+    return { roomCode, client: await connect(), connect, io: server.io };
   }
 
-  async function join(client: ClientSocket): Promise<UserJoinedPayload> {
-    const joined = waitForEvent<UserJoinedPayload>(client, SocketEvents.USER_JOINED);
-    client.emit(SocketEvents.USER_JOIN, { displayName: "Alice" });
-    return joined;
+  async function join(client: ClientSocket, reconnectToken?: string): Promise<UserJoinedPayload> {
+    const result = await joinResult(client, reconnectToken);
+    if (result.kind !== "joined") throw new Error(`join failed: ${result.kind}`);
+    return result.payload;
+  }
+
+  function joinResult(client: ClientSocket, reconnectToken?: string): Promise<JoinResult> {
+    const result = nextJoinResult(client);
+    client.emit(SocketEvents.USER_JOIN, { displayName: "Alice", reconnectToken });
+    return result;
   }
 
   function loggedEvents(): unknown[] {
     return logs.entries().map((entry) => entry.event);
+  }
+
+  function countLogged(event: string): number {
+    return loggedEvents().filter((logged) => logged === event).length;
+  }
+
+  /** Leaves Alice seated as connected after her socket closed, as every disconnect write failed. */
+  async function leaveGhost(roomCode: string, client: ClientSocket): Promise<UserJoinedPayload> {
+    const joined = await join(client);
+    outage.update = true;
+    client.disconnect();
+    await vi.waitFor(() => expect(loggedEvents()).toContain("room_disconnect_failed"));
+    await vi.advanceTimersByTimeAsync(ALL_DISCONNECT_RETRIES_MS);
+    await vi.waitFor(() => expect(loggedEvents()).toContain("room_disconnect_retries_exhausted"));
+    expect(countLogged("room_disconnect_failed")).toBe(5);
+    outage.update = false;
+    expect(roomManager.getRoom(roomCode)?.users[0]?.connected).toBe(true);
+    return joined;
   }
 
   it.each([
@@ -129,5 +165,63 @@ describe("room lifecycle when the room store fails", () => {
     await vi.advanceTimersByTimeAsync(GRACE_MS + 50);
 
     await vi.waitFor(async () => expect(await store.get(roomCode)).toBeUndefined());
+  });
+
+  it("retries a failed disconnect until the store answers, then tells the other user", async () => {
+    const { roomCode, client: alice, connect } = await setup();
+    const bob = await connect();
+    await join(alice);
+    await join(bob);
+    const leftCount = countEvents(bob, SocketEvents.USER_LEFT);
+    outage.update = true;
+
+    alice.disconnect();
+    await vi.waitFor(() => expect(loggedEvents()).toContain("room_disconnect_failed"));
+    outage.update = false;
+    await vi.advanceTimersByTimeAsync(600);
+
+    await vi.waitFor(() => expect(leftCount()).toBe(1));
+    const room = roomManager.getRoom(roomCode);
+    expect(room?.users.find((user) => user.displayName === "Alice")?.connected).toBe(false);
+    expect([...(room?.gracePeriodTimers.keys() ?? [])]).toHaveLength(1);
+    expect(loggedEvents()).not.toContain("room_disconnect_retries_exhausted");
+  });
+
+  it("gives the seat back to its owner after every disconnect retry failed", async () => {
+    const { roomCode, client: alice, connect } = await setup();
+    const aliceJoined = await leaveGhost(roomCode, alice);
+
+    const returned = await join(await connect(), aliceJoined.reconnectToken);
+
+    expect(returned.userId).toBe(aliceJoined.userId);
+    expect(roomManager.getRoom(roomCode)?.users).toHaveLength(1);
+  });
+
+  it("doesn't give a seat back when the room's sockets can't be listed", async () => {
+    const { roomCode, client: alice, connect, io } = await setup();
+    const aliceJoined = await leaveGhost(roomCode, alice);
+    vi.spyOn(io, "in").mockReturnValue({
+      fetchSockets: () => Promise.reject(new Error("adapter unavailable")),
+    } as unknown as ReturnType<typeof io.in>);
+
+    const result = await joinResult(await connect(), aliceJoined.reconnectToken);
+
+    expect(result).toEqual({ kind: "rejected", reason: SESSION_ACTIVE });
+    expect(loggedEvents()).toContain("room_live_sockets_unavailable");
+    expect(roomManager.getRoom(roomCode)?.users).toHaveLength(1);
+  });
+
+  it("stops retrying a failed disconnect when the room is destroyed", async () => {
+    const { roomCode, client } = await setup();
+    await join(client);
+    outage.update = true;
+    client.disconnect();
+    await vi.waitFor(() => expect(loggedEvents()).toContain("room_disconnect_failed"));
+
+    roomManager.destroyRoom(roomCode);
+    await vi.advanceTimersByTimeAsync(ALL_DISCONNECT_RETRIES_MS);
+
+    expect(countLogged("room_disconnect_failed")).toBe(1);
+    expect(loggedEvents()).not.toContain("room_disconnect_retries_exhausted");
   });
 });

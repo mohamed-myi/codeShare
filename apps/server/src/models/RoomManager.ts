@@ -2,13 +2,7 @@ import type { RoomMode } from "@codeshare/shared";
 import { appMetrics } from "../lib/metrics/appMetrics.js";
 import { generateRoomCode, normalizeRoomCode } from "../lib/roomCode.js";
 import { Room, type RoomOptions } from "./Room.js";
-
-export class RoomCapacityError extends Error {
-  constructor() {
-    super("Maximum active rooms limit reached.");
-    this.name = "RoomCapacityError";
-  }
-}
+import { RoomCapacityError } from "./roomStoreErrors.js";
 
 export interface RoomManagerConfig {
   maxActiveRooms?: number;
@@ -22,7 +16,7 @@ class RoomManagerSingleton {
 
   createRoom(mode: RoomMode): Room {
     if (this.rooms.size >= this.maxActiveRooms) {
-      throw new RoomCapacityError();
+      throw new RoomCapacityError(this.maxActiveRooms);
     }
     const activeCodes = new Set(this.rooms.keys());
     const roomCode = generateRoomCode(activeCodes);

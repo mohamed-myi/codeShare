@@ -60,14 +60,17 @@ export type JoinResult =
   | { kind: "full" }
   | { kind: "rejected"; reason: string };
 
-/** Resolves with the first answer the server sends to a pending user:join. */
+/** Resolves with the server's answer to this client's pending user:join. */
 export function nextJoinResult(client: ClientSocket, timeoutMs = 3000): Promise<JoinResult> {
   return new Promise<JoinResult>((resolve, reject) => {
     const finish = (result: JoinResult) => {
       cleanup();
       resolve(result);
     };
-    const onJoined = (payload: UserJoinedPayload) => finish({ kind: "joined", payload });
+    // Presence broadcasts for other users carry no reconnect token.
+    const onJoined = (payload: UserJoinedPayload) => {
+      if (payload.reconnectToken) finish({ kind: "joined", payload });
+    };
     const onFull = () => finish({ kind: "full" });
     const onRejected = (payload: EventRejectedPayload) =>
       finish({ kind: "rejected", reason: payload.reason });

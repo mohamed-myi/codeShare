@@ -1,8 +1,8 @@
-import type { UserJoinedPayload, YjsTokenRotatedPayload } from "@codeshare/shared";
+import type { RoomState, UserJoinedPayload, YjsTokenRotatedPayload } from "@codeshare/shared";
 import { SocketEvents } from "@codeshare/shared";
+import type { Server } from "socket.io";
 import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RateLimitConsumer } from "../../lib/ipRateLimiter.js";
 import { createLogger } from "../../lib/logger.js";
 import { roomManager } from "../../models/RoomManager.js";
 import type { RoomStore } from "../../models/RoomStore.js";
@@ -20,6 +20,7 @@ const GRACE_MS = 10_000;
 describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle grace period: $name", ({ make }) => {
   let store: RoomStore;
   let cleanup: (() => Promise<void>) | undefined;
+  let serverIo: Server | undefined;
   const clients: ClientSocket[] = [];
 
   beforeEach(() => {
@@ -41,16 +42,13 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle grace period: $name", ({
     vi.useRealTimers();
   });
 
-  async function setup(ipRateLimiter?: RateLimitConsumer) {
+  async function setup() {
     const { roomCode } = await store.create("collaboration");
     const server = await createTestServer({ pingInterval: 60_000, pingTimeout: 60_000 });
     cleanup = server.cleanup;
-    const serverDisconnects: string[] = [];
-    server.io.on("connection", (socket) => {
-      socket.on("disconnect", () => serverDisconnects.push(socket.id));
-    });
-    setupSocketIO(server.io, logger, { roomStore: store, ipRateLimiter });
-    return { roomCode, port: server.port, serverDisconnects };
+    serverIo = server.io;
+    setupSocketIO(server.io, logger, { roomStore: store });
+    return { roomCode, port: server.port };
   }
 
   async function connect(port: number, roomCode: string): Promise<ClientSocket> {
@@ -175,80 +173,46 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle grace period: $name", ({
     }
   });
 
-  // Holds join attempts at the rate limiter while armed, so a test can drop the socket mid-join.
-  function gatedJoinLimiter() {
-    const gate = { armed: true, started: false, release: () => {} };
-    const limiter: RateLimitConsumer = {
-      consume: async (bucket) => {
-        if (bucket === "join-attempt" && gate.armed) {
-          gate.started = true;
-          await new Promise<void>((resolve) => {
-            gate.release = resolve;
-          });
-        }
-        return { allowed: true, retryAfterSeconds: 0 };
-      },
-    };
-    return { gate, limiter };
-  }
-
-  async function dropDuringJoin(options: {
-    client: ClientSocket;
-    gate: ReturnType<typeof gatedJoinLimiter>["gate"];
-    serverDisconnects: string[];
-    reconnectToken?: string;
-  }) {
-    const socketId = options.client.id;
-    options.client.emit(SocketEvents.USER_JOIN, {
-      displayName: "Alice",
-      reconnectToken: options.reconnectToken,
-    });
-    await vi.waitFor(() => expect(options.gate.started).toBe(true));
-    options.client.disconnect();
-    await vi.waitFor(() => expect(options.serverDisconnects).toContain(socketId));
-    options.gate.release();
-  }
-
-  async function expectReleasedAndExpiring(roomCode: string) {
-    await vi.waitFor(async () => {
-      const user = (await store.get(roomCode))?.users[0];
-      expect(user?.connected).toBe(false);
-      expect(user?.socketId).toBeNull();
-    });
-    expect(graceTimerCount(roomCode)).toBe(1);
-
-    await vi.advanceTimersByTimeAsync(GRACE_MS + 50);
-    await vi.waitFor(async () => expect(await store.get(roomCode)).toBeUndefined());
-  }
-
-  it("marks a new user disconnected when the socket drops while its join is in flight", async () => {
-    const { gate, limiter } = gatedJoinLimiter();
-    const { roomCode, port, serverDisconnects } = await setup(limiter);
-    const alice = await connect(port, roomCode);
-
-    await dropDuringJoin({ client: alice, gate, serverDisconnects });
-
-    await expectReleasedAndExpiring(roomCode);
-  });
-
-  it("keeps the grace timer when the socket drops while its reconnect is in flight", async () => {
-    const { gate, limiter } = gatedJoinLimiter();
-    gate.armed = false;
-    const { roomCode, port, serverDisconnects } = await setup(limiter);
+  it("waits out the rest of the grace period when the user disconnected again after the timer started", async () => {
+    const { roomCode, port } = await setup();
     const alice = await connect(port, roomCode);
     const aliceJoined = await joinedPayload(alice, "Alice");
     await disconnectAndWait(roomCode, alice, aliceJoined.userId);
-    gate.armed = true;
-    const returning = await connect(port, roomCode);
-
-    await dropDuringJoin({
-      client: returning,
-      gate,
-      serverDisconnects,
-      reconnectToken: aliceJoined.reconnectToken,
+    await vi.advanceTimersByTimeAsync(4_000);
+    // As if the user came back and left again on another instance, without this timer knowing.
+    const disconnectedAt = Date.now();
+    await store.update(roomCode, (room) => {
+      room.users[0].disconnectedAt = disconnectedAt;
     });
 
-    await expectReleasedAndExpiring(roomCode);
+    await vi.advanceTimersByTimeAsync(GRACE_MS - 4_000 + 50);
+    expect((await store.get(roomCode))?.users).toHaveLength(1);
+    expect(graceTimerCount(roomCode)).toBe(1);
+
+    await vi.advanceTimersByTimeAsync(4_000);
+    await vi.waitFor(async () => expect(await store.get(roomCode)).toBeUndefined());
+  });
+
+  it("sends the rotated Yjs token only to seated users", async () => {
+    const { roomCode, port } = await setup();
+    const alice = await connect(port, roomCode);
+    const bob = await connect(port, roomCode);
+    const waiting = await connect(port, roomCode);
+    const aliceJoined = await joinedPayload(alice, "Alice");
+    await joinedPayload(bob, "Bob");
+    // A socket in the Socket.io room whose join hasn't committed yet.
+    if (!serverIo || !waiting.id) throw new Error("server or socket id missing");
+    serverIo.in(waiting.id).socketsJoin(roomCode);
+    const bobRotations = countEvents(bob, SocketEvents.YJS_TOKEN_ROTATED);
+    const waitingRotations = countEvents(waiting, SocketEvents.YJS_TOKEN_ROTATED);
+    const waitingLeft = countEvents(waiting, SocketEvents.USER_LEFT);
+
+    await disconnectAndWait(roomCode, alice, aliceJoined.userId);
+    await vi.waitFor(() => expect(waitingLeft()).toBe(1));
+    await vi.advanceTimersByTimeAsync(GRACE_MS + 50);
+
+    await vi.waitFor(() => expect(bobRotations()).toBe(1));
+    expect(waitingRotations()).toBe(0);
   });
 });
 
@@ -275,6 +239,54 @@ describe("room lifecycle user payloads", () => {
     } finally {
       alice.disconnect();
       bob.disconnect();
+      roomManager.resetRooms();
+      await server.cleanup();
+    }
+  });
+
+  it("keeps internal user fields and replaced tokens out of room:sync", async () => {
+    const store = LIFECYCLE_STORE_VARIANTS[0].make();
+    const { roomCode } = await store.create("collaboration");
+    const server = await createTestServer();
+    setupSocketIO(server.io, logger, { roomStore: store });
+    const connect = async () => {
+      const client = createTestClient(server.port, roomCode);
+      await waitForEvent(client, "connect");
+      return client;
+    };
+    const clients: ClientSocket[] = [];
+    try {
+      const alice = await connect();
+      clients.push(alice);
+      const first = nextJoinResult(alice);
+      alice.emit(SocketEvents.USER_JOIN, { displayName: "Alice" });
+      const aliceJoined = await first;
+      if (aliceJoined.kind !== "joined") throw new Error(aliceJoined.kind);
+      alice.disconnect();
+      await vi.waitFor(async () =>
+        expect((await store.get(roomCode))?.users[0].connected).toBe(false),
+      );
+      const back = await connect();
+      clients.push(back);
+      const second = nextJoinResult(back);
+      back.emit(SocketEvents.USER_JOIN, {
+        displayName: "Alice",
+        reconnectToken: aliceJoined.payload.reconnectToken,
+      });
+      await second;
+
+      const bob = await connect();
+      clients.push(bob);
+      const sync = waitForEvent<RoomState>(bob, SocketEvents.ROOM_SYNC);
+      bob.emit(SocketEvents.USER_JOIN, { displayName: "Bob" });
+      const state = await sync;
+
+      for (const user of state.users) {
+        expect(Object.keys(user).sort()).toEqual(["connected", "displayName", "id", "role"]);
+      }
+      expect(JSON.stringify(state)).not.toContain(aliceJoined.payload.reconnectToken);
+    } finally {
+      for (const client of clients) client.disconnect();
       roomManager.resetRooms();
       await server.cleanup();
     }

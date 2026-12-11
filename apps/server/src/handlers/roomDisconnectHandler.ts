@@ -11,42 +11,28 @@ import type { RoomHandlerContext } from "./roomHandlerCore.js";
 
 type RemovedUser = Extract<GraceExpiryOutcome, { kind: "removed" }>;
 
+// Wait before each retry of a failed disconnect write. A failed write leaves the user seated.
+const RELEASE_RETRY_DELAYS_MS = [500, 1_000, 2_000, 4_000, 8_000];
+
+interface SocketRelease {
+  roomCode: string;
+  socketId: string;
+  // Time of the disconnect, kept across retries so they don't extend the grace period.
+  nowMs: number;
+  attempt: number;
+}
+
 export async function handleDisconnect(context: RoomHandlerContext): Promise<void> {
   const roomCode = context.socket.data.roomCode as string | undefined;
   if (!roomCode) {
     return;
   }
-
-  try {
-    const left = await context.store.update(roomCode, (room) =>
-      markDisconnected(room, context.socket.id),
-    );
-    if (!left) {
-      return;
-    }
-
-    context.socket.to(roomCode).emit(SocketEvents.USER_LEFT, { userId: left.userId });
-    scheduleGraceExpiry(context, roomCode, left.userId);
-
-    context.logger.info(
-      {
-        event: "room_user_disconnected",
-        ...handlerLogContext(roomCode, context.socket),
-        user_id: left.userId,
-      },
-      "User disconnected, grace period started",
-    );
-  } catch (err) {
-    context.logger.error(
-      {
-        event: "room_disconnect_failed",
-        err,
-        socket_id: context.socket.id,
-        ...handlerLogContext(roomCode, context.socket),
-      },
-      "Failed to release user after disconnect",
-    );
-  }
+  await releaseSocket(context, {
+    roomCode,
+    socketId: context.socket.id,
+    nowMs: Date.now(),
+    attempt: 0,
+  });
 }
 
 /** Stops the grace timer of a user who came back. */
@@ -54,16 +40,84 @@ export function cancelGraceTimer(roomCode: string, userId: string): void {
   roomManager.getRoom(roomCode)?.cancelGracePeriod(userId);
 }
 
-// Grace timers belong to this process, so they stay on the in-memory room.
-function scheduleGraceExpiry(context: RoomHandlerContext, roomCode: string, userId: string): void {
-  const room = roomManager.getRoom(roomCode);
+export interface GraceTimer {
+  roomCode: string;
+  userId: string;
+  // Defaults to the room's grace period.
+  delayMs?: number;
+}
+
+/** Starts or restarts a user's grace timer. */
+export function scheduleGraceExpiry(context: RoomHandlerContext, timer: GraceTimer): void {
+  // Grace timers belong to this process, so they stay on the in-memory room.
+  const room = roomManager.getRoom(timer.roomCode);
   if (!room) {
     return;
   }
-  room.cancelGracePeriod(userId);
-  room.startGracePeriod(userId, () => {
-    void expireGracePeriod(context, roomCode, userId);
-  });
+  room.cancelGracePeriod(timer.userId);
+  room.startGracePeriod(
+    timer.userId,
+    () => {
+      void expireGracePeriod(context, timer.roomCode, timer.userId);
+    },
+    timer.delayMs,
+  );
+}
+
+async function releaseSocket(context: RoomHandlerContext, release: SocketRelease): Promise<void> {
+  let left: { userId: string } | null | undefined;
+  try {
+    left = await context.store.update(release.roomCode, (room) => markDisconnected(room, release));
+  } catch (err) {
+    retryRelease(context, release, err);
+    return;
+  }
+  if (!left) {
+    return;
+  }
+
+  context.socket.to(release.roomCode).emit(SocketEvents.USER_LEFT, { userId: left.userId });
+  scheduleGraceExpiry(context, { roomCode: release.roomCode, userId: left.userId });
+  context.logger.info(
+    {
+      event: "room_user_disconnected",
+      ...handlerLogContext(release.roomCode, context.socket),
+      user_id: left.userId,
+      attempt: release.attempt + 1,
+    },
+    "User disconnected, grace period started",
+  );
+}
+
+function retryRelease(context: RoomHandlerContext, release: SocketRelease, err: unknown): void {
+  const fields = {
+    err,
+    socket_id: release.socketId,
+    ...handlerLogContext(release.roomCode, context.socket),
+    attempt: release.attempt + 1,
+  };
+  const delayMs = RELEASE_RETRY_DELAYS_MS[release.attempt];
+  const room = roomManager.getRoom(release.roomCode);
+  if (delayMs === undefined || !room) {
+    context.logger.error(
+      { event: "room_disconnect_retries_exhausted", ...fields },
+      "Gave up releasing user after disconnect",
+    );
+    return;
+  }
+
+  context.logger.warn(
+    { event: "room_disconnect_failed", ...fields, retry_in_ms: delayMs },
+    "Failed to release user after disconnect; retrying",
+  );
+  // Kept with the grace timers so destroying the room clears it.
+  room.startGracePeriod(
+    `disconnect:${release.socketId}`,
+    () => {
+      void releaseSocket(context, { ...release, attempt: release.attempt + 1 });
+    },
+    delayMs,
+  );
 }
 
 async function expireGracePeriod(
@@ -71,9 +125,10 @@ async function expireGracePeriod(
   roomCode: string,
   userId: string,
 ): Promise<void> {
+  const request = { userId, nowMs: Date.now() };
   let outcome: GraceExpiryOutcome | undefined;
   try {
-    outcome = await context.store.update(roomCode, (room) => removeExpiredUser(room, userId));
+    outcome = await context.store.update(roomCode, (room) => removeExpiredUser(room, request));
   } catch (err) {
     context.logger.error(
       {
@@ -84,10 +139,15 @@ async function expireGracePeriod(
       },
       "Failed to remove user after grace period; retrying later",
     );
-    scheduleGraceExpiry(context, roomCode, userId);
+    scheduleGraceExpiry(context, { roomCode, userId });
     return;
   }
   if (!outcome || outcome.kind === "kept") {
+    return;
+  }
+  if (outcome.kind === "pending") {
+    // The user disconnected again after this timer started.
+    scheduleGraceExpiry(context, { roomCode, userId, delayMs: outcome.remainingMs });
     return;
   }
 
@@ -100,7 +160,7 @@ async function expireGracePeriod(
     "User removed after grace period",
   );
   if (outcome.remainingUsers > 0) {
-    announceTokenRotation(context, roomCode, outcome.yjsToken);
+    announceTokenRotation(context, roomCode, outcome);
     return;
   }
   await destroyEmptyRoom(context, roomCode, outcome);
@@ -109,9 +169,15 @@ async function expireGracePeriod(
 function announceTokenRotation(
   context: RoomHandlerContext,
   roomCode: string,
-  yjsToken: string,
+  removed: RemovedUser,
 ): void {
-  context.io.to(roomCode).emit(SocketEvents.YJS_TOKEN_ROTATED, { yjsToken });
+  // Seated sockets only. A socket still waiting for its seat is in the room but gets no token.
+  // An empty list would make io.to() reach every socket.
+  if (removed.connectedSocketIds.length > 0) {
+    context.io
+      .to(removed.connectedSocketIds)
+      .emit(SocketEvents.YJS_TOKEN_ROTATED, { yjsToken: removed.yjsToken });
+  }
   context.logger.info(
     {
       event: "yjs_token_rotated",

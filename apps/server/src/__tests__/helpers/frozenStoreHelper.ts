@@ -36,12 +36,24 @@ function frozenCopy(room: Room): Room {
   return deepFreeze(copyRoom(room));
 }
 
-function deepFreeze<T>(value: T, seen = new WeakSet<object>()): T {
+const DATE_SETTERS = Object.getOwnPropertyNames(Date.prototype).filter((name) =>
+  name.startsWith("set"),
+);
+
+/** Freezes a value and everything it holds. Map, Set and Date writes throw too. */
+export function deepFreeze<T>(value: T, seen = new WeakSet<object>()): T {
   if (typeof value !== "object" || value === null || seen.has(value)) return value;
   seen.add(value);
   if (value instanceof Map) {
     for (const entry of value.values()) deepFreeze(entry, seen);
-    lockMap(value);
+    lockMethods(value, ["set", "delete", "clear"]);
+  }
+  if (value instanceof Set) {
+    for (const member of value) deepFreeze(member, seen);
+    lockMethods(value, ["add", "delete", "clear"]);
+  }
+  if (value instanceof Date) {
+    lockMethods(value, DATE_SETTERS);
   }
   for (const key of Reflect.ownKeys(value)) {
     deepFreeze(Reflect.get(value, key), seen);
@@ -49,12 +61,12 @@ function deepFreeze<T>(value: T, seen = new WeakSet<object>()): T {
   return Object.freeze(value);
 }
 
-// Object.freeze doesn't stop Map writes.
-function lockMap(map: Map<unknown, unknown>): void {
+// Object.freeze doesn't stop writes through Map, Set or Date methods.
+function lockMethods(target: object, methods: readonly string[]): void {
   const reject = () => {
     throw new TypeError("Cannot change a frozen room snapshot");
   };
-  for (const method of ["set", "delete", "clear"]) {
-    Object.defineProperty(map, method, { value: reject });
+  for (const method of methods) {
+    Object.defineProperty(target, method, { value: reject });
   }
 }

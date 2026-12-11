@@ -1,0 +1,335 @@
+import { describe, expect, it } from "vitest";
+import { Room } from "../Room.js";
+import {
+  applyJoin,
+  isEmpty,
+  isIdle,
+  type JoinRequest,
+  markDisconnected,
+  releaseDroppedJoin,
+  removeExpiredUser,
+} from "../roomLifecycle.js";
+
+const GRACE_MS = 10_000;
+const T0 = Date.UTC(2026, 0, 2);
+const TOKEN_A = "a".repeat(32);
+const TOKEN_B = "b".repeat(32);
+const TOKEN_C = "c".repeat(32);
+
+function newRoom(mode: "collaboration" | "interview" = "collaboration"): Room {
+  return new Room("abc-xyz", mode, { gracePeriodMs: GRACE_MS });
+}
+
+function request(overrides: Partial<JoinRequest> = {}): JoinRequest {
+  return {
+    socketId: "socket-1",
+    displayName: "Alice",
+    reconnectToken: null,
+    liveSocketIds: null,
+    newUserId: "user-1",
+    newReconnectToken: TOKEN_A,
+    nowMs: T0,
+    ...overrides,
+  };
+}
+
+/** Seats Alice on socket-1 with TOKEN_A, then marks her disconnected at T0. */
+function roomWithDisconnectedAlice(): Room {
+  const room = newRoom();
+  applyJoin(room, request());
+  markDisconnected(room, { socketId: "socket-1", nowMs: T0 });
+  return room;
+}
+
+function reconnect(overrides: Partial<JoinRequest> = {}): JoinRequest {
+  return request({
+    socketId: "socket-2",
+    reconnectToken: TOKEN_A,
+    newUserId: "unused-id",
+    newReconnectToken: TOKEN_B,
+    nowMs: T0 + 1_000,
+    ...overrides,
+  });
+}
+
+describe("applyJoin", () => {
+  it("seats a new user with the id, token and time from the request", () => {
+    const room = newRoom();
+
+    const outcome = applyJoin(room, request());
+
+    expect(outcome).toMatchObject({
+      kind: "joined",
+      user: { id: "user-1", displayName: "Alice", role: "peer", reconnectToken: TOKEN_A },
+    });
+    expect(room.users[0]).toMatchObject({
+      socketId: "socket-1",
+      connected: true,
+      disconnectedAt: null,
+      previousReconnectToken: null,
+    });
+    expect(room.lastActivityAt.getTime()).toBe(T0);
+  });
+
+  it("returns a sync payload that shares nothing with the room and has no secrets", () => {
+    const room = newRoom();
+
+    const outcome = applyJoin(room, request());
+    if (outcome.kind !== "joined") throw new Error(outcome.kind);
+
+    expect(outcome.sync.users).not.toBe(room.toSyncPayload().users);
+    expect(Object.keys(outcome.sync.users[0]).sort()).toEqual([
+      "connected",
+      "displayName",
+      "id",
+      "role",
+    ]);
+  });
+
+  it("gives the first Mock Interview user the interviewer role and the second the candidate role", () => {
+    const room = newRoom("interview");
+
+    applyJoin(room, request());
+    applyJoin(
+      room,
+      request({ socketId: "socket-2", newUserId: "user-2", newReconnectToken: TOKEN_B }),
+    );
+
+    expect(room.users.map((user) => user.role)).toEqual(["interviewer", "candidate"]);
+  });
+
+  it("returns the same user again for a socket that already joined", () => {
+    const room = newRoom();
+    applyJoin(room, request());
+
+    const outcome = applyJoin(room, request({ newUserId: "user-2", newReconnectToken: TOKEN_B }));
+
+    expect(outcome).toMatchObject({ kind: "duplicate", user: { id: "user-1" } });
+    expect(room.users).toHaveLength(1);
+  });
+
+  it("reconnects a disconnected user by token and rotates the token", () => {
+    const room = roomWithDisconnectedAlice();
+
+    const outcome = applyJoin(room, reconnect());
+
+    expect(outcome).toMatchObject({
+      kind: "reconnected",
+      user: { id: "user-1", reconnectToken: TOKEN_B },
+    });
+    expect(room.users[0]).toMatchObject({
+      connected: true,
+      socketId: "socket-2",
+      disconnectedAt: null,
+      previousReconnectToken: TOKEN_A,
+    });
+  });
+
+  it("reports a full room when the token matches nobody", () => {
+    const room = newRoom();
+    applyJoin(room, request());
+    applyJoin(
+      room,
+      request({ socketId: "socket-2", newUserId: "user-2", newReconnectToken: TOKEN_B }),
+    );
+
+    const outcome = applyJoin(room, request({ socketId: "socket-3", reconnectToken: TOKEN_C }));
+
+    expect(outcome).toEqual({ kind: "full" });
+  });
+
+  it("gives a connected user's seat to their token when their socket is gone", () => {
+    const room = newRoom();
+    applyJoin(room, request());
+
+    const outcome = applyJoin(room, reconnect({ liveSocketIds: ["socket-2"] }));
+
+    expect(outcome).toMatchObject({ kind: "reconnected", user: { id: "user-1" } });
+    expect(room.users).toHaveLength(1);
+    expect(room.users[0].socketId).toBe("socket-2");
+  });
+
+  it.each([
+    ["the socket is live", ["socket-1", "socket-2"]],
+    ["the live sockets are unknown", null],
+  ])("rejects a connected user's token and seats nobody when %s", (_label, liveSocketIds) => {
+    const room = newRoom();
+    applyJoin(room, request());
+
+    const outcome = applyJoin(room, reconnect({ liveSocketIds }));
+
+    expect(outcome).toEqual({ kind: "session_active" });
+    expect(room.users).toHaveLength(1);
+    expect(room.users[0].socketId).toBe("socket-1");
+  });
+
+  it("rejects the replaced token while its user is connected, even with a free seat", () => {
+    const room = roomWithDisconnectedAlice();
+    applyJoin(room, reconnect());
+
+    const outcome = applyJoin(
+      room,
+      reconnect({ socketId: "socket-3", newReconnectToken: TOKEN_C, liveSocketIds: [] }),
+    );
+
+    expect(outcome).toEqual({ kind: "session_active" });
+    expect(room.users).toHaveLength(1);
+  });
+
+  it("never restores a user with the token they replaced", () => {
+    const room = roomWithDisconnectedAlice();
+    applyJoin(room, reconnect());
+    markDisconnected(room, { socketId: "socket-2", nowMs: T0 + 2_000 });
+
+    const outcome = applyJoin(
+      room,
+      reconnect({ socketId: "socket-3", newUserId: "user-2", newReconnectToken: TOKEN_C }),
+    );
+
+    expect(outcome.kind).toBe("joined");
+    expect(room.users.find((user) => user.id === "user-1")?.connected).toBe(false);
+  });
+});
+
+describe("markDisconnected", () => {
+  it("marks the user on the socket disconnected at the given time", () => {
+    const room = newRoom();
+    applyJoin(room, request());
+
+    expect(markDisconnected(room, { socketId: "socket-1", nowMs: T0 + 5 })).toEqual({
+      userId: "user-1",
+    });
+    expect(room.users[0]).toMatchObject({
+      connected: false,
+      socketId: null,
+      disconnectedAt: T0 + 5,
+    });
+  });
+
+  it("changes nothing when no connected user has the socket", () => {
+    const room = roomWithDisconnectedAlice();
+
+    expect(markDisconnected(room, { socketId: "socket-1", nowMs: T0 + 5 })).toBeNull();
+    expect(room.users[0].disconnectedAt).toBe(T0);
+  });
+});
+
+describe("removeExpiredUser", () => {
+  it("keeps a user who is connected again", () => {
+    const room = roomWithDisconnectedAlice();
+    applyJoin(room, reconnect());
+
+    expect(removeExpiredUser(room, { userId: "user-1", nowMs: T0 + GRACE_MS })).toEqual({
+      kind: "kept",
+    });
+    expect(room.users).toHaveLength(1);
+  });
+
+  it("keeps a user whose grace period hasn't passed and says how long is left", () => {
+    const room = roomWithDisconnectedAlice();
+    const token = room.yjsToken;
+
+    const outcome = removeExpiredUser(room, { userId: "user-1", nowMs: T0 + 4_000 });
+
+    expect(outcome).toEqual({ kind: "pending", remainingMs: GRACE_MS - 4_000 });
+    expect(room.users).toHaveLength(1);
+    expect(room.yjsToken).toBe(token);
+  });
+
+  it("removes the user once the grace period passed and rotates the Yjs token", () => {
+    const room = roomWithDisconnectedAlice();
+    applyJoin(
+      room,
+      request({ socketId: "socket-9", newUserId: "user-2", newReconnectToken: TOKEN_C }),
+    );
+    const token = room.yjsToken;
+
+    const outcome = removeExpiredUser(room, { userId: "user-1", nowMs: T0 + GRACE_MS });
+
+    expect(outcome).toMatchObject({
+      kind: "removed",
+      remainingUsers: 1,
+      connectedSocketIds: ["socket-9"],
+    });
+    expect(outcome.kind === "removed" && outcome.yjsToken).toBe(room.yjsToken);
+    expect(room.yjsToken).not.toBe(token);
+    expect(room.users.map((user) => user.id)).toEqual(["user-2"]);
+  });
+
+  it("removes a disconnected user with no disconnect time, as rooms stored earlier have", () => {
+    const room = roomWithDisconnectedAlice();
+    room.users[0].disconnectedAt = null;
+
+    const outcome = removeExpiredUser(room, { userId: "user-1", nowMs: T0 });
+
+    expect(outcome).toMatchObject({ kind: "removed", remainingUsers: 0, connectedSocketIds: [] });
+    expect(isEmpty(room)).toBe(true);
+  });
+});
+
+describe("releaseDroppedJoin", () => {
+  it("removes a new user whose socket dropped during the join", () => {
+    const room = newRoom("interview");
+    applyJoin(room, request());
+
+    const outcome = releaseDroppedJoin(room, {
+      kind: "joined",
+      userId: "user-1",
+      issuedToken: TOKEN_A,
+    });
+
+    expect(outcome).toEqual({ kind: "removed" });
+    expect(isEmpty(room)).toBe(true);
+  });
+
+  it("puts back the token a dropped reconnect presented, so it works again", () => {
+    const room = roomWithDisconnectedAlice();
+    applyJoin(room, reconnect());
+
+    const outcome = releaseDroppedJoin(room, {
+      kind: "reconnected",
+      userId: "user-1",
+      issuedToken: TOKEN_B,
+      presentedToken: TOKEN_A,
+      nowMs: T0 + 3_000,
+    });
+
+    expect(outcome).toEqual({ kind: "released" });
+    expect(room.users[0]).toMatchObject({
+      connected: false,
+      socketId: null,
+      reconnectToken: TOKEN_A,
+      previousReconnectToken: null,
+      disconnectedAt: T0 + 3_000,
+    });
+    expect(applyJoin(room, reconnect({ socketId: "socket-3" })).kind).toBe("reconnected");
+  });
+
+  it("changes nothing when a later join already took the seat", () => {
+    const room = roomWithDisconnectedAlice();
+    applyJoin(room, reconnect());
+
+    const outcome = releaseDroppedJoin(room, {
+      kind: "reconnected",
+      userId: "user-1",
+      issuedToken: TOKEN_C,
+      presentedToken: TOKEN_A,
+      nowMs: T0 + 3_000,
+    });
+
+    expect(outcome).toEqual({ kind: "unchanged" });
+    expect(room.users[0]).toMatchObject({ connected: true, reconnectToken: TOKEN_B });
+  });
+});
+
+describe("isIdle", () => {
+  it("is true only when nobody is connected and the room was quiet for the TTL", () => {
+    const room = roomWithDisconnectedAlice();
+    room.lastActivityAt = new Date(T0);
+
+    expect(isIdle(room, { idleTtlMs: 1_000, nowMs: T0 + 999 })).toBe(false);
+    expect(isIdle(room, { idleTtlMs: 1_000, nowMs: T0 + 1_000 })).toBe(true);
+    applyJoin(room, reconnect());
+    expect(isIdle(room, { idleTtlMs: 1_000, nowMs: T0 + 60_000 })).toBe(false);
+  });
+});

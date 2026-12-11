@@ -1,9 +1,5 @@
 import crypto from "node:crypto";
-import type {
-  EventRejectedPayload,
-  ProblemLoadedPayload,
-  UserJoinPayload,
-} from "@codeshare/shared";
+import type { EventRejectedPayload, UserJoinPayload } from "@codeshare/shared";
 import { SocketEvents, userJoinSchema } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server, Socket } from "socket.io";
@@ -14,15 +10,10 @@ import { generateReconnectToken } from "../lib/reconnectToken.js";
 import { normalizeRoomCode } from "../lib/roomCode.js";
 import { validatePayloadOrReject } from "../lib/validation.js";
 import type { RoomStore } from "../models/RoomStore.js";
-import {
-  applyJoin,
-  type JoinOutcome,
-  type JoinRequest,
-  type JoinView,
-  joinViewForSocket,
-} from "../models/roomLifecycle.js";
-import { problemService } from "../services/ProblemService.js";
-import { cancelGraceTimer, handleDisconnect } from "./roomDisconnectHandler.js";
+import { applyJoin, type JoinRequest, joinViewForSocket } from "../models/roomLifecycle.js";
+import { cancelGraceTimer } from "./roomDisconnectHandler.js";
+import { emitJoinedPayload, emitPresenceBroadcast, viewAfterRoomJoin } from "./roomJoinPayload.js";
+import { fetchLiveSocketIds, type SeatedJoin, undoDroppedJoin } from "./roomJoinRecovery.js";
 
 export interface RoomHandlerDeps {
   ipRateLimiter: RateLimitConsumer;
@@ -37,11 +28,12 @@ export interface RoomHandlerContext {
   deps: RoomHandlerDeps;
 }
 
-type SeatedOutcome = Extract<JoinOutcome, JoinView>;
+type SeatedOutcome = SeatedJoin["outcome"];
 
 const JOIN_ATTEMPT_WINDOW_MS = 60 * 60 * 1000;
 const RECONNECT_TOKEN_PATTERN = /^[0-9a-f]{32}$/;
 const JOIN_UNAVAILABLE_MESSAGE = "Joining is unavailable right now. Try again shortly.";
+const SESSION_ACTIVE_MESSAGE = "This session is already open in another tab.";
 
 export async function handleUserJoin(
   context: RoomHandlerContext,
@@ -104,7 +96,10 @@ async function joinRoom(
   // A socket that already joined skips the rate limit. The mutator checks this again.
   const current = joinViewForSocket(snapshot, context.socket.id);
   if (current) {
-    await finishJoin(context, roomCode, { kind: "duplicate", ...current });
+    await finishJoin(context, roomCode, {
+      outcome: { kind: "duplicate", ...current },
+      presentedToken: null,
+    });
     return;
   }
 
@@ -112,7 +107,7 @@ async function joinRoom(
     return;
   }
 
-  const request = buildJoinRequest(context, roomCode, payload);
+  const request = await buildJoinRequest(context, roomCode, payload);
   const outcome = await context.store.update(roomCode, (room) => applyJoin(room, request));
   if (!outcome) {
     rejectJoin(context, roomCode, "room_not_found", "Room not found.");
@@ -122,18 +117,25 @@ async function joinRoom(
     rejectFullRoom(context, roomCode);
     return;
   }
-  await finishJoin(context, roomCode, outcome);
+  if (outcome.kind === "session_active") {
+    rejectJoin(context, roomCode, "session_active", SESSION_ACTIVE_MESSAGE);
+    return;
+  }
+  await finishJoin(context, roomCode, { outcome, presentedToken: request.reconnectToken });
 }
 
-function buildJoinRequest(
+async function buildJoinRequest(
   context: RoomHandlerContext,
   roomCode: string,
   payload: UserJoinPayload,
-): JoinRequest {
+): Promise<JoinRequest> {
+  const reconnectToken = validReconnectToken(context, roomCode, payload.reconnectToken);
   return {
     socketId: context.socket.id,
     displayName: payload.displayName,
-    reconnectToken: validReconnectToken(context, roomCode, payload.reconnectToken),
+    reconnectToken,
+    // Only a reconnect can reclaim a seat, so only a reconnect needs the live sockets.
+    liveSocketIds: reconnectToken ? await fetchLiveSocketIds(context, roomCode) : null,
     newUserId: crypto.randomUUID(),
     newReconnectToken: generateReconnectToken(),
     nowMs: Date.now(),
@@ -165,23 +167,33 @@ function validReconnectToken(
 async function finishJoin(
   context: RoomHandlerContext,
   roomCode: string,
-  outcome: SeatedOutcome,
+  seated: SeatedJoin,
 ): Promise<void> {
-  if (!context.socket.connected) {
+  const { socket } = context;
+  // Only a seated socket joins the Socket.io room, so a turned-away one gets no broadcasts.
+  // A closed socket isn't joined: the adapter would keep it in the room.
+  if (socket.connected) await socket.join(roomCode);
+  const view = socket.connected ? await viewAfterRoomJoin(context, roomCode, seated.outcome) : null;
+  if (!socket.connected) {
     // The socket closed during the join, so its disconnect may have found no user to release.
-    await handleDisconnect(context);
+    await undoDroppedJoin(context, roomCode, seated);
+    return;
+  }
+  if (!view) {
+    await socket.leave(roomCode);
+    rejectJoin(context, roomCode, "seat_lost", JOIN_UNAVAILABLE_MESSAGE);
     return;
   }
   // Only while the socket is open, so a timer from its own disconnect is never cancelled.
-  if (outcome.kind === "reconnected") {
-    cancelGraceTimer(roomCode, outcome.user.id);
+  if (seated.outcome.kind === "reconnected") {
+    cancelGraceTimer(roomCode, view.user.id);
   }
 
-  await emitJoinedPayload(context, roomCode, outcome);
-  if (outcome.kind !== "duplicate") {
-    emitPresenceBroadcast(context.socket, roomCode, outcome);
+  await emitJoinedPayload(context, roomCode, view);
+  if (seated.outcome.kind !== "duplicate") {
+    emitPresenceBroadcast(socket, roomCode, view);
   }
-  logSeated(context, roomCode, outcome);
+  logSeated(context, roomCode, { ...view, kind: seated.outcome.kind });
 }
 
 function logSeated(context: RoomHandlerContext, roomCode: string, outcome: SeatedOutcome): void {
@@ -280,81 +292,6 @@ async function isJoinRateLimited(context: RoomHandlerContext, roomCode: string):
     joinCheck.retryAfterSeconds,
   );
   return true;
-}
-
-async function emitJoinedPayload(
-  context: RoomHandlerContext,
-  roomCode: string,
-  view: JoinView,
-): Promise<void> {
-  context.socket.join(roomCode);
-  context.socket.emit(SocketEvents.USER_JOINED, {
-    userId: view.user.id,
-    displayName: view.user.displayName,
-    role: view.user.role,
-    mode: view.mode,
-    reconnectToken: view.user.reconnectToken,
-    yjsToken: view.yjsToken,
-  });
-
-  await emitRoomHydration(context, roomCode, view);
-}
-
-async function emitRoomHydration(
-  context: RoomHandlerContext,
-  roomCode: string,
-  view: JoinView,
-): Promise<void> {
-  const { socket, logger } = context;
-  socket.emit(SocketEvents.ROOM_SYNC, view.sync);
-  const problemId = view.sync.problemId;
-  if (!problemId) {
-    return;
-  }
-
-  try {
-    const detail = await problemService.getById(problemId);
-    if (!detail) {
-      logger.warn(
-        {
-          event: "room_hydration_problem_missing",
-          ...handlerLogContext(roomCode, socket),
-          problem_id: problemId,
-        },
-        "Active problem could not be loaded during room hydration",
-      );
-      return;
-    }
-
-    const payload: ProblemLoadedPayload = {
-      problem: detail,
-      visibleTestCases: detail.visibleTestCases,
-      boilerplate: detail.boilerplate?.template ?? "",
-      parameterNames: detail.boilerplate?.parameterNames ?? [],
-    };
-    socket.emit(SocketEvents.PROBLEM_LOADED, payload);
-  } catch (err) {
-    logger.error(
-      {
-        event: "room_hydration_failed",
-        err,
-        ...handlerLogContext(roomCode, socket),
-        problem_id: problemId,
-      },
-      "Failed to hydrate active problem during room join",
-    );
-  }
-}
-
-function emitPresenceBroadcast(socket: Socket, roomCode: string, view: JoinView): void {
-  socket.to(roomCode).emit(SocketEvents.USER_JOINED, {
-    userId: view.user.id,
-    displayName: view.user.displayName,
-    role: view.user.role,
-    mode: view.mode,
-    reconnectToken: "",
-    yjsToken: "",
-  });
 }
 
 function getSocketRoomCode(socket: Socket): string {

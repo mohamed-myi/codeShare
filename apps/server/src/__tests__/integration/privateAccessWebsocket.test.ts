@@ -103,12 +103,17 @@ async function createServer(options?: { accessRevalidationIntervalMs?: number })
     accessRevalidationIntervalMs: options?.accessRevalidationIntervalMs,
   });
 
-  const { wss } = setupYjsServer(logger, new MemoryRoomStore(), {
+  const { wss } = setupYjsServer(logger, {
     accessService,
     accessRevalidationIntervalMs: options?.accessRevalidationIntervalMs,
   });
   httpServer.removeAllListeners("upgrade");
-  registerUpgradeHandler(httpServer, wss, io, logger);
+  registerUpgradeHandler(httpServer, {
+    yjsWss: wss,
+    io,
+    logger,
+    roomStore: new MemoryRoomStore(),
+  });
   const port = await listenOnLocalhost(httpServer);
 
   return {

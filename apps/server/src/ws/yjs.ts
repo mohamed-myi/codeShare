@@ -5,16 +5,12 @@ import type * as Y from "yjs";
 import { roomCodeLogFields } from "../lib/logger.js";
 import { isOriginAllowed } from "../lib/networkSecurity.js";
 import { normalizeRoomCode } from "../lib/roomCode.js";
-import type { Room } from "../models/Room.js";
 import { roomManager } from "../models/RoomManager.js";
-import type { RoomStore } from "../models/RoomStore.js";
 import type { AccessService } from "../services/AccessService.js";
-import { extractRoomName, extractToken, setupWSConnection } from "./yjsConnection.js";
+import { extractRoomName, setupWSConnection } from "./yjsConnection.js";
 import { destroyAllSharedDocs, destroySharedDoc, findSharedDoc } from "./yjsDocRegistry.js";
 
 let roomCleanupRegistered = false;
-
-type RoomReader = Pick<RoomStore, "get">;
 
 interface YjsServerResult {
   wss: WebSocketServer;
@@ -29,11 +25,7 @@ interface YjsServerOptions {
   accessRevalidationIntervalMs?: number;
 }
 
-export function setupYjsServer(
-  logger: Logger,
-  roomStore: RoomReader,
-  options: YjsServerOptions = {},
-): YjsServerResult {
+export function setupYjsServer(logger: Logger, options: YjsServerOptions = {}): YjsServerResult {
   registerRoomCleanupHook();
   const maxMessageBytes = options.maxMessageBytes ?? 32_768;
   const maxDocBytes = options.maxDocBytes ?? 65_536;
@@ -50,7 +42,6 @@ export function setupYjsServer(
 
   wss.on("connection", async (ws, req) => {
     const roomName = extractRoomName(req.url);
-    const token = extractToken(req.url);
     const origin = req.headers.origin;
 
     const validateAccess = async () => {
@@ -101,36 +92,6 @@ export function setupYjsServer(
         "Yjs connection rejected: origin not allowed",
       );
       ws.close(4403, "Forbidden");
-      return;
-    }
-
-    let room: Room | undefined;
-    try {
-      room = await roomStore.get(roomName);
-    } catch (err) {
-      logger.error(
-        {
-          event: "yjs_connection_rejected",
-          err,
-          ...roomCodeLogFields(roomName),
-          reason: "room_store_unavailable",
-        },
-        "Yjs connection rejected: room store unavailable",
-      );
-      // 1013 tells the client to try again later.
-      ws.close(1013, "Try again later");
-      return;
-    }
-    if (!room || !token || room.yjsToken !== token) {
-      logger.warn(
-        {
-          event: "yjs_connection_rejected",
-          ...roomCodeLogFields(roomName),
-          reason: "invalid_or_missing_token",
-        },
-        "Yjs connection rejected: invalid or missing token",
-      );
-      ws.close(4401, "Unauthorized");
       return;
     }
 

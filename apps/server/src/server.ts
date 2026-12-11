@@ -76,7 +76,7 @@ export async function setupUpgradeRouting(
   }
   io.attach(httpServer, { path: SOCKET_IO_PATH });
 
-  const { wss, getDoc } = setupYjsServer(logger, runtimeDeps.roomStore, {
+  const { wss, getDoc } = setupYjsServer(logger, {
     allowedOrigins: config.ALLOWED_ORIGINS,
     maxMessageBytes: config.MAX_YJS_MESSAGE_BYTES,
     maxDocBytes: config.MAX_YJS_DOC_BYTES,
@@ -167,7 +167,12 @@ export async function setupUpgradeRouting(
 
   // Replace Socket.io's default upgrade listener with our unified router
   httpServer.removeAllListeners("upgrade");
-  registerUpgradeHandler(httpServer, wss, io, logger);
+  registerUpgradeHandler(httpServer, {
+    yjsWss: wss,
+    io,
+    logger,
+    roomStore: runtimeDeps.roomStore,
+  });
 
   logger.info(
     {

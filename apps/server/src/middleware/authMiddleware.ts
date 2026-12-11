@@ -54,11 +54,15 @@ export function createAuthMiddleware(store: RoomReader, logger?: Logger) {
   return (socket: Socket) => {
     return async (event: [string, ...unknown[]], next: Next): Promise<void> => {
       const requestId = crypto.randomUUID();
-      socket.data.requestId = requestId;
       const eventName = event[0];
+      // Set right before next(), so an event that started later can't overwrite it first.
+      const pass = () => {
+        socket.data.requestId = requestId;
+        next();
+      };
 
       if (BYPASS_EVENTS.has(eventName)) {
-        next();
+        pass();
         return;
       }
 
@@ -84,7 +88,7 @@ export function createAuthMiddleware(store: RoomReader, logger?: Logger) {
         return;
       }
       if (passesRoomChecks(check, room, next)) {
-        next();
+        pass();
       }
     };
   };

@@ -4,8 +4,8 @@ import type { Config } from "../config.js";
 import { roomCodeLogFields } from "../lib/logger.js";
 import { clientIpFromRequest } from "../lib/networkSecurity.js";
 import type { Room } from "../models/Room.js";
-import { RoomCapacityError } from "../models/RoomManager.js";
 import type { RoomStore } from "../models/RoomStore.js";
+import { RoomCapacityError } from "../models/roomStoreErrors.js";
 
 interface RoomRouteOptions {
   config: Config;
