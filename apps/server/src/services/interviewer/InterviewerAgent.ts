@@ -508,7 +508,7 @@ export class InterviewerAgent {
 
     const llmStart = Date.now();
     try {
-      const code = await this.currentCode();
+      const code = await this.codeForScorecard();
       if (!(await this.deps.reserveLLMCall())) {
         throw new Error("Daily LLM quota exhausted before scorecard generation.");
       }
@@ -549,6 +549,17 @@ export class InterviewerAgent {
       // Re-open so the user can retry.
       this.phase = "coding";
       this.emitState();
+    }
+  }
+
+  /** A failed read isn't a scorecard attempt, so it gives the reserved slot back. */
+  private async codeForScorecard(): Promise<string> {
+    try {
+      return await this.currentCode();
+    } catch (error) {
+      const room = this.deps.room;
+      room.interviewerScorecardsUsed = Math.max(0, room.interviewerScorecardsUsed - 1);
+      throw error;
     }
   }
 

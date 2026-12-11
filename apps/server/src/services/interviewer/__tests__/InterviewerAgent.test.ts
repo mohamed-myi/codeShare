@@ -381,6 +381,28 @@ describe("scorecard cap", () => {
     expect(harness.agent.getStatePayload().phase).not.toBe("wrapped");
   });
 
+  it("gives the scorecard slot back when the room's code can't load", async () => {
+    const complete = vi.fn().mockResolvedValue(scorecardResponse);
+    let isDocAvailable = false;
+    const retainDoc = async () => {
+      if (!isDocAvailable) throw new DocUnavailableError("load_failed");
+      return { doc: new Y.Doc(), release: () => undefined };
+    };
+    const harness = createHarness({ complete, retainDoc, maxScorecards: 1 });
+    await harness.agent.tick();
+
+    await harness.agent.endInterview();
+
+    expect(complete).not.toHaveBeenCalled();
+    expect(harness.room.interviewerScorecardsUsed).toBe(0);
+
+    isDocAvailable = true;
+    await harness.agent.endInterview();
+
+    expect(harness.messagesOf(SocketEvents.SCORECARD_READY)).toHaveLength(1);
+    expect(harness.room.interviewerScorecardsUsed).toBe(1);
+  });
+
   it("counts a failed scorecard attempt against the cap", async () => {
     const complete = vi.fn().mockRejectedValue(new Error("boom"));
     const harness = createHarness({ complete, maxScorecards: 1 });
