@@ -27,6 +27,7 @@ export const CLIENT_LOG_EVENTS = {
   CLIENT_SOCKET_CONNECT_FAILED: "client_socket_connect_failed",
   CLIENT_SOCKET_DISCONNECTED: "client_socket_disconnected",
   CLIENT_SOCKET_EVENT_REJECTED: "client_socket_event_rejected",
+  CLIENT_SOCKET_PAYLOAD_INVALID: "client_socket_payload_invalid",
   CLIENT_STORAGE_READ_FAILED: "client_storage_read_failed",
   CLIENT_STORAGE_WRITE_FAILED: "client_storage_write_failed",
   CLIENT_TESTCASE_FAILED: "client_testcase_failed",

@@ -53,6 +53,13 @@ export const hintResponseSchema = z.object({
   requestId: z.string().uuid(),
 });
 
+export const solutionRevealedPayloadSchema = z.object({
+  solution: z.string(),
+  problemId: z.string().min(1),
+});
+
+export type SolutionRevealedPayload = z.infer<typeof solutionRevealedPayloadSchema>;
+
 // --- Execution Result Schemas ---
 
 const caseResultSchema = z.object({

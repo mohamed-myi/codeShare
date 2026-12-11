@@ -7,6 +7,7 @@ import {
   problemImportSchema,
   roomCodeSchema,
   roomCreateSchema,
+  solutionRevealedPayloadSchema,
   userJoinSchema,
 } from "../validation.js";
 
@@ -218,5 +219,22 @@ describe("executionResultSchema", () => {
         userStdout: "",
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("solutionRevealedPayloadSchema", () => {
+  it("accepts a solution with the problem it belongs to", () => {
+    const payload = { solution: "def solve(): pass", problemId: "p1" };
+    expect(solutionRevealedPayloadSchema.safeParse(payload).data).toEqual(payload);
+  });
+
+  it.each([
+    { solution: "def solve(): pass" },
+    { problemId: "p1" },
+    { solution: 42, problemId: "p1" },
+    { solution: "def solve(): pass", problemId: "" },
+    null,
+  ])("rejects %j", (payload) => {
+    expect(solutionRevealedPayloadSchema.safeParse(payload).success).toBe(false);
   });
 });

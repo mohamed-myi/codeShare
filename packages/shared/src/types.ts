@@ -87,6 +87,8 @@ export interface RoomState {
   submissionsUsed: number;
   submissionLimit: number;
   executionInProgress: boolean;
+  // Milliseconds until the active run's claim goes stale, measured when sent. Absent with no run.
+  executionStaleInMs?: number;
   /** A problem switch couldn't reset the editor, so it still holds the old problem's code. */
   isEditorResetPending: boolean;
   interviewerEnabled: boolean;
@@ -139,6 +141,8 @@ export type ExecutionResult = RunResult | SubmitResult;
 export interface ExecutionError {
   errorType: ExecutionErrorType;
   message: string;
+  // True when another run still holds the room. Absent means false.
+  isRunStillActive?: boolean;
 }
 
 // --- Socket Event Payloads ---
