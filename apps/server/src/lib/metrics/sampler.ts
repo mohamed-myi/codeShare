@@ -30,12 +30,39 @@ export interface MetricsSampler {
   seedHistory(buckets: StatusHistoryBucket[]): void;
 }
 
+export interface TickPlanOptions {
+  previousLabelMs: number | null;
+  nowMs: number;
+  intervalMs: number;
+}
+
+export interface TickPlan {
+  labelMs: number;
+  delayMs: number;
+}
+
+/**
+ * Plan the next tick for the middle of an interval, labeled with the interval start.
+ * The label never repeats, so drift or a clock step can't write one bucket twice.
+ */
+export function planNextTick(options: TickPlanOptions): TickPlan {
+  const { previousLabelMs, nowMs, intervalMs } = options;
+  const currentStartMs = Math.floor(nowMs / intervalMs) * intervalMs;
+  const labelMs =
+    previousLabelMs === null
+      ? currentStartMs + intervalMs
+      : Math.max(previousLabelMs + intervalMs, currentStartMs);
+  return { labelMs, delayMs: Math.max(0, labelMs + intervalMs / 2 - nowMs) };
+}
+
 export function createMetricsSampler(options: MetricsSamplerOptions): MetricsSampler {
   const { registry, intervalMs, persist, onPersistError } = options;
   const maxBuckets = options.maxBuckets ?? DEFAULT_MAX_BUCKETS;
 
   const history: StatusHistoryBucket[] = [];
   let timer: NodeJS.Timeout | null = null;
+  let isRunning = false;
+  let lastLabelMs: number | null = null;
   let lastExecutionsTotal = 0;
   let lastLatencySnapshot: HistogramSnapshot | null = null;
 
@@ -43,7 +70,7 @@ export function createMetricsSampler(options: MetricsSamplerOptions): MetricsSam
     return registry.getGauge(name)?.value() ?? 0;
   }
 
-  function collectBucket(): StatusHistoryBucket {
+  function collectBucket(labelMs: number): StatusHistoryBucket {
     const executionsTotal = registry.getDailyCounter(EXECUTIONS_COUNTER)?.total() ?? 0;
     const executionsCompleted = Math.max(0, executionsTotal - lastExecutionsTotal);
     lastExecutionsTotal = executionsTotal;
@@ -64,8 +91,7 @@ export function createMetricsSampler(options: MetricsSamplerOptions): MetricsSam
     }
 
     return {
-      // Floor to the interval so every instance writes the same bucket timestamp.
-      bucketTs: new Date(Math.floor(Date.now() / intervalMs) * intervalMs).toISOString(),
+      bucketTs: new Date(labelMs).toISOString(),
       activeRooms: readGauge(GAUGES.activeRooms),
       socketConnections: readGauge(GAUGES.socketConnections),
       executionsCompleted,
@@ -83,8 +109,8 @@ export function createMetricsSampler(options: MetricsSamplerOptions): MetricsSam
     }
   }
 
-  function tick(): void {
-    const bucket = collectBucket();
+  function tick(labelMs: number): void {
+    const bucket = collectBucket(labelMs);
     appendBucket(bucket);
     if (persist) {
       persist(bucket).catch((error) => {
@@ -93,20 +119,34 @@ export function createMetricsSampler(options: MetricsSamplerOptions): MetricsSam
     }
   }
 
-  return {
-    start() {
-      if (timer) {
+  function scheduleNextTick(): void {
+    const plan = planNextTick({ previousLabelMs: lastLabelMs, nowMs: Date.now(), intervalMs });
+    timer = setTimeout(() => {
+      if (!isRunning) {
         return;
       }
+      lastLabelMs = plan.labelMs;
+      tick(plan.labelMs);
+      scheduleNextTick();
+    }, plan.delayMs);
+    timer.unref();
+  }
+
+  return {
+    start() {
+      if (isRunning) {
+        return;
+      }
+      isRunning = true;
       // Baseline the deltas so the first bucket only counts activity after start.
       lastExecutionsTotal = registry.getDailyCounter(EXECUTIONS_COUNTER)?.total() ?? 0;
       lastLatencySnapshot = registry.getHistogram(LATENCY_HISTOGRAM)?.snapshot() ?? null;
-      timer = setInterval(tick, intervalMs);
-      timer.unref();
+      scheduleNextTick();
     },
     stop() {
+      isRunning = false;
       if (timer) {
-        clearInterval(timer);
+        clearTimeout(timer);
         timer = null;
       }
     },
