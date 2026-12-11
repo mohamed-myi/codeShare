@@ -15,6 +15,7 @@ import { roomCodeLogFields } from "../../lib/logger.js";
 import { appMetrics } from "../../lib/metrics/appMetrics.js";
 import type { OperationLimiter } from "../../lib/operationLimiter.js";
 import type { Room } from "../../models/Room.js";
+import { type DocLease, DocUnavailableError } from "../../ws/roomDocs.js";
 import { buildInterventionMessages, INTERVENTION_JSON_SCHEMA } from "./prompts.js";
 import {
   type ExecutionHistory,
@@ -39,7 +40,8 @@ export interface InterviewerAgentDeps {
   io: Server;
   logger: Logger;
   room: Room;
-  getDoc: (roomCode: string) => Y.Doc | undefined;
+  /** Keeps the room's doc loaded on this instance while the agent observes it. */
+  retainDoc: (roomCode: string) => Promise<DocLease>;
   findProblem: (problemId: string) => Promise<Problem | null>;
   complete: (messages: OpenAIMessage[], options?: OpenAICompleteOptions) => Promise<string>;
   reserveLLMCall: () => Promise<boolean>;
@@ -81,6 +83,8 @@ export class InterviewerAgent {
 
   private timer: NodeJS.Timeout | null = null;
   private observedDoc: Y.Doc | null = null;
+  private docLease: DocLease | null = null;
+  private docRequest: Promise<void> | null = null;
   private previousCode = "";
   private llmBusy = false;
   private destroyed = false;
@@ -281,16 +285,33 @@ export class InterviewerAgent {
   }
 
   private attachDocIfNeeded(): void {
-    if (this.observedDoc) {
+    if (this.observedDoc || this.docRequest || this.destroyed) {
       return;
     }
-    const doc = this.deps.getDoc(this.deps.room.roomCode);
-    if (!doc) {
-      return;
-    }
-    this.observedDoc = doc;
-    this.previousCode = doc.getText("monaco").toString();
-    doc.on("update", this.onDocUpdate);
+    this.docRequest = this.deps.retainDoc(this.deps.room.roomCode).then(
+      (lease) => {
+        this.docRequest = null;
+        if (this.destroyed || this.observedDoc) {
+          lease.release();
+          return;
+        }
+        this.docLease = lease;
+        this.observedDoc = lease.doc;
+        this.previousCode = lease.doc.getText("monaco").toString();
+        lease.doc.on("update", this.onDocUpdate);
+      },
+      (error: unknown) => {
+        this.docRequest = null;
+        this.deps.logger.warn(
+          {
+            event: "interviewer_doc_load_failed",
+            err: error,
+            ...roomCodeLogFields(this.deps.room.roomCode),
+          },
+          "Interviewer could not load the room's code; it retries on the next tick",
+        );
+      },
+    );
   }
 
   private detachDoc(): void {
@@ -298,6 +319,8 @@ export class InterviewerAgent {
       this.observedDoc.off("update", this.onDocUpdate);
       this.observedDoc = null;
     }
+    this.docLease?.release();
+    this.docLease = null;
     this.previousCode = "";
   }
 
@@ -330,33 +353,33 @@ export class InterviewerAgent {
     this.charsSinceLastAnalysis += Math.abs(sizeDelta);
   }
 
-  private currentCode(): string {
-    if (this.observedDoc) {
-      return this.observedDoc.getText("monaco").toString();
+  /** Waits for a pending load, so a prompt never gets empty code by mistake. */
+  private async currentCode(): Promise<string> {
+    if (!this.observedDoc) {
+      this.attachDocIfNeeded();
+      await this.docRequest;
     }
-    return this.deps.getDoc(this.deps.room.roomCode)?.getText("monaco").toString() ?? "";
+    if (!this.observedDoc) throw new DocUnavailableError("load_failed");
+    return this.observedDoc.getText("monaco").toString();
   }
 
-  private async intervene(
-    trigger: InterviewerTrigger,
-    options?: { bypassCooldown?: boolean },
-  ): Promise<void> {
+  private canIntervene(options?: { bypassCooldown?: boolean }): boolean {
     const room = this.deps.room;
-    if (this.llmBusy || !this.problem || this.phase === "wrapped") {
-      return;
+    if (!this.problem || this.phase === "wrapped") {
+      return false;
     }
     if (room.interviewerInterventionsUsed >= this.triggerConfig.maxInterventions) {
-      return;
+      return false;
     }
-    if (
-      !options?.bypassCooldown &&
-      room.interviewerLastInterventionAt !== null &&
-      this.now() - room.interviewerLastInterventionAt < this.triggerConfig.cooldownMs
-    ) {
-      return;
-    }
+    return (
+      options?.bypassCooldown === true ||
+      room.interviewerLastInterventionAt === null ||
+      this.now() - room.interviewerLastInterventionAt >= this.triggerConfig.cooldownMs
+    );
+  }
 
-    this.llmBusy = true;
+  private spendIntervention(trigger: InterviewerTrigger): void {
+    const room = this.deps.room;
     // Every LLM attempt consumes budget and starts the cooldown, even if the
     // model chooses silence: the spend happened either way.
     room.interviewerInterventionsUsed += 1;
@@ -370,9 +393,30 @@ export class InterviewerAgent {
       this.phase = "coding";
       this.codingStartedAt = this.now();
     }
+  }
 
+  private async intervene(
+    trigger: InterviewerTrigger,
+    options?: { bypassCooldown?: boolean },
+  ): Promise<void> {
+    const problem = this.problem;
+    if (this.llmBusy || !problem || !this.canIntervene(options)) {
+      return;
+    }
+
+    this.llmBusy = true;
     const llmStart = Date.now();
     try {
+      // Read first, so code that can't load spends no budget and starts no cooldown.
+      const code = await this.currentCode();
+      // Checked again: the problem may have switched, or another agent spent the budget.
+      if (
+        this.problem !== problem ||
+        this.deps.room.interviewerInterventionsUsed >= this.triggerConfig.maxInterventions
+      ) {
+        return;
+      }
+      this.spendIntervention(trigger);
       if (!(await this.deps.reserveLLMCall())) {
         this.deps.logger.warn({
           event: "interviewer_llm_quota_exhausted",
@@ -383,8 +427,8 @@ export class InterviewerAgent {
       }
 
       const messages = buildInterventionMessages({
-        problem: this.problem,
-        code: this.currentCode(),
+        problem,
+        code,
         transcript: this.transcript,
         trigger,
         elapsedMs: this.now() - (this.sessionStartedAt ?? this.now()),
@@ -464,6 +508,7 @@ export class InterviewerAgent {
 
     const llmStart = Date.now();
     try {
+      const code = await this.codeForScorecard();
       if (!(await this.deps.reserveLLMCall())) {
         throw new Error("Daily LLM quota exhausted before scorecard generation.");
       }
@@ -472,7 +517,7 @@ export class InterviewerAgent {
           { complete: this.deps.complete },
           {
             problem: this.problem as Problem,
-            code: this.currentCode(),
+            code,
             transcript: this.transcript,
             history: this.history,
             durationMs: this.now() - (this.sessionStartedAt ?? this.now()),
@@ -504,6 +549,17 @@ export class InterviewerAgent {
       // Re-open so the user can retry.
       this.phase = "coding";
       this.emitState();
+    }
+  }
+
+  /** A failed read isn't a scorecard attempt, so it gives the reserved slot back. */
+  private async codeForScorecard(): Promise<string> {
+    try {
+      return await this.currentCode();
+    } catch (error) {
+      const room = this.deps.room;
+      room.interviewerScorecardsUsed = Math.max(0, room.interviewerScorecardsUsed - 1);
+      throw error;
     }
   }
 

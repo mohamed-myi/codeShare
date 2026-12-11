@@ -17,6 +17,8 @@ interface SolverToolbarProps {
   onToggleProblemPanel: () => void;
   onToggleResultsPanel: () => void;
   actionsDisabled: boolean;
+  /** Run and Submit only; also off while the editor reset is pending. */
+  executionDisabled: boolean;
   importDisabled: boolean;
   solutionAvailable: boolean;
   connected: boolean;
@@ -35,6 +37,7 @@ export function SolverToolbar({
   onToggleProblemPanel,
   onToggleResultsPanel,
   actionsDisabled,
+  executionDisabled,
   importDisabled,
   solutionAvailable,
   connected,
@@ -54,7 +57,7 @@ export function SolverToolbar({
         data-testid="run-code-button"
         className="ui-ghost-button px-0 py-1.5 text-xs"
         onClick={onRun}
-        disabled={actionsDisabled}
+        disabled={executionDisabled}
       >
         <Play size={12} />
         Run
@@ -64,7 +67,7 @@ export function SolverToolbar({
         data-testid="submit-code-button"
         className="ui-flat-button px-3 py-1.5 text-xs"
         onClick={onSubmit}
-        disabled={actionsDisabled}
+        disabled={executionDisabled}
       >
         <CheckCircle size={12} />
         Submit

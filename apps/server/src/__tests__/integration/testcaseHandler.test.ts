@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createLogger } from "../../lib/logger.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
 import { roomManager } from "../../models/RoomManager.js";
+import { emptyRoomDocs } from "../../ws/roomDocs.js";
 import { setupSocketIO } from "../../ws/socketio.js";
 import { wrapStoreForPurity } from "../helpers/frozenStoreHelper.js";
 import { createTestClient, createTestServer, waitForEvent } from "../helpers/socketTestHelper.js";
@@ -68,7 +69,7 @@ describe("Testcase handler", () => {
     cleanup = server.cleanup;
 
     setupSocketIO(server.io, logger, {
-      getDoc: () => undefined,
+      roomDocs: emptyRoomDocs,
       roomStore: wrapStoreForPurity(new MemoryRoomStore()),
     });
 

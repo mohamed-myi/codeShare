@@ -41,6 +41,7 @@ export const ExecutionErrorType = {
   GLOBAL_LIMIT: "global_limit",
   IP_LIMIT: "ip_limit",
   OUTPUT_LIMIT: "output_limit",
+  EDITOR_RESET_PENDING: "editor_reset_pending",
 } as const;
 export type ExecutionErrorType = (typeof ExecutionErrorType)[keyof typeof ExecutionErrorType];
 

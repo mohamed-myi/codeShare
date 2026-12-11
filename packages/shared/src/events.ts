@@ -15,6 +15,7 @@ export const SocketEvents = {
   PROBLEM_ERROR: "problem:error", // S -> A
   PROBLEM_IMPORT: "problem:import", // C -> S
   PROBLEM_IMPORT_STATUS: "problem:import:status", // S -> A
+  EDITOR_RESET: "editor:reset", // C -> S
 
   // Code execution
   CODE_RUN: "code:run", // C -> S

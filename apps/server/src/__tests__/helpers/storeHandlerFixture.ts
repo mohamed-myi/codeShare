@@ -15,6 +15,7 @@ import type { Room, SerializedRoom } from "../../models/Room.js";
 import { roomManager } from "../../models/RoomManager.js";
 import type { RoomStore } from "../../models/RoomStore.js";
 import { type SocketIODeps, setupSocketIO } from "../../ws/socketio.js";
+import { roomDocsFrom } from "./roomDocsHelper.js";
 import { createTestClient, createTestServer, waitForEvent } from "./socketTestHelper.js";
 
 export const OLD_PROBLEM_ID = "00000000-0000-4000-8000-000000000001";
@@ -139,7 +140,7 @@ export interface StoreFixtureOptions {
   // Creates the room. Defaults to the fixture store.
   createWith?: RoomStore;
   mode?: RoomMode;
-  deps?: Omit<SocketIODeps, "roomStore" | "getDoc">;
+  deps?: Omit<SocketIODeps, "roomStore" | "roomDocs">;
 }
 
 export interface StoreFixture {
@@ -164,7 +165,7 @@ export async function createStoreFixture(options: StoreFixtureOptions): Promise<
   setupSocketIO(server.io, createLogger("silent"), {
     ...options.deps,
     roomStore: options.store,
-    getDoc: (code) => (code === roomCode ? doc : undefined),
+    roomDocs: roomDocsFrom((code) => (code === roomCode ? doc : undefined)),
   });
 
   const room = (): Room => {

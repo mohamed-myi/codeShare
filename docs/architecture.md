@@ -60,7 +60,7 @@ Each socket event passes a middleware first (`apps/server/src/middleware/authMid
 
 The room lifecycle code reads rooms through `RoomStore` (`apps/server/src/models/RoomStore.ts`) and changes them only inside `store.update`. This covers join, reconnect, disconnect, grace expiry, idle cleanup, the room routes, the auth middleware and the Yjs token check. The changes themselves are pure functions in `apps/server/src/models/roomLifecycle.ts`. Before it accepts a Yjs WebSocket, the upgrade handler checks the origin and the private access cookie (403), then the room and token (401, or 503 when the store fails). A failed disconnect write, or a failed undo of a join whose socket closed mid-join, is retried a few times. If it still fails, the user's own reconnect token can take the seat back once their old socket is gone. In case the reply with a new reconnect token was lost, the token it replaced works once more, only while the user is disconnected and for 60 seconds after the rotation. Grace timers and the idle sweep still run in each process.
 
-**Rooms and Yjs documents live in server memory only.** A restart ends every active room, and two server instances can't share a room. See [Limits of the current design](#limits-of-the-current-design).
+**Rooms live in server memory only.** A restart ends every active room, and two server instances can't share a room. With `STATE_STORE=redis`, the Yjs documents are already shared between instances (see [Yjs documents](#yjs-documents)). See [Limits of the current design](#limits-of-the-current-design).
 
 ## Running code
 
@@ -128,6 +128,7 @@ The clients are shared by:
 - The Socket.io Redis adapter, so `io.to(room).emit` reaches sockets on every instance.
 - The room bus (`apps/server/src/lib/roomBus.ts`), a typed publish and subscribe channel for server-to-server room events. Each message is validated with Zod when it arrives, and invalid messages are dropped with a warning. With `memory`, the bus stays in the process.
 - The deadline scheduler (`apps/server/src/lib/deadlines`). It keeps timed room events, such as the end of a grace period, in a sorted set, so any instance can fire them. Delivery is at least once, so a handler re-checks the room state before it acts. Handlers don't use it yet. With `memory`, it uses one timer per deadline.
+- The Yjs documents, described below.
 
 When Redis is down, the clients log a `redis_client_error` event and reconnect with backoff. Commands fail at once while the client is disconnected. Every Redis call goes through `withDeadline` (`apps/server/src/lib/redis/deadline.ts`), so a caller waits at most 1 second for a reply and then gets a `RedisDeadlineError`. The late command stays queued and may still run on Redis. New code that calls Redis should use the same wrapper with `RedisClients.commandTimeoutMs`. Socket.io still delivers to sockets on the same instance. A room bus publish logs the failure and resolves `false`. If a room bus unsubscribe fails during an outage, it's sent again when the subscriber reconnects.
 
@@ -141,6 +142,19 @@ The Redis room store (`apps/server/src/models/RedisRoomStore.ts`) keeps each roo
 - Bump `ROOM_SCHEMA_VERSION` (`apps/server/src/models/roomSerialization.ts`) only for a change old code can't read. An older release rejects a room with a higher schema version with `RoomSchemaTooNewError` and never overwrites it.
 
 The store deletes a stored value only for damage no release writes: a key that isn't a hash, a missing field, a bad version, or data that isn't JSON.
+
+### Yjs documents
+
+With `memory`, each room's Yjs document lives in the process. With `redis` (`apps/server/src/ws/yjsRedisReplication.ts`), each instance keeps its own copy of the document and shares it:
+
+- Updates go out as binary on `{prefix}ydoc:{code}:u`, and cursors on `{prefix}ydoc:{code}:a`. Each message carries the sender's instance id. An instance ignores its own messages and never sends on what it receives.
+- A load subscribes first, then reads the snapshot, then asks the other instances for their state and waits up to one command timeout for the replies. Messages from a client wait in a bounded buffer until the load ends.
+- The snapshot `{prefix}ydoc:{code}` is a hash with a version. A save reads it, merges, and writes only if the version didn't change. It runs 1 second after a local edit (at most 5 seconds), 5 seconds after an edit from another instance, when the last local client leaves, before an idle document is freed after 10 seconds, and on shutdown. Its TTL matches the room key's backstop.
+- A merged document over the size limit isn't saved. It stays loaded while it's in use, and an idle one is freed after 3 tries. While it hasn't changed since a rejected save, a client leaving doesn't read Redis again.
+- A problem switch writes the boilerplate under the lease `{prefix}switch:{code}`, so it appears once. If the write fails twice, the room's `isEditorResetPending` is set. Until `editor:reset` or a later switch resets the editor, Run and Submit are rejected with `editor_reset_pending`.
+- Destroying a room deletes the snapshot and tells the other instances to free their copy.
+- Cursors from an instance that sends no cursor update for 30 seconds are removed.
+- If a publish fails, local clients keep working and the room resyncs when Redis answers. If a load fails, the socket closes with code 1013 so the client tries again.
 
 ## Data model
 
@@ -166,7 +180,7 @@ Migrations are plain SQL files in `packages/db/src/migrations`, applied in order
 
 ## Limits of the current design
 
-- **One server instance.** Rooms, Yjs documents, hint timers and interviewer agents are in memory. More than one instance would split the users of a room across instances. The Redis adapter and the room bus are the first steps toward more than one instance.
+- **One server instance.** Rooms, hint timers and interviewer agents are in memory, and so are Yjs documents with `STATE_STORE=memory`. More than one instance would split the users of a room across instances. The Redis adapter and the room bus are the first steps toward more than one instance.
 - **No persistence for sessions.** A restart or deploy ends active rooms, and nothing about a finished session is stored.
 - **No accounts.** Users are anonymous, and limits are per IP address or per room.
 - **Python only**, and each room holds 2 users.

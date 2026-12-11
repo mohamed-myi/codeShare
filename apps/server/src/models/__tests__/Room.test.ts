@@ -235,6 +235,14 @@ describe("Room", () => {
       expect(room.customTestCases).toEqual([]);
       expect(room.hintHistory).toEqual([]);
     });
+
+    it("clears a pending editor reset, since the switch resets the editor itself", () => {
+      room.isEditorResetPending = true;
+
+      room.switchProblem("problem-1", 5);
+
+      expect(room.isEditorResetPending).toBe(false);
+    });
   });
 
   describe("runtime limits", () => {
@@ -252,6 +260,12 @@ describe("Room", () => {
   });
 
   describe("toSyncPayload", () => {
+    it("tells clients when the editor still needs a reset", () => {
+      room.isEditorResetPending = true;
+
+      expect(room.toSyncPayload().isEditorResetPending).toBe(true);
+    });
+
     it("strips reconnectToken and socketId from users", () => {
       room.addUser("Alice", "peer", "s1");
       const payload = room.toSyncPayload();
@@ -273,6 +287,7 @@ describe("Room", () => {
       expect(payload.maxUsers).toBe(2);
       expect(payload.language).toBe("python");
       expect(payload.executionInProgress).toBe(false);
+      expect(payload.isEditorResetPending).toBe(false);
       expect(payload.createdAt).toBeDefined();
       expect(payload.lastActivityAt).toBeDefined();
     });

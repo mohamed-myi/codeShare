@@ -40,7 +40,6 @@ import { testRoutes } from "./routes/test.js";
 import { setupUpgradeRouting } from "./server.js";
 import { createAccessService } from "./services/AccessService.js";
 import { destroyAllAgents } from "./services/interviewer/agentRegistry.js";
-import { destroyAllSharedDocs, getSharedDocCount } from "./ws/yjsDocRegistry.js";
 
 async function connectStateStoreRedis(
   config: Config,
@@ -133,7 +132,7 @@ const instanceId = randomUUID();
 const disposeProcessGauges = registerProcessGauges({
   getActiveRooms: () => roomManager.getCapacitySnapshot().activeRooms,
   getSocketConnections: () => resources?.io.engine.clientsCount ?? 0,
-  getYjsConnections: () => getSharedDocCount(),
+  getYjsConnections: () => resources?.yjsDocs.docCount() ?? 0,
 });
 
 const metricsSampler = createMetricsSampler({
@@ -194,7 +193,7 @@ await app.register(healthRoutes, {
     getGroqState: () => resources?.groqClient?.getCircuitState(),
     getReliabilityStoreHealth: () => reliabilityStore.health(),
     getDailyUsage: () => reliabilityStore.getUsageSnapshot(),
-    getYjsDocCount: () => getSharedDocCount(),
+    getYjsDocCount: () => resources?.yjsDocs.docCount() ?? 0,
     getSocketCount: () => resources?.io.engine.clientsCount ?? 0,
     getOperationLimiterSnapshots: () =>
       Object.values(operationLimiters).map((limiter) => limiter.snapshot()),
@@ -252,7 +251,7 @@ shutdownState = createGracefulShutdown({
   io: resources.io,
   wss: resources.wss,
   logger,
-  destroyAllDocs: destroyAllSharedDocs,
+  destroyAllDocs: () => resources?.yjsDocs.close() ?? Promise.resolve(),
   resetRooms: () => roomManager.resetRooms(),
   closePool: () => pool.end(),
   stopBackgroundTasks: () => {

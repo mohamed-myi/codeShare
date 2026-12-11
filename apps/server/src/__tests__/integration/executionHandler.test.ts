@@ -15,9 +15,12 @@ import type { RateLimitConsumer } from "../../lib/ipRateLimiter.js";
 import { createLogger } from "../../lib/logger.js";
 import { globalCounters } from "../../lib/rateLimitCounters.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
+import { Room } from "../../models/Room.js";
 import { roomManager } from "../../models/RoomManager.js";
+import type { RoomStore } from "../../models/RoomStore.js";
 import { setupSocketIO } from "../../ws/socketio.js";
 import { wrapStoreForPurity } from "../helpers/frozenStoreHelper.js";
+import { roomDocsFrom } from "../helpers/roomDocsHelper.js";
 import { createTestClient, createTestServer, waitForEvent } from "../helpers/socketTestHelper.js";
 
 const VALID_UUID = "00000000-0000-4000-8000-000000000001";
@@ -205,6 +208,7 @@ describe("Execution handler", () => {
     ipRateLimiter?: RateLimitConsumer;
     judge0ExecPerHour?: number;
     maxCodeBytes?: number;
+    roomStore?: RoomStore;
   }) {
     const room = roomManager.createRoom("collaboration");
     roomCodes.push(room.roomCode);
@@ -219,8 +223,8 @@ describe("Execution handler", () => {
     cleanup = server.cleanup;
 
     setupSocketIO(server.io, logger, {
-      getDoc,
-      roomStore: wrapStoreForPurity(new MemoryRoomStore()),
+      roomDocs: roomDocsFrom(getDoc),
+      roomStore: opts?.roomStore ?? wrapStoreForPurity(new MemoryRoomStore()),
       judge0Client: { submit: mockSubmit },
       dailyLimit: opts?.dailyLimit ?? 100,
       ipRateLimiter: opts?.ipRateLimiter,
@@ -451,7 +455,7 @@ describe("Execution handler", () => {
       cleanup = server.cleanup;
 
       setupSocketIO(server.io, logger, {
-        getDoc,
+        roomDocs: roomDocsFrom(getDoc),
         roomStore: wrapStoreForPurity(new MemoryRoomStore()),
         judge0Client: { submit: mockSubmit },
         dailyLimit: 100,
@@ -893,6 +897,61 @@ describe("Execution handler", () => {
         "Code execution is unavailable right now. Try again shortly.",
       );
       expect(room.executionInProgress).toBe(false);
+      expect(mockSubmit).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["run", SocketEvents.CODE_RUN],
+      ["submit", SocketEvents.CODE_SUBMIT],
+    ])("rejects a %s while the editor reset is pending and spends nothing", async (_, event) => {
+      const consume = vi.fn(async (_bucket: string) => ({ allowed: true, retryAfterSeconds: 0 }));
+      const { server, room } = await setup({ ipRateLimiter: { consume } });
+      room.problemId = VALID_UUID;
+      room.isEditorResetPending = true;
+      const alice = connectClient(server.port, room.roomCode);
+      await waitForEvent(alice, "connect");
+      await joinUser(alice, "Alice");
+
+      const error = waitForEvent<ExecutionError>(alice, SocketEvents.EXECUTION_ERROR);
+      alice.emit(event);
+      const payload = await error;
+
+      expect(payload.errorType).toBe(ExecutionErrorType.EDITOR_RESET_PENDING);
+      expect(payload.message).toMatch(/reset the editor/i);
+      expect(room.submissionsUsed).toBe(0);
+      expect(room.executionClaim).toBeNull();
+      expect(consume.mock.calls.map(([bucket]) => bucket)).not.toContain("judge0-exec");
+      expect(mockSubmit).not.toHaveBeenCalled();
+    });
+
+    it("rejects a run when the reset became pending after the room was read", async () => {
+      const memory = new MemoryRoomStore();
+      // Every read misses the flag, so only the claim's own check can see it.
+      const staleReads: RoomStore = {
+        ...memory,
+        create: (mode) => memory.create(mode),
+        update: (code, mutate) => memory.update(code, mutate),
+        destroyIf: (code, check) => memory.destroyIf(code, check),
+        destroy: (code) => memory.destroy(code),
+        count: () => memory.count(),
+        get: async (code) => {
+          const room = await memory.get(code);
+          return room && Room.fromJSON({ ...room.toJSON(), isEditorResetPending: false });
+        },
+      };
+      const { server, room } = await setup({ roomStore: staleReads });
+      room.problemId = VALID_UUID;
+      room.isEditorResetPending = true;
+      const alice = connectClient(server.port, room.roomCode);
+      await waitForEvent(alice, "connect");
+      await joinUser(alice, "Alice");
+
+      const error = waitForEvent<ExecutionError>(alice, SocketEvents.EXECUTION_ERROR);
+      alice.emit(SocketEvents.CODE_SUBMIT);
+
+      expect((await error).errorType).toBe(ExecutionErrorType.EDITOR_RESET_PENDING);
+      expect(room.submissionsUsed).toBe(0);
+      expect(room.executionClaim).toBeNull();
       expect(mockSubmit).not.toHaveBeenCalled();
     });
 

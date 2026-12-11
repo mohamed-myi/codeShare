@@ -8,7 +8,8 @@ export interface ShutdownDeps {
   io: SocketIOServer;
   wss: WebSocketServer;
   logger: Logger;
-  destroyAllDocs: () => void;
+  /** Flushes and closes shared docs. Runs while clients are still connected and Redis is open. */
+  destroyAllDocs: () => Promise<void> | void;
   resetRooms: () => void;
   closePool: () => Promise<void>;
   stopBackgroundTasks?: () => void;
@@ -25,8 +26,12 @@ export interface GracefulShutdownResult {
   isShuttingDown: () => boolean;
 }
 
+// Each step gets a share of the force timeout, so 1 hung step can't use it all.
+const STEP_TIMEOUT_SHARE = 4;
+
 export function createGracefulShutdown(deps: ShutdownDeps): GracefulShutdownResult {
   const forceTimeoutMs = deps.forceTimeoutMs ?? 10_000;
+  const stepTimeoutMs = forceTimeoutMs / STEP_TIMEOUT_SHARE;
   let shuttingDown = false;
   let shutdownPromise: Promise<void> | null = null;
 
@@ -42,7 +47,6 @@ export function createGracefulShutdown(deps: ShutdownDeps): GracefulShutdownResu
 
   async function executeShutdown(): Promise<void> {
     deps.logger.info({ event: "graceful_shutdown_started" });
-
     const forceTimer = setTimeout(() => {
       deps.logger.error({ event: "graceful_shutdown_force_exit" });
       process.exit(1);
@@ -53,27 +57,32 @@ export function createGracefulShutdown(deps: ShutdownDeps): GracefulShutdownResu
 
     await safeStep(
       "stopBackgroundTasks",
-      () => {
-        deps.stopBackgroundTasks?.();
-        return Promise.resolve();
-      },
+      async () => deps.stopBackgroundTasks?.(),
       Boolean(deps.stopBackgroundTasks),
     );
-
     await safeStep(
       "stopDeadlines",
       () => deps.stopDeadlines?.() ?? Promise.resolve(),
       Boolean(deps.stopDeadlines),
     );
+    await closeServers();
+    await closeStores();
 
-    await safeStep(
-      "httpServer.close",
-      () =>
-        new Promise<void>((resolve) => {
-          deps.httpServer.close(() => resolve());
-        }),
-    );
+    clearTimeout(forceTimer);
+    deps.logger.info({ event: "graceful_shutdown_complete" });
+  }
 
+  async function closeServers(): Promise<void> {
+    // Only started here: open sockets, upgraded WebSockets included, keep it pending.
+    const httpClosed = new Promise<void>((resolve) => {
+      deps.httpServer.close(() => resolve());
+    });
+    httpClosed.catch(() => undefined);
+
+    await safeStep("destroyAllDocs", async () => {
+      await deps.destroyAllDocs();
+    });
+    await safeStep("wss.close", () => closeWebSockets(deps.wss));
     await safeStep(
       "io.close",
       () =>
@@ -81,41 +90,22 @@ export function createGracefulShutdown(deps: ShutdownDeps): GracefulShutdownResu
           deps.io.close(() => resolve());
         }),
     );
+    await safeStep("httpServer.close", () => httpClosed);
+  }
 
-    await safeStep(
-      "wss.close",
-      () =>
-        new Promise<void>((resolve) => {
-          deps.wss.close(() => resolve());
-        }),
-    );
-
-    await safeStep("destroyAllDocs", () => {
-      deps.destroyAllDocs();
-      return Promise.resolve();
-    });
-
-    await safeStep("resetRooms", () => {
-      deps.resetRooms();
-      return Promise.resolve();
-    });
-
+  async function closeStores(): Promise<void> {
+    await safeStep("resetRooms", async () => deps.resetRooms());
     await safeStep("closePool", () => deps.closePool());
-
     await safeStep(
       "closeReliabilityStore",
       () => deps.closeReliabilityStore?.() ?? Promise.resolve(),
       Boolean(deps.closeReliabilityStore),
     );
-
     await safeStep(
       "closeRedis",
       () => deps.closeRedis?.() ?? Promise.resolve(),
       Boolean(deps.closeRedis),
     );
-
-    clearTimeout(forceTimer);
-    deps.logger.info({ event: "graceful_shutdown_complete" });
   }
 
   async function safeStep(name: string, fn: () => Promise<void>, shouldRun = true): Promise<void> {
@@ -123,7 +113,7 @@ export function createGracefulShutdown(deps: ShutdownDeps): GracefulShutdownResu
       return;
     }
     try {
-      await fn();
+      await withStepTimeout(fn(), stepTimeoutMs);
     } catch (error) {
       deps.logger.error(
         { event: "graceful_shutdown_step_failed", step: name, err: error },
@@ -136,6 +126,27 @@ export function createGracefulShutdown(deps: ShutdownDeps): GracefulShutdownResu
     shutdown,
     isShuttingDown: () => shuttingDown,
   };
+}
+
+/** Closes the WebSocket server, ending sockets that no doc closed, such as ones still loading. */
+function closeWebSockets(wss: WebSocketServer): Promise<void> {
+  for (const client of wss.clients) client.terminate();
+  return new Promise<void>((resolve) => {
+    wss.close(() => resolve());
+  });
+}
+
+async function withStepTimeout(work: Promise<void>, timeoutMs: number): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(`Timed out after ${timeoutMs}ms`)), timeoutMs);
+    if (typeof timer.unref === "function") timer.unref();
+  });
+  try {
+    await Promise.race([work, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export function registerProcessErrorHandlers(logger: Logger, shutdown: () => Promise<void>): void {

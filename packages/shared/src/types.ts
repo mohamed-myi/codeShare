@@ -87,6 +87,8 @@ export interface RoomState {
   submissionsUsed: number;
   submissionLimit: number;
   executionInProgress: boolean;
+  /** A problem switch couldn't reset the editor, so it still holds the old problem's code. */
+  isEditorResetPending: boolean;
   interviewerEnabled: boolean;
   createdAt: string;
   lastActivityAt: string;

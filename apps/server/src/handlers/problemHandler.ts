@@ -7,7 +7,6 @@ import {
 } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server, Socket } from "socket.io";
-import type * as Y from "yjs";
 import { dependencyErrorLogFields } from "../lib/dependencyError.js";
 import { emitMessageEvent } from "../lib/errorEmitter.js";
 import { handlerLogContext } from "../lib/handlerContext.js";
@@ -22,6 +21,14 @@ import type { RoomStore } from "../models/RoomStore.js";
 import { problemService } from "../services/ProblemService.js";
 import { scraperService } from "../services/ScraperService.js";
 import type { GenerationContext } from "../services/TestCaseGeneratorService.js";
+import type { RoomDocs } from "../ws/roomDocs.js";
+import {
+  broadcastRoomState,
+  markEditorResetPending,
+  resetCodeDocument,
+} from "./editorResetHandler.js";
+
+type CodeDocs = Pick<RoomDocs, "replaceText">;
 
 const ROOM_NOT_FOUND = "Room not found.";
 const SWITCH_BLOCKED = "Cannot switch problems right now.";
@@ -41,14 +48,16 @@ interface ProblemContext {
   io: Server;
   socket: Socket;
   logger: Logger;
-  getDoc: (roomCode: string) => Y.Doc | undefined;
+  roomDocs: CodeDocs;
   store: RoomStore;
   deps: ProblemHandlerDeps;
 }
 
 type ProblemSession = StoreHandlerSession<ProblemContext>;
 
-type SwitchCheck = { allowed: true } | { allowed: false; reason: string };
+type SwitchCheck =
+  | { allowed: true; wasEditorResetPending: boolean }
+  | { allowed: false; reason: string };
 
 type SlotCheck =
   | { allowed: true }
@@ -148,8 +157,9 @@ function switchProblem(room: Room, detail: ProblemDetail): SwitchCheck {
   if (!check.allowed) {
     return { allowed: false, reason: check.reason ?? SWITCH_BLOCKED };
   }
+  const wasEditorResetPending = room.isEditorResetPending;
   room.switchProblem(detail.id, HINT_LIMIT_BY_DIFFICULTY[detail.difficulty]);
-  return { allowed: true };
+  return { allowed: true, wasEditorResetPending };
 }
 
 function importLimitMessage(importLimit: number): string {
@@ -178,20 +188,6 @@ function returnImportSlot(room: Room): void {
   room.importsUsed = Math.max(0, room.importsUsed - 1);
 }
 
-function resetCodeDocument(session: ProblemSession, boilerplateText: string): void {
-  const doc = session.getDoc(session.roomCode);
-  if (!doc) {
-    return;
-  }
-  const ytext = doc.getText("monaco");
-  doc.transact(() => {
-    ytext.delete(0, ytext.length);
-    if (boilerplateText) {
-      ytext.insert(0, boilerplateText);
-    }
-  });
-}
-
 async function loadProblemIntoRoom(
   session: ProblemSession,
   detail: ProblemDetail,
@@ -211,7 +207,8 @@ async function loadProblemIntoRoom(
   }
 
   const boilerplateText = detail.boilerplate?.template ?? "";
-  resetCodeDocument(session, boilerplateText);
+  // The switch is already committed, so the load goes out even if the reset failed.
+  const isEditorReset = await resetCodeDocument(session, detail);
   const payload: ProblemLoadedPayload = {
     problem: detail,
     visibleTestCases: detail.visibleTestCases,
@@ -219,6 +216,11 @@ async function loadProblemIntoRoom(
     parameterNames: detail.boilerplate?.parameterNames ?? [],
   };
   session.io.to(session.roomCode).emit(SocketEvents.PROBLEM_LOADED, payload);
+  if (!isEditorReset) {
+    await markEditorResetPending(session, detail.id);
+  } else if (check.wasEditorResetPending) {
+    await broadcastRoomState(session);
+  }
   return { status: "switched" };
 }
 
@@ -672,10 +674,10 @@ export function registerProblemHandler(
   socket: Socket,
   logger: Logger,
   roomStore: RoomStore,
-  getDoc: (roomCode: string) => Y.Doc | undefined,
+  roomDocs: CodeDocs,
   deps: ProblemHandlerDeps,
 ): void {
-  const context: ProblemContext = { io, socket, logger, getDoc, store: roomStore, deps };
+  const context: ProblemContext = { io, socket, logger, roomDocs, store: roomStore, deps };
 
   socket.on(SocketEvents.PROBLEM_SELECT, async (data: unknown) => {
     const session = await openSession({

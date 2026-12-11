@@ -6,6 +6,7 @@ import * as syncProtocol from "y-protocols/sync.js";
 import { WebsocketProvider } from "y-websocket";
 import * as Y from "yjs";
 import { createLogger } from "../../lib/logger.js";
+import { Room } from "../../models/Room.js";
 import { roomManager } from "../../models/RoomManager.js";
 import { setupYjsServer } from "../../ws/yjs.js";
 import { listenOnLocalhost, TEST_HOST } from "../helpers/networkTestHelper.js";
@@ -287,5 +288,40 @@ describe("y-websocket server", () => {
     const closeCode = await closed;
 
     expect(closeCode).toBe(1009);
+  });
+});
+
+describe("server readers of room docs", () => {
+  const room = new Room("abc-def", "collaboration");
+
+  async function readWith(get: () => Promise<Room | undefined>, roomCode: string) {
+    const server = setupYjsServer(logger, { roomStore: { get } });
+    try {
+      return await server.docs.loadDoc(roomCode);
+    } finally {
+      await server.registry.close();
+      server.wss.close();
+    }
+  }
+
+  it("loads the doc of a room the store has", async () => {
+    await expect(readWith(async () => room, "ABC-DEF")).resolves.toBeInstanceOf(Y.Doc);
+  });
+
+  it("refuses a room the store doesn't have", async () => {
+    await expect(readWith(async () => undefined, "abc-def")).rejects.toMatchObject({
+      name: "DocUnavailableError",
+      reason: "room_not_found",
+    });
+  });
+
+  it("reports the doc unavailable when the store read fails", async () => {
+    const storeDown = async (): Promise<Room | undefined> => {
+      throw new Error("store down");
+    };
+    await expect(readWith(storeDown, "abc-def")).rejects.toMatchObject({
+      name: "DocUnavailableError",
+      reason: "load_failed",
+    });
   });
 });

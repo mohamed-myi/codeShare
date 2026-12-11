@@ -3,6 +3,7 @@ import { ROOM_LIMITS, SocketEvents } from "@codeshare/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Group, Panel, type PanelImperativeHandle, Separator } from "react-resizable-panels";
 import { CodeEditor } from "../components/CodeEditor.tsx";
+import { EditorResetNotice } from "../components/EditorResetNotice.tsx";
 import { ImportDialog } from "../components/ImportDialog.tsx";
 import { InterviewerPanel } from "../components/InterviewerPanel.tsx";
 import { PanelErrorBoundary } from "../components/PanelErrorBoundary.tsx";
@@ -34,8 +35,12 @@ export function SolverPage() {
   const importDisabled = state.executionInProgress || state.isHintStreaming;
   const editorReadOnly = !state.problemId || !connected;
   const actionsDisabled = state.executionInProgress || !state.problemId || !connected;
+  // The server rejects runs until the editor holds the current problem's code.
+  const executionDisabled = actionsDisabled || state.isEditorResetPending;
   const canRevealSolution = state.mode === "interview" && currentUser?.role === "interviewer";
   const canImport = state.mode === "collaboration" || currentUser?.role === "interviewer";
+  // Same rule as selecting a problem.
+  const canResetEditor = canImport;
   const canControlInterviewer =
     state.mode === "collaboration" || currentUser?.role === "interviewer";
   const problemEmptyMessage =
@@ -84,6 +89,10 @@ export function SolverPage() {
     layout.setActiveResultsTab("results");
     socket?.emit(SocketEvents.CODE_SUBMIT);
   }, [socket, layout]);
+
+  const handleResetEditor = useCallback(() => {
+    socket?.emit(SocketEvents.EDITOR_RESET);
+  }, [socket]);
 
   const handleAddTestCase = useCallback(
     (testCase: CustomTestCase) => {
@@ -196,6 +205,7 @@ export function SolverPage() {
                   onToggleProblemPanel={handleToggleProblemPanel}
                   onToggleResultsPanel={handleToggleResultsPanel}
                   actionsDisabled={actionsDisabled}
+                  executionDisabled={executionDisabled}
                   importDisabled={importDisabled}
                   solutionAvailable={Boolean(state.currentProblem?.solution)}
                   connected={connected}
@@ -205,6 +215,13 @@ export function SolverPage() {
                   resultsCollapsed={layout.state.resultsCollapsed}
                   isInterviewMode={state.mode === "interview"}
                 />
+                {state.isEditorResetPending && (
+                  <EditorResetNotice
+                    canReset={canResetEditor}
+                    resetDisabled={!connected}
+                    onReset={handleResetEditor}
+                  />
+                )}
                 <PanelErrorBoundary name="Editor">
                   <div className="flex-1 overflow-hidden">
                     <CodeEditor readOnly={editorReadOnly} connected={connected} />

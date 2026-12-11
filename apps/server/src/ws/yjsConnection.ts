@@ -1,4 +1,3 @@
-import type { IncomingMessage } from "node:http";
 import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
 import type { Logger } from "pino";
@@ -7,16 +6,23 @@ import * as awarenessProtocol from "y-protocols/awareness.js";
 import * as syncProtocol from "y-protocols/sync.js";
 import * as Y from "yjs";
 import { roomCodeLogFields } from "../lib/logger.js";
+import { DocUnavailableError } from "./roomDocs.js";
+import type { YjsDocRegistry } from "./yjsDocRegistry.js";
+import { LoadBuffer } from "./yjsLoadBuffer.js";
 import {
   closeConn,
-  getOrCreateSharedDoc,
+  messageAwareness,
+  messageSync,
   toUint8Array,
   type WSSharedDoc,
-} from "./yjsDocRegistry.js";
+} from "./yjsSharedDoc.js";
 
-const messageAwareness = 1;
-const messageSync = 0;
 const pingTimeoutMs = 30_000;
+/** Retryable: the room's document couldn't be loaded, so the client should reconnect later. */
+export const YJS_CLOSE_TRY_AGAIN = 1013;
+export const YJS_CLOSE_LOAD_BUFFER_FULL = 1008;
+const LOAD_BUFFER_MAX_MESSAGES = 64;
+const LOAD_BUFFER_MESSAGE_FACTOR = 4;
 
 interface ConnectionLimits {
   maxMessageBytes: number;
@@ -28,80 +34,118 @@ interface ConnectionGuards {
   onMessageRejected?: () => void;
 }
 
-export function setupWSConnection(
-  conn: WebSocket,
-  req: IncomingMessage,
-  logger: Logger,
-  limits: ConnectionLimits,
-  docName = extractRoomName(req.url),
-  connectionId = crypto.randomUUID(),
-  guards: ConnectionGuards = {},
-): void {
+export interface WSConnectionOptions {
+  conn: WebSocket;
+  registry: YjsDocRegistry;
+  logger: Logger;
+  limits: ConnectionLimits;
+  docName: string;
+  connectionId: string;
+  guards?: ConnectionGuards;
+}
+
+/** Serves one client. Its messages are held until the room's doc has loaded. */
+export function setupWSConnection(options: WSConnectionOptions): void {
+  const { conn, logger, limits, docName, connectionId } = options;
+  const logFields = { connection_id: connectionId, ...roomCodeLogFields(docName) };
+  const buffer = new LoadBuffer({
+    maxMessages: LOAD_BUFFER_MAX_MESSAGES,
+    maxBytes: limits.maxMessageBytes * LOAD_BUFFER_MESSAGE_FACTOR,
+  });
+  let doc: WSSharedDoc | undefined;
+  let pingInterval: NodeJS.Timeout | undefined;
   conn.binaryType = "arraybuffer";
-  const doc = getOrCreateSharedDoc(docName);
-  doc.conns.set(conn, new Set());
 
   conn.on("error", (err) => {
+    logger.warn({ event: "yjs_websocket_error", err, ...logFields }, "Yjs websocket error");
+  });
+  conn.on("message", (message: RawData) => {
+    if (doc) {
+      void handleIncomingMessage(options, doc, toUint8Array(message));
+      return;
+    }
+    if (conn.readyState !== conn.OPEN || buffer.push(message)) return;
     logger.warn(
-      {
-        event: "yjs_websocket_error",
-        err,
-        connection_id: connectionId,
-        ...roomCodeLogFields(docName),
-      },
-      "Yjs websocket error",
+      { event: "yjs_message_rejected", ...logFields, reason: "load_buffer_full" },
+      "Rejected Yjs messages sent while the document was loading",
     );
+    conn.close(YJS_CLOSE_LOAD_BUFFER_FULL, "Too many messages while loading");
+  });
+  conn.on("close", () => {
+    if (doc) closeConn(doc, conn);
+    clearInterval(pingInterval);
   });
 
-  conn.on("message", (message) => {
-    void handleIncomingMessage(message);
-  });
+  options.registry.addConnection(docName, conn).then(
+    (loaded) => {
+      if (!loaded) return;
+      doc = loaded;
+      pingInterval = startPing(conn, loaded);
+      sendInitialState(conn, loaded);
+      for (const message of buffer.drain()) void handleIncomingMessage(options, loaded, message);
+    },
+    (error: unknown) => {
+      logger.warn(
+        {
+          event: "yjs_connection_rejected",
+          ...logFields,
+          reason: "document_unavailable",
+          doc_reason: error instanceof DocUnavailableError ? error.reason : "unknown",
+        },
+        "Yjs connection closed: document could not be loaded",
+      );
+      conn.close(YJS_CLOSE_TRY_AGAIN, "Try again later");
+    },
+  );
+}
 
-  async function handleIncomingMessage(message: RawData): Promise<void> {
-    if (guards.validateMessage) {
-      try {
-        if (!(await guards.validateMessage())) {
-          guards.onMessageRejected?.();
-          return;
-        }
-      } catch {
+async function handleIncomingMessage(
+  options: WSConnectionOptions,
+  doc: WSSharedDoc,
+  message: Uint8Array,
+): Promise<void> {
+  const { conn, guards = {}, logger, limits, connectionId } = options;
+  if (guards.validateMessage) {
+    try {
+      if (!(await guards.validateMessage())) {
         guards.onMessageRejected?.();
         return;
       }
-    }
-
-    const uint8Message = toUint8Array(message);
-    if (uint8Message.byteLength > limits.maxMessageBytes) {
-      logger.warn(
-        {
-          event: "yjs_message_rejected",
-          connection_id: connectionId,
-          ...roomCodeLogFields(docName),
-          size_bytes: uint8Message.byteLength,
-          reason: "message_too_large",
-        },
-        "Rejected oversized Yjs message",
-      );
-      conn.close(1009, "Message too large");
+    } catch {
+      guards.onMessageRejected?.();
       return;
     }
-
-    messageListener(conn, doc, uint8Message, logger, limits.maxDocBytes, connectionId);
   }
 
+  if (message.byteLength > limits.maxMessageBytes) {
+    logger.warn(
+      {
+        event: "yjs_message_rejected",
+        connection_id: connectionId,
+        ...roomCodeLogFields(doc.name),
+        size_bytes: message.byteLength,
+        reason: "message_too_large",
+      },
+      "Rejected oversized Yjs message",
+    );
+    conn.close(1009, "Message too large");
+    return;
+  }
+
+  messageListener({ conn, doc, message, logger, maxDocBytes: limits.maxDocBytes, connectionId });
+}
+
+function startPing(conn: WebSocket, doc: WSSharedDoc): NodeJS.Timeout {
   let pongReceived = true;
+  conn.on("pong", () => {
+    pongReceived = true;
+  });
   const pingInterval = setInterval(() => {
-    if (!pongReceived) {
+    if (!pongReceived || !doc.conns.has(conn)) {
       closeConn(doc, conn);
       clearInterval(pingInterval);
       return;
     }
-
-    if (!doc.conns.has(conn)) {
-      clearInterval(pingInterval);
-      return;
-    }
-
     pongReceived = false;
     try {
       conn.ping();
@@ -110,31 +154,24 @@ export function setupWSConnection(
       clearInterval(pingInterval);
     }
   }, pingTimeoutMs);
+  return pingInterval;
+}
 
-  conn.on("pong", () => {
-    pongReceived = true;
-  });
-
-  conn.on("close", () => {
-    closeConn(doc, conn);
-    clearInterval(pingInterval);
-  });
-
+function sendInitialState(conn: WebSocket, doc: WSSharedDoc): void {
   const syncEncoder = encoding.createEncoder();
   encoding.writeVarUint(syncEncoder, messageSync);
   syncProtocol.writeSyncStep1(syncEncoder, doc);
   conn.send(encoding.toUint8Array(syncEncoder));
 
   const awarenessStates = doc.awareness.getStates();
-  if (awarenessStates.size > 0) {
-    const awarenessEncoder = encoding.createEncoder();
-    encoding.writeVarUint(awarenessEncoder, messageAwareness);
-    encoding.writeVarUint8Array(
-      awarenessEncoder,
-      awarenessProtocol.encodeAwarenessUpdate(doc.awareness, Array.from(awarenessStates.keys())),
-    );
-    conn.send(encoding.toUint8Array(awarenessEncoder));
-  }
+  if (awarenessStates.size === 0) return;
+  const awarenessEncoder = encoding.createEncoder();
+  encoding.writeVarUint(awarenessEncoder, messageAwareness);
+  encoding.writeVarUint8Array(
+    awarenessEncoder,
+    awarenessProtocol.encodeAwarenessUpdate(doc.awareness, Array.from(awarenessStates.keys())),
+  );
+  conn.send(encoding.toUint8Array(awarenessEncoder));
 }
 
 export function extractRoomName(url: string | undefined): string {
@@ -162,14 +199,17 @@ export function extractToken(url: string | undefined): string | null {
   return params.get("token");
 }
 
-function messageListener(
-  conn: WebSocket,
-  doc: WSSharedDoc,
-  message: Uint8Array,
-  logger: Logger,
-  maxDocBytes: number,
-  connectionId: string,
-): void {
+interface IncomingMessage {
+  conn: WebSocket;
+  doc: WSSharedDoc;
+  message: Uint8Array;
+  logger: Logger;
+  maxDocBytes: number;
+  connectionId: string;
+}
+
+function messageListener(incoming: IncomingMessage): void {
+  const { conn, doc, message, logger, maxDocBytes, connectionId } = incoming;
   try {
     const encoder = encoding.createEncoder();
     const decoder = decoding.createDecoder(message);

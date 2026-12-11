@@ -1,4 +1,8 @@
-import { HINT_LIMIT_BY_DIFFICULTY, type RoomState } from "@codeshare/shared";
+import {
+  HINT_LIMIT_BY_DIFFICULTY,
+  type ProblemLoadedPayload,
+  type RoomState,
+} from "@codeshare/shared";
 import { describe, expect, it } from "vitest";
 import { initialRoomState, roomReducer } from "../reducers/roomReducer.ts";
 
@@ -18,10 +22,34 @@ function roomSync(overrides: Partial<RoomState> = {}): RoomState {
     submissionsUsed: 0,
     submissionLimit: 20,
     executionInProgress: false,
+    isEditorResetPending: false,
     interviewerEnabled: false,
     createdAt: "2024-01-01T00:00:00.000Z",
     lastActivityAt: "2024-01-01T00:00:00.000Z",
     ...overrides,
+  };
+}
+
+function problemLoadedPayload(): ProblemLoadedPayload {
+  return {
+    problem: {
+      id: "p1",
+      slug: "two-sum",
+      title: "Two Sum",
+      difficulty: "easy",
+      category: "Arrays & Hashing",
+      description: "Given an array...",
+      constraints: [],
+      solution: null,
+      timeLimitMs: 5000,
+      source: "curated",
+      sourceUrl: null,
+      createdAt: "2024-01-01T00:00:00.000Z",
+      updatedAt: "2024-01-01T00:00:00.000Z",
+    },
+    visibleTestCases: [],
+    boilerplate: "class Solution:\n    pass",
+    parameterNames: ["nums"],
   };
 }
 
@@ -162,6 +190,28 @@ describe("roomReducer", () => {
     });
 
     expect(next.isHintStreaming).toBe(true);
+  });
+
+  it("keeps a pending editor reset from ROOM_SYNC until a sync clears it", () => {
+    const pending = roomReducer(initialRoomState, {
+      type: "ROOM_SYNC",
+      payload: roomSync({ isEditorResetPending: true }),
+    });
+    // A join sends the room's problem after its sync, so the load must keep the notice.
+    const loaded = roomReducer(pending, {
+      type: "PROBLEM_LOADED",
+      payload: problemLoadedPayload(),
+    });
+    const run = roomReducer(loaded, {
+      type: "EXECUTION_ERROR",
+      payload: { errorType: "editor_reset_pending", message: "Reset the editor." },
+    });
+    const reset = roomReducer(run, { type: "ROOM_SYNC", payload: roomSync() });
+
+    expect(pending.isEditorResetPending).toBe(true);
+    expect(loaded.isEditorResetPending).toBe(true);
+    expect(run.isEditorResetPending).toBe(true);
+    expect(reset.isEditorResetPending).toBe(false);
   });
 
   it("ROOM_SYNC keeps the pending request id", () => {

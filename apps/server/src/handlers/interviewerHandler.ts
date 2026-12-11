@@ -6,7 +6,6 @@ import {
 } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server, Socket } from "socket.io";
-import type * as Y from "yjs";
 import type { OpenAICompleteOptions, OpenAIMessage } from "../clients/OpenAIClient.js";
 import { emitMessageEvent } from "../lib/errorEmitter.js";
 import { handlerLogContext } from "../lib/handlerContext.js";
@@ -22,6 +21,7 @@ import {
   getOrCreateAgent,
 } from "../services/interviewer/agentRegistry.js";
 import type { TriggerConfig } from "../services/interviewer/triggerEngine.js";
+import type { RoomDocs } from "../ws/roomDocs.js";
 
 interface RoomLookup {
   getRoom(roomCode: string): Room | undefined;
@@ -29,7 +29,7 @@ interface RoomLookup {
 
 export interface InterviewerHandlerDeps {
   roomLookup: RoomLookup;
-  getDoc: (roomCode: string) => Y.Doc | undefined;
+  retainDoc: RoomDocs["retainDoc"];
   openaiComplete?: (messages: OpenAIMessage[], options?: OpenAICompleteOptions) => Promise<string>;
   findProblem: (problemId: string) => Promise<Problem | null>;
   reserveLLMCall: () => Promise<boolean>;
@@ -154,7 +154,7 @@ function enableAgent(session: InterviewerSession): void {
     io: session.io,
     logger: session.logger,
     room: session.room,
-    getDoc: session.deps.getDoc,
+    retainDoc: session.deps.retainDoc,
     findProblem: session.deps.findProblem,
     complete,
     reserveLLMCall: session.deps.reserveLLMCall,

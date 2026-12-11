@@ -9,7 +9,10 @@ function createMockDeps(overrides?: Partial<ShutdownDeps>): ShutdownDeps {
   return {
     httpServer: { close: vi.fn((cb: () => void) => cb()) } as unknown as ShutdownDeps["httpServer"],
     io: { close: vi.fn((cb: () => void) => cb()) } as unknown as ShutdownDeps["io"],
-    wss: { close: vi.fn((cb: () => void) => cb()) } as unknown as ShutdownDeps["wss"],
+    wss: {
+      clients: new Set(),
+      close: vi.fn((cb: () => void) => cb()),
+    } as unknown as ShutdownDeps["wss"],
     logger: {
       info: vi.fn(),
       warn: vi.fn(),
@@ -49,6 +52,7 @@ describe("createGracefulShutdown", () => {
         }),
       } as unknown as ShutdownDeps["io"],
       wss: {
+        clients: new Set(),
         close: vi.fn((cb: () => void) => {
           callOrder.push("wss.close");
           cb();
@@ -68,14 +72,47 @@ describe("createGracefulShutdown", () => {
     const { shutdown } = createGracefulShutdown(deps);
     await shutdown();
 
+    // The HTTP close only starts first; open sockets would block it until the docs are flushed.
     expect(callOrder).toEqual([
       "httpServer.close",
-      "io.close",
-      "wss.close",
       "destroyAllDocs",
+      "wss.close",
+      "io.close",
       "resetRooms",
       "closePool",
     ]);
+  });
+
+  it("flushes the docs and finishes when the HTTP server never closes", async () => {
+    const deps = createMockDeps({
+      httpServer: { close: vi.fn() } as unknown as ShutdownDeps["httpServer"],
+      forceTimeoutMs: 10_000,
+    });
+
+    const done = createGracefulShutdown(deps).shutdown();
+    await vi.advanceTimersByTimeAsync(2_500);
+    await done;
+
+    expect(deps.destroyAllDocs).toHaveBeenCalledTimes(1);
+    expect(deps.closePool).toHaveBeenCalledTimes(1);
+    expect(deps.logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ event: "graceful_shutdown_step_failed", step: "httpServer.close" }),
+      expect.any(String),
+    );
+  });
+
+  it("terminates WebSockets that are still open after the docs close", async () => {
+    const socket = { terminate: vi.fn() };
+    const deps = createMockDeps({
+      wss: {
+        clients: new Set([socket]),
+        close: vi.fn((cb: () => void) => cb()),
+      } as unknown as ShutdownDeps["wss"],
+    });
+
+    await createGracefulShutdown(deps).shutdown();
+
+    expect(socket.terminate).toHaveBeenCalledTimes(1);
   });
 
   it("closes Redis last, after Socket.io and the reliability store", async () => {
@@ -203,6 +240,7 @@ describe("createGracefulShutdown", () => {
         }),
       } as unknown as ShutdownDeps["io"],
       wss: {
+        clients: new Set(),
         close: vi.fn((cb: () => void) => {
           callOrder.push("wss");
           cb();

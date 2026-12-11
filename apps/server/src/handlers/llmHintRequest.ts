@@ -119,7 +119,7 @@ async function buildPreparedRequest(
     return null;
   }
 
-  const currentCode = ctx.deps.getDoc(ctx.roomCode)?.getText("monaco").toString() ?? "";
+  const currentCode = (await ctx.deps.loadDoc(ctx.roomCode)).getText("monaco").toString();
   const messages = hintService.buildLLMMessages(
     {
       description: problem.description,

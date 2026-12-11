@@ -1,153 +1,311 @@
-import * as encoding from "lib0/encoding";
-import type { RawData, WebSocket } from "ws";
-import * as awarenessProtocol from "y-protocols/awareness.js";
-import * as syncProtocol from "y-protocols/sync.js";
-import * as Y from "yjs";
+import type { Logger } from "pino";
+import type { WebSocket } from "ws";
+import { roomCodeLogFields } from "../lib/logger.js";
+import { redisErrorLogFields } from "../lib/redis/clients.js";
+import { type DocLease, DocUnavailableError } from "./roomDocs.js";
+import {
+  type CreateReplication,
+  type DocReplication,
+  DocTooLargeError,
+  type ReplicationInspection,
+} from "./yjsReplication.js";
+import { closeConn, type SharedDocEvents, WSSharedDoc } from "./yjsSharedDoc.js";
 
-const docs = new Map<string, WSSharedDoc>();
-
-const messageAwareness = 1;
-const messageSync = 0;
-const wsReadyStateConnecting = 0;
 const wsReadyStateOpen = 1;
+const DEFAULT_IDLE_UNLOAD_MS = 10_000;
 
-export class WSSharedDoc extends Y.Doc {
-  readonly name: string;
-  readonly conns = new Map<WebSocket, Set<number>>();
-  readonly awareness: awarenessProtocol.Awareness;
+export type RoomDestroySource = (listener: (roomCode: string) => void) => () => void;
 
-  constructor(name: string) {
-    super();
-    this.name = name;
-    this.awareness = new awarenessProtocol.Awareness(this);
-    this.awareness.setLocalState(null);
+export interface YjsDocRegistryOptions {
+  logger: Logger;
+  createReplication: CreateReplication;
+  /** Room destroy events for this instance. */
+  onRoomDestroy: RoomDestroySource;
+  /** Idle time before a doc with no clients or leases is freed, when replication keeps it. */
+  idleUnloadMs?: number;
+}
 
-    this.awareness.on(
-      "update",
-      (
-        { added, updated, removed }: { added: number[]; updated: number[]; removed: number[] },
-        conn: unknown,
-      ) => {
-        const changedClients = added.concat(updated, removed);
-        if (conn !== null) {
-          const controlledIds = this.conns.get(conn as WebSocket);
-          if (controlledIds) {
-            for (const clientId of added) {
-              controlledIds.add(clientId);
-            }
-            for (const clientId of removed) {
-              controlledIds.delete(clientId);
-            }
-          }
-        }
+export interface RegistryInspection {
+  readonly docs: number;
+  readonly connections: number;
+  readonly leases: number;
+  readonly idleTimers: number;
+  readonly teardowns: number;
+  readonly replication: ReplicationInspection;
+}
 
-        const encoder = encoding.createEncoder();
-        encoding.writeVarUint(encoder, messageAwareness);
-        encoding.writeVarUint8Array(
-          encoder,
-          awarenessProtocol.encodeAwarenessUpdate(this.awareness, changedClients),
-        );
-        const message = encoding.toUint8Array(encoder);
+interface DocEntry {
+  readonly doc: WSSharedDoc;
+  ready: Promise<void>;
+  leases: number;
+  idleTimer: NodeJS.Timeout | undefined;
+  /** Idle saves rejected for size since the last save that worked. Reconnects keep it. */
+  oversizedSaves: number;
+}
 
-        for (const conn of this.conns.keys()) {
-          send(this, conn, message);
-        }
+const MAX_OVERSIZED_IDLE_SAVES = 3;
+
+/** The room docs this instance serves, loaded on demand and freed when idle or destroyed. */
+export class YjsDocRegistry {
+  private readonly entries = new Map<string, DocEntry>();
+  private readonly teardowns = new Map<string, Promise<void>>();
+  private readonly logger: Logger;
+  private readonly replication: DocReplication;
+  private readonly idleUnloadMs: number;
+  private readonly stopRoomDestroy: () => void;
+  private readonly docEvents: SharedDocEvents;
+  private closePromise: Promise<void> | undefined;
+
+  constructor(options: YjsDocRegistryOptions) {
+    this.logger = options.logger;
+    this.idleUnloadMs = options.idleUnloadMs ?? DEFAULT_IDLE_UNLOAD_MS;
+    this.replication = options.createReplication({ dropDoc: (code) => this.dropDoc(code) });
+    this.docEvents = {
+      onUpdate: (doc, update, origin) => this.replication.onUpdate(doc, update, origin),
+      onAwareness: (doc, change, update, origin) =>
+        this.replication.onAwareness(doc, change, update, origin),
+      onConnsEmpty: (doc) => this.onConnsEmpty(doc),
+    };
+    this.stopRoomDestroy = options.onRoomDestroy((code) => this.destroyDoc(code));
+  }
+
+  /** The doc loaded on this instance, if any. Server code reads through loadDoc. */
+  findDoc(roomCode: string): WSSharedDoc | undefined {
+    return this.entries.get(roomCode)?.doc;
+  }
+
+  docCount(): number {
+    return this.entries.size;
+  }
+
+  async loadDoc(roomCode: string): Promise<WSSharedDoc> {
+    const entry = await this.ensureLoaded(roomCode);
+    this.scheduleIdleCheck(entry);
+    return entry.doc;
+  }
+
+  async retainDoc(roomCode: string): Promise<DocLease> {
+    return this.lease(await this.ensureLoaded(roomCode));
+  }
+
+  private lease(entry: DocEntry): DocLease {
+    entry.leases += 1;
+    this.cancelIdleCheck(entry);
+    let isReleased = false;
+    return {
+      doc: entry.doc,
+      release: () => {
+        if (isReleased) return;
+        isReleased = true;
+        entry.leases -= 1;
+        this.scheduleIdleCheck(entry);
       },
+    };
+  }
+
+  async replaceText(roomCode: string, text: string): Promise<void> {
+    const entry = await this.ensureLoaded(roomCode);
+    const lease = this.lease(entry);
+    const doc = entry.doc;
+    try {
+      await this.replication.replaceText(doc, () => {
+        const ytext = doc.getText("monaco");
+        // One transaction, so other instances never see the text half replaced.
+        doc.transact(() => {
+          ytext.delete(0, ytext.length);
+          if (text) ytext.insert(0, text);
+        });
+      });
+    } finally {
+      lease.release();
+    }
+  }
+
+  /** Resolves undefined when the socket closed during the load. */
+  async addConnection(roomCode: string, conn: WebSocket): Promise<WSSharedDoc | undefined> {
+    const entry = await this.ensureLoaded(roomCode);
+    if (conn.readyState !== wsReadyStateOpen) {
+      this.scheduleIdleCheck(entry);
+      return undefined;
+    }
+    this.cancelIdleCheck(entry);
+    entry.doc.conns.set(conn, new Set());
+    return entry.doc;
+  }
+
+  /** The room ended: frees the doc here and removes the shared state for every instance. */
+  destroyDoc(roomCode: string): void {
+    const entry = this.entries.get(roomCode);
+    if (entry) this.teardown(entry);
+    if (this.closePromise) return;
+    void this.replication.destroy(roomCode);
+  }
+
+  /** Flushes and frees every doc. Safe to call more than once. */
+  close(): Promise<void> {
+    this.closePromise ??= this.closeAll();
+    return this.closePromise;
+  }
+
+  /** Test-only view of internal state. */
+  inspect(): RegistryInspection {
+    const entries = [...this.entries.values()];
+    return {
+      docs: entries.length,
+      connections: entries.reduce((sum, entry) => sum + entry.doc.conns.size, 0),
+      leases: entries.reduce((sum, entry) => sum + entry.leases, 0),
+      idleTimers: entries.filter((entry) => entry.idleTimer !== undefined).length,
+      teardowns: this.teardowns.size,
+      replication: this.replication.inspect(),
+    };
+  }
+
+  private async ensureLoaded(roomCode: string): Promise<DocEntry> {
+    if (this.closePromise) throw new DocUnavailableError("registry_closed");
+    await this.teardowns.get(roomCode);
+    const entry = this.entries.get(roomCode) ?? this.openEntry(roomCode);
+    await entry.ready;
+    if (this.entries.get(roomCode) !== entry) throw new DocUnavailableError("room_destroyed");
+    return entry;
+  }
+
+  private openEntry(roomCode: string): DocEntry {
+    const doc = new WSSharedDoc(roomCode, this.docEvents);
+    const entry: DocEntry = {
+      doc,
+      ready: Promise.resolve(),
+      leases: 0,
+      idleTimer: undefined,
+      oversizedSaves: 0,
+    };
+    entry.ready = this.replication.attach(doc).catch((error: unknown) => {
+      this.logger.warn(
+        {
+          event: "yjs_doc_load_failed",
+          ...roomCodeLogFields(roomCode),
+          ...redisErrorLogFields(error),
+        },
+        "Yjs document could not be loaded",
+      );
+      if (this.entries.get(roomCode) === entry) this.entries.delete(roomCode);
+      this.freeDoc(doc);
+      throw new DocUnavailableError("load_failed", { cause: error });
+    });
+    this.entries.set(roomCode, entry);
+    return entry;
+  }
+
+  private onConnsEmpty(doc: WSSharedDoc): void {
+    const entry = this.entries.get(doc.name);
+    if (!entry || entry.doc !== doc) return;
+    this.replication.flush(doc, "if_dirty").then(
+      () => {
+        entry.oversizedSaves = 0;
+      },
+      () => undefined,
     );
+    this.scheduleIdleCheck(entry);
+  }
 
-    this.on("update", (update) => {
-      const encoder = encoding.createEncoder();
-      encoding.writeVarUint(encoder, messageSync);
-      syncProtocol.writeUpdate(encoder, update);
-      const message = encoding.toUint8Array(encoder);
+  private isIdle(entry: DocEntry): boolean {
+    return (
+      this.entries.get(entry.doc.name) === entry && entry.doc.conns.size === 0 && entry.leases === 0
+    );
+  }
 
-      for (const conn of this.conns.keys()) {
-        send(this, conn, message);
+  private scheduleIdleCheck(entry: DocEntry): void {
+    if (!this.replication.persistsDocs || entry.idleTimer || !this.isIdle(entry)) return;
+    entry.idleTimer = setTimeout(() => {
+      entry.idleTimer = undefined;
+      void this.unloadIfIdle(entry);
+    }, this.idleUnloadMs);
+    entry.idleTimer.unref();
+  }
+
+  private cancelIdleCheck(entry: DocEntry): void {
+    clearTimeout(entry.idleTimer);
+    entry.idleTimer = undefined;
+  }
+
+  private async unloadIfIdle(entry: DocEntry): Promise<void> {
+    if (!this.isIdle(entry)) return;
+    try {
+      // Always write, so an expired snapshot is recreated before the doc is freed.
+      await this.replication.flush(entry.doc, "always");
+    } catch (error) {
+      if (this.shouldDropOversized(entry, error)) {
+        if (this.isIdle(entry)) this.teardown(entry);
+        return;
       }
+      this.scheduleIdleCheck(entry);
+      return;
+    }
+    if (this.isIdle(entry)) this.teardown(entry);
+  }
+
+  /** An idle doc that can never be saved would pin memory, so it's freed after a few tries. */
+  private shouldDropOversized(entry: DocEntry, error: unknown): boolean {
+    if (!(error instanceof DocTooLargeError)) return false;
+    entry.oversizedSaves += 1;
+    if (entry.oversizedSaves < MAX_OVERSIZED_IDLE_SAVES) return false;
+    this.logger.error(
+      {
+        event: "yjs_oversized_doc_dropped",
+        ...roomCodeLogFields(entry.doc.name),
+        size_bytes: error.sizeBytes,
+      },
+      "Freed an idle Yjs doc over the size limit; its unsaved edits are lost",
+    );
+    return true;
+  }
+
+  private dropDoc(roomCode: string): void {
+    const entry = this.entries.get(roomCode);
+    if (entry) this.teardown(entry);
+  }
+
+  /** Removes the entry now; detaches and frees the doc once its load has settled. */
+  private teardown(entry: DocEntry): void {
+    const roomCode = entry.doc.name;
+    if (this.entries.get(roomCode) === entry) this.entries.delete(roomCode);
+    this.cancelIdleCheck(entry);
+    for (const conn of Array.from(entry.doc.conns.keys())) closeConn(entry.doc, conn);
+    const done = entry.ready.then(
+      () => {
+        this.replication.detach(entry.doc);
+        this.freeDoc(entry.doc);
+      },
+      () => undefined,
+    );
+    const tracked = done.finally(() => {
+      if (this.teardowns.get(roomCode) === tracked) this.teardowns.delete(roomCode);
     });
-  }
-}
-
-export function getOrCreateSharedDoc(docName: string): WSSharedDoc {
-  const existing = docs.get(docName);
-  if (existing) {
-    return existing;
+    this.teardowns.set(roomCode, tracked);
   }
 
-  const doc = new WSSharedDoc(docName);
-  docs.set(docName, doc);
-  return doc;
-}
-
-export function findSharedDoc(docName: string): Y.Doc | undefined {
-  return docs.get(docName);
-}
-
-export function getSharedDocCount(): number {
-  return docs.size;
-}
-
-export function destroySharedDoc(docName: string): void {
-  const doc = docs.get(docName);
-  if (!doc) {
-    return;
+  private freeDoc(doc: WSSharedDoc): void {
+    doc.awareness.destroy();
+    doc.destroy();
   }
 
-  for (const conn of Array.from(doc.conns.keys())) {
-    closeConn(doc, conn);
+  private async closeAll(): Promise<void> {
+    this.stopRoomDestroy();
+    const entries = [...this.entries.values()];
+    for (const entry of entries) {
+      for (const conn of Array.from(entry.doc.conns.keys())) closeConn(entry.doc, conn);
+    }
+    await Promise.all(entries.map((entry) => this.flushOnClose(entry)));
+    for (const entry of entries) this.teardown(entry);
+    await Promise.all([...this.teardowns.values()]);
+    this.replication.close();
   }
 
-  doc.awareness.destroy();
-  doc.destroy();
-  docs.delete(docName);
-}
-
-export function destroyAllSharedDocs(): void {
-  for (const docName of Array.from(docs.keys())) {
-    destroySharedDoc(docName);
+  private async flushOnClose(entry: DocEntry): Promise<void> {
+    try {
+      await entry.ready;
+      await this.replication.flush(entry.doc, "always");
+    } catch {
+      // The load or the save already logged why.
+    }
   }
-}
-
-export function closeConn(doc: WSSharedDoc, conn: WebSocket, code?: number, reason?: string): void {
-  if (doc.conns.has(conn)) {
-    const controlledIds = doc.conns.get(conn);
-    doc.conns.delete(conn);
-    awarenessProtocol.removeAwarenessStates(doc.awareness, Array.from(controlledIds ?? []), null);
-  }
-  if (conn.readyState === wsReadyStateConnecting || conn.readyState === wsReadyStateOpen) {
-    conn.close(code, reason);
-  }
-}
-
-function send(doc: WSSharedDoc, conn: WebSocket, message: Uint8Array): void {
-  if (conn.readyState !== wsReadyStateConnecting && conn.readyState !== wsReadyStateOpen) {
-    closeConn(doc, conn);
-    return;
-  }
-
-  try {
-    conn.send(message, {}, (error) => {
-      if (error) {
-        closeConn(doc, conn);
-      }
-    });
-  } catch {
-    closeConn(doc, conn);
-  }
-}
-
-export function toUint8Array(message: RawData): Uint8Array {
-  if (message instanceof ArrayBuffer) {
-    return new Uint8Array(message);
-  }
-
-  if (Array.isArray(message)) {
-    return Buffer.concat(message).subarray();
-  }
-
-  if (typeof message === "string") {
-    return new TextEncoder().encode(message);
-  }
-
-  return new Uint8Array(message.buffer, message.byteOffset, message.byteLength);
 }
