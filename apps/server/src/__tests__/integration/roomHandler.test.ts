@@ -244,6 +244,34 @@ describe("Room handler", () => {
       expect(rejected.reason).toContain("Too many join attempts");
       expect(rejected.retryAfterSeconds).toBeGreaterThan(0);
     });
+
+    it("rejects the join when the join limiter fails", async () => {
+      const room = roomManager.createRoom("collaboration");
+      roomCodes.push(room.roomCode);
+      const server = await createTestServer();
+      cleanup = server.cleanup;
+      setupSocketIO(server.io, logger, {
+        ipRateLimiter: {
+          consume: (bucket: string) =>
+            bucket === "join-attempt"
+              ? Promise.reject(new Error("redis unavailable"))
+              : Promise.resolve({ allowed: true, retryAfterSeconds: 0 }),
+        },
+      });
+      const alice = connectClient(server.port, room.roomCode);
+      await waitForEvent(alice, "connect");
+
+      const rejectedPromise = waitForEvent<{ event: string; reason: string }>(
+        alice,
+        SocketEvents.EVENT_REJECTED,
+      );
+      alice.emit(SocketEvents.USER_JOIN, { displayName: "Alice" });
+      const rejected = await rejectedPromise;
+
+      expect(rejected.event).toBe(SocketEvents.USER_JOIN);
+      expect(rejected.reason).toBe("Joining is unavailable right now. Try again shortly.");
+      expect(room.users).toHaveLength(0);
+    });
   });
 
   // --- 7b: New user joins interview room ---

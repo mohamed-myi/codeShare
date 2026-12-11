@@ -92,6 +92,7 @@ describe("HTTP rate limits when the limiter store fails", () => {
 
     expect(response.statusCode).toBe(200);
     expect(logEvents()).toContain("rate_limit_store_failed_open");
+    expect(logEvents()).not.toContain("rate_limit_store_failed_closed");
   });
 
   it.each([
@@ -102,6 +103,7 @@ describe("HTTP rate limits when the limiter store fails", () => {
     const response = await app.inject({ method, url, payload });
 
     expect(response.statusCode).toBe(500);
+    expect(logEvents()).toContain("rate_limit_store_failed_closed");
     expect(logEvents()).not.toContain("rate_limit_store_failed_open");
   });
 

@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { IpRateLimiter } from "../ipRateLimiter.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { checkRateLimit, IpRateLimiter, type RateLimitConsumer } from "../ipRateLimiter.js";
 
 describe("IpRateLimiter", () => {
   let limiter: IpRateLimiter;
@@ -115,5 +115,48 @@ describe("IpRateLimiter", () => {
         limiter.consume("ws-connect", "203.0.113.2", 1, 60_000, 1000),
       ).resolves.toMatchObject({ allowed: true });
     });
+  });
+});
+
+describe("checkRateLimit", () => {
+  const request = { bucket: "join-attempt", key: "203.0.113.1", limit: 5, windowMs: 60_000 };
+
+  it("returns the limiter result when the store works", async () => {
+    const logger = { error: vi.fn() };
+
+    const result = await checkRateLimit({ ...request, limiter: new IpRateLimiter(), logger });
+
+    expect(result).toEqual({ allowed: true, retryAfterSeconds: 0 });
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["rejects", () => Promise.reject(new Error("redis unavailable"))],
+    [
+      "throws",
+      () => {
+        throw new Error("redis unavailable");
+      },
+    ],
+  ])("returns null and logs when the limiter %s", async (_label, consume) => {
+    const limiter: RateLimitConsumer = { consume };
+    const logger = { error: vi.fn() };
+
+    const result = await checkRateLimit({
+      ...request,
+      limiter,
+      logger,
+      logContext: { socket_id: "socket-1" },
+    });
+
+    expect(result).toBeNull();
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: "rate_limit_check_failed",
+        bucket: "join-attempt",
+        socket_id: "socket-1",
+      }),
+      expect.any(String),
+    );
   });
 });

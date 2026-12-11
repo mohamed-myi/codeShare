@@ -866,6 +866,30 @@ describe("Execution handler", () => {
       expect(mockSubmit).not.toHaveBeenCalled();
     });
 
+    it("rejects execution when the per-IP Judge0 limiter fails", async () => {
+      const ipRateLimiter: RateLimitConsumer = {
+        consume: (bucket: string) =>
+          bucket === "judge0-exec"
+            ? Promise.reject(new Error("redis unavailable"))
+            : Promise.resolve({ allowed: true, retryAfterSeconds: 0 }),
+      };
+      const { server, room } = await setup({ ipRateLimiter });
+      room.problemId = VALID_UUID;
+
+      const alice = connectClient(server.port, room.roomCode);
+      await waitForEvent(alice, "connect");
+      await joinUser(alice, "Alice");
+
+      const error = waitForEvent<ExecutionError>(alice, SocketEvents.EXECUTION_ERROR);
+      alice.emit(SocketEvents.CODE_RUN);
+      const errPayload = await error;
+
+      expect(errPayload.errorType).toBe(ExecutionErrorType.IP_LIMIT);
+      expect(errPayload.message).toBe("Code execution is unavailable right now. Try again shortly.");
+      expect(room.executionInProgress).toBe(false);
+      expect(mockSubmit).not.toHaveBeenCalled();
+    });
+
     it("global daily limit -> EXECUTION_ERROR global_limit (no STARTED)", async () => {
       const { server, room } = await setup();
       room.problemId = VALID_UUID;
