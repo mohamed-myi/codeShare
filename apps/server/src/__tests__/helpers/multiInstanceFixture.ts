@@ -14,6 +14,7 @@ import { announceReleasedUsers, type OnUsersReleased } from "../../lib/releasedU
 import { createRoomBus, type RoomBus } from "../../lib/roomBus.js";
 import { createRoomRuntime, type RoomRuntime } from "../../lib/roomRuntime.js";
 import type { HeartbeatClient } from "../../models/redisRoomStore/instanceHeartbeat.js";
+import type { InterviewerSupervisor } from "../../services/interviewer/InterviewerSupervisor.js";
 import { reconnectLocalClients } from "../../ws/reconnectLocalClients.js";
 import { closeRoomSockets } from "../../ws/roomClosedSockets.js";
 import { type SocketIODeps, setupSocketIO } from "../../ws/socketio.js";
@@ -60,6 +61,8 @@ export interface TestInstance {
   yjsUrl: string;
   /** Rooms this instance holds sockets or editor connections for. */
   localRooms: LocalRooms;
+  /** Undefined unless the deps turn the interviewer on. */
+  interviewers: InterviewerSupervisor | undefined;
   /** What production runs after a release: USER_LEFT plus a grace deadline per user. */
   announce: OnUsersReleased;
   /** One idle sweep with dead-instance repair, as the upkeep timer runs it. */
@@ -88,6 +91,7 @@ interface InstanceParts {
   server: Awaited<ReturnType<typeof createTestServer>>;
   yjs: ReturnType<typeof setupYjsServer>;
   yjsHttp: http.Server;
+  interviewers: InterviewerSupervisor | undefined;
 }
 
 export async function startInstance(options: InstanceOptions): Promise<TestInstance> {
@@ -131,7 +135,7 @@ export async function startInstance(options: InstanceOptions): Promise<TestInsta
   runtime.heartbeat?.onLapse((gapMs) =>
     reconnectLocalClients({ io: server.io, wss: yjs.wss, logger }, gapMs),
   );
-  setupSocketIO(server.io, logger, {
+  const { interviewers } = setupSocketIO(server.io, logger, {
     ...options.deps,
     roomStore: runtime.store,
     roomTimers: runtime.timers,
@@ -147,7 +151,16 @@ export async function startInstance(options: InstanceOptions): Promise<TestInsta
     socketRooms: () => server.io.of("/").adapter.rooms,
     editorRooms: () => yjs.registry.roomsWithConnections(),
   });
-  const parts: InstanceParts = { runtime, redis, bus, clients: [], server, yjs, yjsHttp };
+  const parts: InstanceParts = {
+    runtime,
+    redis,
+    bus,
+    clients: [],
+    server,
+    yjs,
+    yjsHttp,
+    interviewers,
+  };
   const announce = announceReleasedUsers({
     getIo: () => server.io,
     deadlines: runtime.deadlines,
@@ -161,6 +174,7 @@ export async function startInstance(options: InstanceOptions): Promise<TestInsta
     yjs,
     yjsUrl,
     localRooms,
+    interviewers,
     announce,
     sweep: () => sweepOnce(runtime, announce),
     join: (roomCode, displayName, token) => joinOn(parts, { roomCode, displayName, token }),
@@ -241,6 +255,8 @@ async function crash(parts: InstanceParts): Promise<void> {
   // Gone before anything else runs, so no write or heartbeat delete lands.
   parts.redis.command.destroy();
   parts.redis.subscriber.destroy();
+  // Its Redis is gone, so this only stops its timers: no save or release lands.
+  await parts.interviewers?.close();
   await parts.runtime.heartbeat?.close();
   for (const client of parts.clients) client.disconnect();
   await closeEditors(parts);
@@ -250,6 +266,7 @@ async function crash(parts: InstanceParts): Promise<void> {
 }
 
 async function close(parts: InstanceParts): Promise<void> {
+  await parts.interviewers?.close();
   for (const client of parts.clients) client.disconnect();
   await closeEditors(parts);
   await parts.server.cleanup();
