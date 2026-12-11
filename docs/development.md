@@ -30,6 +30,7 @@ After the first run, `pnpm db:up` and `pnpm dev` are enough.
 | `GROQ_API_KEY` | No | LLM hint fallback, with `ENABLE_LLM_HINT_FALLBACK=true` |
 | `RELIABILITY_STORE` | No | `memory` (default) or `redis` for rate limits that survive restarts |
 | `REDIS_URL` | With `redis` | Redis connection string |
+| `TRUSTED_PROXY_HOPS` | Behind a proxy | Number of proxies that append to `X-Forwarded-For`. Use `1` on Cloud Run. `0` (default) uses `TRUSTED_PROXY_IPS` |
 | `ENABLE_PRIVATE_ACCESS` | No | Puts the app behind invite codes |
 | `ACCESS_SESSION_SECRET` | With private access | Signs invite sessions |
 | `ENABLE_PROBLEM_IMPORT` | No | Turns on LeetCode import |
