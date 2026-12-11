@@ -116,6 +116,27 @@ describeWithRedis("RedisRoomStore", (redis) => {
       });
     });
 
+    it("stops retrying when its time budget runs out, before the attempts do", async () => {
+      const budgeted = makeRedisRoomStore(clients, {
+        keyPrefix,
+        maxUpdateAttempts: 10_000,
+        updateBudgetMs: 150,
+      });
+      const { roomCode } = await budgeted.create("collaboration");
+      let calls = 0;
+      const startedAt = performance.now();
+
+      const update = budgeted.update(roomCode, (room) => {
+        calls += 1;
+        writeAsRival(room, (rival) => (rival.problemId = `rival-${calls}`));
+      });
+
+      await expect(update).rejects.toBeInstanceOf(RoomUpdateConflictError);
+      expect(performance.now() - startedAt).toBeLessThan(150 + 2 * clients.commandTimeoutMs);
+      expect(calls).toBeGreaterThan(1);
+      expect(calls).toBeLessThan(10_000);
+    });
+
     it("writes nothing when the mutator throws", async () => {
       const { roomCode } = await store.create("collaboration");
       const key = roomKey(keyPrefix, roomCode);

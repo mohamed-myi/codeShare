@@ -63,6 +63,8 @@ describeWithRedis("RedisRoomStore when Redis fails", (redis) => {
       store.destroy("zzz-zzz"),
       store.count(),
       store.touch(roomCode),
+      // 5 calls in series would pass the deadline 5 times.
+      store.touchMany(Array.from({ length: 5 }, () => roomCode)),
     ];
   }
 

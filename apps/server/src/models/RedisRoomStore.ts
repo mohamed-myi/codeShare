@@ -37,6 +37,8 @@ export interface RedisRoomStoreOptions {
   roomOptions?: RoomOptions;
   /** Attempts for update and destroyIf when other writers win the compare-and-set. */
   maxUpdateAttempts?: number;
+  /** Time after which update and destroyIf start no new attempt. Default UPDATE_BUDGET_MS. */
+  updateBudgetMs?: number;
   /** Returns a code not in `tried`. Tests inject collisions here. */
   generateCode?: (tried: ReadonlySet<string>) => string;
   /** Clock for index expiry. Tests move it to simulate time passing. */
@@ -46,6 +48,11 @@ export interface RedisRoomStoreOptions {
 /** One try of a conditional write: finished with a value, or retry, or the room is gone. */
 type Attempt<T> = { kind: "done"; value: T } | { kind: "conflict" } | { kind: "missing" };
 
+/**
+ * Total time for one update or destroyIf. An attempt in flight when it ends still finishes
+ * within its command deadlines.
+ */
+export const UPDATE_BUDGET_MS = 3_000;
 const DEFAULT_MAX_UPDATE_ATTEMPTS = 20;
 const BACKOFF_BASE_MS = 5;
 const BACKOFF_CAP_MS = 100;
@@ -60,6 +67,7 @@ export class RedisRoomStore implements RoomStore {
   private readonly options: RedisRoomStoreOptions;
   private readonly redis: RoomRedis;
   private readonly maxUpdateAttempts: number;
+  private readonly updateBudgetMs: number;
   private readonly generateCode: (tried: ReadonlySet<string>) => string;
   private readonly now: () => number;
 
@@ -67,6 +75,7 @@ export class RedisRoomStore implements RoomStore {
     this.options = options;
     this.redis = new RoomRedis(options);
     this.maxUpdateAttempts = options.maxUpdateAttempts ?? DEFAULT_MAX_UPDATE_ATTEMPTS;
+    this.updateBudgetMs = options.updateBudgetMs ?? UPDATE_BUDGET_MS;
     this.generateCode = options.generateCode ?? ((tried) => generateRoomCode(new Set(tried)));
     this.now = options.now ?? Date.now;
   }
@@ -147,6 +156,23 @@ export class RedisRoomStore implements RoomStore {
     return reply === 1;
   }
 
+  /**
+   * Refreshes the TTLs of many rooms in one round trip. Results follow `codes`: false for a
+   * room that is gone. Rejects if any call fails; the others may still have run.
+   */
+  async touchMany(codes: readonly string[]): Promise<boolean[]> {
+    const ttlMs = String(this.options.roomTtlMs);
+    const expiresAt = this.expiresAt();
+    // Sent in the same tick, so node-redis pipelines them and they share one deadline.
+    return Promise.all(
+      codes.map(async (code) => {
+        const normalized = validCode(code);
+        if (!normalized) return false;
+        return (await this.redis.run(TOUCH_ROOM, normalized, [ttlMs, expiresAt])) === 1;
+      }),
+    );
+  }
+
   /** Codes of live rooms on every instance, read from the index a page at a time. */
   async *listCodes(options: { pageSize?: number } = {}): AsyncGenerator<string> {
     const now = this.now();
@@ -161,30 +187,34 @@ export class RedisRoomStore implements RoomStore {
     }
   }
 
-  /** Reads, runs one attempt and retries conflicts with jittered backoff, up to the limit. */
+  /**
+   * Reads, runs one attempt and retries conflicts with jittered backoff, until the attempt
+   * limit or the time budget runs out. Redis errors aren't retried; they reject at once.
+   */
   private async retryOnConflict<T>(
     code: string,
     attemptOnce: (normalized: string, stored: StoredRoom) => Promise<Attempt<T>>,
   ): Promise<T | undefined> {
     const normalized = validCode(code);
     if (!normalized) return undefined;
-    for (let attempt = 1; attempt <= this.maxUpdateAttempts; attempt++) {
+    const giveUpAt = performance.now() + this.updateBudgetMs;
+    let attempt = 0;
+    while (attempt < this.maxUpdateAttempts) {
+      attempt += 1;
       const stored = await this.redis.read(normalized);
       if (!stored) return undefined;
       const outcome = await attemptOnce(normalized, stored);
       if (outcome.kind === "done") return outcome.value;
       if (outcome.kind === "missing") return undefined;
-      if (attempt < this.maxUpdateAttempts) await sleep(backoffMs(attempt));
+      const delayMs = backoffMs(attempt);
+      if (performance.now() + delayMs >= giveUpAt) break;
+      if (attempt < this.maxUpdateAttempts) await sleep(delayMs);
     }
     this.options.logger.warn(
-      {
-        event: "room_store_update_conflict",
-        ...roomCodeLogFields(normalized),
-        attempts: this.maxUpdateAttempts,
-      },
+      { event: "room_store_update_conflict", ...roomCodeLogFields(normalized), attempts: attempt },
       "Room write gave up after repeated conflicts",
     );
-    throw new RoomUpdateConflictError(this.maxUpdateAttempts);
+    throw new RoomUpdateConflictError(attempt);
   }
 
   private expiresAt(): string {

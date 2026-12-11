@@ -1,17 +1,20 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   connectTestClients,
   deleteKeysUnder,
   indexKey,
   makeRedisRoomStore,
+  roomKey,
+  TEST_ROOM_TTL_MS,
   writeRivalVersion,
 } from "../../__tests__/helpers/redisRoomStoreFixtures.js";
 import { describeWithRedis } from "../../__tests__/helpers/redisTestHelper.js";
 import type { RedisClients } from "../../lib/redis/clients.js";
+import { generateRoomCode } from "../../lib/roomCode.js";
 import type { RedisRoomStore } from "../RedisRoomStore.js";
 import { RoomUpdateConflictError } from "../roomStoreErrors.js";
 
-describeWithRedis("RedisRoomStore destroyIf and listCodes", (redis) => {
+describeWithRedis("RedisRoomStore destroyIf, touchMany and listCodes", (redis) => {
   let clients: RedisClients;
   let keyPrefix: string;
   let store: RedisRoomStore;
@@ -92,6 +95,42 @@ describeWithRedis("RedisRoomStore destroyIf and listCodes", (redis) => {
     });
   });
 
+  describe("touchMany", () => {
+    it("refreshes every live room's TTL and index expiry, and reports the gone ones", async () => {
+      let clock = Date.now();
+      const timed = makeRedisRoomStore(clients, { keyPrefix, now: () => clock });
+      const [first, second, destroyed] = await Promise.all(
+        Array.from({ length: 3 }, () => timed.create("collaboration")),
+      );
+      await timed.destroy(destroyed.roomCode);
+      const live = [first.roomCode, second.roomCode];
+      for (const code of live) await clients.command.pExpire(roomKey(keyPrefix, code), 1_000);
+      clock += 5_000;
+
+      const touched = await timed.touchMany([
+        first.roomCode,
+        destroyed.roomCode,
+        "not a code",
+        second.roomCode.toUpperCase(),
+      ]);
+
+      expect(touched).toEqual([true, false, false, true]);
+      for (const code of live) {
+        expect(await clients.command.pTTL(roomKey(keyPrefix, code))).toBeGreaterThan(
+          TEST_ROOM_TTL_MS - 5_000,
+        );
+        expect(await clients.command.zScore(indexKey(keyPrefix), code)).toBe(
+          clock + TEST_ROOM_TTL_MS,
+        );
+      }
+      expect(await timed.count()).toBe(2);
+    });
+
+    it("returns nothing for no codes", async () => {
+      expect(await store.touchMany([])).toEqual([]);
+    });
+  });
+
   describe("listCodes", () => {
     it("lists every live room across pages", async () => {
       const rooms = await Promise.all(
@@ -101,6 +140,26 @@ describeWithRedis("RedisRoomStore destroyIf and listCodes", (redis) => {
       const codes = await collect(store.listCodes({ pageSize: 2 }));
 
       expect(codes).toEqual(rooms.map((room) => room.roomCode).sort());
+    });
+
+    it("follows the scan cursor through a large index", async () => {
+      // Over 128 entries, so Redis stops answering ZSCAN in one page.
+      const seeded = new Set<string>();
+      while (seeded.size < 200) seeded.add(generateRoomCode(seeded));
+      const expiresAt = Date.now() + TEST_ROOM_TTL_MS;
+      await clients.command.zAdd(
+        indexKey(keyPrefix),
+        [...seeded].map((value) => ({ score: expiresAt, value })),
+      );
+      const sendCommand = vi.spyOn(clients.command, "sendCommand");
+
+      try {
+        expect(await collect(store.listCodes({ pageSize: 10 }))).toEqual([...seeded].sort());
+        const scans = sendCommand.mock.calls.filter(([command]) => command[0] === "ZSCAN");
+        expect(scans.length).toBeGreaterThan(1);
+      } finally {
+        sendCommand.mockRestore();
+      }
     });
 
     it("skips destroyed rooms and index entries past their expiry", async () => {
