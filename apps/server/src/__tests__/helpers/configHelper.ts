@@ -90,6 +90,7 @@ export function createTestConfig(overrides?: Partial<Config>): Config {
     INTERVIEWER_MILESTONE_PAUSE_MS: 8_000,
     INTERVIEWER_MAX_SCORECARDS_PER_ROOM: 3,
     METRICS_FLUSH_INTERVAL_MS: 60_000,
+    METRICS_AUTH_TOKEN: undefined,
     APP_VERSION: "test",
     ENABLE_LLM_TEST_GENERATION: false,
     LLM_TEST_GENERATION_MAX_CASES: 12,
