@@ -71,7 +71,7 @@ With `STATE_STORE=redis`, every instance reads and writes the same rooms, so a r
 - If a beat lands a TTL or more after the last one, peers may have released this instance's users. The instance then closes the transport of every local Socket.io and editor connection, so each client reconnects and takes its seat back with its reconnect token. A seated socket whose user record is gone, or bound to another instance, gets the same treatment on its next event.
 - About once a minute, an instance refreshes the TTL of each room it holds a Socket.io socket or a Yjs editor connection for.
 - A room destroy goes out on the room bus. Each instance sends its sockets for the room a `room:closed` event (and the older "This room has closed." rejection), disconnects them, frees the Yjs document, and cancels the room's timers and deadlines. The client stops reconnecting, closes its editor connection and shows the reason with a link to the home page.
-- On a graceful shutdown, an instance marks its own users disconnected, tells the rest of the room, and starts their grace deadlines before the scheduler stops. Each client then reconnects to another instance and takes its seat back. The instance waits up to 2.5 seconds for the room and hint cleanup that closing its connections starts. Then it deletes its heartbeat key and closes Redis last. It keeps the rooms. With `memory`, a shutdown ends every room as before.
+- On a graceful shutdown, an instance marks its own users disconnected, tells the rest of the room, and starts their grace deadlines before the scheduler stops. Each client then reconnects to another instance and takes its seat back. The instance waits up to 1 second for the room and hint cleanup that closing its connections starts. Then it deletes its heartbeat key and closes Redis last. The whole shutdown fits an 8-second budget, because Cloud Run sends SIGKILL 10 seconds after SIGTERM. Each step has its own time bound, and the bounds are listed in `SHUTDOWN_STEP_BOUNDS_MS` in `apps/server/src/lib/gracefulShutdown.ts`. It keeps the rooms. With `memory`, a shutdown ends every room as before.
 - A store error (`RoomStateInvalidError`, `RoomSchemaTooNewError`, `RoomUpdateConflictError` or `RoomStoreUnavailableError`) sends an error event to the requester.
 
 ## Running code
@@ -197,14 +197,14 @@ Every name starts with `REDIS_KEY_PREFIX`.
 
 ### When an instance stops
 
-- **SIGTERM.** The instance hands its users off as described above. Their clients reconnect to another instance and take their seats back at once. The shutdown ends well inside its 10-second force timeout.
-- **Crash.** Users on other instances stay connected. A reconnect token takes a seat held by the dead instance only after its heartbeat key expires, up to 15 seconds after its last beat. Until then, the join is refused with the code `session_active` (`JOIN_REJECTION_CODES` in `@codeshare/shared`). The browser client shows "Reconnecting to the room..." and sends the join again with the same token every 2 to 3 seconds, for up to 30 seconds (`apps/client/src/providers/joinRetry.ts`). With the defaults, the user gets the seat back 10 to 18 seconds after the crash. The idle sweep then releases the dead instance's users who didn't come back and starts their grace deadlines.
+- **SIGTERM.** The instance hands its users off as described above. Their clients reconnect to another instance and take their seats back at once. The shutdown ends inside its 8-second budget, and a force timer exits the process when the budget runs out.
+- **Crash.** Users on other instances stay connected. A reconnect token takes a seat held by the dead instance only after its heartbeat key expires, up to 15 seconds after its last beat. Until then, the join is refused with the code `session_active` (`JOIN_REJECTION_CODES` in `@codeshare/shared`). The browser client shows "Reconnecting to the room..." and sends the join again with the same token every 2 to 3 seconds, for up to 30 seconds (`apps/client/src/providers/joinRetry.ts`). The seat comes back at the first retry after the key expires: 10 to 18 seconds after the crash with the defaults. Refused retries for a token that matches a connected user don't count toward the join limit, up to 30 per token every 5 minutes. Every other join attempt counts. The idle sweep then releases the dead instance's users who didn't come back and starts their grace deadlines.
 - In both cases, a user who doesn't come back is removed when the grace period ends, and the other user is told once.
 
 ### Rolling deploys
 
 - Run every release with the same Redis settings. A `memory` instance next to `redis` instances keeps its own rooms.
-- Stop instances with SIGTERM and allow at least 10 seconds, the shutdown's force timeout. A SIGKILL keeps the rooms, but its users wait for the heartbeat TTL.
+- Stop instances with SIGTERM and allow at least 8 seconds, the shutdown budget. Cloud Run allows 10. A SIGKILL keeps the rooms, but its users wait for the heartbeat TTL.
 - Change the room schema as [Changing the room schema](#changing-the-room-schema) describes, so 2 releases can share rooms.
 - Send traffic to a new instance only after `/api/ready` answers 200.
 
@@ -235,7 +235,7 @@ Migrations are plain SQL files in `packages/db/src/migrations`, applied in order
 ## Limits of the current design
 
 - **One server instance with `STATE_STORE=memory`.** Rooms and Yjs documents are in the process. With `redis`, rooms, documents and deadlines are shared, but interviewer agents and release retry timers still run in one process.
-- **A crash pauses its users.** They get their seats back only after the dead instance's heartbeat key expires, 10 to 15 seconds after the crash. A second tab with the same token gets the same retries, is refused while the first tab is live, and then shows the refusal with a Reload button.
+- **A crash pauses its users.** They get their seats back at the first retry after the dead instance's heartbeat key expires, 10 to 18 seconds after the crash. A second tab with the same token gets the same retries, is refused while the first tab is live, and then shows the refusal with a Reload button.
 - **No persistence for sessions.** With `memory`, a restart or deploy ends active rooms. Nothing about a finished session is stored.
 - **No accounts.** Users are anonymous, and limits are per IP address or per room.
 - **Python only**, and each room holds 2 users.
