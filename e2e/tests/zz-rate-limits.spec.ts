@@ -1,80 +1,25 @@
-import { type APIRequestContext, type Browser, expect, test } from "@playwright/test";
-import {
-  createTestClient,
-  waitForEvent,
-} from "../../apps/server/src/__tests__/helpers/socketTestHelper";
+import { expect, test } from "@playwright/test";
+import { waitForEvent } from "../../apps/server/src/__tests__/helpers/socketTestHelper";
 import { SocketEvents } from "../../packages/shared/src/events";
 import {
   buildImportedProblemUrl,
-  clientOrigin,
   createRoom,
   extractRoomCode,
   goToProblems,
   readEditorCode,
   resetTestState,
   selectProblem,
-  serverUrl,
   setEditorCode,
   uniqueImportSlug,
 } from "../support/app";
+import {
+  connectRoomClient,
+  createRoomViaApi,
+  type RoomSocket,
+  waitForImportStatus,
+} from "../support/roomSocket";
 
-type ClientSocket = ReturnType<typeof createTestClient>;
-
-async function _openPageForForwardedIp(browser: Browser, ip: string) {
-  const context = await browser.newContext({
-    extraHTTPHeaders: {
-      "x-forwarded-for": ip,
-    },
-  });
-  const page = await context.newPage();
-  return { context, page };
-}
-
-async function createRoomViaApi(request: APIRequestContext, displayName: string): Promise<string> {
-  const response = await request.post(`${serverUrl}/api/rooms`, {
-    data: {
-      mode: "collaboration",
-      displayName,
-    },
-  });
-  expect(response.ok()).toBeTruthy();
-  const payload = (await response.json()) as { roomCode: string };
-  return payload.roomCode;
-}
-
-async function connectRoomClient(roomCode: string, displayName: string): Promise<ClientSocket> {
-  const socket = createTestClient(Number(new URL(serverUrl).port), roomCode, {
-    autoConnect: false,
-    extraHeaders: {
-      origin: clientOrigin,
-      "x-forwarded-for": "203.0.113.8",
-    },
-  });
-
-  try {
-    const connected = waitForEvent(socket, "connect", 5_000);
-    socket.connect();
-    await connected;
-    const joined = waitForEvent(socket, SocketEvents.USER_JOINED, 5_000);
-    socket.emit(SocketEvents.USER_JOIN, { displayName });
-    await joined;
-    return socket;
-  } catch (error) {
-    socket.disconnect();
-    throw error;
-  }
-}
-
-function waitForImportStatus(socket: ClientSocket) {
-  return waitForEvent<{ status: string; message?: string }>(
-    socket,
-    SocketEvents.PROBLEM_IMPORT_STATUS,
-    {
-      timeoutMs: 10_000,
-      accept: (payload) => payload.status !== "scraping",
-    },
-  );
-}
+const FORWARDED_IP = "203.0.113.8";
 
 test.describe("MVP rate and cap gates", () => {
   test.beforeEach(async ({ request }) => {
@@ -123,7 +68,11 @@ test.describe("MVP rate and cap gates", () => {
         );
       }
 
-      const observer = await connectRoomClient(extractRoomCode(runner.url()), "Quota observer");
+      const observer = await connectRoomClient(
+        extractRoomCode(runner.url()),
+        "Quota observer",
+        FORWARDED_IP,
+      );
       try {
         for (let run = 0; run < 3; run += 1) {
           const result = waitForEvent(observer, SocketEvents.EXECUTION_RESULT);
@@ -158,12 +107,12 @@ test.describe("MVP rate and cap gates", () => {
   });
 
   test("enforces the import IP rate limit", async ({ request }) => {
-    const clients: ClientSocket[] = [];
+    const clients: RoomSocket[] = [];
 
     try {
       for (let roomIndex = 0; roomIndex < 2; roomIndex += 1) {
         const roomCode = await createRoomViaApi(request, `Importer ${roomIndex}`);
-        const client = await connectRoomClient(roomCode, `Importer ${roomIndex}`);
+        const client = await connectRoomClient(roomCode, `Importer ${roomIndex}`, FORWARDED_IP);
         clients.push(client);
 
         for (let importIndex = 0; importIndex < 2; importIndex += 1) {
@@ -178,7 +127,11 @@ test.describe("MVP rate and cap gates", () => {
       }
 
       const overflowRoom = await createRoomViaApi(request, "Importer overflow");
-      const overflowClient = await connectRoomClient(overflowRoom, "Importer overflow");
+      const overflowClient = await connectRoomClient(
+        overflowRoom,
+        "Importer overflow",
+        FORWARDED_IP,
+      );
       clients.push(overflowClient);
 
       const rejected = waitForImportStatus(overflowClient);
