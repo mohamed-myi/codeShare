@@ -9,8 +9,8 @@ regression tests separate from the baseline tests that must continue to pass.
 
 Use Node **22.21.0** (`.nvmrc`), pnpm **10.32.1** (`packageManager`), Python
 **3.13.11** (`.python-version`), Docker, and the Chromium revision installed by the
-locked Playwright **1.59.1** package. PostgreSQL 17 is pinned by image digest in
-`scripts/e2e.mjs`. The runner supports macOS and Linux.
+locked Playwright **1.59.1** package. PostgreSQL 17 and Redis 8 are pinned by
+image digest in `scripts/lib/containers.mjs`. The runner supports macOS and Linux.
 
 ```bash
 nvm use
@@ -23,7 +23,10 @@ pnpm test:stability
 On Linux, install browser system libraries with
 `pnpm exec playwright install --with-deps chromium`.
 `verify:benchmark` checks prerequisites, lint, all workspace types, builds,
-runner tests, uncached Vitest tests, and the local Playwright suite. Shared
+runner tests, uncached Vitest tests, the local Playwright suite, and
+`test:multi-instance`, which runs 2 built server processes on 1 Redis through
+joins, edits, runs, hints, a SIGKILL and a SIGTERM failover (about 1 minute; see
+[development.md](development.md#two-server-processes)). Shared
 packages are built before dependent workspaces. Python harness tests fail if
 Python is missing; required tests must not be skipped.
 
@@ -77,6 +80,9 @@ job starts a Redis 8 service and sets `TEST_REDIS_URL` and
 they skip unless `TEST_REDIS_URL` is set. Browser
 diagnostics are uploaded even when checks fail; the existing deployment workflow
 continues to consume the successful CI build artifact.
+`test:multi-instance` uses the CI Redis under a key prefix of its own and starts
+only its PostgreSQL container. Its server logs go to
+`test-results/codeshare-multi-*/` and are uploaded with the browser diagnostics.
 
 ### Recorded local verification — 2026-09-18
 

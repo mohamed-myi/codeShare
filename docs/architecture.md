@@ -71,7 +71,7 @@ With `STATE_STORE=redis`, every instance reads and writes the same rooms, so a r
 - If a beat lands a TTL or more after the last one, peers may have released this instance's users. The instance then closes the transport of every local Socket.io and editor connection, so each client reconnects and takes its seat back with its reconnect token. A seated socket whose user record is gone, or bound to another instance, gets the same treatment on its next event.
 - About once a minute, an instance refreshes the TTL of each room it holds a Socket.io socket or a Yjs editor connection for.
 - A room destroy goes out on the room bus. Each instance sends its sockets for the room a `room:closed` event (and the older "This room has closed." rejection), disconnects them, frees the Yjs document, and cancels the room's timers and deadlines. The client stops reconnecting, closes its editor connection and shows the reason with a link to the home page.
-- On a graceful shutdown, an instance marks its own users disconnected, tells the rest of the room, and starts their grace deadlines before the scheduler stops. Each client then reconnects to another instance and takes its seat back. Then it deletes its heartbeat key. It keeps the rooms. With `memory`, a shutdown ends every room as before.
+- On a graceful shutdown, an instance marks its own users disconnected, tells the rest of the room, and starts their grace deadlines before the scheduler stops. Each client then reconnects to another instance and takes its seat back. The instance waits up to 2.5 seconds for the room and hint cleanup that closing its connections starts. Then it deletes its heartbeat key and closes Redis last. It keeps the rooms. With `memory`, a shutdown ends every room as before.
 - A store error (`RoomStateInvalidError`, `RoomSchemaTooNewError`, `RoomUpdateConflictError` or `RoomStoreUnavailableError`) sends an error event to the requester.
 
 ## Running code
@@ -175,6 +175,41 @@ With `memory`, each room's Yjs document lives in the process. With `redis` (`app
 - Cursors from an instance that sends no cursor update for 30 seconds are removed.
 - If a publish fails, local clients keep working and the room resyncs when Redis answers. If a load fails, the socket closes with code 1013 so the client tries again.
 
+## Running on more than one instance
+
+Give every instance `STATE_STORE=redis` and the same `REDIS_URL` and `REDIS_KEY_PREFIX`. Any instance can take any connection, so the load balancer needs no sticky sessions. The heartbeat, the repair of a dead instance's users and the shutdown handoff are in [Rooms on several instances](#rooms-on-several-instances). The deadline scheduler and the shared Yjs document are in [Shared state in Redis](#shared-state-in-redis).
+
+### What lives in Redis
+
+Every name starts with `REDIS_KEY_PREFIX`.
+
+| Key or channel | Holds | Lifetime |
+|----------------|-------|----------|
+| `room:{code}` | The room hash (`version`, `schema`, `data`) | 2 × `ROOM_IDLE_TTL_MS` + `ROOM_SWEEP_INTERVAL_MS` after the last write or refresh, 61 minutes by default |
+| `room-index` | Room codes scored by expiry, for listing and the room cap | Same as a room |
+| `instance:{id}` | 1 instance's heartbeat | 15 seconds, renewed every 5 seconds. Deleted on a graceful shutdown |
+| `deadlines`, `deadlines:meta` | Every deadline by due time, and each one's first due time and claim count | No TTL. An entry goes when it fires or is cancelled |
+| `deadlines:room:{code}` | A room's deadlines, so a destroy can cancel them | No TTL. Removed with the room |
+| `ydoc:{code}` | The room's Yjs snapshot and its version | Same as a room |
+| `switch:{code}` | The lease for a problem switch's boilerplate write | 12 Redis command timeouts, 12 seconds by default |
+| Rate limit and quota counters | Counts for 1 window | The rest of the window |
+| Channels `socket.io`, `room:{code}`, `room-notices`, `ydoc:{code}:u`, `ydoc:{code}:a` | Socket.io adapter, room bus, Yjs updates and cursors | Publish and subscribe only |
+
+### When an instance stops
+
+- **SIGTERM.** The instance hands its users off as described above. Their clients reconnect to another instance and take their seats back at once. In the 2-process test, an instance with 3 users exits in under 100 ms.
+- **Crash.** Users on other instances stay connected. A reconnect token takes a seat held by the dead instance only after its heartbeat key expires, up to 15 seconds after its last beat. Until then, the join is refused with "This session is already open in another tab." The idle sweep then releases the dead instance's users and starts their grace deadlines.
+- In both cases, a user who doesn't come back is removed when the grace period ends, and the other user is told once.
+
+### Rolling deploys
+
+- Run every release with the same Redis settings. A `memory` instance next to `redis` instances keeps its own rooms.
+- Stop instances with SIGTERM and allow at least 10 seconds, the shutdown's force timeout. A SIGKILL keeps the rooms, but its users wait for the heartbeat TTL.
+- Change the room schema as [Changing the room schema](#changing-the-room-schema) describes, so 2 releases can share rooms.
+- Send traffic to a new instance only after `/api/ready` answers 200.
+
+`pnpm test:multi-instance` checks all of this with 2 built servers on 1 Redis. See [development.md](development.md#two-server-processes).
+
 ## Data model
 
 | Table | Holds |
@@ -200,6 +235,7 @@ Migrations are plain SQL files in `packages/db/src/migrations`, applied in order
 ## Limits of the current design
 
 - **One server instance with `STATE_STORE=memory`.** Rooms and Yjs documents are in the process. With `redis`, rooms, documents and deadlines are shared, but interviewer agents and release retry timers still run in one process.
+- **No join retry after a crash.** The browser client sends its join once per connection. If an instance crashes and the client reconnects before the heartbeat key expires, the join is refused and the user has to reload the page.
 - **No persistence for sessions.** With `memory`, a restart or deploy ends active rooms. Nothing about a finished session is stored.
 - **No accounts.** Users are anonymous, and limits are per IP address or per room.
 - **Python only**, and each room holds 2 users.

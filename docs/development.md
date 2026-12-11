@@ -74,6 +74,7 @@ The server and the client import `@codeshare/shared` and `@codeshare/db` from th
 | Unit and integration | `pnpm test` | Vitest. Tests are in `__tests__` folders next to the source. |
 | Browser | `pnpm e2e` | Playwright. Starts its own disposable PostgreSQL container and stub providers, so it needs Docker but no `.env`. |
 | Script tests | `pnpm test:harness` | Tests for the runner scripts in `scripts/`. |
+| 2 processes | `pnpm test:multi-instance` | 2 server processes on 1 Redis act as 1 service. See [Two server processes](#two-server-processes). |
 | Load | `pnpm load-test:auto` | Starts the server and a Judge0 stub, then runs the scenarios in `load-tests/src/scenarios`. `pnpm load-test:smoke` runs a fast subset. |
 
 `pnpm verify:benchmark` runs everything in the pinned environment. See [benchmark.md](benchmark.md).
@@ -86,6 +87,33 @@ TEST_REDIS_URL=redis://127.0.0.1:6379 pnpm test --force
 ```
 
 Each suite uses its own key prefix, so suites can share one Redis.
+
+## Two server processes
+
+`pnpm test:multi-instance` builds the server and starts PostgreSQL and Redis in Docker, the provider stubs, and 2 server processes. Both use `STATE_STORE=redis` and a key prefix of their own for the run. Real Socket.io and Yjs clients then check, in order:
+
+1. Users on different processes join 1 room, edit, run code, and ask for hints. An unanswered hint request times out once.
+2. After a SIGKILL of 1 process, its user takes the same seat on the other process with the same editor content. The other user stays connected.
+3. After a restart and a SIGTERM of the other process, its users move back with the same identity and editor content, and the room stays in Redis.
+4. A user who doesn't come back is removed after the grace period, once.
+5. No process logs an unexpected error.
+
+A run takes about 1 minute and stops at the first failed step. With `TEST_REDIS_URL` set, it uses that Redis and starts none, as in CI. Server logs are in `test-results/codeshare-multi-*/`. It removes its containers, processes and Redis keys after success, failure, Ctrl-C or SIGTERM.
+
+To start 2 processes yourself after `pnpm db:up` and `pnpm build`, run each of these in its own terminal:
+
+```bash
+bash scripts/run-with-env.sh env STATE_STORE=redis REDIS_URL=redis://127.0.0.1:6379 PORT=3001 node apps/server/dist/index.js
+bash scripts/run-with-env.sh env STATE_STORE=redis REDIS_URL=redis://127.0.0.1:6379 PORT=3002 node apps/server/dist/index.js
+```
+
+The load tests LT-1, LT-6 and LT-9 can run on 2 processes too. Clients are spread over both:
+
+```bash
+pnpm load-test --auto-start --instances 2 --redis-url redis://127.0.0.1:6379 --scenarios LT-1,LT-6,LT-9
+```
+
+With 2 processes, LT-1 samples the heap of the first one only.
 
 ## Private access
 
