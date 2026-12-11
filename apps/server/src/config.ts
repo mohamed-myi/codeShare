@@ -51,6 +51,7 @@ const envSchema = z.object({
   REDIS_CONNECT_TIMEOUT_MS: z.coerce.number().int().positive().default(1_000),
   STATIC_ASSET_DIR: optionalTrimmedStringSchema,
   TRUSTED_PROXY_IPS: csvStringSchema.default([]),
+  TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
   ENABLE_PRIVATE_ACCESS: booleanFromStringSchema.default(false),
   ACCESS_SESSION_SECRET: optionalSecretSchema,
   ACCESS_SESSION_TTL_DAYS: z.coerce.number().int().positive().default(30),

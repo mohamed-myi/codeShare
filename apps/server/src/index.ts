@@ -66,8 +66,8 @@ const app = Fastify({
 });
 
 await registerCors(app, config);
-await registerRateLimit(app, config);
-await registerRequestLogging(app);
+await registerRateLimit(app, { config, limiter: ipRateLimiter });
+await registerRequestLogging(app, config);
 await registerSecurityHeaders(app, config);
 
 let resources: import("./server.js").ServerResources | null = null;

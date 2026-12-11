@@ -1,17 +1,27 @@
 import rateLimit from "@fastify/rate-limit";
 import type { FastifyInstance } from "fastify";
 import type { Config } from "../config.js";
-import { extractClientIp } from "../lib/networkSecurity.js";
+import { createHttpRateLimitStore } from "../lib/httpRateLimitStore.js";
+import { IpRateLimiter, type RateLimitConsumer } from "../lib/ipRateLimiter.js";
+import { clientIpFromRequest } from "../lib/networkSecurity.js";
 
-export async function registerRateLimit(app: FastifyInstance, config: Config): Promise<void> {
+export interface RateLimitPluginOptions {
+  config: Config;
+  /** Shared limiter backed by the reliability store; defaults to a new in-memory one. */
+  limiter?: RateLimitConsumer;
+}
+
+export async function registerRateLimit(
+  app: FastifyInstance,
+  options: RateLimitPluginOptions,
+): Promise<void> {
+  const { config } = options;
   await app.register(rateLimit, {
     global: false,
+    store: createHttpRateLimitStore(options.limiter ?? new IpRateLimiter()),
+    addHeadersOnExceeding: { "x-ratelimit-remaining": false, "x-ratelimit-reset": false },
     keyGenerator(request) {
-      return extractClientIp({
-        remoteAddress: request.socket.remoteAddress,
-        forwardedForHeader: request.headers["x-forwarded-for"],
-        trustedProxyIps: config.TRUSTED_PROXY_IPS,
-      });
+      return clientIpFromRequest(request, config);
     },
     errorResponseBuilder(request, context) {
       request.log.warn(
@@ -20,7 +30,7 @@ export async function registerRateLimit(app: FastifyInstance, config: Config): P
           request_id: request.id,
           method: request.method,
           route: request.routeOptions.url ?? request.url,
-          client_ip: request.ip,
+          client_ip: clientIpFromRequest(request, config),
           status_code: context.statusCode,
           retry_after_seconds: context.after,
           limit: context.max,

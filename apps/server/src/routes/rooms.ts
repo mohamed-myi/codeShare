@@ -2,6 +2,7 @@ import { type RoomInfoResponse, roomCreateSchema } from "@codeshare/shared";
 import type { FastifyInstance } from "fastify";
 import type { Config } from "../config.js";
 import { roomCodeLogFields } from "../lib/logger.js";
+import { clientIpFromRequest } from "../lib/networkSecurity.js";
 import type { Room } from "../models/Room.js";
 import { roomManager } from "../models/RoomManager.js";
 
@@ -31,7 +32,7 @@ export async function roomRoutes(app: FastifyInstance, opts: { config: Config })
             reason: "max_active_rooms_reached",
             max_active_rooms: opts.config.MAX_ACTIVE_ROOMS,
             mode: result.data.mode,
-            client_ip: request.ip,
+            client_ip: clientIpFromRequest(request, opts.config),
           },
           "Room creation rejected",
         );
@@ -42,7 +43,7 @@ export async function roomRoutes(app: FastifyInstance, opts: { config: Config })
           event: "room_created",
           ...roomCodeLogFields(room.roomCode, opts.config.NODE_ENV),
           mode: room.mode,
-          client_ip: request.ip,
+          client_ip: clientIpFromRequest(request, opts.config),
         },
         "Room created",
       );

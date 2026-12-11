@@ -84,6 +84,7 @@ export interface SocketIODeps {
   };
   allowedOrigins?: string[];
   trustedProxyIps?: string[];
+  trustedProxyHops?: number;
   maxCodeBytes?: number;
   judge0ExecPerHour?: number;
   enableProblemImport?: boolean;
@@ -112,6 +113,7 @@ interface SocketIOConfig {
   interviewerTogglesPerHour: number;
   allowedOrigins?: string[];
   trustedProxyIps: string[];
+  trustedProxyHops: number;
   accessService?: AccessService;
   accessRevalidationIntervalMs: number;
 }
@@ -160,6 +162,7 @@ function resolveSocketIOConfig(deps?: SocketIODeps): SocketIOConfig {
     interviewerTogglesPerHour: deps?.rateLimits?.interviewerTogglesPerHour ?? 10,
     allowedOrigins: deps?.allowedOrigins,
     trustedProxyIps: deps?.trustedProxyIps ?? [],
+    trustedProxyHops: deps?.trustedProxyHops ?? 0,
     accessService: deps?.accessService,
     accessRevalidationIntervalMs: deps?.accessRevalidationIntervalMs ?? 15_000,
   };
@@ -230,6 +233,7 @@ function createHandshakeMiddleware(logger: Logger, config: SocketIOConfig) {
       remoteAddress: socket.request.socket.remoteAddress ?? socket.handshake.address,
       forwardedForHeader: socket.handshake.headers["x-forwarded-for"],
       trustedProxyIps: config.trustedProxyIps,
+      trustedProxyHops: config.trustedProxyHops,
     });
     const connectionCheck = await config.ipRateLimiter.consume(
       "ws-connect",
