@@ -408,7 +408,7 @@ function registerSocketHandlers(
     });
   }
 
-  registerTestcaseHandler(io, socket, logger, roomManager, (problemId, language) =>
+  registerTestcaseHandler(io, socket, logger, config.roomStore, (problemId, language) =>
     boilerplateRepository.findByProblemAndLanguage(problemId, language),
   );
   registerHintHandler(io, socket, logger, {
@@ -435,7 +435,7 @@ function registerSocketHandlers(
     findProblem: (problemId) => problemRepository.findById(problemId),
   });
   registerSolutionHandler(io, socket, logger, {
-    roomLookup: roomManager,
+    roomStore: config.roomStore,
     findProblem: (problemId) => problemRepository.findById(problemId),
   });
 
