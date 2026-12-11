@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCapturingLogger } from "../../../__tests__/helpers/logCaptureHelper.js";
 import { MemoryDeadlineScheduler } from "../memoryDeadlineScheduler.js";
+import { registerDeadlineSchedulerContract } from "./deadlineSchedulerContract.js";
 import {
   CONTRACT_HANDLER_TIMEOUT_MS,
   CONTRACT_MAX_CONCURRENT_HANDLERS,
-  registerDeadlineSchedulerContract,
-} from "./deadlineSchedulerContract.js";
+} from "./deadlineSchedulerHarness.js";
 import { deferred, dueIn, dueNow, recordDeadlines } from "./deadlineTestHelpers.js";
 
 registerDeadlineSchedulerContract("memory", {

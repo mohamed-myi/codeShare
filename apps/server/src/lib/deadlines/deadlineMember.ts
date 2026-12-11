@@ -8,9 +8,12 @@ export type MemberDecodeResult =
   | { ok: false; reason: "unknown_kind"; kind: string }
   | { ok: false; reason: "invalid_json" | "invalid_shape" | "not_canonical" };
 
+/** Every kind, known or not, must match this, or its members are dropped as malformed. */
+export const DEADLINE_KIND_PATTERN = /^[a-z][a-z0-9_]{0,63}$/;
+
 const memberSchema = z.tuple([deadlineKindSchema, roomCodeSchema, deadlineSubjectSchema]);
 const anyKindMemberSchema = z.tuple([
-  z.string().regex(/^[a-z][a-z0-9_]{0,63}$/),
+  z.string().regex(DEADLINE_KIND_PATTERN),
   roomCodeSchema,
   deadlineSubjectSchema,
 ]);
