@@ -10,6 +10,9 @@ import type {
 } from "@codeshare/shared";
 import { ROOM_LIMITS, TIMEOUTS } from "@codeshare/shared";
 import { generateReconnectToken } from "../lib/reconnectToken.js";
+import { type SerializedRoom, serializedRoomSchema } from "./roomSchema.js";
+
+export type { SerializedRoom } from "./roomSchema.js";
 
 // Added to a provider timeout before a lock flag counts as stale.
 export const STALE_LOCK_MARGIN_MS = 15_000;
@@ -36,6 +39,8 @@ export class Room {
   readonly mode: RoomMode;
   readonly maxUsers = ROOM_LIMITS.MAX_USERS;
 
+  // Bumped by the room store on each update, for compare-and-set.
+  version = 0;
   users: RoomUserInternal[] = [];
   problemId: string | null = null;
   language: SupportedLanguage = "python";
@@ -252,9 +257,87 @@ export class Room {
       lastActivityAt: this.lastActivityAt.toISOString(),
     };
   }
+
+  /** Full state for the room store, internal fields included. Shares no objects with the room. */
+  toJSON(): SerializedRoom {
+    return {
+      version: this.version,
+      roomCode: this.roomCode,
+      mode: this.mode,
+      users: this.users.map((user) => ({ ...user })),
+      problemId: this.problemId,
+      language: this.language,
+      hintsUsed: this.hintsUsed,
+      hintLimit: this.hintLimit,
+      pendingHintRequest: this.pendingHintRequest ? { ...this.pendingHintRequest } : null,
+      customTestCases: structuredClone(this.customTestCases),
+      hintHistory: [...this.hintHistory],
+      submissionsUsed: this.submissionsUsed,
+      submissionLimit: this.submissionLimit,
+      executionInProgress: this.executionInProgress,
+      executionStartedAt: this.executionStartedAt?.toISOString() ?? null,
+      hintStreaming: this.hintStreaming,
+      hintStreamStartedAt: this.hintStreamStartedAt?.toISOString() ?? null,
+      interviewerEnabled: this.interviewerEnabled,
+      interviewerInterventionsUsed: this.interviewerInterventionsUsed,
+      interviewerLastInterventionAt: this.interviewerLastInterventionAt,
+      interviewerScorecardsUsed: this.interviewerScorecardsUsed,
+      llmCallsUsed: this.llmCallsUsed,
+      importsUsed: this.importsUsed,
+      importLimit: this.importLimit,
+      customTestCaseLimit: this.customTestCaseLimit,
+      gracePeriodMs: this.gracePeriodMs,
+      executionStaleMs: this.executionStaleMs,
+      hintStreamStaleMs: this.hintStreamStaleMs,
+      yjsToken: this._yjsToken,
+      createdAt: this.createdAt.toISOString(),
+      lastActivityAt: this.lastActivityAt.toISOString(),
+    };
+  }
+
+  /** Rebuilds a room from stored state. Throws a ZodError when the input is invalid. */
+  static fromJSON(input: unknown): Room {
+    const data = serializedRoomSchema.parse(input);
+    const room = new Room(data.roomCode, data.mode, {
+      submissionLimit: data.submissionLimit,
+      importLimit: data.importLimit,
+      customTestCaseLimit: data.customTestCaseLimit,
+      gracePeriodMs: data.gracePeriodMs,
+      executionStaleMs: data.executionStaleMs,
+      hintStreamStaleMs: data.hintStreamStaleMs,
+    });
+    room.version = data.version;
+    room.users = data.users;
+    room.problemId = data.problemId;
+    room.language = data.language;
+    room.hintsUsed = data.hintsUsed;
+    room.hintLimit = data.hintLimit;
+    room.pendingHintRequest = data.pendingHintRequest;
+    room.customTestCases = data.customTestCases;
+    room.hintHistory = data.hintHistory;
+    room.submissionsUsed = data.submissionsUsed;
+    room.executionInProgress = data.executionInProgress;
+    room.executionStartedAt = toDate(data.executionStartedAt);
+    room.hintStreaming = data.hintStreaming;
+    room.hintStreamStartedAt = toDate(data.hintStreamStartedAt);
+    room.interviewerEnabled = data.interviewerEnabled;
+    room.interviewerInterventionsUsed = data.interviewerInterventionsUsed;
+    room.interviewerLastInterventionAt = data.interviewerLastInterventionAt;
+    room.interviewerScorecardsUsed = data.interviewerScorecardsUsed;
+    room.llmCallsUsed = data.llmCallsUsed;
+    room.importsUsed = data.importsUsed;
+    room._yjsToken = data.yjsToken;
+    room.createdAt = new Date(data.createdAt);
+    room.lastActivityAt = new Date(data.lastActivityAt);
+    return room;
+  }
 }
 
 // A flag set without a start time never goes stale.
 function isStale(startedAt: Date | null, limitMs: number): boolean {
   return startedAt !== null && Date.now() - startedAt.getTime() > limitMs;
+}
+
+function toDate(value: string | null): Date | null {
+  return value === null ? null : new Date(value);
 }
