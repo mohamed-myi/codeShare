@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import { afterEach, describe, expect, it } from "vitest";
 import { createTestConfig } from "../../__tests__/helpers/configHelper.js";
 import { createLogger } from "../../lib/logger.js";
@@ -11,6 +12,7 @@ import { MemoryRoomStore } from "../MemoryRoomStore.js";
 import { RedisRoomStore } from "../RedisRoomStore.js";
 import { roomManager } from "../RoomManager.js";
 import { InstanceHeartbeat } from "../redisRoomStore/instanceHeartbeat.js";
+import { ROOM_SCHEMA_VERSION } from "../roomSerialization.js";
 
 const logger = createLogger("silent");
 const INSTANCE_ID = "11111111-1111-4111-8111-111111111111";
@@ -20,12 +22,12 @@ function fakeRedis() {
   return {
     commands,
     commandTimeoutMs: 100,
-    command: {
+    command: Object.assign(new EventEmitter(), {
       sendCommand: async (command: string[]) => {
         commands.push(command);
         return 1;
       },
-    },
+    }),
   };
 }
 
@@ -59,12 +61,13 @@ describe("createRoomStore", () => {
     const room = await store.create("collaboration");
 
     const [command = []] = redis.commands;
-    const [, , , roomKey, indexKey, code, version, data, ttl, maxRooms] = command;
-    expect([roomKey, indexKey, code, version]).toEqual([
+    const [, , , roomKey, indexKey, code, version, schema, data, ttl, maxRooms] = command;
+    expect([roomKey, indexKey, code, version, schema]).toEqual([
       `app:room:${room.roomCode}`,
       "app:room-index",
       room.roomCode,
       "0",
+      String(ROOM_SCHEMA_VERSION),
     ]);
     expect([ttl, maxRooms]).toEqual([String(roomKeyTtlMs(config)), "42"]);
     expect(JSON.parse(data ?? "{}")).toMatchObject({

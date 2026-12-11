@@ -2,11 +2,17 @@ import type { Logger } from "pino";
 import { redisErrorLogFields } from "../../lib/redis/clients.js";
 import { withDeadline } from "../../lib/redis/deadline.js";
 import type { RedisCommandClient } from "../../lib/reliabilityStore.js";
-import { instanceIdSchema } from "../connectionOwner.js";
+import { type InstanceLiveness, instanceIdSchema } from "../connectionOwner.js";
 import { RoomStoreUnavailableError } from "../roomStoreErrors.js";
 
+/** A command client that says when it has (re)connected, like a node-redis client. */
+export interface HeartbeatClient extends RedisCommandClient {
+  on(event: "ready", listener: () => void): unknown;
+  off(event: "ready", listener: () => void): unknown;
+}
+
 export interface InstanceHeartbeatOptions {
-  client: RedisCommandClient;
+  client: HeartbeatClient;
   commandTimeoutMs: number;
   keyPrefix: string;
   /** This process's id, the same one its metrics use. */
@@ -33,6 +39,9 @@ export class InstanceHeartbeat {
   private timer: NodeJS.Timeout | undefined;
   private inFlight: Promise<void> | undefined;
   private isClosed = false;
+  /** Start of the current run of successful beats; undefined after a failure. */
+  private beatingSince: number | undefined;
+  private readonly onReady = () => void this.tick();
 
   constructor(options: InstanceHeartbeatOptions) {
     this.instanceId = instanceIdSchema.parse(options.instanceId);
@@ -41,36 +50,58 @@ export class InstanceHeartbeat {
     this.intervalMs = options.intervalMs ?? Math.floor(this.ttlMs / 3);
   }
 
-  /** Writes the first beat, then refreshes on a timer. Never rejects; failures are logged. */
+  /** Writes the first beat, then refreshes on a timer and on reconnect. Never rejects. */
   async start(): Promise<void> {
     if (this.timer || this.isClosed) return;
     this.timer = setInterval(() => void this.tick(), this.intervalMs);
     this.timer.unref();
+    this.options.client.on("ready", this.onReady);
     await this.tick();
   }
 
   /** Sets the key with a full TTL. */
   async beat(): Promise<void> {
     const key = instanceKey(this.options.keyPrefix, this.instanceId);
-    const reply = await this.send(["SET", key, "1", "PX", String(this.ttlMs)]);
-    if (reply !== "OK") throw new RoomStoreUnavailableError("SET");
+    try {
+      const reply = await this.send(["SET", key, "1", "PX", String(this.ttlMs)]);
+      if (reply !== "OK") throw new RoomStoreUnavailableError("SET");
+    } catch (error) {
+      this.beatingSince = undefined;
+      throw error;
+    }
+    this.beatingSince ??= Date.now();
   }
 
-  /** False for an id whose key expired or was deleted. Rejects when Redis can't say. */
-  async isInstanceAlive(instanceId: string): Promise<boolean> {
+  /**
+   * Reads an instance's heartbeat key. "unknown" when the read fails, or when this
+   * instance's own beats haven't succeeded for one interval plus the command deadline:
+   * after an outage, other instances may not have beaten again yet.
+   */
+  async isInstanceAlive(instanceId: string): Promise<InstanceLiveness> {
     const id = instanceIdSchema.safeParse(instanceId);
-    if (!id.success) return false;
-    const reply = await this.send(["EXISTS", instanceKey(this.options.keyPrefix, id.data)]);
-    if (reply !== 0 && reply !== 1) throw new RoomStoreUnavailableError("EXISTS");
-    return reply === 1;
+    if (!id.success || !this.isOwnViewTrusted()) return "unknown";
+    let reply: unknown;
+    try {
+      reply = await this.send(["EXISTS", instanceKey(this.options.keyPrefix, id.data)]);
+    } catch (error) {
+      this.options.logger.debug(
+        { event: "instance_liveness_read_failed", ...redisErrorLogFields(error) },
+        "Could not read a heartbeat key",
+      );
+      return "unknown";
+    }
+    if (reply === 1) return "alive";
+    return reply === 0 && this.isOwnViewTrusted() ? "dead" : "unknown";
   }
 
-  /** Stops the timer and deletes the key, so other instances see this one gone at once. */
+  /** Stops beating and deletes the key, so other instances see this one gone at once. */
   async close(): Promise<void> {
     if (this.isClosed) return;
     this.isClosed = true;
+    this.beatingSince = undefined;
     clearInterval(this.timer);
     this.timer = undefined;
+    this.options.client.off("ready", this.onReady);
     try {
       await this.send(["DEL", instanceKey(this.options.keyPrefix, this.instanceId)]);
     } catch (error) {
@@ -79,6 +110,11 @@ export class InstanceHeartbeat {
         "Could not delete the heartbeat key; it expires on its own",
       );
     }
+  }
+
+  private isOwnViewTrusted(): boolean {
+    if (this.isClosed || this.beatingSince === undefined) return false;
+    return Date.now() - this.beatingSince >= this.intervalMs + this.options.commandTimeoutMs;
   }
 
   private async tick(): Promise<void> {

@@ -1,10 +1,9 @@
 import type { Logger } from "pino";
 import type { Config } from "../config.js";
-import type { RedisCommandClient } from "../lib/reliabilityStore.js";
 import { MemoryRoomStore } from "./MemoryRoomStore.js";
 import { RedisRoomStore } from "./RedisRoomStore.js";
 import { type RoomOptions, STALE_LOCK_MARGIN_MS } from "./Room.js";
-import { InstanceHeartbeat } from "./redisRoomStore/instanceHeartbeat.js";
+import { type HeartbeatClient, InstanceHeartbeat } from "./redisRoomStore/instanceHeartbeat.js";
 
 export type RoomStoreConfig = Pick<
   Config,
@@ -23,7 +22,7 @@ export type RoomStoreConfig = Pick<
 
 /** The part of RedisClients the room store uses. */
 export interface RoomStoreRedis {
-  command: RedisCommandClient;
+  command: HeartbeatClient;
   commandTimeoutMs: number;
 }
 

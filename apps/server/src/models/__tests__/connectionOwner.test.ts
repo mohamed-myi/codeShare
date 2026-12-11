@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isConnectedFlagStale } from "../connectionOwner.js";
+import { type InstanceLiveness, isConnectedFlagStale } from "../connectionOwner.js";
 import { Room } from "../Room.js";
 import { applyJoin, markDisconnected, releaseDroppedJoin } from "../roomLifecycle.js";
 
@@ -110,22 +110,28 @@ describe("Room instance binding", () => {
 });
 
 describe("isConnectedFlagStale", () => {
-  it.each([
-    { connected: false, owner: null, ownerAlive: false, stale: false },
-    { connected: false, owner: OTHER, ownerAlive: false, stale: false },
-    { connected: true, owner: null, ownerAlive: false, stale: false },
-    { connected: true, owner: SELF, ownerAlive: false, stale: false },
-    { connected: true, owner: OTHER, ownerAlive: true, stale: false },
-    { connected: true, owner: OTHER, ownerAlive: false, stale: true },
-  ])("connected=$connected owner=$owner ownerAlive=$ownerAlive -> stale=$stale", ({
+  it.each<{
+    connected: boolean;
+    owner: string | null;
+    liveness: InstanceLiveness;
+    stale: boolean;
+  }>([
+    { connected: false, owner: null, liveness: "dead", stale: false },
+    { connected: false, owner: OTHER, liveness: "dead", stale: false },
+    { connected: true, owner: null, liveness: "dead", stale: false },
+    { connected: true, owner: SELF, liveness: "dead", stale: false },
+    { connected: true, owner: OTHER, liveness: "alive", stale: false },
+    { connected: true, owner: OTHER, liveness: "unknown", stale: false },
+    { connected: true, owner: OTHER, liveness: "dead", stale: true },
+  ])("connected=$connected owner=$owner liveness=$liveness -> stale=$stale", ({
     connected,
     owner,
-    ownerAlive,
+    liveness,
     stale,
   }) => {
     const user = { connected, connectedInstanceId: owner };
 
-    expect(isConnectedFlagStale(user, { selfInstanceId: SELF, isOwnerAlive: ownerAlive })).toBe(
+    expect(isConnectedFlagStale(user, { selfInstanceId: SELF, ownerLiveness: liveness })).toBe(
       stale,
     );
   });

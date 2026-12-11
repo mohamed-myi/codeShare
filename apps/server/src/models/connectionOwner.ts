@@ -10,11 +10,14 @@ export interface ConnectionOwner {
   connectedInstanceId: string | null;
 }
 
+/** What a heartbeat read says about an instance. "unknown" when the reader can't trust it. */
+export type InstanceLiveness = "alive" | "dead" | "unknown";
+
 export interface StalenessCheck {
   /** Instance making the check. It knows its own sockets, so its users are never stale. */
   selfInstanceId: string;
   /** Liveness of `connectedInstanceId`, read from its heartbeat key. */
-  isOwnerAlive: boolean;
+  ownerLiveness: InstanceLiveness;
 }
 
 /**
@@ -25,5 +28,6 @@ export interface StalenessCheck {
 export function isConnectedFlagStale(user: ConnectionOwner, check: StalenessCheck): boolean {
   if (!user.connected || user.connectedInstanceId === null) return false;
   if (user.connectedInstanceId === check.selfInstanceId) return false;
-  return !check.isOwnerAlive;
+  // "unknown" waits for a later check; a wrong "stale" would disconnect a live user.
+  return check.ownerLiveness === "dead";
 }
