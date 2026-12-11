@@ -16,6 +16,7 @@ import { getClientIp } from "../lib/ipUtils.js";
 import { isOperationLimitExceededError, type OperationLimiter } from "../lib/operationLimiter.js";
 import { globalCounters } from "../lib/rateLimitCounters.js";
 import { createStoreHandlerSession, type StoreHandlerSession } from "../lib/sessionFactory.js";
+import { committed, withStateVersion } from "../lib/stateVersion.js";
 import { validatePayloadOrReject } from "../lib/validation.js";
 import type { Room } from "../models/Room.js";
 import type { RoomStore } from "../models/RoomStore.js";
@@ -198,8 +199,9 @@ async function loadProblemIntoRoom(
   session: ProblemSession,
   detail: ProblemDetail,
 ): Promise<SwitchResult> {
-  const check = await session.updateRoom((room) => switchProblem(room, detail));
-  if (!check) {
+  const switched = await session.updateRoom(committed((room) => switchProblem(room, detail)));
+  const check = switched?.value;
+  if (!switched || !check) {
     return { status: "room_gone" };
   }
   if (!check.allowed) {
@@ -228,7 +230,9 @@ async function loadProblemIntoRoom(
     boilerplate: boilerplateText,
     parameterNames: detail.boilerplate?.parameterNames ?? [],
   };
-  session.io.to(session.roomCode).emit(SocketEvents.PROBLEM_LOADED, payload);
+  session.io
+    .to(session.roomCode)
+    .emit(SocketEvents.PROBLEM_LOADED, withStateVersion(payload, switched.stateVersion));
   if (!isEditorReset) {
     await markEditorResetPending(session, detail.id);
   } else if (check.wasEditorResetPending) {

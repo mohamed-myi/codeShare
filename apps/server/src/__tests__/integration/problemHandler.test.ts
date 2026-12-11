@@ -138,7 +138,7 @@ describe("Problem handler", () => {
       roomStore: store,
     });
 
-    return { server, room, doc };
+    return { server, room, doc, store };
   }
 
   async function setupWithRateLimits(rateLimits: {
@@ -236,6 +236,21 @@ describe("Problem handler", () => {
 
       expect(bobPayload.problem.id).toBe(VALID_UUID);
       expect(bobPayload.boilerplate).toBe(alicePayload.boilerplate);
+    });
+
+    it("sends problem:loaded with the store version of the switch", async () => {
+      mockGetById.mockResolvedValue(mockProblemDetail);
+      const { server, room, store } = await setup();
+      const alice = connectClient(server.port, room.roomCode);
+      await waitForEvent(alice, "connect");
+      await joinAndSync(alice, "Alice");
+      const loaded = waitForEvent<ProblemLoadedPayload>(alice, SocketEvents.PROBLEM_LOADED);
+
+      alice.emit(SocketEvents.PROBLEM_SELECT, { problemId: VALID_UUID });
+
+      expect((await loaded).stateVersion).toBe(2);
+      expect((await store.get(room.roomCode))?.problemId).toBe(VALID_UUID);
+      expect((await store.get(room.roomCode))?.version).toBe(2);
     });
   });
 
