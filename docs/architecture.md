@@ -89,9 +89,9 @@ Each room can turn on an interviewer agent (`apps/server/src/services/interviewe
 
 ## Metrics and status
 
-`apps/server/src/lib/metrics` is a small in-process registry of counters, gauges and latency histograms. A sampler writes one row per minute to `metrics_snapshots` and deletes rows older than 7 days.
+`apps/server/src/lib/metrics` is a small in-process registry of counters, gauges and latency histograms. Each server instance has a random id, and its sampler writes one row per minute to `metrics_snapshots` under that id. It deletes rows older than 7 days.
 
-- `GET /api/status` returns live values, the state of each outside dependency, daily counters, and 24 hours of history. The `/status` page shows it.
+- `GET /api/status` returns live values, the state of each outside dependency, daily counters, and 24 hours of history. The live values and counters come from the instance that answers. The history combines the rows of all instances for each minute. Each instance caches it for one sample interval, and it serves its own in-memory history when the database read fails or takes more than 1 second. The `/status` page shows it.
 - `GET /metrics` returns the registry in Prometheus text format.
 - `GET /api/live`, `/api/ready` and `/api/health` are for probes.
 
@@ -121,7 +121,7 @@ Rate limits and daily quotas go through a reliability store (`apps/server/src/li
 | `boilerplate_templates` | Starter code, method name and parameter names per problem and language |
 | `hints` | Ordered hints per problem |
 | `invite_codes`, `access_sessions` | Private access invites and their sessions (hashes only) |
-| `metrics_snapshots` | One JSON row of metrics per minute |
+| `metrics_snapshots` | One JSON row of metrics per minute for each server instance |
 
 Migrations are plain SQL files in `packages/db/src/migrations`, applied in order.
 
