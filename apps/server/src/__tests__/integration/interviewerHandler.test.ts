@@ -465,6 +465,54 @@ describe("interviewer handler", () => {
     expect(errors.map((error) => error.message)).toEqual([INTERVIEWER_ENDED, INTERVIEWER_ENDED]);
   });
 
+  async function joinLate(port: number, roomCode: string) {
+    const late = createTestClient(port, roomCode);
+    clients.push(late);
+    await waitForEvent(late, "connect");
+    const syncs = collectEvents<RoomState>(late, SocketEvents.ROOM_SYNC);
+    const hydrated = await joinAs(late, "Bob");
+    return { late, hydrated, syncs };
+  }
+
+  it("tells a client that joins during the scorecard it's pending, then sends the outcome", async () => {
+    const { complete, resolveAll } = createDeferredCompletion();
+    const { client, room, server } = await setup({ deps: { openaiComplete: complete } });
+    await enableAndWaitForIntro(client);
+    client.emit(SocketEvents.INTERVIEWER_END);
+    await vi.waitFor(() => expect(complete).toHaveBeenCalledTimes(1));
+
+    const { late, hydrated, syncs } = await joinLate(server.port, room.roomCode);
+    const pending = collectEvents(late, SocketEvents.SCORECARD_PENDING);
+    late.emit(SocketEvents.INTERVIEWER_USER_MESSAGE, { text: "Done yet?" });
+    late.emit(SocketEvents.INTERVIEWER_END);
+    await waitForCount(pending, 2);
+    const readyP = waitForEvent(late, SocketEvents.SCORECARD_READY);
+    resolveAll(scorecardResponse);
+    await readyP;
+
+    expect(hydrated.isScorecardPending).toBe(true);
+    expect(pending).toEqual([{ requestedBy: "session_end" }, { requestedBy: "session_end" }]);
+    await vi.waitFor(() =>
+      expect(syncs.at(-1)).toMatchObject({
+        isInterviewerSessionEnded: true,
+        isScorecardPending: false,
+      }),
+    );
+  });
+
+  it("shows no pending scorecard to a client that joins after it failed", async () => {
+    const complete = vi.fn().mockRejectedValue(new Error("model down"));
+    const { client, room, server } = await setup({ deps: { openaiComplete: complete } });
+    await enableAndWaitForIntro(client);
+    const errorP = waitForEvent(client, SocketEvents.INTERVIEWER_ERROR);
+    client.emit(SocketEvents.INTERVIEWER_END);
+    await errorP;
+
+    const { hydrated } = await joinLate(server.port, room.roomCode);
+
+    expect(hydrated.isScorecardPending).toBe(false);
+  });
+
   it("keeps the room counters when 2 sockets toggle at the same time", async () => {
     const openaiComplete = vi.fn().mockResolvedValue(askResponse);
     const { client, room, server } = await setup({

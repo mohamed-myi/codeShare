@@ -51,8 +51,9 @@ export type RoomAction =
   | { type: "SCORECARD_READY"; payload: Scorecard }
   | { type: "SCORECARD_DISMISS" };
 
-// The stale time only arms a timer in the socket bindings.
-export interface ClientRoomState extends Omit<RoomState, "executionStaleInMs"> {
+// The stale time only arms a timer in the socket bindings; the scorecard flag sets scorecardPending.
+export interface ClientRoomState
+  extends Omit<RoomState, "executionStaleInMs" | "isScorecardPending"> {
   currentUserId: string | null;
   currentProblem: Problem | null;
   visibleTestCases: TestCase[];
@@ -121,18 +122,32 @@ export const initialRoomState: ClientRoomState = {
   solution: null,
 };
 
+/** A client that joins after End gets no interviewer state, only the room sync. */
+function interviewerFromSync(
+  isSessionEnded: boolean,
+  isScorecardPending: boolean | undefined,
+): Partial<ClientRoomState> {
+  if (isSessionEnded) {
+    return { interviewerPhase: "wrapped", scorecardPending: false };
+  }
+  if (isScorecardPending) {
+    return { interviewerPhase: "wrapped", scorecardPending: true };
+  }
+  // An older server leaves the flag out.
+  return isScorecardPending === false ? { scorecardPending: false } : {};
+}
+
 export function roomReducer(state: ClientRoomState, action: RoomAction): ClientRoomState {
   switch (action.type) {
     case "ROOM_SYNC": {
-      const { executionStaleInMs: _staleInMs, ...sync } = action.payload;
+      const { executionStaleInMs: _staleInMs, isScorecardPending, ...sync } = action.payload;
       // Covers a HINT_DONE or HINT_ERROR missed while disconnected.
       return {
         ...state,
         ...sync,
         isHintStreaming: sync.hintStreamActive,
         lastError: null,
-        // A client that joins after End gets no interviewer state, only this sync.
-        ...(sync.isInterviewerSessionEnded ? { interviewerPhase: "wrapped" as const } : {}),
+        ...interviewerFromSync(sync.isInterviewerSessionEnded, isScorecardPending),
       };
     }
 

@@ -112,13 +112,20 @@ async function checkIpLimit(session: InterviewerSession, action: LimitedAction):
   return false;
 }
 
-/** No runner answers after the session ended, so the handler tells the requester. */
+/** The interviewer drops requests after End, so the handler answers the requester. */
 function isSessionOpen(session: InterviewerSession): boolean {
-  if (!session.room.isInterviewerSessionEnded()) {
-    return true;
+  const { room, socket } = session;
+  if (room.isInterviewerSessionEnded()) {
+    emitError(session, INTERVIEWER_ENDED);
+    return false;
   }
-  emitError(session, INTERVIEWER_ENDED);
-  return false;
+  const pending = room.pendingScorecard();
+  if (pending) {
+    // Not an error: the client ends its wait for the scorecard on any error.
+    socket.emit(SocketEvents.SCORECARD_PENDING, { requestedBy: pending.trigger });
+    return false;
+  }
+  return true;
 }
 
 /** Tells the user when the event couldn't reach the interviewer. */

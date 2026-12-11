@@ -44,6 +44,7 @@ function buildBusyRoom(): Room {
   room.interviewerScorecardsUsed = 1;
   room.interviewerSessionId = "session-1";
   room.interviewerEndedProblemId = PROBLEM_ID;
+  room.interviewerPendingScorecard = { trigger: "solved", startedAt: Date.now() - 1_000 };
   room.llmCallsUsed = 6;
   room.importsUsed = 1;
   room.isEditorResetPending = true;
@@ -149,6 +150,13 @@ describe("Room serialization", () => {
 
     expect(room.interviewerSessionId).toBeNull();
     expect(room.interviewerEndedProblemId).toBeNull();
+  });
+
+  it("loads a room stored before the pending scorecard field existed with none pending", () => {
+    const json = JSON.parse(JSON.stringify(buildBusyRoom().toJSON()));
+    delete json.interviewerPendingScorecard;
+
+    expect(Room.fromJSON(json).interviewerPendingScorecard).toBeNull();
   });
 
   it("writes dates as ISO strings", () => {

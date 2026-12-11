@@ -2,13 +2,14 @@ import type { Problem, Scorecard } from "@codeshare/shared";
 import { SocketEvents } from "@codeshare/shared";
 import { roomCodeLogFields } from "../../lib/logger.js";
 import { appMetrics } from "../../lib/metrics/appMetrics.js";
+import type { PendingScorecard } from "../../models/Room.js";
 import type { Emission } from "./agentDeps.js";
 import type { InterviewerAgent } from "./InterviewerAgent.js";
-import { reserveScorecardOn, returnScorecardOn } from "./interviewerRoom.js";
+import { finishScorecardOn, reserveScorecardOn, returnScorecardOn } from "./interviewerRoom.js";
 import type { AgentSnapshot } from "./interviewerState.js";
 import { generateScorecard } from "./ScorecardService.js";
 
-type ScorecardTrigger = "solved" | "session_end";
+type ScorecardTrigger = PendingScorecard["trigger"];
 
 /** The session a scorecard started with; every step writes onto it, never a newer one. */
 interface Wrap {
@@ -81,7 +82,9 @@ export class ScorecardFlow {
   private async reserve(trigger: ScorecardTrigger): Promise<boolean> {
     const { agent } = this;
     const limit = agent.deps.maxScorecards ?? DEFAULT_MAX_SCORECARDS;
-    const result = await agent.deps.rooms.update((room) => reserveScorecardOn(room, limit));
+    const result = await agent.deps.rooms.update((room) =>
+      reserveScorecardOn(room, { limit, trigger, now: Date.now() }),
+    );
     if (!result || result.reserved) {
       return result?.reserved === true;
     }
@@ -213,6 +216,9 @@ export class ScorecardFlow {
   private async fail(session: AgentSnapshot): Promise<void> {
     const { agent } = this;
     if (!this.owns(session)) return;
+    // Before the error, so a client that joins after it doesn't wait.
+    await this.finishPending();
+    if (!this.owns(session)) return;
     session.phase = "coding";
     agent.touch();
     if (!(await agent.commit([errorEmission(SCORECARD_FAILED), agent.stateEmission()]))) {
@@ -222,6 +228,19 @@ export class ScorecardFlow {
     session.scorecard = { step: "none" };
     agent.touch();
     await agent.flush();
+  }
+
+  private async finishPending(): Promise<void> {
+    try {
+      await this.agent.deps.rooms.update(finishScorecardOn);
+    } catch (error) {
+      // The stale limit clears it; the room still gets the error.
+      this.agent.deps.logger.warn({
+        event: "interviewer_scorecard_finish_failed",
+        err: error,
+        ...this.logFields(),
+      });
+    }
   }
 
   /** False once another session replaced the one this scorecard started with. */

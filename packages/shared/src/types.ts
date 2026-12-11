@@ -94,6 +94,8 @@ export interface RoomState {
   interviewerEnabled: boolean;
   /** The interviewer is on, and its session ended on the room's current problem. */
   isInterviewerSessionEnded: boolean;
+  /** A scorecard is being made. Absent from older servers; clients then keep what they had. */
+  isScorecardPending?: boolean;
   createdAt: string;
   lastActivityAt: string;
 }

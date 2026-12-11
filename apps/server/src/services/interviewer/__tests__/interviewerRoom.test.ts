@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { Room } from "../../../models/Room.js";
+import { Room, SCORECARD_STALE_MS } from "../../../models/Room.js";
 import {
   activeSessionOf,
   disableInterviewerOn,
   enableInterviewerOn,
   endSessionOn,
+  finishScorecardOn,
   reserveInterventionOn,
   reserveScorecardOn,
   returnScorecardOn,
@@ -60,8 +61,10 @@ describe("interviewer room sessions", () => {
     const room = roomWithProblem();
     enableInterviewerOn(room, "session-1");
 
-    expect(endSessionOn(room, { sessionId: "session-0", problemId: PROBLEM_ID })).toBe(false);
-    expect(endSessionOn(room, { sessionId: "session-1", problemId: PROBLEM_ID })).toBe(true);
+    expect(endSessionOn(room, { sessionId: "session-0", problemId: PROBLEM_ID })).toBeNull();
+    expect(endSessionOn(room, { sessionId: "session-1", problemId: PROBLEM_ID })).toMatchObject({
+      isInterviewerSessionEnded: true,
+    });
     expect(room.interviewerEnabled).toBe(true);
     expect(activeSessionOf(room)).toBeNull();
   });
@@ -119,6 +122,54 @@ describe("ended sessions in the room sync", () => {
   });
 });
 
+describe("pending scorecards", () => {
+  function reservedRoom(now = Date.now()): Room {
+    const room = roomWithProblem();
+    enableInterviewerOn(room, "session-1");
+    reserveScorecardOn(room, { limit: 3, trigger: "solved", now });
+    return room;
+  }
+
+  it("shows a reserved scorecard as pending until its slot is given back", () => {
+    const room = reservedRoom();
+    expect(room.toSyncPayload().isScorecardPending).toBe(true);
+    expect(room.pendingScorecard()?.trigger).toBe("solved");
+
+    returnScorecardOn(room);
+
+    expect(room.toSyncPayload().isScorecardPending).toBe(false);
+  });
+
+  it("clears a pending scorecard when it fails, the session ends or the interviewer is off", () => {
+    const finishes = [
+      finishScorecardOn,
+      (room: Room) => endSessionOn(room, { sessionId: "session-1", problemId: PROBLEM_ID }),
+      disableInterviewerOn,
+    ];
+    for (const finish of finishes) {
+      const room = reservedRoom();
+
+      finish(room);
+
+      expect(room.pendingScorecard()).toBeNull();
+    }
+  });
+
+  it("marks nothing pending when the cap rejects the scorecard", () => {
+    const room = roomWithProblem();
+
+    reserveScorecardOn(room, { limit: 0, trigger: "session_end", now: Date.now() });
+
+    expect(room.toSyncPayload().isScorecardPending).toBe(false);
+  });
+
+  it("shows a scorecard pending past the stale limit as not pending", () => {
+    const room = reservedRoom(Date.now() - SCORECARD_STALE_MS - 1);
+
+    expect(room.toSyncPayload().isScorecardPending).toBe(false);
+  });
+});
+
 describe("interviewer room budgets", () => {
   const limits = { maxInterventions: 2, cooldownMs: 1_000 };
 
@@ -157,8 +208,10 @@ describe("interviewer room budgets", () => {
   it("reserves scorecards up to the limit and gives a slot back", () => {
     const room = roomWithProblem();
 
-    expect(reserveScorecardOn(room, 1)).toEqual({ reserved: true, used: 1 });
-    expect(reserveScorecardOn(room, 1)).toEqual({ reserved: false, used: 1 });
+    const options = { limit: 1, trigger: "session_end", now: Date.now() } as const;
+
+    expect(reserveScorecardOn(room, options)).toEqual({ reserved: true, used: 1 });
+    expect(reserveScorecardOn(room, options)).toEqual({ reserved: false, used: 1 });
     expect(returnScorecardOn(room)).toBe(0);
     expect(returnScorecardOn(room)).toBe(0);
   });

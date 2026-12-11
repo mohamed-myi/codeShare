@@ -1,3 +1,4 @@
+import { SocketEvents } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server } from "socket.io";
 import { roomCodeLogFields } from "../../lib/logger.js";
@@ -177,7 +178,11 @@ export class InterviewerRunner {
   private async endSession(problemId: string): Promise<void> {
     const { roomStore, sessionId } = this.options;
     try {
-      await roomStore.update(this.roomCode, (room) => endSessionOn(room, { sessionId, problemId }));
+      const sync = await roomStore.update(this.roomCode, (room) =>
+        endSessionOn(room, { sessionId, problemId }),
+      );
+      // Clients that joined during the scorecard learn it's over.
+      if (sync) this.options.io.to(this.roomCode).emit(SocketEvents.ROOM_SYNC, sync);
       await this.stop("session_ended");
     } catch (error) {
       this.logFailure("interviewer_session_end_failed", error);

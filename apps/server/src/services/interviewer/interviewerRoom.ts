@@ -1,5 +1,5 @@
 import type { InterviewerStatePayload, RoomState } from "@codeshare/shared";
-import type { Room } from "../../models/Room.js";
+import type { PendingScorecard, Room } from "../../models/Room.js";
 
 /** Sent to a client that messages or ends an interview after its session ended. */
 export const INTERVIEWER_ENDED =
@@ -31,6 +31,13 @@ export interface InterventionReservation {
   lastAt: number | null;
 }
 
+export interface ScorecardRequest {
+  limit: number;
+  trigger: PendingScorecard["trigger"];
+  // Real time, since the room sync checks it against real time.
+  now: number;
+}
+
 export interface ScorecardReservation {
   reserved: boolean;
   used: number;
@@ -50,6 +57,7 @@ export function disableInterviewerOn(room: Room): DisableResult {
   room.interviewerEnabled = false;
   room.interviewerSessionId = null;
   room.interviewerEndedProblemId = null;
+  room.interviewerPendingScorecard = null;
   return {
     sync: structuredClone(room.toSyncPayload()),
     interventionsUsed: room.interviewerInterventionsUsed,
@@ -61,15 +69,19 @@ export function activeSessionOf(room: Room | undefined): string | null {
   return room?.interviewerEnabled ? room.interviewerSessionId : null;
 }
 
-/** Ends the named session after its scorecard; a new one waits for another problem. */
+/**
+ * Ends the named session after its scorecard; a new one waits for another problem.
+ * Returns the sync to send, or null when another session runs.
+ */
 export function endSessionOn(
   room: Room,
   options: { sessionId: string; problemId: string | null },
-): boolean {
-  if (room.interviewerSessionId !== options.sessionId) return false;
+): RoomState | null {
+  if (room.interviewerSessionId !== options.sessionId) return null;
   room.interviewerSessionId = null;
   room.interviewerEndedProblemId = options.problemId;
-  return true;
+  room.interviewerPendingScorecard = null;
+  return structuredClone(room.toSyncPayload());
 }
 
 /** True when the interviewer is on, no session runs and the room moved to another problem. */
@@ -109,18 +121,26 @@ export function reserveInterventionOn(
   return { reserved: true, used: room.interviewerInterventionsUsed, lastAt: limits.now };
 }
 
-export function reserveScorecardOn(room: Room, limit: number): ScorecardReservation {
-  if (room.interviewerScorecardsUsed >= limit) {
+/** Spends 1 scorecard slot and marks it pending, or refuses at the cap. */
+export function reserveScorecardOn(room: Room, request: ScorecardRequest): ScorecardReservation {
+  if (room.interviewerScorecardsUsed >= request.limit) {
     return { reserved: false, used: room.interviewerScorecardsUsed };
   }
   room.interviewerScorecardsUsed += 1;
+  room.interviewerPendingScorecard = { trigger: request.trigger, startedAt: request.now };
   return { reserved: true, used: room.interviewerScorecardsUsed };
 }
 
 /** Gives back a scorecard slot whose attempt never reached the model. */
 export function returnScorecardOn(room: Room): number {
   room.interviewerScorecardsUsed = Math.max(0, room.interviewerScorecardsUsed - 1);
+  room.interviewerPendingScorecard = null;
   return room.interviewerScorecardsUsed;
+}
+
+/** Ends the pending state of a failed scorecard; its slot stays spent. */
+export function finishScorecardOn(room: Room): void {
+  room.interviewerPendingScorecard = null;
 }
 
 export function disabledStatePayload(interventionsUsed: number): InterviewerStatePayload {
