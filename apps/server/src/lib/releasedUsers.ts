@@ -2,7 +2,7 @@ import { SocketEvents } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server } from "socket.io";
 import { scheduleGraceExpiry } from "../handlers/graceExpiry.js";
-import type { ReleasedUser } from "../models/roomLifecycle.js";
+import type { ReleasedSeat } from "../models/connectionOwner.js";
 import type { DeadlineScheduler } from "./deadlines/deadline.js";
 import { roomCodeLogFields } from "./logger.js";
 
@@ -14,15 +14,16 @@ export interface ReleasedUsersDeps {
 }
 
 /** Runs after a release commits. Never rejects. */
-export type OnUsersReleased = (roomCode: string, users: readonly ReleasedUser[]) => Promise<void>;
+export type OnUsersReleased = (roomCode: string, users: readonly ReleasedSeat[]) => Promise<void>;
 
 /** Tells the room who left and starts their grace periods, so any instance can remove them. */
 export function announceReleasedUsers(deps: ReleasedUsersDeps): OnUsersReleased {
   return async (roomCode, users) => {
     const io = deps.getIo();
     await Promise.all(
-      users.map(async ({ userId, graceEndsAtMs }) => {
-        io?.to(roomCode).emit(SocketEvents.USER_LEFT, { userId });
+      users.map(async ({ userId, graceEndsAtMs, socketId }) => {
+        // Like a normal disconnect: everyone but the user's own socket, which may still be open.
+        io?.to(roomCode).except(socketId).emit(SocketEvents.USER_LEFT, { userId });
         try {
           await scheduleGraceExpiry(deps.deadlines, { roomCode, userId, dueAt: graceEndsAtMs });
         } catch (err) {

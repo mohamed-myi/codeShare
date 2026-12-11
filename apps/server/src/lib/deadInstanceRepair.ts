@@ -1,5 +1,6 @@
 import type { Logger } from "pino";
 import {
+  heldSeats,
   type InstanceIdentity,
   type InstanceLiveness,
   isConnectedFlagStale,
@@ -22,24 +23,22 @@ export interface DeadInstanceRepairOptions {
 export type RoomRepair = (roomCode: string) => Promise<void>;
 
 /**
- * Returns a factory for one sweep's repair. Each sweep reads an instance's heartbeat
- * at most once, and releases users only on "dead", so "unknown" waits for a later sweep.
+ * Returns a factory for one sweep's repair. It releases users only on "dead", so "unknown"
+ * waits for a later sweep. "dead" is read again for each room, after its snapshot: the
+ * instance may beat again and its users take their seats back while the sweep runs.
  */
 export function deadInstanceRepair(options: DeadInstanceRepairOptions): () => RoomRepair {
   return () => {
-    const liveness = new Map<string, Promise<InstanceLiveness>>();
-    const readLiveness = (id: string) => {
-      let read = liveness.get(id);
-      if (!read) {
-        read = options.instance.liveness(id);
-        liveness.set(id, read);
-      }
-      return read;
+    const alive = new Set<string>();
+    const readLiveness = async (id: string): Promise<InstanceLiveness> => {
+      if (alive.has(id)) return "alive";
+      const verdict = await options.instance.liveness(id);
+      if (verdict === "alive") alive.add(id);
+      return verdict;
     };
-    const nowMs = Date.now();
     return async (roomCode) => {
       try {
-        await repairRoom(options, { roomCode, nowMs, readLiveness });
+        await repairRoom(options, { roomCode, nowMs: Date.now(), readLiveness });
       } catch (err) {
         options.logger.error(
           { event: "dead_instance_repair_failed", err, ...roomCodeLogFields(roomCode) },
@@ -61,8 +60,10 @@ async function repairRoom(options: DeadInstanceRepairOptions, run: RepairRun): P
   if (!snapshot) return;
   const dead = await findDeadOwners(snapshot, options.instance.id, run.readLiveness);
   if (dead.length === 0) return;
+  // Only the seats the snapshot saw, so a seat taken back since then stays.
+  const seats = heldSeats(snapshot, dead);
   const released = await options.store.update(run.roomCode, (room) =>
-    releaseInstanceUsers(room, { instanceIds: dead, nowMs: run.nowMs }),
+    releaseInstanceUsers(room, { seats, nowMs: run.nowMs }),
   );
   // Another sweeper may have released them first; its write found them, so it tells the room.
   if (!released || released.length === 0) return;

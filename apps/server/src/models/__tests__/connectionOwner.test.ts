@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  heldSeats,
   type InstanceLiveness,
   isConnectedFlagStale,
   releaseInstanceUsers,
@@ -219,10 +220,14 @@ describe("releaseInstanceUsers", () => {
   it("marks the users held by the given instances disconnected and records the time", () => {
     const room = roomWithUsersOn(OTHER, SELF);
 
-    const released = releaseInstanceUsers(room, { instanceIds: [OTHER], nowMs: 9_000 });
+    const released = releaseInstanceUsers(room, { seats: heldSeats(room, [OTHER]), nowMs: 9_000 });
 
     expect(released).toEqual([
-      { userId: room.users[0]?.id, graceEndsAtMs: 9_000 + room.gracePeriodMs },
+      {
+        userId: room.users[0]?.id,
+        graceEndsAtMs: 9_000 + room.gracePeriodMs,
+        socketId: "socket-0",
+      },
     ]);
     expect(room.users[0]).toMatchObject({
       connected: false,
@@ -237,13 +242,41 @@ describe("releaseInstanceUsers", () => {
 
   it("changes nothing when no user is held by those instances, so a rerun is safe", () => {
     const room = roomWithUsersOn(OTHER);
-    releaseInstanceUsers(room, { instanceIds: [OTHER], nowMs: 9_000 });
+    const seats = heldSeats(room, [OTHER]);
+    releaseInstanceUsers(room, { seats, nowMs: 9_000 });
 
-    const again = releaseInstanceUsers(room, { instanceIds: [OTHER], nowMs: 12_000 });
+    const again = releaseInstanceUsers(room, { seats, nowMs: 12_000 });
 
     expect(again).toEqual([]);
     expect(room.users[0]?.disconnectedAt).toBe(9_000);
     expect(room.lastActivityAt.getTime()).toBe(9_000);
+  });
+});
+
+describe("releaseInstanceUsers with a seat taken back since the snapshot", () => {
+  function roomOnOther(): Room {
+    const room = new Room("abc-xyz", "collaboration");
+    room.bindUserInstance(room.addUser("Alice", "peer", "socket-old").id, OTHER);
+    return room;
+  }
+
+  it("leaves a seat a new socket took back on the same instance", () => {
+    const room = roomOnOther();
+    const seats = heldSeats(room, [OTHER]);
+    const alice = room.users[0];
+    if (alice) alice.socketId = "socket-new";
+
+    expect(releaseInstanceUsers(room, { seats, nowMs: 9_000 })).toEqual([]);
+    expect(room.users[0]).toMatchObject({ connected: true, socketId: "socket-new" });
+  });
+
+  it("leaves a seat now bound to another instance", () => {
+    const room = roomOnOther();
+    const seats = heldSeats(room, [OTHER]);
+    room.bindUserInstance(room.users[0]?.id ?? "", SELF);
+
+    expect(releaseInstanceUsers(room, { seats, nowMs: 9_000 })).toEqual([]);
+    expect(room.users[0]?.connected).toBe(true);
   });
 });
 

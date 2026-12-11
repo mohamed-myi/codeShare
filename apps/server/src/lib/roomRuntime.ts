@@ -1,5 +1,6 @@
 import type { Logger } from "pino";
 import {
+  heldSeats,
   type InstanceIdentity,
   releaseInstanceUsers,
   soloInstance,
@@ -134,12 +135,10 @@ export async function releaseInstanceRooms(options: ReleaseInstanceRoomsOptions)
   for await (const roomCode of store.listCodes()) {
     try {
       const snapshot = await store.get(roomCode);
-      const holdsUser = snapshot?.users.some(
-        (user) => user.connected && user.connectedInstanceId === instanceId,
-      );
-      if (!holdsUser) continue;
+      const seats = snapshot ? heldSeats(snapshot, [instanceId]) : [];
+      if (seats.length === 0) continue;
       const users = await store.update(roomCode, (room) =>
-        releaseInstanceUsers(room, { instanceIds: [instanceId], nowMs }),
+        releaseInstanceUsers(room, { seats, nowMs }),
       );
       if (!users || users.length === 0) continue;
       released += users.length;

@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { wrapStoreForPurity } from "../../__tests__/helpers/frozenStoreHelper.js";
 import { captureLogs } from "../../__tests__/helpers/roomLifecycleTestHelper.js";
-import type { InstanceIdentity, InstanceLiveness } from "../../models/connectionOwner.js";
+import type {
+  InstanceIdentity,
+  InstanceLiveness,
+  ReleasedSeat,
+} from "../../models/connectionOwner.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
 import type { ManagedRoomStore } from "../../models/RoomStore.js";
-import type { ReleasedUser } from "../../models/roomLifecycle.js";
 import { deadInstanceRepair } from "../deadInstanceRepair.js";
 import { sweepIdleRooms } from "../idleRoomSweep.js";
 
@@ -52,7 +55,7 @@ describe("dead instance repair in the sweep", () => {
   }
 
   function sweeper(instance: InstanceIdentity) {
-    const released: Array<{ roomCode: string; users: readonly ReleasedUser[] }> = [];
+    const released: Array<{ roomCode: string; users: readonly ReleasedSeat[] }> = [];
     const logs = captureLogs();
     const sweep = () =>
       sweepIdleRooms({
@@ -82,7 +85,13 @@ describe("dead instance repair in the sweep", () => {
     expect(released).toEqual([
       {
         roomCode,
-        users: [{ userId: room?.users[0]?.id, graceEndsAtMs: NOW.getTime() + GRACE_MS }],
+        users: [
+          {
+            userId: room?.users[0]?.id,
+            graceEndsAtMs: NOW.getTime() + GRACE_MS,
+            socketId: "socket-0",
+          },
+        ],
       },
     ]);
     expect(room?.users[0]).toMatchObject({
@@ -106,14 +115,72 @@ describe("dead instance repair in the sweep", () => {
     expect((await store.get(roomCode))?.users[0]?.connected).toBe(true);
   });
 
-  it("never judges its own users and reads each instance once per sweep", async () => {
+  it("never judges its own users, reads dead per room and alive once per sweep", async () => {
     await roomOn(SELF, DEAD);
     await roomOn(DEAD);
-    const instance = identity({ [DEAD]: "dead" });
+    await roomOn(ALIVE);
+    await roomOn(ALIVE);
+    const instance = identity({ [DEAD]: "dead", [ALIVE]: "alive" });
 
     await sweeper(instance).sweep();
 
-    expect(instance.liveness.mock.calls).toEqual([[DEAD]]);
+    expect(instance.liveness.mock.calls).toEqual([[DEAD], [DEAD], [ALIVE]]);
+  });
+
+  /** Codes in the order the sweep visits them. */
+  async function listed(): Promise<string[]> {
+    const codes: string[] = [];
+    for await (const code of store.listCodes()) codes.push(code);
+    return codes;
+  }
+
+  /** What a user's reconnect to the lapsed instance does: a new socket, bound to it again. */
+  async function retakeSeat(roomCode: string): Promise<void> {
+    await store.update(roomCode, (room) => {
+      const user = room.users[0];
+      if (!user) throw new Error("no user");
+      user.socketId = "socket-after-lapse";
+      room.bindUserInstance(user.id, DEAD);
+    });
+  }
+
+  it("keeps a seat taken back after a lapse when a later room reads the instance alive", async () => {
+    await roomOn(DEAD);
+    await roomOn(DEAD);
+    const [first, second] = await listed();
+    const instance = identity({});
+    instance.liveness
+      .mockImplementationOnce(async () => "dead")
+      .mockImplementationOnce(async () => {
+        // The instance's beat lands and its user reconnects while the sweep runs.
+        await retakeSeat(second ?? "");
+        return "alive";
+      });
+    const { sweep, released } = sweeper(instance);
+
+    await sweep();
+
+    expect(released.map((entry) => entry.roomCode)).toEqual([first]);
+    expect((await store.get(second ?? ""))?.users[0]).toMatchObject({
+      connected: true,
+      socketId: "socket-after-lapse",
+    });
+  });
+
+  it("releases only the seats its snapshot saw", async () => {
+    const roomCode = await roomOn(DEAD);
+    const instance = identity({});
+    instance.liveness.mockImplementationOnce(async () => {
+      // The seat is taken back between the snapshot and the write; the verdict is stale.
+      await retakeSeat(roomCode);
+      return "dead";
+    });
+    const { sweep, released } = sweeper(instance);
+
+    await sweep();
+
+    expect(released).toEqual([]);
+    expect((await store.get(roomCode))?.users[0]?.connected).toBe(true);
   });
 
   it("keeps a released room for the idle time, then the normal idle rule removes it", async () => {

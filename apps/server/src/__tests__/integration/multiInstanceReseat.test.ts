@@ -1,7 +1,7 @@
 import { SocketEvents } from "@codeshare/shared";
 import { afterEach, expect, it, vi } from "vitest";
 import { SEAT_RELEASED_MESSAGE } from "../../middleware/authMiddleware.js";
-import { releaseInstanceUsers } from "../../models/connectionOwner.js";
+import { heldSeats, releaseInstanceUsers } from "../../models/connectionOwner.js";
 import { rejoinOnConnect } from "../helpers/multiInstanceEvents.js";
 import { startInstance, type TestInstance } from "../helpers/multiInstanceFixture.js";
 import { describeWithRedis } from "../helpers/redisTestHelper.js";
@@ -66,8 +66,11 @@ describeWithRedis("a socket whose seat a peer released", (redis) => {
       const [a, b] = await twoInstances(GRACE_MS);
       const { roomCode, alice, joins, first } = await aliceAndBob(a, b);
       // What b's sweep does once it reads a as dead.
+      const snapshot = await b.runtime.store.get(roomCode);
+      if (!snapshot) throw new Error("no room");
+      const seats = heldSeats(snapshot, [a.runtime.instance.id]);
       const released = await b.runtime.store.update(roomCode, (room) =>
-        releaseInstanceUsers(room, { instanceIds: [a.runtime.instance.id], nowMs: Date.now() }),
+        releaseInstanceUsers(room, { seats, nowMs: Date.now() }),
       );
       await b.announce(roomCode, released ?? []);
       const rejected = waitForEvent<{ reason: string }>(alice, SocketEvents.EVENT_REJECTED);

@@ -10,12 +10,14 @@ const ROOM = "abc-xyz";
 describe("announceReleasedUsers", () => {
   let deadlines: MemoryDeadlineScheduler;
   const emit = vi.fn();
-  const to = vi.fn(() => ({ emit }));
+  const except = vi.fn(() => ({ emit }));
+  const to = vi.fn(() => ({ except }));
   const io = { to } as unknown as Server;
 
   beforeEach(() => {
     vi.useFakeTimers();
     emit.mockClear();
+    except.mockClear();
     to.mockClear();
     deadlines = new MemoryDeadlineScheduler({ logger: captureLogs().logger });
   });
@@ -25,7 +27,7 @@ describe("announceReleasedUsers", () => {
     vi.useRealTimers();
   });
 
-  it("tells the room who left and starts each grace period", async () => {
+  it("tells the room who left, except each user's own socket, and starts each grace period", async () => {
     const schedule = vi.spyOn(deadlines, "schedule");
     const announce = announceReleasedUsers({
       getIo: () => io,
@@ -34,11 +36,12 @@ describe("announceReleasedUsers", () => {
     });
 
     await announce(ROOM, [
-      { userId: "user-1", graceEndsAtMs: 5_000 },
-      { userId: "user-2", graceEndsAtMs: 6_000 },
+      { userId: "user-1", graceEndsAtMs: 5_000, socketId: "socket-1" },
+      { userId: "user-2", graceEndsAtMs: 6_000, socketId: "socket-2" },
     ]);
 
     expect(to).toHaveBeenCalledWith(ROOM);
+    expect(except.mock.calls).toEqual([["socket-1"], ["socket-2"]]);
     expect(emit.mock.calls).toEqual([
       [SocketEvents.USER_LEFT, { userId: "user-1" }],
       [SocketEvents.USER_LEFT, { userId: "user-2" }],
@@ -54,7 +57,7 @@ describe("announceReleasedUsers", () => {
     const logs = captureLogs();
     const announce = announceReleasedUsers({ getIo: () => io, deadlines, logger: logs.logger });
 
-    await announce(ROOM, [{ userId: "user-1", graceEndsAtMs: 5_000 }]);
+    await announce(ROOM, [{ userId: "user-1", graceEndsAtMs: 5_000, socketId: "socket-1" }]);
 
     expect(emit).toHaveBeenCalledWith(SocketEvents.USER_LEFT, { userId: "user-1" });
     expect(logs.entries()).toContainEqual(
@@ -69,7 +72,7 @@ describe("announceReleasedUsers", () => {
       logger: captureLogs().logger,
     });
 
-    await announce(ROOM, [{ userId: "user-1", graceEndsAtMs: 5_000 }]);
+    await announce(ROOM, [{ userId: "user-1", graceEndsAtMs: 5_000, socketId: "socket-1" }]);
 
     expect(deadlines.pendingCount()).toBe(1);
   });

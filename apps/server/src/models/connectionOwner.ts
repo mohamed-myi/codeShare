@@ -58,23 +58,51 @@ interface InstanceHeldRoom {
   gracePeriodMs: number;
 }
 
+/** A connected seat as a snapshot saw it. */
+export interface HeldSeat {
+  userId: string;
+  socketId: string;
+  instanceId: string;
+}
+
+/** A released seat, with the socket that held it so the notice can skip that socket. */
+export interface ReleasedSeat extends ReleasedUser {
+  socketId: string;
+}
+
+/** The connected seats these instances hold. Read from a snapshot before the release. */
+export function heldSeats(room: InstanceHeldRoom, instanceIds: readonly string[]): HeldSeat[] {
+  return room.users.flatMap((user) => {
+    const owner = user.connectedInstanceId;
+    if (!user.connected || owner === null || user.socketId === null) return [];
+    return instanceIds.includes(owner)
+      ? [{ userId: user.id, socketId: user.socketId, instanceId: owner }]
+      : [];
+  });
+}
+
 /**
- * Marks every connected user held by these instances disconnected. Returns them with their grace ends.
- * Pure and safe to rerun: a released user is no longer held by any instance.
+ * Marks these seats disconnected if the same socket and instance still hold each one.
+ * A seat taken back since the snapshot stays. Pure and safe to rerun.
  */
 export function releaseInstanceUsers(
   room: InstanceHeldRoom,
-  request: { instanceIds: readonly string[]; nowMs: number },
-): ReleasedUser[] {
-  const released: ReleasedUser[] = [];
+  request: { seats: readonly HeldSeat[]; nowMs: number },
+): ReleasedSeat[] {
+  const released: ReleasedSeat[] = [];
   for (const user of room.users) {
-    const owner = user.connectedInstanceId;
-    if (!user.connected || owner === null || !request.instanceIds.includes(owner)) continue;
+    const seat = request.seats.find((candidate) => candidate.userId === user.id);
+    if (!seat || !user.connected) continue;
+    if (user.socketId !== seat.socketId || user.connectedInstanceId !== seat.instanceId) continue;
     user.connected = false;
     user.socketId = null;
     user.connectedInstanceId = null;
     user.disconnectedAt = request.nowMs;
-    released.push({ userId: user.id, graceEndsAtMs: request.nowMs + room.gracePeriodMs });
+    released.push({
+      userId: user.id,
+      graceEndsAtMs: request.nowMs + room.gracePeriodMs,
+      socketId: seat.socketId,
+    });
   }
   // Gives the released users the idle time to come back before the room can go.
   if (released.length > 0) room.lastActivityAt = new Date(request.nowMs);
