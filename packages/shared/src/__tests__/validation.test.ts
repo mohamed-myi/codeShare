@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  executionResultSchema,
   harnessResultSchema,
   problemImportSchema,
   roomCodeSchema,
@@ -145,5 +146,46 @@ describe("harnessResultSchema", () => {
     });
 
     expect(result.success).toBe(false);
+  });
+});
+
+describe("executionResultSchema", () => {
+  it("accepts run and submit results", () => {
+    const run = {
+      type: "run",
+      passed: 1,
+      total: 2,
+      cases: [
+        { index: 0, passed: true, elapsedMs: 3 },
+        { index: 1, passed: false, elapsedMs: 4, got: "1", expected: "2", slow: false },
+      ],
+      userStdout: "debug\n",
+      output: { hasTruncatedUserStdout: false },
+    };
+    const submit = {
+      type: "submit",
+      passed: 3,
+      total: 4,
+      firstFailure: { index: 2, input: "[1]", got: "1", expected: "2" },
+    };
+
+    expect(executionResultSchema.parse(run)).toEqual(run);
+    expect(executionResultSchema.parse(submit)).toEqual(submit);
+    expect(executionResultSchema.parse({ ...submit, firstFailure: null }).type).toBe("submit");
+  });
+
+  it("rejects an unknown result type or a malformed case", () => {
+    expect(executionResultSchema.safeParse({ type: "debug", passed: 0, total: 0 }).success).toBe(
+      false,
+    );
+    expect(
+      executionResultSchema.safeParse({
+        type: "run",
+        passed: 0,
+        total: 1,
+        cases: [{ index: "0", passed: true, elapsedMs: 1 }],
+        userStdout: "",
+      }).success,
+    ).toBe(false);
   });
 });
