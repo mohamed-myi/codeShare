@@ -15,16 +15,17 @@ import { checkRateLimit, type RateLimitConsumer } from "../lib/ipRateLimiter.js"
 import { getClientIp } from "../lib/ipUtils.js";
 import { isOperationLimitExceededError, type OperationLimiter } from "../lib/operationLimiter.js";
 import { globalCounters } from "../lib/rateLimitCounters.js";
-import { createHandlerSession } from "../lib/sessionFactory.js";
+import { createStoreHandlerSession, type StoreHandlerSession } from "../lib/sessionFactory.js";
 import { validatePayloadOrReject } from "../lib/validation.js";
 import type { Room } from "../models/Room.js";
+import type { RoomStore } from "../models/RoomStore.js";
 import { problemService } from "../services/ProblemService.js";
 import { scraperService } from "../services/ScraperService.js";
 import type { GenerationContext } from "../services/TestCaseGeneratorService.js";
 
-interface RoomLookup {
-  getRoom(roomCode: string): Room | undefined;
-}
+const ROOM_NOT_FOUND = "Room not found.";
+const SWITCH_BLOCKED = "Cannot switch problems right now.";
+const IMPORT_UNAVAILABLE = "Problem import is unavailable right now. Try again shortly.";
 
 interface ProblemHandlerDeps {
   ipRateLimiter: RateLimitConsumer;
@@ -36,14 +37,27 @@ interface ProblemHandlerDeps {
   importLimiter?: OperationLimiter;
 }
 
-interface ProblemSession {
+interface ProblemContext {
   io: Server;
   socket: Socket;
   logger: Logger;
-  room: Room;
-  roomCode: string;
   getDoc: (roomCode: string) => Y.Doc | undefined;
+  store: RoomStore;
   deps: ProblemHandlerDeps;
+}
+
+type ProblemSession = StoreHandlerSession<ProblemContext>;
+
+type SwitchCheck = { allowed: true } | { allowed: false; reason: string };
+
+type SwitchResult =
+  | { status: "switched" }
+  | { status: "rejected"; reason: string }
+  | { status: "room_gone" };
+
+interface ImportedProblem {
+  id: string;
+  sourceUrl: string | null;
 }
 
 interface ProblemImportRejection {
@@ -54,25 +68,37 @@ interface ProblemImportRejection {
   level?: "info" | "warn";
 }
 
-function createSession(
-  io: Server,
-  socket: Socket,
-  logger: Logger,
-  roomLookup: RoomLookup,
-  getDoc: (roomCode: string) => Y.Doc | undefined,
-  deps: ProblemHandlerDeps,
-): ProblemSession | null {
-  return createHandlerSession(socket, io, logger, roomLookup, () => ({
-    io,
-    socket,
-    logger,
-    getDoc,
-    deps,
-  }));
+interface OpenSessionOptions {
+  context: ProblemContext;
+  eventType: "problem_select" | "problem_import";
+  onReadFailed: () => void;
 }
 
-function emitProblemLoadError(session: ProblemSession, message: string): void {
-  emitMessageEvent({ socket: session.socket }, SocketEvents.PROBLEM_ERROR, message);
+async function openSession(options: OpenSessionOptions): Promise<ProblemSession | null> {
+  const { context } = options;
+  try {
+    return await createStoreHandlerSession({
+      socket: context.socket,
+      store: context.store,
+      buildContext: () => context,
+    });
+  } catch (err) {
+    context.logger.error(
+      {
+        event: "problem_room_read_failed",
+        err,
+        ...handlerLogContext(context.socket.data.roomCode as string | undefined, context.socket),
+        event_type: options.eventType,
+      },
+      "Failed to read the room for a problem change",
+    );
+    options.onReadFailed();
+    return null;
+  }
+}
+
+function emitProblemLoadError(socket: Socket, message: string): void {
+  emitMessageEvent({ socket }, SocketEvents.PROBLEM_ERROR, message);
 }
 
 function emitImportStatusToSender(
@@ -108,12 +134,55 @@ function logProblemImportRejection(
   session.logger.info(payload);
 }
 
-function loadProblemIntoRoom(
+/** Mutator: checks and switches in one step, so a run or hint can't start in between. */
+function switchProblem(room: Room, detail: ProblemDetail): SwitchCheck {
+  const check = room.canSwitchProblem();
+  if (!check.allowed) {
+    return { allowed: false, reason: check.reason ?? SWITCH_BLOCKED };
+  }
+  room.switchProblem(detail.id, HINT_LIMIT_BY_DIFFICULTY[detail.difficulty]);
+  return { allowed: true };
+}
+
+function importLimitMessage(importLimit: number): string {
+  return `Session import limit reached (${importLimit}/${importLimit}).`;
+}
+
+/** Mutator: switches to an imported problem and counts it against the room limit. */
+function switchToImportedProblem(room: Room, detail: ProblemDetail): SwitchCheck {
+  if (room.importsUsed >= room.importLimit) {
+    return { allowed: false, reason: importLimitMessage(room.importLimit) };
+  }
+  const switched = switchProblem(room, detail);
+  if (switched.allowed) {
+    room.importsUsed += 1;
+  }
+  return switched;
+}
+
+function resetCodeDocument(session: ProblemSession, boilerplateText: string): void {
+  const doc = session.getDoc(session.roomCode);
+  if (!doc) {
+    return;
+  }
+  const ytext = doc.getText("monaco");
+  doc.transact(() => {
+    ytext.delete(0, ytext.length);
+    if (boilerplateText) {
+      ytext.insert(0, boilerplateText);
+    }
+  });
+}
+
+async function loadProblemIntoRoom(
   session: ProblemSession,
   detail: ProblemDetail,
-): { allowed: boolean; reason?: string } {
-  // Same tick as the switch: a run or hint may have started during the lookup or import.
-  const check = session.room.canSwitchProblem();
+  mutate: (room: Room, detail: ProblemDetail) => SwitchCheck,
+): Promise<SwitchResult> {
+  const check = await session.updateRoom((room) => mutate(room, detail));
+  if (!check) {
+    return { status: "room_gone" };
+  }
   if (!check.allowed) {
     session.logger.info({
       event: "problem_switch_rejected",
@@ -121,32 +190,19 @@ function loadProblemIntoRoom(
       problem_id: detail.id,
       reason: check.reason,
     });
-    return check;
+    return { status: "rejected", reason: check.reason };
   }
-
-  session.room.switchProblem(detail.id, HINT_LIMIT_BY_DIFFICULTY[detail.difficulty]);
 
   const boilerplateText = detail.boilerplate?.template ?? "";
-  const doc = session.getDoc(session.roomCode);
-  if (doc) {
-    const ytext = doc.getText("monaco");
-    doc.transact(() => {
-      ytext.delete(0, ytext.length);
-      if (boilerplateText) {
-        ytext.insert(0, boilerplateText);
-      }
-    });
-  }
-
+  resetCodeDocument(session, boilerplateText);
   const payload: ProblemLoadedPayload = {
     problem: detail,
     visibleTestCases: detail.visibleTestCases,
     boilerplate: boilerplateText,
     parameterNames: detail.boilerplate?.parameterNames ?? [],
   };
-
   session.io.to(session.roomCode).emit(SocketEvents.PROBLEM_LOADED, payload);
-  return check;
+  return { status: "switched" };
 }
 
 async function handleProblemSelect(session: ProblemSession, data: unknown): Promise<void> {
@@ -159,7 +215,7 @@ async function handleProblemSelect(session: ProblemSession, data: unknown): Prom
       roomCode: session.roomCode,
       eventType: "problem_select",
       invalidMessage: "Invalid problem selection payload.",
-      onReject: (message) => emitProblemLoadError(session, message),
+      onReject: (message) => emitProblemLoadError(session.socket, message),
     },
   );
   if (!parsed) {
@@ -170,13 +226,16 @@ async function handleProblemSelect(session: ProblemSession, data: unknown): Prom
   try {
     const detail = await problemService.getById(problemId);
     if (!detail) {
-      emitProblemLoadError(session, "Problem not found.");
+      emitProblemLoadError(session.socket, "Problem not found.");
       return;
     }
 
-    const switched = loadProblemIntoRoom(session, detail);
-    if (!switched.allowed) {
-      emitProblemLoadError(session, switched.reason ?? "Cannot switch problems right now.");
+    const switched = await loadProblemIntoRoom(session, detail, switchProblem);
+    if (switched.status !== "switched") {
+      emitProblemLoadError(
+        session.socket,
+        switched.status === "rejected" ? switched.reason : ROOM_NOT_FOUND,
+      );
       return;
     }
     session.logger.info(
@@ -197,7 +256,7 @@ async function handleProblemSelect(session: ProblemSession, data: unknown): Prom
       },
       "Failed to load problem",
     );
-    emitProblemLoadError(session, "Failed to load problem. Please try again.");
+    emitProblemLoadError(session.socket, "Failed to load problem. Please try again.");
   }
 }
 
@@ -250,7 +309,7 @@ async function validateProblemImport(
   if (!importCheck) {
     emitImportStatusToSender(session.socket, {
       status: "failed",
-      message: "Problem import is unavailable right now. Try again shortly.",
+      message: IMPORT_UNAVAILABLE,
     });
     return null;
   }
@@ -273,18 +332,17 @@ async function validateProblemImport(
     return null;
   }
 
+  // Fails fast on the snapshot. The switch mutator checks the limit again before counting.
   if (session.room.importsUsed >= session.room.importLimit) {
+    const message = importLimitMessage(session.room.importLimit);
     logProblemImportRejection(session, {
       reason: "room_import_limit_reached",
-      message: `Session import limit reached (${session.room.importLimit}/${session.room.importLimit}).`,
+      message,
       extra: {
         import_limit: session.room.importLimit,
       },
     });
-    emitImportStatusToSender(session.socket, {
-      status: "failed",
-      message: `Session import limit reached (${session.room.importLimit}/${session.room.importLimit}).`,
-    });
+    emitImportStatusToSender(session.socket, { status: "failed", message });
     return null;
   }
 
@@ -308,7 +366,7 @@ async function isDailyImportAllowed(session: ProblemSession): Promise<boolean> {
     );
     emitImportStatusToSender(session.socket, {
       status: "failed",
-      message: "Problem import is unavailable right now. Try again shortly.",
+      message: IMPORT_UNAVAILABLE,
     });
     return false;
   }
@@ -331,6 +389,42 @@ async function isDailyImportAllowed(session: ProblemSession): Promise<boolean> {
   return false;
 }
 
+/**
+ * Rejects an import before any quota or scrape when the room can't switch now.
+ * Only fails fast: the switch mutator checks again.
+ */
+async function canStartImport(session: ProblemSession): Promise<boolean> {
+  let room: Room | undefined;
+  try {
+    room = await session.store.get(session.roomCode);
+  } catch (err) {
+    session.logger.error(
+      {
+        event: "problem_room_read_failed",
+        err,
+        ...handlerLogContext(session.roomCode, session.socket),
+        event_type: "problem_import",
+      },
+      "Failed to read the room before an import",
+    );
+    emitImportStatusToSender(session.socket, { status: "failed", message: IMPORT_UNAVAILABLE });
+    return false;
+  }
+  if (!room) {
+    emitImportStatusToSender(session.socket, { status: "failed", message: ROOM_NOT_FOUND });
+    return false;
+  }
+
+  const check = room.canSwitchProblem();
+  if (check.allowed) {
+    return true;
+  }
+  const message = check.reason ?? SWITCH_BLOCKED;
+  logProblemImportRejection(session, { reason: "switch_blocked", message });
+  emitImportStatusToSender(session.socket, { status: "failed", message });
+  return false;
+}
+
 async function reserveImportQuota(session: ProblemSession): Promise<boolean> {
   if (await globalCounters.reserveImport(session.deps.importsDailyLimit)) {
     return true;
@@ -349,6 +443,20 @@ async function reserveImportQuota(session: ProblemSession): Promise<boolean> {
     message: "Daily import limit reached. Please try again tomorrow.",
   });
   return false;
+}
+
+/** Reserves the daily quota, then imports. Returns null when the quota is used up. */
+async function importWithQuota(
+  session: ProblemSession,
+  leetcodeUrl: string,
+): Promise<ImportedProblem | null> {
+  if (!(await reserveImportQuota(session))) {
+    return null;
+  }
+  const imported = session.deps.importProblem
+    ? await session.deps.importProblem(leetcodeUrl)
+    : await scraperService.importFromUrl(leetcodeUrl);
+  return { id: imported.id, sourceUrl: imported.sourceUrl };
 }
 
 function startBackgroundTestCaseGeneration(session: ProblemSession, detail: ProblemDetail): void {
@@ -381,9 +489,114 @@ function startBackgroundTestCaseGeneration(session: ProblemSession, detail: Prob
     });
 }
 
+/** Answers an import whose switch didn't happen. Its quota stays used: the scrape ran. */
+function rejectImportedSwitch(
+  session: ProblemSession,
+  switched: Exclude<SwitchResult, { status: "switched" }>,
+): void {
+  if (switched.status === "room_gone") {
+    emitImportStatusToSender(session.socket, { status: "failed", message: ROOM_NOT_FOUND });
+    return;
+  }
+  emitImportStatusToRoom(session, { status: "failed", message: switched.reason });
+}
+
+async function switchToImport(
+  session: ProblemSession,
+  detail: ProblemDetail,
+): Promise<SwitchResult | null> {
+  try {
+    return await loadProblemIntoRoom(session, detail, switchToImportedProblem);
+  } catch (err) {
+    session.logger.error(
+      {
+        event: "problem_switch_failed",
+        err,
+        ...handlerLogContext(session.roomCode, session.socket),
+        problem_id: detail.id,
+      },
+      "Failed to switch to the imported problem",
+    );
+    emitImportStatusToRoom(session, {
+      status: "failed",
+      message: "Failed to load the imported problem. Please try again.",
+    });
+    return null;
+  }
+}
+
+async function loadImportedProblem(
+  session: ProblemSession,
+  imported: ImportedProblem,
+  importStart: number,
+): Promise<void> {
+  const detail = await problemService.getById(imported.id);
+  if (!detail) {
+    throw new Error("Imported problem could not be loaded.");
+  }
+
+  const switched = await switchToImport(session, detail);
+  if (!switched) {
+    return;
+  }
+  if (switched.status !== "switched") {
+    rejectImportedSwitch(session, switched);
+    return;
+  }
+  emitImportStatusToRoom(session, { status: "saved" });
+
+  session.logger.info(
+    {
+      event: "problem_import_completed",
+      ...handlerLogContext(session.roomCode, session.socket),
+      problem_id: imported.id,
+      source_url: imported.sourceUrl,
+      duration_ms: Date.now() - importStart,
+    },
+    "Problem imported for room",
+  );
+
+  startBackgroundTestCaseGeneration(session, detail);
+}
+
+function handleImportError(session: ProblemSession, err: unknown): void {
+  if (isOperationLimitExceededError(err)) {
+    logProblemImportRejection(session, {
+      reason: "server_capacity_reached",
+      message: `Import service is busy. Try again in ${err.retryAfterSeconds}s.`,
+      retryAfterSeconds: err.retryAfterSeconds,
+      extra: {
+        operation: err.operation,
+        retry_after_seconds: err.retryAfterSeconds,
+      },
+      level: "warn",
+    });
+    emitImportStatusToSender(session.socket, {
+      status: "failed",
+      message: `Import service is busy. Try again in ${err.retryAfterSeconds}s.`,
+      retryAfterSeconds: err.retryAfterSeconds,
+    });
+    return;
+  }
+
+  session.logger.error(
+    {
+      event: "problem_import_failed",
+      err,
+      ...handlerLogContext(session.roomCode, session.socket),
+      ...dependencyErrorLogFields(err),
+    },
+    "Failed to import problem",
+  );
+  emitImportStatusToRoom(session, {
+    status: "failed",
+    message: err instanceof Error ? err.message : "Failed to import problem.",
+  });
+}
+
 async function handleProblemImport(session: ProblemSession, data: unknown): Promise<void> {
   const parsed = await validateProblemImport(session, data);
-  if (!parsed) {
+  if (!parsed || !(await canStartImport(session))) {
     return;
   }
 
@@ -400,80 +613,15 @@ async function handleProblemImport(session: ProblemSession, data: unknown): Prom
   );
 
   try {
-    const importedProblem = await runImportOperation(session, async () => {
-      if (!(await reserveImportQuota(session))) {
-        return null;
-      }
-      return session.deps.importProblem
-        ? session.deps.importProblem(parsed.leetcodeUrl)
-        : scraperService.importFromUrl(parsed.leetcodeUrl);
-    });
-    if (!importedProblem) {
-      return;
-    }
-
-    const detail = await problemService.getById(importedProblem.id);
-
-    if (!detail) {
-      throw new Error("Imported problem could not be loaded.");
-    }
-
-    const switched = loadProblemIntoRoom(session, detail);
-    if (!switched.allowed) {
-      emitImportStatusToRoom(session, {
-        status: "failed",
-        message: switched.reason ?? "Cannot switch problems right now.",
-      });
-      return;
-    }
-    session.room.importsUsed += 1;
-    emitImportStatusToRoom(session, { status: "saved" });
-
-    session.logger.info(
-      {
-        event: "problem_import_completed",
-        ...handlerLogContext(session.roomCode, session.socket),
-        problem_id: importedProblem.id,
-        source_url: importedProblem.sourceUrl,
-        duration_ms: Date.now() - importStart,
-      },
-      "Problem imported for room",
+    const imported = await runImportOperation(session, () =>
+      importWithQuota(session, parsed.leetcodeUrl),
     );
-
-    startBackgroundTestCaseGeneration(session, detail);
+    if (!imported) {
+      return;
+    }
+    await loadImportedProblem(session, imported, importStart);
   } catch (err) {
-    if (isOperationLimitExceededError(err)) {
-      logProblemImportRejection(session, {
-        reason: "server_capacity_reached",
-        message: `Import service is busy. Try again in ${err.retryAfterSeconds}s.`,
-        retryAfterSeconds: err.retryAfterSeconds,
-        extra: {
-          operation: err.operation,
-          retry_after_seconds: err.retryAfterSeconds,
-        },
-        level: "warn",
-      });
-      emitImportStatusToSender(session.socket, {
-        status: "failed",
-        message: `Import service is busy. Try again in ${err.retryAfterSeconds}s.`,
-        retryAfterSeconds: err.retryAfterSeconds,
-      });
-      return;
-    }
-
-    session.logger.error(
-      {
-        event: "problem_import_failed",
-        err,
-        ...handlerLogContext(session.roomCode, session.socket),
-        ...dependencyErrorLogFields(err),
-      },
-      "Failed to import problem",
-    );
-    emitImportStatusToRoom(session, {
-      status: "failed",
-      message: err instanceof Error ? err.message : "Failed to import problem.",
-    });
+    handleImportError(session, err);
   }
 }
 
@@ -491,12 +639,18 @@ export function registerProblemHandler(
   io: Server,
   socket: Socket,
   logger: Logger,
-  roomLookup: RoomLookup,
+  roomStore: RoomStore,
   getDoc: (roomCode: string) => Y.Doc | undefined,
   deps: ProblemHandlerDeps,
 ): void {
+  const context: ProblemContext = { io, socket, logger, getDoc, store: roomStore, deps };
+
   socket.on(SocketEvents.PROBLEM_SELECT, async (data: unknown) => {
-    const session = createSession(io, socket, logger, roomLookup, getDoc, deps);
+    const session = await openSession({
+      context,
+      eventType: "problem_select",
+      onReadFailed: () => emitProblemLoadError(socket, "Failed to load problem. Please try again."),
+    });
     if (!session) {
       return;
     }
@@ -505,7 +659,15 @@ export function registerProblemHandler(
   });
 
   socket.on(SocketEvents.PROBLEM_IMPORT, async (data: unknown) => {
-    const session = createSession(io, socket, logger, roomLookup, getDoc, deps);
+    const session = await openSession({
+      context,
+      eventType: "problem_import",
+      onReadFailed: () =>
+        emitImportStatusToSender(socket, {
+          status: "failed",
+          message: IMPORT_UNAVAILABLE,
+        }),
+    });
     if (!session) {
       return;
     }

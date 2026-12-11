@@ -397,7 +397,7 @@ function registerSocketHandlers(
   });
 
   if (deps?.getDoc) {
-    registerProblemHandler(io, socket, logger, roomManager, deps.getDoc, {
+    registerProblemHandler(io, socket, logger, config.roomStore, deps.getDoc, {
       ipRateLimiter: config.ipRateLimiter,
       importsPerHour: config.importsPerHour,
       enableProblemImport: deps.enableProblemImport ?? true,
