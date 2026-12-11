@@ -120,8 +120,19 @@ describe("MemoryReliabilityStore", () => {
 });
 
 describe("MemoryReliabilityStore fixed-window cleanup", () => {
-  const consume = (store: MemoryReliabilityStore, key: string, now: number, limit = 1) =>
-    store.consumeFixedWindow({ bucket: "http:GET:/limited", key, limit, windowMs: 1_000, now });
+  const consume = (
+    store: MemoryReliabilityStore,
+    key: string,
+    now: number,
+    options: { bucket?: string; limit?: number } = {},
+  ) =>
+    store.consumeFixedWindow({
+      bucket: options.bucket ?? "http:GET:/limited",
+      key,
+      limit: options.limit ?? 1,
+      windowMs: 1_000,
+      now,
+    });
 
   it("removes expired windows on the periodic sweep", async () => {
     const store = new MemoryReliabilityStore({ sweepEveryInserts: 3 });
@@ -146,32 +157,63 @@ describe("MemoryReliabilityStore fixed-window cleanup", () => {
     });
   });
 
-  it("stays bounded when every window is live, evicting the oldest first", async () => {
-    const store = new MemoryReliabilityStore({ maxFixedWindows: 3 });
-    for (let index = 1; index <= 5; index += 1) {
+  it("keeps an existing key's count when its bucket is full", async () => {
+    const store = new MemoryReliabilityStore({ maxWindowsPerBucket: 2 });
+    await consume(store, "198.51.100.1", 1_000);
+    await consume(store, "198.51.100.2", 1_000);
+    for (let index = 3; index <= 10; index += 1) {
       await consume(store, `198.51.100.${index}`, 1_000);
     }
 
-    expect(store.fixedWindowCount()).toBe(3);
-    await expect(consume(store, "198.51.100.5", 1_100)).resolves.toMatchObject({
+    expect(store.fixedWindowCount()).toBe(2);
+    await expect(consume(store, "198.51.100.1", 1_100)).resolves.toMatchObject({
       allowed: false,
     });
-    await expect(consume(store, "198.51.100.1", 1_100)).resolves.toMatchObject({
+  });
+
+  it("doesn't let a flood in one bucket change counts in another", async () => {
+    const store = new MemoryReliabilityStore({ maxWindowsPerBucket: 2 });
+    const login = { bucket: "http:POST:/api/access/login" };
+    await consume(store, "198.51.100.1", 1_000, login);
+
+    for (let index = 0; index < 20; index += 1) {
+      await consume(store, `203.0.113.${index}`, 1_000);
+    }
+
+    await expect(consume(store, "198.51.100.1", 1_100, login)).resolves.toMatchObject({
+      allowed: false,
+    });
+    await expect(consume(store, "198.51.100.2", 1_100, login)).resolves.toMatchObject({
       allowed: true,
     });
   });
 
-  it("drops expired windows before evicting live ones when full", async () => {
-    const store = new MemoryReliabilityStore({ maxFixedWindows: 2 });
-    const hourly = { bucket: "http:POST:/api/rooms", limit: 1, windowMs: 3_600_000 };
-    await store.consumeFixedWindow({ ...hourly, key: "198.51.100.1", now: 1_000 });
-    await consume(store, "198.51.100.2", 1_000);
+  it("limits keys beyond capacity together on one overflow counter", async () => {
+    const store = new MemoryReliabilityStore({ maxWindowsPerBucket: 1 });
+    const limit = { limit: 2 };
+    await consume(store, "198.51.100.1", 1_000, limit);
 
-    await consume(store, "198.51.100.3", 5_000);
+    const overflowResults = [];
+    for (const key of ["198.51.100.2", "198.51.100.3", "198.51.100.4", "198.51.100.2"]) {
+      overflowResults.push((await consume(store, key, 1_000, limit)).allowed);
+    }
 
-    expect(store.fixedWindowCount()).toBe(2);
-    await expect(
-      store.consumeFixedWindow({ ...hourly, key: "198.51.100.1", now: 5_100 }),
-    ).resolves.toMatchObject({ allowed: false });
+    expect(overflowResults).toEqual([true, true, false, false]);
+    expect(store.fixedWindowCount()).toBe(1);
+  });
+
+  it("frees capacity when a bucket's windows expire", async () => {
+    const store = new MemoryReliabilityStore({ maxWindowsPerBucket: 1 });
+    await consume(store, "198.51.100.1", 1_000);
+
+    await consume(store, "198.51.100.2", 5_000);
+
+    expect(store.fixedWindowCount()).toBe(1);
+    await expect(consume(store, "198.51.100.2", 5_100)).resolves.toMatchObject({
+      allowed: false,
+    });
+    await expect(consume(store, "198.51.100.3", 5_100)).resolves.toMatchObject({
+      allowed: true,
+    });
   });
 });
