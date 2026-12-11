@@ -8,8 +8,10 @@ import type { RateLimitConsumer } from "../../lib/ipRateLimiter.js";
 import { createLogger } from "../../lib/logger.js";
 import { OperationLimiter } from "../../lib/operationLimiter.js";
 import { globalCounters } from "../../lib/rateLimitCounters.js";
+import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
 import { roomManager } from "../../models/RoomManager.js";
 import { type SocketIODeps, setupSocketIO } from "../../ws/socketio.js";
+import { wrapStoreForPurity } from "../helpers/frozenStoreHelper.js";
 import { createTestClient, createTestServer, waitForEvent } from "../helpers/socketTestHelper.js";
 
 const mockFindHintsByProblemId = vi.hoisted(() => vi.fn().mockResolvedValue([]));
@@ -71,6 +73,11 @@ let logger = createLogger("silent");
 let logChunks: string[] = [];
 
 const VALID_UUID = "00000000-0000-4000-8000-000000000001";
+
+// Live rooms, so these tests can read and arrange state on the room they hold.
+function pureStore() {
+  return wrapStoreForPurity(new MemoryRoomStore());
+}
 const OTHER_UUID = "00000000-0000-4000-8000-000000000002";
 
 describe("Hint handler guards", () => {
@@ -106,7 +113,7 @@ describe("Hint handler guards", () => {
     const server = await createTestServer();
     cleanup = server.cleanup;
 
-    setupSocketIO(server.io, logger);
+    setupSocketIO(server.io, logger, { roomStore: pureStore() });
 
     const client = createTestClient(server.port, room.roomCode);
     clients.push(client);
@@ -162,6 +169,8 @@ describe("Hint handler guards", () => {
     room.pendingHintRequest = {
       requestedBy: "someone",
       requestedAt: new Date().toISOString(),
+      requestId: "request-1",
+      expiresAt: new Date(Date.now() + 30_000).toISOString(),
     };
 
     const error = waitForEvent<{ message: string }>(client, SocketEvents.HINT_ERROR);
@@ -193,6 +202,8 @@ describe("Hint handler guards", () => {
     room.pendingHintRequest = {
       requestedBy: "someone",
       requestedAt: new Date().toISOString(),
+      requestId: "request-1",
+      expiresAt: new Date(Date.now() + 30_000).toISOString(),
     };
 
     const error = waitForEvent<{ message: string }>(client, SocketEvents.HINT_ERROR);
@@ -254,7 +265,7 @@ describe("Hint handler - single user stored hint delivery", () => {
     const server = await createTestServer();
     cleanup = server.cleanup;
 
-    setupSocketIO(server.io, logger);
+    setupSocketIO(server.io, logger, { roomStore: pureStore() });
 
     const client = createTestClient(server.port, room.roomCode);
     clients.push(client);
@@ -414,6 +425,7 @@ describe("Hint handler - single user LLM streaming fallback", () => {
     const getDoc = (_roomCode: string) => doc;
 
     setupSocketIO(server.io, logger, {
+      roomStore: pureStore(),
       getDoc,
       groqClient: opts?.groqClient,
       enableLLMHintFallback: opts?.enableLLMHintFallback,
@@ -821,7 +833,7 @@ describe("Hint handler - single user LLM streaming fallback", () => {
     });
     room.problemId = VALID_UUID;
     room.hintLimit = 1;
-    room.startHintStream({ problemId: VALID_UUID, llmCallLimit: 15 });
+    room.startHintStream({ problemId: VALID_UUID, hintIndex: 0, llmCallLimit: 15, claim: "stale" });
     room.hintStreamStartedAt = new Date(Date.now() - room.hintStreamStaleMs - 1_000);
 
     const errorP = waitForEvent<{ message: string }>(client, SocketEvents.HINT_ERROR);
@@ -853,7 +865,12 @@ describe("Hint handler - single user LLM streaming fallback", () => {
     client.emit(SocketEvents.HINT_REQUEST);
     await vi.waitFor(() => expect(mockGroqClient.streamCompletion).toHaveBeenCalled());
     room.hintStreamStartedAt = new Date(Date.now() - room.hintStreamStaleMs - 1_000);
-    const takeover = room.startHintStream({ problemId: VALID_UUID, llmCallLimit: 15 });
+    const takeover = room.startHintStream({
+      problemId: VALID_UUID,
+      hintIndex: 1,
+      llmCallLimit: 15,
+      claim: "newer",
+    });
     if (!takeover.ok) throw new Error("takeover blocked");
     const newer = takeover.claim;
     const doneP = waitForEvent<HintDonePayload>(client, SocketEvents.HINT_DONE);
@@ -1228,7 +1245,7 @@ describe("Hint handler - two-user mutual consent flow", () => {
     const server = await createTestServer();
     cleanup = server.cleanup;
 
-    setupSocketIO(server.io, logger);
+    setupSocketIO(server.io, logger, { roomStore: pureStore() });
 
     // User A (Alice)
     const clientA = createTestClient(server.port, room.roomCode);
@@ -1404,7 +1421,7 @@ describe("Hint handler - 30s consent timeout and disconnect", () => {
     const server = await createTestServer();
     cleanup = server.cleanup;
 
-    setupSocketIO(server.io, logger);
+    setupSocketIO(server.io, logger, { roomStore: pureStore() });
 
     const clientA = createTestClient(server.port, room.roomCode);
     clients.push(clientA);

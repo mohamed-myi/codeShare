@@ -1,0 +1,200 @@
+import crypto from "node:crypto";
+import { SocketEvents } from "@codeshare/shared";
+import { dependencyErrorLogFields } from "../lib/dependencyError.js";
+import { handlerLogContext } from "../lib/handlerContext.js";
+import { appMetrics } from "../lib/metrics/appMetrics.js";
+import { globalCounters } from "../lib/rateLimitCounters.js";
+import { hintService } from "../services/HintService.js";
+import {
+  blockRejection,
+  emitHintDelivered,
+  type HintContext,
+  rejectHint,
+  rejectRoomGone,
+  reportHintDeliveryError,
+  sendHintError,
+} from "./hintContext.js";
+import {
+  DEFAULT_LLM_DAILY_LIMIT,
+  dailyLimitRejection,
+  type PreparedLLMHintRequest,
+} from "./llmHintRequest.js";
+
+type GeneratedHint = { ok: true; hint: string } | { ok: false; clientMessage: string };
+
+/**
+ * Takes the claim, which re-checks every limit, then reserves quota and streams with no room
+ * held. A claim update that fails throws to the caller; later failures go to the room.
+ */
+export async function claimAndStreamLLMHint(
+  ctx: HintContext,
+  prepared: PreparedLLMHintRequest,
+): Promise<void> {
+  const claim = crypto.randomUUID();
+  const start = await ctx.deps.store.update(ctx.roomCode, (room) =>
+    room.startHintStream({ ...prepared.target, llmCallLimit: ctx.deps.maxLLMCallsPerRoom, claim }),
+  );
+  if (!start) {
+    rejectRoomGone(ctx, prepared.scope);
+    return;
+  }
+  if (!start.ok) {
+    rejectHint(ctx, blockRejection(start.reason), prepared.scope);
+    return;
+  }
+
+  try {
+    await streamClaimedHint(ctx, { prepared, claim });
+  } catch (err) {
+    await releaseClaimAfterError(ctx, claim);
+    reportHintDeliveryError(ctx, err, "room");
+  }
+}
+
+async function streamClaimedHint(
+  ctx: HintContext,
+  options: { prepared: PreparedLLMHintRequest; claim: string },
+): Promise<void> {
+  const { prepared, claim } = options;
+  if (!(await globalCounters.reserveLLMCall(ctx.deps.llmDailyLimit ?? DEFAULT_LLM_DAILY_LIMIT))) {
+    await releaseClaim(ctx, claim);
+    rejectHint(ctx, dailyLimitRejection(ctx), prepared.scope);
+    return;
+  }
+
+  const outcome = await generateLLMHint(ctx, prepared);
+  await finishLLMHint(ctx, { prepared, claim, outcome });
+}
+
+async function releaseClaim(ctx: HintContext, claim: string): Promise<void> {
+  await ctx.deps.store.update(ctx.roomCode, (room) =>
+    room.finishHintStream(claim, { refundUsage: true }),
+  );
+}
+
+// If this fails too, the claim goes stale after hintStreamStaleMs and can be taken over.
+async function releaseClaimAfterError(ctx: HintContext, claim: string): Promise<void> {
+  try {
+    await releaseClaim(ctx, claim);
+  } catch (err) {
+    ctx.logger.error({
+      event: "hint_claim_release_failed",
+      err,
+      ...handlerLogContext(ctx.roomCode, ctx.socket),
+    });
+  }
+}
+
+/** Releases the claim and records the hint in one update, then tells the room. */
+async function finishLLMHint(
+  ctx: HintContext,
+  options: { prepared: PreparedLLMHintRequest; claim: string; outcome: GeneratedHint },
+): Promise<void> {
+  const { prepared, claim, outcome } = options;
+  const finished = await ctx.deps.store.update(ctx.roomCode, (room) => {
+    const isOwner = room.finishHintStream(
+      claim,
+      outcome.ok ? { deliveredHint: outcome.hint } : { refundUsage: true },
+    );
+    return {
+      isOwner,
+      isProblemChanged: room.problemId !== prepared.target.problemId,
+      hintsRemaining: room.hintsRemaining(),
+    };
+  });
+  if (!finished) {
+    rejectRoomGone(ctx, "room");
+    return;
+  }
+  // A stream that lost its claim keeps its reserved counts and records nothing.
+  if (!finished.isOwner) {
+    ctx.logger.warn({
+      event: "hint_stream_claim_lost",
+      ...handlerLogContext(ctx.roomCode, ctx.socket),
+      delivered: outcome.ok,
+    });
+  }
+
+  if (!outcome.ok) {
+    sendHintError(ctx, outcome.clientMessage, "room");
+    return;
+  }
+  if (!finished.isOwner && finished.isProblemChanged) {
+    rejectHint(ctx, blockRejection("problem_changed"), "room");
+    return;
+  }
+  emitHintDelivered(ctx, {
+    fullHint: outcome.hint,
+    hintsRemaining: finished.hintsRemaining,
+    source: "llm",
+  });
+}
+
+function classifyHintStreamFailure(streamErr: unknown): {
+  reason: "output_policy" | "generation_failed";
+  clientMessage: string;
+} {
+  if (streamErr instanceof Error && /empty|code|solution/i.test(streamErr.message)) {
+    return {
+      reason: "output_policy",
+      clientMessage: "Generated hint was blocked by the output policy.",
+    };
+  }
+
+  return {
+    reason: "generation_failed",
+    clientMessage: "Failed to generate hint. Please try again.",
+  };
+}
+
+async function generateLLMHint(
+  ctx: HintContext,
+  request: PreparedLLMHintRequest,
+): Promise<GeneratedHint> {
+  let generatedHint = "";
+  const maxAccumulateChars = ctx.deps.maxLLMHintChars * 2;
+  const groqStart = Date.now();
+
+  try {
+    for await (const chunk of ctx.deps.groqClient?.streamCompletion(request.messages) ?? []) {
+      generatedHint += chunk;
+      ctx.io.to(ctx.roomCode).emit(SocketEvents.HINT_CHUNK, { text: chunk });
+      if (generatedHint.length > maxAccumulateChars) {
+        break;
+      }
+    }
+
+    const durationMs = Date.now() - groqStart;
+    appMetrics.llmLatencyMs.record(durationMs);
+    ctx.logger.info(
+      {
+        event: "hint_stream_completed",
+        ...handlerLogContext(ctx.roomCode, ctx.socket),
+        dependency: "groq",
+        duration_ms: durationMs,
+      },
+      "Groq LLM streaming completed",
+    );
+
+    return {
+      ok: true,
+      hint: hintService.sanitizeLLMHint(generatedHint, ctx.deps.maxLLMHintChars),
+    };
+  } catch (streamErr) {
+    const durationMs = Date.now() - groqStart;
+    const failure = classifyHintStreamFailure(streamErr);
+    ctx.logger.error(
+      {
+        event: "hint_stream_failed",
+        err: streamErr,
+        ...handlerLogContext(ctx.roomCode, ctx.socket),
+        dependency: "groq",
+        duration_ms: durationMs,
+        failure_reason: failure.reason,
+        ...dependencyErrorLogFields(streamErr),
+      },
+      "LLM hint streaming failed",
+    );
+    return { ok: false, clientMessage: failure.clientMessage };
+  }
+}

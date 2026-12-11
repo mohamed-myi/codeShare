@@ -412,7 +412,7 @@ function registerSocketHandlers(
     boilerplateRepository.findByProblemAndLanguage(problemId, language),
   );
   registerHintHandler(io, socket, logger, {
-    roomLookup: roomManager,
+    store: config.roomStore,
     getDoc: deps?.getDoc ?? (() => undefined),
     groqClient: deps?.groqClient,
     enableLLMHintFallback: deps?.enableLLMHintFallback ?? true,
