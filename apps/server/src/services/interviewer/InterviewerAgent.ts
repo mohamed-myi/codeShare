@@ -650,6 +650,7 @@ export class InterviewerAgent {
     try {
       return await this.currentCode();
     } catch (error) {
+      // Not retried: a second decrement would free a slot that was used.
       await this.updateRoom("release_scorecard", (room) => {
         room.interviewerScorecardsUsed = Math.max(0, room.interviewerScorecardsUsed - 1);
       });
