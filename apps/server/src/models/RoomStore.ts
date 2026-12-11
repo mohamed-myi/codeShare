@@ -15,11 +15,15 @@ import type { Room } from "./Room.js";
  * - When `mutate` throws, nothing is saved and `update` rejects with that error.
  * - Callers emit socket events only after `update` resolves, from the value it returns.
  *   The room passed to `mutate` must not be kept or changed after `update` resolves.
+ * - `destroyIf` checks the stored room and removes it in one step, so no write can land
+ *   between the check and the delete. `shouldDestroy` follows the rules of `mutate` and must
+ *   not change the room. It resolves to true only when the room was removed.
  */
 export interface RoomStore {
   create(mode: RoomMode): Promise<Room>;
   get(code: string): Promise<Room | undefined>;
   update<T>(code: string, mutate: (room: Room) => T): Promise<T | undefined>;
+  destroyIf(code: string, shouldDestroy: (room: Room) => boolean): Promise<boolean>;
   destroy(code: string): Promise<void>;
   count(): Promise<number>;
 }

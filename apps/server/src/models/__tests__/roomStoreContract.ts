@@ -35,6 +35,7 @@ export function registerRoomStoreContract(name: string, options: RoomStoreContra
 
     registerBasicTests(() => store, createRoom);
     registerUpdateTests(() => store, createRoom);
+    registerDestroyIfTests(() => store, createRoom);
     if (options.isolatesSnapshots) {
       registerIsolationTests(() => store, createRoom);
     }
@@ -115,6 +116,42 @@ function registerUpdateTests(getStore: () => RoomStore, createRoom: CreateRoom):
       room.hintsUsed += 1;
     });
     expect((await getStore().get(code))?.version).toBe(before + 1);
+  });
+}
+
+function registerDestroyIfTests(getStore: () => RoomStore, createRoom: CreateRoom): void {
+  it("destroyIf removes the room when the check passes on its current state", async () => {
+    const code = await createRoom();
+    await getStore().update(code, (room) => {
+      room.problemId = "problem-1";
+    });
+
+    const destroyed = await getStore().destroyIf(code, (room) => room.problemId === "problem-1");
+
+    expect(destroyed).toBe(true);
+    expect(await getStore().get(code)).toBeUndefined();
+  });
+
+  it("destroyIf keeps the room when the check fails", async () => {
+    const code = await createRoom();
+    await getStore().update(code, (room) => {
+      room.addUser("Alice", "peer", "socket-1");
+    });
+
+    const destroyed = await getStore().destroyIf(code, (room) => room.users.length === 0);
+
+    expect(destroyed).toBe(false);
+    expect((await getStore().get(code))?.users).toHaveLength(1);
+  });
+
+  it("destroyIf on an unknown code returns false without calling the check", async () => {
+    let calls = 0;
+    const destroyed = await getStore().destroyIf(MISSING_CODE, () => {
+      calls += 1;
+      return true;
+    });
+    expect(destroyed).toBe(false);
+    expect(calls).toBe(0);
   });
 }
 
