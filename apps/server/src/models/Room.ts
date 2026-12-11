@@ -10,6 +10,7 @@ import type {
 } from "@codeshare/shared";
 import { ROOM_LIMITS, TIMEOUTS } from "@codeshare/shared";
 import { generateReconnectToken } from "../lib/reconnectToken.js";
+import { executionStaleInField } from "./executionClaims.js";
 import {
   restoreRoomState,
   type SerializedRoom,
@@ -323,6 +324,12 @@ export class Room {
     return this.executionInProgress && !isStale(this.executionStartedAt, this.executionStaleMs);
   }
 
+  /** Epoch ms when the active run's claim goes stale. Null with no active run or no start time. */
+  executionStaleAtMs(): number | null {
+    if (!this.isExecutionActive() || this.executionStartedAt === null) return null;
+    return this.executionStartedAt.getTime() + this.executionStaleMs;
+  }
+
   isHintStreamActive(): boolean {
     return this.hintStreaming && !isStale(this.hintStreamStartedAt, this.hintStreamStaleMs);
   }
@@ -416,19 +423,12 @@ export class Room {
       submissionLimit: this.submissionLimit,
       // Stale-aware, so a flag left by a failed release doesn't lock clients.
       executionInProgress: this.isExecutionActive(),
-      ...this.executionStaleIn(),
+      ...executionStaleInField(this.executionStaleAtMs()),
       isEditorResetPending: this.isEditorResetPending,
       interviewerEnabled: this.interviewerEnabled,
       createdAt: this.createdAt.toISOString(),
       lastActivityAt: this.lastActivityAt.toISOString(),
     };
-  }
-
-  // Remaining time, not a timestamp, so client and server clocks needn't agree.
-  private executionStaleIn(): Pick<RoomState, "executionStaleInMs"> {
-    if (!this.isExecutionActive() || this.executionStartedAt === null) return {};
-    const staleAtMs = this.executionStartedAt.getTime() + this.executionStaleMs;
-    return { executionStaleInMs: Math.max(0, staleAtMs - Date.now()) };
   }
 
   /** Full state for the room store, internal fields included. Shares no objects with the room. */

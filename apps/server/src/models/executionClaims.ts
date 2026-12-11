@@ -11,6 +11,8 @@ export interface ClaimedExecution {
   problemId: string;
   language: SupportedLanguage;
   customTestCases: CustomTestCase[];
+  // Epoch ms when the claim goes stale. Null when it never does.
+  staleAtMs: number | null;
 }
 
 export type ClaimAttempt =
@@ -23,6 +25,14 @@ export interface ClaimCheck {
   problemChanged: boolean;
   // False while the run still owns the claim.
   isOtherRunActive: boolean;
+  // Set only while the run owns an active claim.
+  staleAtMs: number | null;
+}
+
+/** The time left before `staleAtMs` as a payload field, measured now. Empty for null. */
+export function executionStaleInField(staleAtMs: number | null): { executionStaleInMs?: number } {
+  if (staleAtMs === null) return {};
+  return { executionStaleInMs: Math.max(0, staleAtMs - Date.now()) };
 }
 
 export interface FinishOptions {
@@ -55,6 +65,7 @@ export function claimExecution(room: Room): ClaimAttempt {
     problemId: room.problemId,
     language: room.language,
     customTestCases: structuredClone(room.customTestCases),
+    staleAtMs: room.executionStaleAtMs(),
   };
 }
 
@@ -83,5 +94,6 @@ function checkClaim(room: Room, isOwner: boolean, problemId: string): ClaimCheck
     isOwner,
     problemChanged: room.problemId !== problemId,
     isOtherRunActive: !isOwner && room.isExecutionActive(),
+    staleAtMs: isOwner ? room.executionStaleAtMs() : null,
   };
 }

@@ -1,4 +1,10 @@
-import type { BoilerplateTemplate, ExecutionError, RoomState } from "@codeshare/shared";
+import type {
+  BoilerplateTemplate,
+  ExecutionError,
+  ExecutionRenewedPayload,
+  ExecutionStartedPayload,
+  RoomState,
+} from "@codeshare/shared";
 import { ExecutionErrorType, SocketEvents } from "@codeshare/shared";
 import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -40,6 +46,10 @@ const PROBLEM_CHANGED: ExecutionError = {
 const CLAIM_LOST: ExecutionError = {
   errorType: ExecutionErrorType.API_ERROR,
   message: "Execution was cancelled because another run started.",
+};
+const CLAIM_EXPIRED: ExecutionError = {
+  errorType: ExecutionErrorType.API_ERROR,
+  message: "The run expired or the problem was selected again. Run it again.",
 };
 
 const COMPILE_ERROR = {
@@ -139,6 +149,64 @@ describe("runs that lose their claim", () => {
 
     expect(await Promise.all(errors)).toEqual([PROBLEM_CHANGED, PROBLEM_CHANGED]);
     expect(judge0.submit).not.toHaveBeenCalled();
+  });
+
+  it("says the run expired when a re-select of the same problem clears its claim", async () => {
+    const judge0 = heldJudge0(COMPILE_ERROR);
+    const { f, alice, bob } = await setup(judge0);
+    const releaseBoilerplate = holdBoilerplate();
+
+    const started = waitForEvent(alice, SocketEvents.EXECUTION_STARTED);
+    alice.emit(SocketEvents.CODE_RUN);
+    await started;
+    await f.setRoom((room) => room.switchProblem(OLD_PROBLEM_ID, 1));
+    const errors = [alice, bob].map((client) =>
+      waitForEvent<ExecutionError>(client, SocketEvents.EXECUTION_ERROR),
+    );
+    releaseBoilerplate();
+
+    expect(await Promise.all(errors)).toEqual([CLAIM_EXPIRED, CLAIM_EXPIRED]);
+  });
+
+  it("tells the room when the run goes stale as it starts", async () => {
+    const judge0 = heldJudge0(COMPILE_ERROR);
+    const { f, alice, bob } = await setup(judge0);
+    const starts = [alice, bob].map((client) =>
+      waitForEvent<ExecutionStartedPayload>(client, SocketEvents.EXECUTION_STARTED),
+    );
+
+    alice.emit(SocketEvents.CODE_RUN);
+
+    const staleMs = f.room().executionStaleMs;
+    for (const started of await Promise.all(starts)) {
+      expect(started.executionType).toBe("run");
+      expect(started.executionStaleInMs).toBeGreaterThan(staleMs - 2_000);
+      expect(started.executionStaleInMs).toBeLessThanOrEqual(staleMs);
+    }
+  });
+
+  it("sends the room the new stale time after the claim renewal", async () => {
+    const judge0 = heldJudge0(COMPILE_ERROR);
+    const { f, alice, bob } = await setup(judge0);
+    const releaseBoilerplate = holdBoilerplate();
+
+    const started = waitForEvent(alice, SocketEvents.EXECUTION_STARTED);
+    alice.emit(SocketEvents.CODE_RUN);
+    await started;
+    await f.setRoom((room) => {
+      room.executionStartedAt = new Date(Date.now() - 20_000);
+    });
+    const renewals = [alice, bob].map((client) =>
+      waitForEvent<ExecutionRenewedPayload>(client, SocketEvents.EXECUTION_RENEWED),
+    );
+    releaseBoilerplate();
+
+    const staleMs = f.room().executionStaleMs;
+    for (const renewed of await Promise.all(renewals)) {
+      expect(renewed.executionStaleInMs).toBeGreaterThan(staleMs - 2_000);
+      expect(renewed.executionStaleInMs).toBeLessThanOrEqual(staleMs);
+    }
+    judge0.release();
   });
 
   it("marks a lost claim at renewal as still active and sends it to the requester only", async () => {

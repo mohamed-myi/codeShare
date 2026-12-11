@@ -1,4 +1,11 @@
-import type { BoilerplateTemplate, ExecutionResult, Problem, TestCase } from "@codeshare/shared";
+import type {
+  BoilerplateTemplate,
+  ExecutionRenewedPayload,
+  ExecutionResult,
+  ExecutionStartedPayload,
+  Problem,
+  TestCase,
+} from "@codeshare/shared";
 import { ExecutionErrorType, harnessResultSchema, SocketEvents } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server, Socket } from "socket.io";
@@ -18,6 +25,7 @@ import {
   type ClaimedExecution,
   claimExecution,
   EDITOR_RESET_PENDING,
+  executionStaleInField,
   type FinishOptions,
   finishClaim,
   renewClaim,
@@ -29,6 +37,7 @@ import { findAgent } from "../services/interviewer/agentRegistry.js";
 const MAX_STDERR_CHARS = 500;
 const EXECUTION_UNAVAILABLE = "Code execution is unavailable right now. Try again shortly.";
 const CLAIM_LOST = "Execution was cancelled because another run started.";
+const CLAIM_EXPIRED = "The run expired or the problem was selected again. Run it again.";
 const PROBLEM_CHANGED = "The problem changed during the run. Run it again.";
 const ROOM_NOT_FOUND = "Room not found.";
 
@@ -421,16 +430,29 @@ async function submitExecution(
   );
 }
 
+function lostClaimMessage(check: ClaimCheck): string {
+  if (check.problemChanged) return PROBLEM_CHANGED;
+  return check.isOtherRunActive ? CLAIM_LOST : CLAIM_EXPIRED;
+}
+
 /** A run that lost its claim sends only why it stopped, never its own output. */
 function lostClaimOutcome(check: ClaimCheck): ExecutionOutcome {
   return {
     kind: "error",
     errorType: ExecutionErrorType.API_ERROR,
-    message: check.problemChanged ? PROBLEM_CHANGED : CLAIM_LOST,
+    message: lostClaimMessage(check),
     // A newer active run unlocks the room when it ends.
     scope: check.isOtherRunActive ? "socket" : "room",
     isRunStillActive: check.isOtherRunActive,
   };
+}
+
+// Clients set their unlock timers from the start, so they need the restarted clock too.
+function announceRenewal(session: ExecutionSession, staleAtMs: number | null): void {
+  const { executionStaleInMs } = executionStaleInField(staleAtMs);
+  if (executionStaleInMs === undefined) return;
+  const renewed: ExecutionRenewedPayload = { executionStaleInMs };
+  session.io.to(session.roomCode).emit(SocketEvents.EXECUTION_RENEWED, renewed);
 }
 
 // The stale clock restarts here, so time spent queued can't expire a live claim.
@@ -455,6 +477,7 @@ async function renewClaimAtJudge0Slot(
     return errorOutcome(ExecutionErrorType.API_ERROR, EXECUTION_UNAVAILABLE);
   }
   if (check?.isOwner) {
+    announceRenewal(session, check.staleAtMs);
     return null;
   }
 
@@ -607,9 +630,11 @@ async function handleExecution(session: ExecutionSession): Promise<void> {
   }
 
   appMetrics.executionsStarted.inc();
-  session.io.to(session.roomCode).emit(SocketEvents.EXECUTION_STARTED, {
+  const started: ExecutionStartedPayload = {
     executionType: session.executionType,
-  });
+    ...executionStaleInField(claimed.staleAtMs),
+  };
+  session.io.to(session.roomCode).emit(SocketEvents.EXECUTION_STARTED, started);
 
   const progress: ExecutionProgress = { submissionReserved: false };
   const outcome = await runClaimedExecution(session, claimed, progress);

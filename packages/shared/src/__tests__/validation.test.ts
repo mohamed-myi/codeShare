@@ -269,10 +269,12 @@ describe("executionRenewedPayloadSchema", () => {
     expect(executionRenewedPayloadSchema.safeParse(payload).data).toEqual(payload);
   });
 
-  it.each([{}, { executionStaleInMs: -1 }, { executionStaleInMs: null }, null])(
-    "rejects %j",
-    (payload) => {
-      expect(executionRenewedPayloadSchema.safeParse(payload).success).toBe(false);
-    },
-  );
+  it.each([
+    {},
+    { executionStaleInMs: -1 },
+    { executionStaleInMs: null },
+    null,
+  ])("rejects %j", (payload) => {
+    expect(executionRenewedPayloadSchema.safeParse(payload).success).toBe(false);
+  });
 });
