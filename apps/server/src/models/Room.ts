@@ -15,6 +15,8 @@ import {
   type SerializedRoom,
   serializedRoomSchema,
   serializeRoom,
+  type UnknownRoomFields,
+  unknownFieldsOf,
 } from "./roomSerialization.js";
 
 export type { SerializedRoom } from "./roomSerialization.js";
@@ -108,6 +110,8 @@ export class Room {
   executionStaleMs: number;
   hintStreamStaleMs: number;
   private _yjsToken: string;
+  // Fields from a newer release, written back unchanged. Not an own key, so not room state.
+  #unknownFields: UnknownRoomFields | undefined;
   createdAt: Date;
   lastActivityAt: Date;
   gracePeriodTimers = new Map<string, NodeJS.Timeout>();
@@ -416,7 +420,7 @@ export class Room {
 
   /** Full state for the room store, internal fields included. Shares no objects with the room. */
   toJSON(): SerializedRoom {
-    return serializeRoom(this);
+    return serializeRoom(this, this.#unknownFields);
   }
 
   /** Rebuilds a room from stored state. Throws a ZodError when the input is invalid. */
@@ -432,6 +436,7 @@ export class Room {
     });
     restoreRoomState(room, data);
     room._yjsToken = data.yjsToken;
+    room.#unknownFields = unknownFieldsOf(data);
     return room;
   }
 }

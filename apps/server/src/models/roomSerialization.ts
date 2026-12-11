@@ -10,10 +10,17 @@ import { z } from "zod";
 import { instanceIdSchema } from "./connectionOwner.js";
 import type { Room } from "./Room.js";
 
+/**
+ * Version of the stored room format. Bump it only for a change old code can't read;
+ * see "Changing the room schema" in docs/architecture.md.
+ */
+export const ROOM_SCHEMA_VERSION = 1;
+
 const countSchema = z.number().int().nonnegative();
 const isoDateSchema = z.iso.datetime();
 
-const serializedUserSchema = z.object({
+// Loose: keys from a newer release are kept and written back unchanged.
+const serializedUserSchema = z.looseObject({
   id: z.string().min(1),
   displayName: z.string(),
   role: z.enum(UserRole),
@@ -24,11 +31,11 @@ const serializedUserSchema = z.object({
   disconnectedAt: countSchema.nullable().default(null),
   previousReconnectToken: z.string().min(1).nullable().default(null),
   previousTokenRotatedAt: countSchema.nullable().default(null),
-  connectedInstanceId: instanceIdSchema.nullable(),
+  connectedInstanceId: instanceIdSchema.nullable().default(null),
 });
 
 /** Stored form of a Room. Validated on read because it will come from Redis. */
-export const serializedRoomSchema = z.object({
+export const serializedRoomSchema = z.looseObject({
   version: countSchema,
   roomCode: roomCodeSchema,
   mode: z.enum(RoomMode),
@@ -45,7 +52,7 @@ export const serializedRoomSchema = z.object({
       expiresAt: isoDateSchema,
     })
     .nullable(),
-  lastHintRequestAt: z.record(z.string().min(1), countSchema),
+  lastHintRequestAt: z.record(z.string().min(1), countSchema).default({}),
   customTestCases: z.array(testcaseAddSchema),
   hintHistory: z.array(z.string()),
   submissionsUsed: countSchema,
@@ -74,13 +81,37 @@ export const serializedRoomSchema = z.object({
 
 export type SerializedRoom = z.infer<typeof serializedRoomSchema>;
 
-/** Copies room state into its stored form. Shares no objects with the room. */
-export function serializeRoom(room: Room): SerializedRoom {
+/** Fields a newer release stored that this one doesn't know, by room and by user id. */
+export interface UnknownRoomFields {
+  room: Record<string, unknown>;
+  usersById: ReadonlyMap<string, Record<string, unknown>>;
+}
+
+const KNOWN_ROOM_KEYS: ReadonlySet<string> = new Set(Object.keys(serializedRoomSchema.shape));
+const KNOWN_USER_KEYS: ReadonlySet<string> = new Set(Object.keys(serializedUserSchema.shape));
+const NO_UNKNOWN_FIELDS: UnknownRoomFields = { room: {}, usersById: new Map() };
+
+export function unknownFieldsOf(data: SerializedRoom): UnknownRoomFields {
   return {
+    room: keysOutside(data, KNOWN_ROOM_KEYS),
+    usersById: new Map(data.users.map((user) => [user.id, keysOutside(user, KNOWN_USER_KEYS)])),
+  };
+}
+
+/** Copies room state into its stored form, with unknown fields put back. Shares no objects. */
+export function serializeRoom(
+  room: Room,
+  unknown: UnknownRoomFields = NO_UNKNOWN_FIELDS,
+): SerializedRoom {
+  return {
+    ...structuredClone(unknown.room),
     version: room.version,
     roomCode: room.roomCode,
     mode: room.mode,
-    users: room.users.map((user) => ({ ...user })),
+    users: room.users.map((user) => ({
+      ...structuredClone(unknown.usersById.get(user.id) ?? {}),
+      ...user,
+    })),
     problemId: room.problemId,
     language: room.language,
     hintsUsed: room.hintsUsed,
@@ -117,7 +148,7 @@ export function serializeRoom(room: Room): SerializedRoom {
 /** Writes validated stored state onto a room built from the same data. */
 export function restoreRoomState(room: Room, data: SerializedRoom): void {
   room.version = data.version;
-  room.users = data.users;
+  room.users = data.users.map((user) => keysWithin(user, KNOWN_USER_KEYS));
   room.problemId = data.problemId;
   room.language = data.language;
   room.hintsUsed = data.hintsUsed;
@@ -145,4 +176,13 @@ export function restoreRoomState(room: Room, data: SerializedRoom): void {
 
 function toDate(value: string | null): Date | null {
   return value === null ? null : new Date(value);
+}
+
+function keysOutside(value: Record<string, unknown>, known: ReadonlySet<string>) {
+  return Object.fromEntries(Object.entries(value).filter(([key]) => !known.has(key)));
+}
+
+// Unknown keys stay off live objects, so they can't reach client payloads.
+function keysWithin<T extends Record<string, unknown>>(value: T, known: ReadonlySet<string>): T {
+  return Object.fromEntries(Object.entries(value).filter(([key]) => known.has(key))) as T;
 }
