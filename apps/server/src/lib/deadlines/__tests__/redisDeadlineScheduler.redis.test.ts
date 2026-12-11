@@ -123,6 +123,24 @@ describeWithRedis("RedisDeadlineScheduler", (redis) => {
       await waitForValue(pending, 0);
     });
 
+    // Disconnects during shutdown schedule their grace deadlines after the stop.
+    it("stores a deadline scheduled after stop, and another instance fires it", async () => {
+      const stopped = await instance();
+      const stoppedHandler = vi.fn<DeadlineHandler>(async () => undefined);
+      stopped.start(stoppedHandler);
+      await stopped.stop();
+
+      await stopped.schedule(dueNow("user-1"));
+      expect(await pending()).toBe(1);
+      const recorder = recordDeadlines();
+      const survivor = await instance();
+      survivor.start(recorder.handler);
+
+      await recorder.waitForCalls("user-1");
+      await waitForValue(pending, 0);
+      expect(stoppedHandler).not.toHaveBeenCalled();
+    });
+
     it("keeps a deadline re-scheduled to later while its handler runs", async () => {
       const scheduler = await instance({ visibilityTimeoutMs: 5_000 });
       const gate = deferred();
