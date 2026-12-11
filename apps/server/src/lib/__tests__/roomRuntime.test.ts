@@ -32,6 +32,13 @@ describe("createRoomRuntime", () => {
     vi.useRealTimers();
   });
 
+  it("runs as a single bound instance with no heartbeat in memory mode", async () => {
+    expect(runtime.heartbeat).toBeUndefined();
+    expect(runtime.instance.id).toBe(INSTANCE_ID);
+    expect(runtime.instance.isBeating()).toBe(true);
+    await expect(runtime.instance.liveness("another-instance")).resolves.toBe("unknown");
+  });
+
   it("uses the configured room cap", async () => {
     await runtime.store.create("collaboration");
     await runtime.store.create("collaboration");

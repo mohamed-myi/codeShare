@@ -17,6 +17,7 @@ import type { RedisClients } from "./lib/redis/clients.js";
 import { attachRedisAdapter } from "./lib/redis/socketIoAdapter.js";
 import type { RoomDestroySource } from "./lib/roomClosures.js";
 import type { RoomTimers } from "./lib/roomTimers.js";
+import type { InstanceIdentity } from "./models/connectionOwner.js";
 import type { RoomStore } from "./models/RoomStore.js";
 import type { AccessService } from "./services/AccessService.js";
 import { createScraperService } from "./services/ScraperService.js";
@@ -43,6 +44,7 @@ export interface ServerRuntimeDeps {
   /** Not started yet. Started with the room deadline handlers. */
   deadlines: DeadlineScheduler;
   roomTimers: RoomTimers;
+  instance: InstanceIdentity;
   /** Destroyed rooms; each one closes its sockets and frees its doc here. */
   onRoomDestroy: RoomDestroySource;
   ipRateLimiter?: RateLimitConsumer;
@@ -124,6 +126,7 @@ export async function setupUpgradeRouting(
     roomDocs: docs,
     roomTimers: runtimeDeps.roomTimers,
     onRoomDestroy: runtimeDeps.onRoomDestroy,
+    instance: runtimeDeps.instance,
     judge0Client,
     dailyLimit: config.JUDGE0_DAILY_LIMIT,
     groqClient,

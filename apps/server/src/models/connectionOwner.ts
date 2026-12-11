@@ -13,6 +13,20 @@ export interface ConnectionOwner {
 /** What a heartbeat read says about an instance. "unknown" when the reader can't trust it. */
 export type InstanceLiveness = "alive" | "dead" | "unknown";
 
+/** This process, as the room code sees it. */
+export interface InstanceIdentity {
+  readonly id: string;
+  /** False until this instance's heartbeat lands; users seated meanwhile stay unbound. */
+  isBeating(): boolean;
+  /** Liveness of another instance, from its heartbeat key. */
+  liveness(instanceId: string): Promise<InstanceLiveness>;
+}
+
+/** A server with no peers: always bound, and no other instance to judge. */
+export function soloInstance(id: string): InstanceIdentity {
+  return { id, isBeating: () => true, liveness: async () => "unknown" };
+}
+
 export interface StalenessCheck {
   /** Instance making the check. It knows its own sockets, so its users are never stale. */
   selfInstanceId: string;

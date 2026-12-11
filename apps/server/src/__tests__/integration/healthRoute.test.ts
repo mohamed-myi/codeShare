@@ -157,6 +157,21 @@ describe("GET /api/health (extended)", () => {
     expect(body.reliabilityStore).toEqual({ available: true, kind: "redis" });
   });
 
+  it("returns 503 ready until this instance's heartbeat lands, then 200", async () => {
+    mockPool.query.mockResolvedValue({});
+    let isBeating = false;
+    app = buildApp({ getJudge0State: () => "closed", isInstanceBeating: () => isBeating });
+
+    const before = await app.inject({ method: "GET", url: "/api/ready" });
+    isBeating = true;
+    const after = await app.inject({ method: "GET", url: "/api/ready" });
+    const health = await app.inject({ method: "GET", url: "/api/health" });
+
+    expect(before.statusCode).toBe(503);
+    expect(after.statusCode).toBe(200);
+    expect(health.json<HealthResponse>().status).toBe("ok");
+  });
+
   it("returns 503 ready when shutting down", async () => {
     mockPool.query.mockResolvedValueOnce({});
     app = buildApp({

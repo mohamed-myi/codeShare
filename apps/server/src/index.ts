@@ -85,6 +85,13 @@ const instanceId = randomUUID();
 const rooms = createRoomRuntime({ config, logger, bus: roomBus, instanceId, redis: redisClients });
 const roomStore = rooms.store;
 await rooms.closures.listen();
+// Peers judge this instance by its heartbeat, so it beats before any socket arrives.
+if (rooms.heartbeat && !(await rooms.heartbeat.start())) {
+  logger.warn(
+    { event: "instance_heartbeat_not_ready" },
+    "First heartbeat failed; not ready until a beat lands",
+  );
+}
 // Started by setupSocketIO with a handler for every deadline kind. Its kind must match the room
 // store below, which is still memory: the store switch passes config.STATE_STORE here.
 const deadlineScheduler = createDeadlineScheduler(
@@ -205,6 +212,7 @@ await app.register(healthRoutes, {
     getOperationLimiterSnapshots: () =>
       Object.values(operationLimiters).map((limiter) => limiter.snapshot()),
     isShuttingDown: () => shutdownState?.isShuttingDown() ?? false,
+    isInstanceBeating: () => rooms.instance.isBeating(),
   },
 });
 await app.register(statusRoutes, {
@@ -250,6 +258,7 @@ resources = await setupUpgradeRouting(httpServer, config, logger, accessService,
   roomStore,
   deadlines: deadlineScheduler,
   roomTimers: rooms.timers,
+  instance: rooms.instance,
   onRoomDestroy: rooms.closures.onRoomDestroy,
   ipRateLimiter,
   operationLimiters,
@@ -275,6 +284,7 @@ shutdownState = createGracefulShutdown({
   stopDeadlines: () => deadlineScheduler.stop(),
   closeReliabilityStore: () => reliabilityStore.close(),
   closeRedis: async () => {
+    await rooms.heartbeat?.close();
     await rooms.closures.close();
     await roomBus.close();
     await redisClients?.close();

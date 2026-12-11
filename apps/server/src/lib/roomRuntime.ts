@@ -1,11 +1,14 @@
 import type { Logger } from "pino";
+import { type InstanceIdentity, soloInstance } from "../models/connectionOwner.js";
 import {
+  createInstanceHeartbeat,
   createRoomStore,
   type RoomStoreConfig,
   type RoomStoreRedis,
 } from "../models/createRoomStore.js";
 import { observeRoomStore } from "../models/observedRoomStore.js";
 import type { ManagedRoomStore } from "../models/RoomStore.js";
+import type { InstanceHeartbeat } from "../models/redisRoomStore/instanceHeartbeat.js";
 import { destroyAgent } from "../services/interviewer/agentRegistry.js";
 import { appMetrics } from "./metrics/appMetrics.js";
 import type { RoomBus } from "./roomBus.js";
@@ -27,10 +30,18 @@ export interface RoomRuntime {
   store: ManagedRoomStore;
   closures: RoomClosures;
   timers: RoomTimers;
+  instance: InstanceIdentity;
+  /** Started before sockets are accepted. Undefined in memory mode, which has 1 instance. */
+  heartbeat: InstanceHeartbeat | undefined;
 }
 
 export function createRoomRuntime(options: RoomRuntimeOptions): RoomRuntime {
   const { logger, bus, instanceId } = options;
+  const heartbeat = createInstanceHeartbeat(options.config, {
+    logger,
+    redis: options.redis,
+    instanceId,
+  });
   const closures = new RoomClosures({ bus, instanceId, logger });
   const timers = new RoomTimers();
   closures.onRoomDestroy((roomCode) => timers.clearRoom(roomCode));
@@ -47,7 +58,16 @@ export function createRoomRuntime(options: RoomRuntimeOptions): RoomRuntime {
       },
     },
   );
-  return { store, closures, timers };
+  const instance = heartbeat ? heartbeatInstance(heartbeat) : soloInstance(instanceId);
+  return { store, closures, timers, instance, heartbeat };
+}
+
+function heartbeatInstance(heartbeat: InstanceHeartbeat): InstanceIdentity {
+  return {
+    id: heartbeat.instanceId,
+    isBeating: () => heartbeat.isBeating(),
+    liveness: (instanceId) => heartbeat.isInstanceAlive(instanceId),
+  };
 }
 
 /** Destroys every room in the store. For memory-mode shutdown and the test reset route. */

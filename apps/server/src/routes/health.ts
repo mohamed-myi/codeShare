@@ -21,6 +21,8 @@ export interface HealthRouteDeps {
   getSocketCount?: () => number | undefined;
   getOperationLimiterSnapshots?: () => OperationLimiterSnapshot[];
   isShuttingDown?: () => boolean;
+  // With a shared room store, false until this instance's heartbeat lands.
+  isInstanceBeating?: () => boolean;
 }
 
 function toDependencyHealth(circuitState: CircuitState | undefined): DependencyHealth | undefined {
@@ -121,7 +123,9 @@ export async function healthRoutes(
   app.get("/api/ready", async (request, reply) => {
     const response = await buildHealthResponse();
     appendMemoryMetrics(request, response);
-    return reply.status(response.status === "ok" ? 200 : 503).send(response);
+    // Users seated before the first beat can't be repaired by peers, so take no traffic yet.
+    const isBeating = deps?.isInstanceBeating?.() ?? true;
+    return reply.status(response.status === "ok" && isBeating ? 200 : 503).send(response);
   });
 
   app.get("/api/health", async (request): Promise<HealthResponse> => {

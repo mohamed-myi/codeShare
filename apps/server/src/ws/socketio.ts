@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   boilerplateRepository,
   hintRepository,
@@ -27,6 +28,7 @@ import type { RoomDestroySource } from "../lib/roomClosures.js";
 import { normalizeRoomCode } from "../lib/roomCode.js";
 import { RoomTimers } from "../lib/roomTimers.js";
 import { createAuthMiddleware } from "../middleware/authMiddleware.js";
+import { type InstanceIdentity, soloInstance } from "../models/connectionOwner.js";
 import { MemoryRoomStore } from "../models/MemoryRoomStore.js";
 import type { RoomStore } from "../models/RoomStore.js";
 import type { AccessService } from "../services/AccessService.js";
@@ -57,6 +59,8 @@ export interface SocketIODeps {
   roomTimers?: RoomTimers;
   /** Room destroys this instance sees. Each one cancels the room's deadlines. */
   onRoomDestroy?: RoomDestroySource;
+  // Defaults to a server with no peers.
+  instance?: InstanceIdentity;
   judge0Client?: Judge0Client;
   dailyLimit?: number;
   groqClient?: {
@@ -123,6 +127,7 @@ interface SocketIOConfig {
   roomStore: RoomStore;
   deadlines: DeadlineScheduler;
   roomTimers: RoomTimers;
+  instance: InstanceIdentity;
   ipRateLimiter: RateLimitConsumer;
   wsConnectionsPerMinute: number;
   joinAttemptsPerHour: number;
@@ -201,6 +206,7 @@ function resolveSocketIOConfig(logger: Logger, deps?: SocketIODeps): SocketIOCon
     roomStore: deps?.roomStore ?? new MemoryRoomStore(),
     deadlines: deps?.deadlines ?? new MemoryDeadlineScheduler({ logger }),
     roomTimers: deps?.roomTimers ?? new RoomTimers(),
+    instance: deps?.instance ?? soloInstance(randomUUID()),
     ipRateLimiter: deps?.ipRateLimiter ?? new IpRateLimiter(),
     wsConnectionsPerMinute: deps?.rateLimits?.wsConnectionsPerMinute ?? 20,
     joinAttemptsPerHour: deps?.rateLimits?.joinAttemptsPerHour ?? 30,
@@ -418,6 +424,7 @@ function registerSocketHandlers(
     joinAttemptsPerHour: config.joinAttemptsPerHour,
     deadlines: config.deadlines,
     timers: config.roomTimers,
+    instance: config.instance,
   });
 
   if (deps?.roomDocs) {
