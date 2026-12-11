@@ -1,0 +1,90 @@
+import type { Logger } from "pino";
+import type { Config } from "../config.js";
+import type { RedisCommandClient } from "../lib/reliabilityStore.js";
+import { MemoryRoomStore } from "./MemoryRoomStore.js";
+import { RedisRoomStore } from "./RedisRoomStore.js";
+import { type RoomOptions, STALE_LOCK_MARGIN_MS } from "./Room.js";
+import { InstanceHeartbeat } from "./redisRoomStore/instanceHeartbeat.js";
+
+export type RoomStoreConfig = Pick<
+  Config,
+  | "STATE_STORE"
+  | "REDIS_KEY_PREFIX"
+  | "MAX_ACTIVE_ROOMS"
+  | "ROOM_IDLE_TTL_MS"
+  | "ROOM_SWEEP_INTERVAL_MS"
+  | "ROOM_GRACE_PERIOD_MS"
+  | "ROOM_MAX_SUBMISSIONS"
+  | "ROOM_MAX_IMPORTS"
+  | "ROOM_MAX_CUSTOM_TEST_CASES"
+  | "JUDGE0_REQUEST_TIMEOUT_MS"
+  | "GROQ_REQUEST_TIMEOUT_MS"
+>;
+
+/** The part of RedisClients the room store uses. */
+export interface RoomStoreRedis {
+  command: RedisCommandClient;
+  commandTimeoutMs: number;
+}
+
+export interface RoomStoreDeps {
+  logger: Logger;
+  /** Required for STATE_STORE=redis. */
+  redis?: RoomStoreRedis;
+}
+
+/** Room limits from config; the same values server.ts gives roomManager.configureDefaults. */
+export function roomOptionsFromConfig(config: RoomStoreConfig): RoomOptions {
+  return {
+    submissionLimit: config.ROOM_MAX_SUBMISSIONS,
+    importLimit: config.ROOM_MAX_IMPORTS,
+    customTestCaseLimit: config.ROOM_MAX_CUSTOM_TEST_CASES,
+    gracePeriodMs: config.ROOM_GRACE_PERIOD_MS,
+    executionStaleMs: config.JUDGE0_REQUEST_TIMEOUT_MS + STALE_LOCK_MARGIN_MS,
+    hintStreamStaleMs: config.GROQ_REQUEST_TIMEOUT_MS + STALE_LOCK_MARGIN_MS,
+  };
+}
+
+/** Room key TTL: twice the idle limit plus a sweep, so it only removes rooms no sweep reached. */
+export function roomKeyTtlMs(config: RoomStoreConfig): number {
+  return 2 * config.ROOM_IDLE_TTL_MS + config.ROOM_SWEEP_INTERVAL_MS;
+}
+
+/** The store for STATE_STORE. Memory hands out live rooms, as the handlers expect today. */
+export function createRoomStore(
+  config: RoomStoreConfig,
+  deps: RoomStoreDeps,
+): MemoryRoomStore | RedisRoomStore {
+  if (config.STATE_STORE === "memory") return new MemoryRoomStore();
+  const redis = requireRedis(deps);
+  return new RedisRoomStore({
+    client: redis.command,
+    commandTimeoutMs: redis.commandTimeoutMs,
+    keyPrefix: config.REDIS_KEY_PREFIX,
+    logger: deps.logger,
+    maxRooms: config.MAX_ACTIVE_ROOMS,
+    roomTtlMs: roomKeyTtlMs(config),
+    roomOptions: roomOptionsFromConfig(config),
+  });
+}
+
+/** The heartbeat for this process; undefined for STATE_STORE=memory, which has 1 instance. */
+export function createInstanceHeartbeat(
+  config: RoomStoreConfig,
+  deps: RoomStoreDeps & { instanceId: string },
+): InstanceHeartbeat | undefined {
+  if (config.STATE_STORE === "memory") return undefined;
+  const redis = requireRedis(deps);
+  return new InstanceHeartbeat({
+    client: redis.command,
+    commandTimeoutMs: redis.commandTimeoutMs,
+    keyPrefix: config.REDIS_KEY_PREFIX,
+    instanceId: deps.instanceId,
+    logger: deps.logger,
+  });
+}
+
+function requireRedis(deps: RoomStoreDeps): RoomStoreRedis {
+  if (!deps.redis) throw new Error("STATE_STORE=redis needs connected Redis clients");
+  return deps.redis;
+}
