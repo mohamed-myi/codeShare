@@ -1,5 +1,6 @@
-import { SocketEvents } from "@codeshare/shared";
+import { SocketEvents, type UserLeftPayload } from "@codeshare/shared";
 import { handlerLogContext } from "../lib/handlerContext.js";
+import { type Committed, committed, emitVersioned } from "../lib/stateVersion.js";
 import { markDisconnected, type ReleasedUser } from "../models/roomLifecycle.js";
 import { cancelDeadline } from "./deadlineContext.js";
 import { type GraceExpiry, graceKey, scheduleGraceExpiry } from "./graceExpiry.js";
@@ -84,19 +85,27 @@ function retryGraceArming(context: RoomHandlerContext, arming: GraceArming, err:
 }
 
 async function releaseSocket(context: RoomHandlerContext, release: SocketRelease): Promise<void> {
-  let left: ReleasedUser | null | undefined;
+  let released: Committed<ReleasedUser | null> | undefined;
   try {
     // A retry is safe: once committed, the mutator finds no connected user on this socket.
-    left = await context.store.update(release.roomCode, (room) => markDisconnected(room, release));
+    released = await context.store.update(
+      release.roomCode,
+      committed((room) => markDisconnected(room, release)),
+    );
   } catch (err) {
     retryRelease(context, release, err);
     return;
   }
-  if (!left) {
+  const left = released?.value;
+  if (!released || !left) {
     return;
   }
 
-  context.socket.to(release.roomCode).emit(SocketEvents.USER_LEFT, { userId: left.userId });
+  const payload: UserLeftPayload = { userId: left.userId };
+  emitVersioned(context.socket.to(release.roomCode), SocketEvents.USER_LEFT, {
+    ...payload,
+    stateVersion: released.stateVersion,
+  });
   context.logger.info(
     {
       event: "room_user_disconnected",

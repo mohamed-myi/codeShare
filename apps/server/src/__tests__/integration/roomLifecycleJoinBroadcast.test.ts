@@ -1,4 +1,4 @@
-import type { RoomState, UserJoinedPayload } from "@codeshare/shared";
+import type { RoomState, UserJoinedPayload, UserLeftPayload } from "@codeshare/shared";
 import { SocketEvents } from "@codeshare/shared";
 import type { Server } from "socket.io";
 import type { Socket as ClientSocket } from "socket.io-client";
@@ -164,5 +164,67 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle join broadcasts: $name",
     expect(hooks.failNextGet).toBe(false);
     expect((await sync).users.map((user) => user.id)).toEqual([aliceJoined.userId]);
     expect(aliceJoined.yjsToken).toBe((await store.get(roomCode))?.yjsToken);
+  });
+
+  it("sends the joiner the store version of the state its sync was read from", async () => {
+    const { roomCode, connect } = await setup();
+    const alice = await connect();
+    const sync = waitForEvent<RoomState>(alice, SocketEvents.ROOM_SYNC);
+    // Another instance changes the room right after the seat commits.
+    hooks.after = (code) =>
+      store
+        .update(code, (room) => {
+          room.hintsUsed += 1;
+        })
+        .then(() => undefined);
+
+    const aliceJoined = await join(alice, "Alice");
+
+    expect((await sync).stateVersion).toBe(2);
+    expect(aliceJoined.stateVersion).toBe(2);
+    expect((await store.get(roomCode))?.version).toBe(2);
+  });
+
+  it("tells the room about a join with the version of the join's state", async () => {
+    const { roomCode, connect } = await setup();
+    const alice = await connect();
+    await join(alice, "Alice");
+    const presence = waitForEvent<UserJoinedPayload>(alice, SocketEvents.USER_JOINED);
+
+    await join(await connect(), "Bob");
+
+    expect((await presence).stateVersion).toBe((await store.get(roomCode))?.version);
+    expect((await presence).stateVersion).toBe(2);
+  });
+
+  it("tells the room about a disconnect with the version of its commit", async () => {
+    const { roomCode, connect } = await setup();
+    const alice = await connect();
+    await join(alice, "Alice");
+    const bob = await connect();
+    await join(bob, "Bob");
+    const left = waitForEvent<UserLeftPayload>(alice, SocketEvents.USER_LEFT);
+
+    bob.disconnect();
+
+    // The hint handler's disconnect update may commit first.
+    const version = (await left).stateVersion ?? 0;
+    expect(version).toBeGreaterThan(2);
+    await vi.waitFor(async () => expect((await store.get(roomCode))?.version).toBe(4));
+    expect(version).toBeLessThanOrEqual(4);
+  });
+
+  it("sends the committed seat's version when the read after the Socket.io join fails", async () => {
+    const { roomCode, connect } = await setup();
+    const alice = await connect();
+    const sync = waitForEvent<RoomState>(alice, SocketEvents.ROOM_SYNC);
+    hooks.after = async () => {
+      hooks.failNextGet = true;
+    };
+
+    await join(alice, "Alice");
+
+    expect((await sync).stateVersion).toBe(1);
+    expect((await store.get(roomCode))?.version).toBe(1);
   });
 });

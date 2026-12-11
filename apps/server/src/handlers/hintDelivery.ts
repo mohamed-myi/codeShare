@@ -1,5 +1,6 @@
 import type { Hint } from "@codeshare/shared";
 import type { EmissionScope } from "../lib/errorEmitter.js";
+import { committed } from "../lib/stateVersion.js";
 import type { HintTarget } from "../models/hintRequests.js";
 import {
   blockRejection,
@@ -35,7 +36,7 @@ export async function deliverHint(ctx: HintContext, delivery: HintDelivery): Pro
     }
     await runLLMHintOperation(ctx, () => claimAndStreamLLMHint(ctx, prepared));
   } catch (err) {
-    reportHintDeliveryError(ctx, err, delivery.scope);
+    reportHintDeliveryError(ctx, { err, scope: delivery.scope, stateVersion: undefined });
   }
 }
 
@@ -45,22 +46,28 @@ async function deliverStoredHint(
   options: { delivery: HintDelivery; hint: Hint },
 ): Promise<void> {
   const { delivery, hint } = options;
-  const recorded = await ctx.deps.store.update(ctx.roomCode, (room) => {
-    const result = room.recordStoredHint({ ...delivery.target, hintText: hint.hintText });
-    return result.ok ? { ok: true as const, hintsRemaining: room.hintsRemaining() } : result;
-  });
-  if (!recorded) {
+  const recording = await ctx.deps.store.update(
+    ctx.roomCode,
+    committed((room) => {
+      const result = room.recordStoredHint({ ...delivery.target, hintText: hint.hintText });
+      return result.ok ? { ok: true as const, hintsRemaining: room.hintsRemaining() } : result;
+    }),
+  );
+  if (!recording) {
     rejectRoomGone(ctx, delivery.scope);
     return;
   }
+  const { value: recorded, stateVersion } = recording;
   if (!recorded.ok) {
-    rejectHint(ctx, blockRejection(recorded.reason), delivery.scope);
+    rejectHint(ctx, { ...blockRejection(recorded.reason), stateVersion }, delivery.scope);
     return;
   }
   emitHintDelivered(ctx, {
     fullHint: hint.hintText,
     hintsRemaining: recorded.hintsRemaining,
     source: "stored",
+    stateVersion,
+    problemId: delivery.target.problemId,
   });
 }
 

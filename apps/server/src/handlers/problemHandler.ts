@@ -1,4 +1,4 @@
-import type { ProblemDetail, ProblemLoadedPayload } from "@codeshare/shared";
+import type { ImportStatusPayload, ProblemDetail, ProblemLoadedPayload } from "@codeshare/shared";
 import {
   HINT_LIMIT_BY_DIFFICULTY,
   problemImportSchema,
@@ -16,6 +16,7 @@ import { getClientIp } from "../lib/ipUtils.js";
 import { isOperationLimitExceededError, type OperationLimiter } from "../lib/operationLimiter.js";
 import { globalCounters } from "../lib/rateLimitCounters.js";
 import { createStoreHandlerSession, type StoreHandlerSession } from "../lib/sessionFactory.js";
+import { type Committed, committed, emitVersioned } from "../lib/stateVersion.js";
 import { validatePayloadOrReject } from "../lib/validation.js";
 import type { Room } from "../models/Room.js";
 import type { RoomStore } from "../models/RoomStore.js";
@@ -73,8 +74,8 @@ interface ImportProgress {
 }
 
 type SwitchResult =
-  | { status: "switched" }
-  | { status: "rejected"; reason: string }
+  | { status: "switched"; stateVersion: number }
+  | { status: "rejected"; reason: string; stateVersion: number }
   | { status: "room_gone" };
 
 interface ImportedProblem {
@@ -125,14 +126,15 @@ function emitProblemLoadError(socket: Socket, message: string): void {
 
 function emitImportStatusToSender(
   socket: Socket,
-  payload: { status: "failed"; message: string; retryAfterSeconds?: number },
+  payload: { status: "failed"; message: string; retryAfterSeconds?: number; stateVersion?: number },
 ): void {
   socket.emit(SocketEvents.PROBLEM_IMPORT_STATUS, payload);
 }
 
+// The version is required so a status sent after a commit can't leave it out by mistake.
 function emitImportStatusToRoom(
   session: ProblemSession,
-  payload: { status: "scraping" | "saved" | "failed"; message?: string },
+  payload: ImportStatusPayload & { stateVersion: number | undefined },
 ): void {
   session.io.to(session.roomCode).emit(SocketEvents.PROBLEM_IMPORT_STATUS, payload);
 }
@@ -198,8 +200,9 @@ async function loadProblemIntoRoom(
   session: ProblemSession,
   detail: ProblemDetail,
 ): Promise<SwitchResult> {
-  const check = await session.updateRoom((room) => switchProblem(room, detail));
-  if (!check) {
+  const switched = await session.updateRoom(committed((room) => switchProblem(room, detail)));
+  const check = switched?.value;
+  if (!switched || !check) {
     return { status: "room_gone" };
   }
   if (!check.allowed) {
@@ -209,7 +212,7 @@ async function loadProblemIntoRoom(
       problem_id: detail.id,
       reason: check.reason,
     });
-    return { status: "rejected", reason: check.reason };
+    return { status: "rejected", reason: check.reason, stateVersion: switched.stateVersion };
   }
   if (check.clearedRequestId) {
     void cancelDeadline(
@@ -228,13 +231,16 @@ async function loadProblemIntoRoom(
     boilerplate: boilerplateText,
     parameterNames: detail.boilerplate?.parameterNames ?? [],
   };
-  session.io.to(session.roomCode).emit(SocketEvents.PROBLEM_LOADED, payload);
+  emitVersioned(session.io.to(session.roomCode), SocketEvents.PROBLEM_LOADED, {
+    ...payload,
+    stateVersion: switched.stateVersion,
+  });
   if (!isEditorReset) {
     await markEditorResetPending(session, detail.id);
   } else if (check.wasEditorResetPending) {
     await broadcastRoomState(session);
   }
-  return { status: "switched" };
+  return { status: "switched", stateVersion: switched.stateVersion };
 }
 
 async function handleProblemSelect(session: ProblemSession, data: unknown): Promise<void> {
@@ -421,41 +427,50 @@ async function isDailyImportAllowed(session: ProblemSession): Promise<boolean> {
   return false;
 }
 
-/** Takes a room import slot before any quota or scrape. The switch mutator checks again. */
-async function reserveImportSlot(session: ProblemSession): Promise<boolean> {
-  let check: SlotCheck | undefined;
+/**
+ * Takes a room import slot before any quota or scrape. The switch mutator checks again.
+ * Returns the version of the commit that took it, or null when none was taken.
+ */
+async function reserveImportSlot(session: ProblemSession): Promise<number | null> {
+  let reserved: Committed<SlotCheck> | undefined;
   try {
-    check = await session.updateRoom(takeImportSlot);
+    reserved = await session.updateRoom(committed(takeImportSlot));
   } catch (err) {
     session.logger.error(
       { event: "import_slot_failed", err, ...handlerLogContext(session.roomCode, session.socket) },
       "Failed to reserve a room import slot",
     );
     emitImportStatusToSender(session.socket, { status: "failed", message: IMPORT_UNAVAILABLE });
-    return false;
+    return null;
   }
-  if (!check) {
+  if (!reserved) {
     emitImportStatusToSender(session.socket, { status: "failed", message: ROOM_NOT_FOUND });
-    return false;
+    return null;
   }
+  const check = reserved.value;
   if (check.allowed) {
-    return true;
+    return reserved.stateVersion;
   }
   logProblemImportRejection(session, { reason: check.reason, message: check.message });
-  emitImportStatusToSender(session.socket, { status: "failed", message: check.message });
-  return false;
+  emitImportStatusToSender(session.socket, {
+    status: "failed",
+    message: check.message,
+    stateVersion: reserved.stateVersion,
+  });
+  return null;
 }
 
-/** Gives back the room slot only when no outside work started. */
+/** Gives back the room slot only when no outside work started. Returns the release's version. */
 async function releaseUnusedImportSlot(
   session: ProblemSession,
   progress: ImportProgress,
-): Promise<void> {
+): Promise<number | undefined> {
   if (progress.scrapeStarted) {
-    return;
+    return undefined;
   }
   try {
-    await session.updateRoom(returnImportSlot);
+    const released = await session.updateRoom(committed(returnImportSlot));
+    return released?.stateVersion;
   } catch (err) {
     session.logger.error(
       {
@@ -465,6 +480,7 @@ async function releaseUnusedImportSlot(
       },
       "Failed to give back a room import slot",
     );
+    return undefined;
   }
 }
 
@@ -542,7 +558,11 @@ function rejectImportedSwitch(
     emitImportStatusToSender(session.socket, { status: "failed", message: ROOM_NOT_FOUND });
     return;
   }
-  emitImportStatusToRoom(session, { status: "failed", message: switched.reason });
+  emitImportStatusToRoom(session, {
+    status: "failed",
+    message: switched.reason,
+    stateVersion: switched.stateVersion,
+  });
 }
 
 async function switchToImport(
@@ -564,6 +584,7 @@ async function switchToImport(
     emitImportStatusToRoom(session, {
       status: "failed",
       message: "Failed to load the imported problem. Please try again.",
+      stateVersion: undefined,
     });
     return null;
   }
@@ -587,7 +608,7 @@ async function loadImportedProblem(
     rejectImportedSwitch(session, switched);
     return;
   }
-  emitImportStatusToRoom(session, { status: "saved" });
+  emitImportStatusToRoom(session, { status: "saved", stateVersion: switched.stateVersion });
 
   session.logger.info(
     {
@@ -603,7 +624,11 @@ async function loadImportedProblem(
   startBackgroundTestCaseGeneration(session, detail);
 }
 
-function handleImportError(session: ProblemSession, err: unknown): void {
+function handleImportError(
+  session: ProblemSession,
+  err: unknown,
+  stateVersion: number | undefined,
+): void {
   if (isOperationLimitExceededError(err)) {
     logProblemImportRejection(session, {
       reason: "server_capacity_reached",
@@ -619,6 +644,7 @@ function handleImportError(session: ProblemSession, err: unknown): void {
       status: "failed",
       message: `Import service is busy. Try again in ${err.retryAfterSeconds}s.`,
       retryAfterSeconds: err.retryAfterSeconds,
+      stateVersion,
     });
     return;
   }
@@ -635,16 +661,18 @@ function handleImportError(session: ProblemSession, err: unknown): void {
   emitImportStatusToRoom(session, {
     status: "failed",
     message: err instanceof Error ? err.message : "Failed to import problem.",
+    stateVersion,
   });
 }
 
 async function handleProblemImport(session: ProblemSession, data: unknown): Promise<void> {
   const parsed = await validateProblemImport(session, data);
-  if (!parsed || !(await reserveImportSlot(session))) {
+  const slotVersion = parsed ? await reserveImportSlot(session) : null;
+  if (!parsed || slotVersion === null) {
     return;
   }
 
-  emitImportStatusToRoom(session, { status: "scraping" });
+  emitImportStatusToRoom(session, { status: "scraping", stateVersion: slotVersion });
 
   const importStart = Date.now();
   session.logger.info(
@@ -667,8 +695,8 @@ async function handleProblemImport(session: ProblemSession, data: unknown): Prom
     }
     await loadImportedProblem(session, imported, importStart);
   } catch (err) {
-    await releaseUnusedImportSlot(session, progress);
-    handleImportError(session, err);
+    const releasedVersion = await releaseUnusedImportSlot(session, progress);
+    handleImportError(session, err, releasedVersion);
   }
 }
 

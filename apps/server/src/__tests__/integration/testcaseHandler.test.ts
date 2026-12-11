@@ -1,4 +1,4 @@
-import type { BoilerplateTemplate, CustomTestCase } from "@codeshare/shared";
+import type { BoilerplateTemplate, TestCaseAddedPayload } from "@codeshare/shared";
 import { SocketEvents } from "@codeshare/shared";
 import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -100,11 +100,8 @@ describe("Testcase handler", () => {
       await joinUser(bob, "Bob");
       await userJoinedPromise2;
 
-      const aliceAdded = waitForEvent<{ testCase: CustomTestCase }>(
-        alice,
-        SocketEvents.TESTCASE_ADDED,
-      );
-      const bobAdded = waitForEvent<{ testCase: CustomTestCase }>(bob, SocketEvents.TESTCASE_ADDED);
+      const aliceAdded = waitForEvent<TestCaseAddedPayload>(alice, SocketEvents.TESTCASE_ADDED);
+      const bobAdded = waitForEvent<TestCaseAddedPayload>(bob, SocketEvents.TESTCASE_ADDED);
 
       alice.emit(SocketEvents.TESTCASE_ADD, {
         input: { nums: [1, 2], target: 3 },
@@ -117,6 +114,7 @@ describe("Testcase handler", () => {
       expect(alicePayload.testCase.expectedOutput).toEqual([0, 1]);
       expect(bobPayload.testCase).toEqual(alicePayload.testCase);
       expect((await room.read()).customTestCases).toHaveLength(1);
+      expect(bobPayload.stateVersion).toBe((await room.read()).version);
     });
   });
 

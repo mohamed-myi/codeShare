@@ -109,8 +109,8 @@ export class RedisRoomStore implements RoomStore {
 
   async update<T>(code: string, mutate: (room: Room) => T): Promise<T | undefined> {
     return this.retryOnConflict(code, async (normalized, stored) => {
-      const value = mutate(stored.room);
       stored.room.version = stored.version + 1;
+      const value = mutate(stored.room);
       const reply = await this.redis.run(COMPARE_AND_SET_ROOM, normalized, [
         String(stored.version),
         String(stored.room.version),

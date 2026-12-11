@@ -35,16 +35,20 @@ describe("announceReleasedUsers", () => {
       logger: captureLogs().logger,
     });
 
-    await announce(ROOM, [
-      { userId: "user-1", graceEndsAtMs: 5_000, socketId: "socket-1" },
-      { userId: "user-2", graceEndsAtMs: 6_000, socketId: "socket-2" },
-    ]);
+    await announce(
+      ROOM,
+      [
+        { userId: "user-1", graceEndsAtMs: 5_000, socketId: "socket-1" },
+        { userId: "user-2", graceEndsAtMs: 6_000, socketId: "socket-2" },
+      ],
+      4,
+    );
 
     expect(to).toHaveBeenCalledWith(ROOM);
     expect(except.mock.calls).toEqual([["socket-1"], ["socket-2"]]);
     expect(emit.mock.calls).toEqual([
-      [SocketEvents.USER_LEFT, { userId: "user-1" }],
-      [SocketEvents.USER_LEFT, { userId: "user-2" }],
+      [SocketEvents.USER_LEFT, { userId: "user-1", stateVersion: 4 }],
+      [SocketEvents.USER_LEFT, { userId: "user-2", stateVersion: 4 }],
     ]);
     expect(schedule.mock.calls).toEqual([
       [{ kind: "grace_expiry", roomCode: ROOM, subject: "user-1", dueAt: 5_000 }],
@@ -57,9 +61,12 @@ describe("announceReleasedUsers", () => {
     const logs = captureLogs();
     const announce = announceReleasedUsers({ getIo: () => io, deadlines, logger: logs.logger });
 
-    await announce(ROOM, [{ userId: "user-1", graceEndsAtMs: 5_000, socketId: "socket-1" }]);
+    await announce(ROOM, [{ userId: "user-1", graceEndsAtMs: 5_000, socketId: "socket-1" }], 4);
 
-    expect(emit).toHaveBeenCalledWith(SocketEvents.USER_LEFT, { userId: "user-1" });
+    expect(emit).toHaveBeenCalledWith(SocketEvents.USER_LEFT, {
+      userId: "user-1",
+      stateVersion: 4,
+    });
     expect(logs.entries()).toContainEqual(
       expect.objectContaining({ event: "released_user_grace_failed", user_id: "user-1" }),
     );
@@ -72,7 +79,7 @@ describe("announceReleasedUsers", () => {
       logger: captureLogs().logger,
     });
 
-    await announce(ROOM, [{ userId: "user-1", graceEndsAtMs: 5_000, socketId: "socket-1" }]);
+    await announce(ROOM, [{ userId: "user-1", graceEndsAtMs: 5_000, socketId: "socket-1" }], 4);
 
     expect(deadlines.pendingCount()).toBe(1);
   });

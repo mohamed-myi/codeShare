@@ -17,23 +17,36 @@ import type {
   TestCase,
   UserJoinedPayload,
 } from "@codeshare/shared";
-import { HINT_LIMIT_BY_DIFFICULTY, SocketEvents } from "@codeshare/shared";
+import { SocketEvents } from "@codeshare/shared";
+import { withLoadedProblem, withOlderHintText, withSync } from "./roomStateApply.ts";
+import type { SyncField } from "./roomSyncFields.ts";
+
+/** A full state or problem load, without the fields a newer event already set. */
+interface OrderedApply {
+  skipped?: readonly SyncField[];
+}
 
 export type RoomAction =
   | { type: "USER_JOINED"; payload: UserJoinedPayload }
   | { type: "USER_LEFT"; payload: { userId: string } }
-  | { type: "ROOM_SYNC"; payload: RoomState }
-  | { type: "PROBLEM_LOADED"; payload: ProblemLoadedPayload }
+  | ({ type: "ROOM_SYNC"; payload: RoomState } & OrderedApply)
+  // The test cases added after the load. A switch shows only these.
+  | ({
+      type: "PROBLEM_LOADED";
+      payload: ProblemLoadedPayload;
+      customTestCases?: CustomTestCase[];
+    } & OrderedApply)
   | { type: "PROBLEM_ERROR"; payload: { message: string } }
   | { type: "EXECUTION_STARTED"; payload: ExecutionStartedPayload }
-  | { type: "EXECUTION_RESULT"; payload: ExecutionResult }
-  | { type: "EXECUTION_ERROR"; payload: ExecutionError }
+  // Stale: a newer state already set the fields it would change.
+  | { type: "EXECUTION_RESULT"; payload: ExecutionResult; isStale?: boolean }
+  | { type: "EXECUTION_ERROR"; payload: ExecutionError; isStale?: boolean }
   | { type: "EXECUTION_LOCK_EXPIRED" }
   | { type: "HINT_PENDING"; payload: HintPendingPayload }
   | { type: "HINT_CHUNK"; payload: { text: string } }
-  | { type: "HINT_DONE"; payload: HintDonePayload }
-  | { type: "HINT_DENIED" }
-  | { type: "HINT_ERROR"; payload: { message: string } }
+  | { type: "HINT_DONE"; payload: HintDonePayload; isStale?: boolean }
+  | { type: "HINT_DENIED"; isStale?: boolean }
+  | { type: "HINT_ERROR"; payload: { message: string }; isStale?: boolean }
   | { type: "IMPORT_STATUS"; payload: { status: ImportStatus; message?: string } }
   | { type: "TESTCASE_ADDED"; payload: { testCase: CustomTestCase } }
   | { type: "TESTCASE_ERROR"; payload: { message: string } }
@@ -43,7 +56,8 @@ export type RoomAction =
   | { type: "JOIN_RETRYING" }
   | { type: "JOIN_RETRY_EXHAUSTED"; payload: { reason: string } }
   | { type: "YJS_TOKEN_ROTATED" }
-  | { type: "INTERVIEWER_STATE"; payload: InterviewerStatePayload }
+  // Unversioned: a runner's state, which can't turn the interviewer on or off.
+  | { type: "INTERVIEWER_STATE"; payload: InterviewerStatePayload; isUnversioned?: boolean }
   | { type: "INTERVIEWER_MESSAGE"; payload: InterviewerMessage }
   | { type: "INTERVIEWER_ERROR"; payload: { message: string } }
   | { type: "INTERVIEWER_MARK_READ" }
@@ -55,7 +69,7 @@ export type RoomAction =
 export interface ClientRoomState
   extends Omit<
     RoomState,
-    "executionStaleInMs" | "isInterviewerSessionEnded" | "isScorecardPending"
+    "executionStaleInMs" | "isInterviewerSessionEnded" | "isScorecardPending" | "stateVersion"
   > {
   currentUserId: string | null;
   currentProblem: Problem | null;
@@ -130,39 +144,10 @@ const INTERVIEWER_REQUESTS = new Set<string>([
   SocketEvents.INTERVIEWER_END,
 ]);
 
-/** A client that joins after End gets no interviewer state, only the room sync. */
-function interviewerFromSync(
-  isSessionEnded: boolean,
-  isScorecardPending: boolean | undefined,
-): Partial<ClientRoomState> {
-  if (isSessionEnded) {
-    return { interviewerPhase: "wrapped", scorecardPending: false };
-  }
-  if (isScorecardPending) {
-    return { interviewerPhase: "wrapped", scorecardPending: true };
-  }
-  // An older server leaves the flag out.
-  return isScorecardPending === false ? { scorecardPending: false } : {};
-}
-
 export function roomReducer(state: ClientRoomState, action: RoomAction): ClientRoomState {
   switch (action.type) {
-    case "ROOM_SYNC": {
-      const {
-        executionStaleInMs: _staleInMs,
-        isInterviewerSessionEnded,
-        isScorecardPending,
-        ...sync
-      } = action.payload;
-      // Covers a HINT_DONE or HINT_ERROR missed while disconnected.
-      return {
-        ...state,
-        ...sync,
-        isHintStreaming: sync.hintStreamActive,
-        lastError: null,
-        ...interviewerFromSync(isInterviewerSessionEnded ?? false, isScorecardPending),
-      };
-    }
+    case "ROOM_SYNC":
+      return withSync(state, action.payload, action.skipped ?? []);
 
     case "USER_JOINED": {
       const newUser = {
@@ -194,26 +179,7 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       };
 
     case "PROBLEM_LOADED":
-      return {
-        ...state,
-        // A switch ends any run. The join sends the current problem again after the sync.
-        executionInProgress:
-          action.payload.problem.id === state.problemId && state.executionInProgress,
-        problemId: action.payload.problem.id,
-        currentProblem: action.payload.problem,
-        visibleTestCases: action.payload.visibleTestCases,
-        parameterNames: action.payload.parameterNames ?? [],
-        hintLimit: HINT_LIMIT_BY_DIFFICULTY[action.payload.problem.difficulty],
-        hintsUsed: 0,
-        customTestCases: [],
-        pendingHintRequest: null,
-        hintText: "",
-        isHintStreaming: false,
-        solution: null,
-        lastError: null,
-        executionResult: null,
-        importStatus: null,
-      };
+      return withLoadedProblem(state, action);
 
     case "PROBLEM_ERROR":
       return { ...state, lastError: action.payload.message };
@@ -232,6 +198,7 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       };
 
     case "HINT_ERROR":
+      if (action.isStale) return { ...state, lastError: action.payload.message };
       return {
         ...state,
         lastError: action.payload.message,
@@ -248,6 +215,7 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       };
 
     case "EXECUTION_RESULT":
+      if (action.isStale) return { ...state, executionResult: action.payload };
       return {
         ...state,
         executionInProgress: false,
@@ -256,6 +224,7 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       };
 
     case "EXECUTION_ERROR":
+      if (action.isStale) return { ...state, lastError: action.payload.message };
       return {
         ...state,
         // The newer run's own result unlocks.
@@ -270,6 +239,7 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       return { ...state, hintText: state.hintText + action.payload.text, isHintStreaming: true };
 
     case "HINT_DONE":
+      if (action.isStale) return withOlderHintText(state, action.payload);
       return {
         ...state,
         hintText: action.payload.fullHint,
@@ -279,6 +249,7 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       };
 
     case "HINT_DENIED":
+      if (action.isStale) return { ...state, lastError: "Hint request denied." };
       return {
         ...state,
         pendingHintRequest: null,
@@ -337,17 +308,20 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
     case "YJS_TOKEN_ROTATED":
       return { ...state };
 
-    case "INTERVIEWER_STATE":
+    case "INTERVIEWER_STATE": {
+      // Each turn on or off comes with a versioned room sync.
+      const enabled = action.isUnversioned ? state.interviewerEnabled : action.payload.enabled;
       return {
         ...state,
-        interviewerEnabled: action.payload.enabled,
+        interviewerEnabled: enabled,
         interviewerPhase: action.payload.phase,
         interviewerTranscript: action.payload.transcript,
         interviewerError: null,
         // Only a wrapped session has a scorecard on the way.
         scorecardPending: action.payload.phase === "wrapped" && state.scorecardPending,
-        ...(action.payload.enabled ? {} : { interviewerUnread: 0 }),
+        ...(enabled ? {} : { interviewerUnread: 0 }),
       };
+    }
 
     case "INTERVIEWER_MESSAGE": {
       if (state.interviewerTranscript.some((message) => message.id === action.payload.id)) {

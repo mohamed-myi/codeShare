@@ -1,6 +1,7 @@
 import { SocketEvents } from "@codeshare/shared";
 import type { Deadline, DeadlineKey, DeadlineScheduler } from "../lib/deadlines/deadline.js";
 import { roomCodeLogFields } from "../lib/logger.js";
+import { committed, emitVersioned } from "../lib/stateVersion.js";
 import { type GraceExpiryOutcome, isEmpty, removeExpiredUser } from "../models/roomLifecycle.js";
 import { cancelRoomDeadlines, type RoomDeadlineDeps } from "./deadlineContext.js";
 
@@ -29,8 +30,12 @@ export function scheduleGraceExpiry(
 export async function expireGracePeriod(deps: RoomDeadlineDeps, deadline: Deadline): Promise<void> {
   const { roomCode, subject: userId } = deadline;
   const request = { userId, nowMs: Date.now() };
-  const outcome = await deps.store.update(roomCode, (room) => removeExpiredUser(room, request));
-  if (!outcome || outcome.kind === "kept") {
+  const removal = await deps.store.update(
+    roomCode,
+    committed((room) => removeExpiredUser(room, request)),
+  );
+  const outcome = removal?.value;
+  if (!removal || !outcome || outcome.kind === "kept") {
     return;
   }
   if (outcome.kind === "pending") {
@@ -49,7 +54,7 @@ export async function expireGracePeriod(deps: RoomDeadlineDeps, deadline: Deadli
     "User removed after grace period",
   );
   if (outcome.remainingUsers > 0) {
-    announceTokenRotation(deps, roomCode, outcome);
+    announceTokenRotation(deps, roomCode, { ...outcome, stateVersion: removal.stateVersion });
     return;
   }
   await destroyEmptyRoom(deps, roomCode, outcome);
@@ -58,14 +63,15 @@ export async function expireGracePeriod(deps: RoomDeadlineDeps, deadline: Deadli
 function announceTokenRotation(
   deps: RoomDeadlineDeps,
   roomCode: string,
-  removed: RemovedUser,
+  removed: RemovedUser & { stateVersion: number },
 ): void {
   // Seated sockets only. A socket still waiting for its seat is in the room but gets no token.
   // An empty list would make io.to() reach every socket.
   if (removed.connectedSocketIds.length > 0) {
-    deps.io
-      .to(removed.connectedSocketIds)
-      .emit(SocketEvents.YJS_TOKEN_ROTATED, { yjsToken: removed.yjsToken });
+    emitVersioned(deps.io.to(removed.connectedSocketIds), SocketEvents.YJS_TOKEN_ROTATED, {
+      yjsToken: removed.yjsToken,
+      stateVersion: removed.stateVersion,
+    });
   }
   deps.logger.info(
     { event: "yjs_token_rotated", ...roomCodeLogFields(roomCode), reason: "user_removed" },

@@ -188,7 +188,8 @@ describe("execution claim renewal", () => {
     await vi.waitFor(() => expect(errors.map((e) => e.length)).toEqual([1, 1]));
     await sleep(RENEW_INTERVAL_MS);
 
-    expect(errors).toEqual([[CLAIM_EXPIRED], [CLAIM_EXPIRED]]);
+    const expired = { ...CLAIM_EXPIRED, stateVersion: (await f.room()).version };
+    expect(errors).toEqual([[expired], [expired]]);
     expect(results).toEqual([[], []]);
     expect(judge0).not.toHaveBeenCalled();
     expect((await f.room()).submissionsUsed).toBe(1);
@@ -248,7 +249,8 @@ describe("execution claim renewal", () => {
       await vi.waitFor(() => expect(run.errors.map((e) => e.length)).toEqual([1, 1]));
 
       await expectNoRenewals(run);
-      expect(run.errors).toEqual([[PROBLEM_CHANGED], [PROBLEM_CHANGED]]);
+      const changed = { ...PROBLEM_CHANGED, stateVersion: (await run.f.room()).version };
+      expect(run.errors).toEqual([[changed], [changed]]);
       expect(run.results).toEqual([[], []]);
     });
 
@@ -262,7 +264,9 @@ describe("execution claim renewal", () => {
       await vi.waitFor(() => expect(run.errors.map((e) => e.length)).toEqual([1, 1]));
 
       await expectNoRenewals(run);
-      expect(run.errors).toEqual([[EXECUTION_UNAVAILABLE], [EXECUTION_UNAVAILABLE]]);
+      // Sent after the finish commits.
+      const unavailable = { ...EXECUTION_UNAVAILABLE, stateVersion: (await run.f.room()).version };
+      expect(run.errors).toEqual([[unavailable], [unavailable]]);
       expect(run.results).toEqual([[], []]);
     });
   });

@@ -4,6 +4,7 @@ import type { Server } from "socket.io";
 import type { Deadline, DeadlineKey, DeadlineScheduler } from "../lib/deadlines/deadline.js";
 import { handlerLogContext } from "../lib/handlerContext.js";
 import { roomCodeLogFields } from "../lib/logger.js";
+import { emitVersioned } from "../lib/stateVersion.js";
 import { expireHintRequest, type ResolvedHintRequest } from "../models/hintRequests.js";
 import { cancelDeadline, type RoomDeadlineDeps } from "./deadlineContext.js";
 import type { HintContext } from "./hintContext.js";
@@ -61,7 +62,9 @@ export function announceDenied(
     reason: options.reason,
   });
   if (resolution.requesterSocketId) {
-    target.io.to(resolution.requesterSocketId).emit(SocketEvents.HINT_DENIED);
+    emitVersioned(target.io.to(resolution.requesterSocketId), SocketEvents.HINT_DENIED, {
+      stateVersion: resolution.sync.stateVersion,
+    });
   }
 }
 

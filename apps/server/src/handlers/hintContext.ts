@@ -5,12 +5,13 @@ import type { Server, Socket } from "socket.io";
 import type * as Y from "yjs";
 import type { DeadlineScheduler } from "../lib/deadlines/deadline.js";
 import { dependencyErrorLogFields } from "../lib/dependencyError.js";
-import { type EmissionScope, emitMessageEvent } from "../lib/errorEmitter.js";
+import { type EmissionScope, emitScopedEvent } from "../lib/errorEmitter.js";
 import { handlerLogContext } from "../lib/handlerContext.js";
 import type { RateLimitConsumer } from "../lib/ipRateLimiter.js";
 import { appMetrics } from "../lib/metrics/appMetrics.js";
 import { isOperationLimitExceededError, type OperationLimiter } from "../lib/operationLimiter.js";
 import type { PendingWork } from "../lib/pendingWork.js";
+import { emitVersioned, withStateVersion } from "../lib/stateVersion.js";
 import type { HintBlockReason } from "../models/Room.js";
 import type { RoomStore } from "../models/RoomStore.js";
 import type { HintMessage } from "../services/HintService.js";
@@ -51,6 +52,7 @@ export interface HintRejection {
   message: string;
   extra?: Record<string, unknown>;
   level?: "info" | "warn" | "error";
+  stateVersion?: number;
 }
 
 export const HINT_FAILED_MESSAGE = "Failed to retrieve hint. Please try again.";
@@ -85,11 +87,16 @@ export function logHintEvent(
 }
 
 /** Sends HINT_ERROR to the requesting socket, or to the room once both users are involved. */
-export function sendHintError(ctx: HintContext, message: string, scope: EmissionScope): void {
-  emitMessageEvent(
+/** `stateVersion` is required so a send after a commit can't leave it out by mistake. */
+export function sendHintError(
+  ctx: HintContext,
+  error: { message: string; stateVersion: number | undefined },
+  scope: EmissionScope,
+): void {
+  emitScopedEvent(
     { socket: ctx.socket, io: ctx.io, roomCode: ctx.roomCode },
     SocketEvents.HINT_ERROR,
-    message,
+    withStateVersion({ message: error.message }, error.stateVersion),
     scope,
   );
 }
@@ -101,7 +108,7 @@ export function rejectHint(ctx: HintContext, rejection: HintRejection, scope: Em
     ...rejection.extra,
     reason: rejection.reason,
   });
-  sendHintError(ctx, rejection.message, scope);
+  sendHintError(ctx, { message: rejection.message, stateVersion: rejection.stateVersion }, scope);
 }
 
 export function rejectRoomGone(ctx: HintContext, scope: EmissionScope): void {
@@ -114,7 +121,7 @@ export function rejectRoomGone(ctx: HintContext, scope: EmissionScope): void {
 
 export function emitHintDelivered(
   ctx: HintContext,
-  delivery: HintDonePayload & { source: "stored" | "llm" },
+  delivery: HintDonePayload & { source: "stored" | "llm"; stateVersion: number },
 ): void {
   appMetrics.hintsDelivered.inc();
   ctx.logger.info({
@@ -123,17 +130,23 @@ export function emitHintDelivered(
     source: delivery.source,
     hints_remaining: delivery.hintsRemaining,
   });
-  ctx.io.to(ctx.roomCode).emit(SocketEvents.HINT_DONE, {
+  emitVersioned(ctx.io.to(ctx.roomCode), SocketEvents.HINT_DONE, {
     fullHint: delivery.fullHint,
     hintsRemaining: delivery.hintsRemaining,
-  } satisfies HintDonePayload);
+    problemId: delivery.problemId,
+    stateVersion: delivery.stateVersion,
+  });
 }
 
-export function reportHintDeliveryError(
-  ctx: HintContext,
-  err: unknown,
-  scope: EmissionScope,
-): void {
+/** A failed delivery. `stateVersion` is the commit made before the failure was sent, if any. */
+export interface HintDeliveryFailure {
+  err: unknown;
+  scope: EmissionScope;
+  stateVersion: number | undefined;
+}
+
+export function reportHintDeliveryError(ctx: HintContext, failure: HintDeliveryFailure): void {
+  const { err, scope, stateVersion } = failure;
   if (isOperationLimitExceededError(err)) {
     ctx.logger.warn({
       event: "hint_request_rejected",
@@ -142,7 +155,8 @@ export function reportHintDeliveryError(
       retry_after_seconds: err.retryAfterSeconds,
       reason: "server_capacity_reached",
     });
-    sendHintError(ctx, `AI hint service is busy. Try again in ${err.retryAfterSeconds}s.`, scope);
+    const message = `AI hint service is busy. Try again in ${err.retryAfterSeconds}s.`;
+    sendHintError(ctx, { message, stateVersion }, scope);
     return;
   }
 
@@ -155,5 +169,5 @@ export function reportHintDeliveryError(
     },
     "Failed to deliver hint",
   );
-  sendHintError(ctx, HINT_FAILED_MESSAGE, scope);
+  sendHintError(ctx, { message: HINT_FAILED_MESSAGE, stateVersion }, scope);
 }

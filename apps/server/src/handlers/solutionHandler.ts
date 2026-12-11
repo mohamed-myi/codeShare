@@ -1,9 +1,10 @@
-import type { Problem, SolutionRevealedPayload } from "@codeshare/shared";
+import type { Problem } from "@codeshare/shared";
 import { SocketEvents } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server, Socket } from "socket.io";
 import { emitMessageEvent } from "../lib/errorEmitter.js";
 import { handlerLogContext } from "../lib/handlerContext.js";
+import { emitVersioned } from "../lib/stateVersion.js";
 import type { Room } from "../models/Room.js";
 import type { RoomStore } from "../models/RoomStore.js";
 
@@ -108,11 +109,12 @@ export function registerSolutionHandler(
         "Solution revealed",
       );
 
-      const revealed: SolutionRevealedPayload = {
+      // A read, not a commit: the version of the state the reveal was checked against.
+      emitVersioned(io.to(roomCode), SocketEvents.SOLUTION_REVEALED, {
         solution: problem.solution,
         problemId: room.problemId,
-      };
-      io.to(roomCode).emit(SocketEvents.SOLUTION_REVEALED, revealed);
+        stateVersion: current.version,
+      });
     } catch (err) {
       logger.error(
         {

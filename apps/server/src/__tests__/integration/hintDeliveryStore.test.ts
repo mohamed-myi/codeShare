@@ -1,4 +1,4 @@
-import type { Hint, HintPendingPayload } from "@codeshare/shared";
+import type { Hint, HintErrorPayload, HintPendingPayload } from "@codeshare/shared";
 import { SocketEvents } from "@codeshare/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLogger } from "../../lib/logger.js";
@@ -154,7 +154,13 @@ describe.each(HINT_STORE_VARIANTS)("hint delivery on the store ($name)", ({ make
     gated.release();
     await vi.waitFor(() => expect(bobUi.done).toHaveLength(1));
 
-    expect(bobUi.done[0]).toEqual({ fullHint: "Think about complements.", hintsRemaining: 1 });
+    expect(bobUi.done[0]).toEqual({
+      fullHint: "Think about complements.",
+      hintsRemaining: 1,
+      // The disconnect's own commits may land after the finish.
+      stateVersion: expect.any(Number),
+      problemId: HINT_PROBLEM_ID,
+    });
     expect(isLocked(bobUi)).toBe(false);
     expect((await room.readRoom()).hintHistory).toEqual(["Think about complements."]);
     expect((await room.readRoom()).hintStreaming).toBe(false);
@@ -239,6 +245,23 @@ describe.each(HINT_STORE_VARIANTS)("hint delivery on the store ($name)", ({ make
 
     expect(aliceUi.done[0]?.fullHint).toBe("Second try");
     expect((await room.readRoom()).llmCallsUsed).toBe(1);
+  });
+
+  it("sends the error after a throwing quota reserve with the release's version", async () => {
+    vi.spyOn(globalCounters, "reserveLLMCall").mockRejectedValueOnce(new Error("counter down"));
+    const deps = llmDeps(async function* () {
+      yield "Unused";
+    });
+    const room = await openRoom({ store: makeStore(), userNames: ["Alice"], deps });
+    const [alice] = room.clients;
+    const error = waitForEvent<HintErrorPayload>(alice, SocketEvents.HINT_ERROR);
+
+    alice.emit(SocketEvents.HINT_REQUEST);
+
+    expect((await error).message).toBe(FAILED_MESSAGE);
+    // A late error with no version would clear a newer request on the client.
+    expect((await error).stateVersion).toBe((await room.readRoom()).version);
+    expect((await room.readRoom()).hintStreaming).toBe(false);
   });
 
   it("a room destroyed mid-stream still answers both users", async () => {

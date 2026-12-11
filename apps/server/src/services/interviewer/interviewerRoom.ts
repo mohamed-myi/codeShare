@@ -1,4 +1,5 @@
-import type { InterviewerStatePayload, RoomState } from "@codeshare/shared";
+import type { InterviewerStatePayload } from "@codeshare/shared";
+import type { VersionedRoomState } from "../../lib/stateVersion.js";
 import type { PendingScorecard, Room } from "../../models/Room.js";
 
 /** Sent to a client that messages or ends an interview after its session ended. */
@@ -8,13 +9,13 @@ export const INTERVIEWER_ENDED =
 // Mutators for store.update: synchronous and pure, and they return copies, not room parts.
 
 export interface EnableResult {
-  sync: RoomState;
+  sync: VersionedRoomState;
   /** The running session, or null when the last one ended and none started since. */
   sessionId: string | null;
 }
 
 export interface DisableResult {
-  sync: RoomState;
+  sync: VersionedRoomState;
   interventionsUsed: number;
 }
 
@@ -77,7 +78,7 @@ export function activeSessionOf(room: Room | undefined): string | null {
 export function endSessionOn(
   room: Room,
   options: { sessionId: string; problemId: string | null },
-): RoomState | null {
+): VersionedRoomState | null {
   if (room.interviewerSessionId !== options.sessionId) return null;
   room.interviewerSessionId = null;
   room.interviewerEndedProblemId = options.problemId;

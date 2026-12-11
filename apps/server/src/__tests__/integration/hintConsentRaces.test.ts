@@ -1,4 +1,4 @@
-import type { Hint } from "@codeshare/shared";
+import type { Hint, HintDeniedPayload, HintPendingPayload, RoomState } from "@codeshare/shared";
 import { SocketEvents, TIMEOUTS } from "@codeshare/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLogger } from "../../lib/logger.js";
@@ -67,6 +67,28 @@ function requestAsAlice(room: HintRoom): Promise<string> {
 }
 
 describe.each(HINT_STORE_VARIANTS)("hint consent races ($name)", ({ makeStore }) => {
+  it("sends the prompt and the denial with the versions of their commits", async () => {
+    const room = await openRoom({ store: makeStore(), userNames: ["Alice", "Bob"] });
+    const [alice, bob] = room.clients;
+    // Each is sent with the room sync of the same commit.
+    const syncWith = (pending: boolean) =>
+      waitForEvent<RoomState>(alice, SocketEvents.ROOM_SYNC, {
+        accept: (sync) => (sync.pendingHintRequest !== null) === pending,
+      });
+    const pendingSync = syncWith(true);
+    const pending = waitForEvent<HintPendingPayload>(bob, SocketEvents.HINT_PENDING);
+    alice.emit(SocketEvents.HINT_REQUEST);
+    const { requestId, stateVersion: pendingVersion } = await pending;
+    expect(pendingVersion).toBe((await pendingSync).stateVersion);
+
+    const deniedSync = syncWith(false);
+    const denied = waitForEvent<HintDeniedPayload>(alice, SocketEvents.HINT_DENIED);
+    bob.emit(SocketEvents.HINT_DENY, { requestId });
+
+    expect((await denied).stateVersion).toBe((await deniedSync).stateVersion);
+    expect((await denied).stateVersion).toBe((pendingVersion ?? 0) + 1);
+  });
+
   it("2 concurrent approvals of one pending request deliver exactly 1 hint", async () => {
     const findStoredHint = vi.fn(async () => storedHint("Use a hash map"));
     const room = await openRoom({

@@ -1,5 +1,10 @@
 import { Writable } from "node:stream";
-import type { ProblemDetail, ProblemLoadedPayload, RoomState } from "@codeshare/shared";
+import type {
+  ImportStatusPayload,
+  ProblemDetail,
+  ProblemLoadedPayload,
+  RoomState,
+} from "@codeshare/shared";
 import { ROOM_LIMITS, SocketEvents } from "@codeshare/shared";
 import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -138,7 +143,7 @@ describe("Problem handler", () => {
       roomStore: store,
     });
 
-    return { server, room, doc };
+    return { server, room, doc, store };
   }
 
   async function setupWithRateLimits(rateLimits: {
@@ -236,6 +241,21 @@ describe("Problem handler", () => {
 
       expect(bobPayload.problem.id).toBe(VALID_UUID);
       expect(bobPayload.boilerplate).toBe(alicePayload.boilerplate);
+    });
+
+    it("sends problem:loaded with the store version of the switch", async () => {
+      mockGetById.mockResolvedValue(mockProblemDetail);
+      const { server, room, store } = await setup();
+      const alice = connectClient(server.port, room.roomCode);
+      await waitForEvent(alice, "connect");
+      await joinAndSync(alice, "Alice");
+      const loaded = waitForEvent<ProblemLoadedPayload>(alice, SocketEvents.PROBLEM_LOADED);
+
+      alice.emit(SocketEvents.PROBLEM_SELECT, { problemId: VALID_UUID });
+
+      expect((await loaded).stateVersion).toBe(2);
+      expect((await store.get(room.roomCode))?.problemId).toBe(VALID_UUID);
+      expect((await store.get(room.roomCode))?.version).toBe(2);
     });
   });
 
@@ -544,11 +564,13 @@ describe("Problem handler", () => {
 
       const aliceStatuses: string[] = [];
       const bobStatuses: string[] = [];
+      const bobVersions: Array<number | undefined> = [];
       alice.on(SocketEvents.PROBLEM_IMPORT_STATUS, (payload: { status: string }) => {
         aliceStatuses.push(payload.status);
       });
-      bob.on(SocketEvents.PROBLEM_IMPORT_STATUS, (payload: { status: string }) => {
+      bob.on(SocketEvents.PROBLEM_IMPORT_STATUS, (payload: ImportStatusPayload) => {
         bobStatuses.push(payload.status);
+        bobVersions.push(payload.stateVersion);
       });
       const aliceLoaded = waitForEvent<ProblemLoadedPayload>(alice, SocketEvents.PROBLEM_LOADED);
       const bobLoaded = waitForEvent<ProblemLoadedPayload>(bob, SocketEvents.PROBLEM_LOADED);
@@ -564,6 +586,9 @@ describe("Problem handler", () => {
         expect(aliceStatuses).toEqual(["scraping", "saved"]);
         expect(bobStatuses).toEqual(["scraping", "saved"]);
       });
+      // Scraping follows the slot's commit; saved follows the switch's.
+      const switchVersion = (await bobLoaded).stateVersion ?? 0;
+      expect(bobVersions).toEqual([switchVersion - 1, switchVersion]);
 
       expect(mockImportFromUrl).toHaveBeenCalledWith("https://leetcode.com/problems/two-sum/");
       expect(canImportSpy).toHaveBeenCalledOnce();
@@ -649,6 +674,57 @@ describe("Problem handler", () => {
       expect(status.status).toBe("failed");
       expect(status.message).toContain("Session import limit reached");
       expect(mockImportFromUrl).not.toHaveBeenCalled();
+    });
+
+    it("sends the slot check's version when the slot mutator rejects the import", async () => {
+      const { server, room } = await setup();
+      const alice = connectClient(server.port, room.roomCode);
+      await waitForEvent(alice, "connect");
+      await joinUser(alice, "Alice");
+      // A run starts after the snapshot checks pass, so only the slot mutator sees it.
+      vi.spyOn(globalCounters, "canImport").mockImplementation(async () => {
+        await room.edit((draft) => {
+          draft.startExecution();
+        });
+        return true;
+      });
+      const statusPromise = waitForEvent<{
+        status: string;
+        message?: string;
+        stateVersion?: number;
+      }>(alice, SocketEvents.PROBLEM_IMPORT_STATUS);
+
+      alice.emit(SocketEvents.PROBLEM_IMPORT, {
+        leetcodeUrl: "https://leetcode.com/problems/two-sum/",
+      });
+
+      const status = await statusPromise;
+      expect(status.message).toBe("Cannot switch problems while code is running.");
+      // The slot check commits even when it rejects.
+      expect(status.stateVersion).toBe((await room.read()).version);
+      expect(mockImportFromUrl).not.toHaveBeenCalled();
+    });
+
+    it("sends the slot release's version when the import fails before the scrape", async () => {
+      vi.spyOn(globalCounters, "canImport").mockResolvedValue(true);
+      vi.spyOn(globalCounters, "reserveImport").mockRejectedValue(new Error("counter down"));
+      const { server, room } = await setup();
+      const alice = connectClient(server.port, room.roomCode);
+      await waitForEvent(alice, "connect");
+      await joinUser(alice, "Alice");
+      const statuses: Array<{ status: string; stateVersion?: number }> = [];
+      alice.on(SocketEvents.PROBLEM_IMPORT_STATUS, (payload: (typeof statuses)[number]) => {
+        statuses.push(payload);
+      });
+
+      alice.emit(SocketEvents.PROBLEM_IMPORT, {
+        leetcodeUrl: "https://leetcode.com/problems/two-sum/",
+      });
+
+      await vi.waitFor(() => expect(statuses.map((s) => s.status)).toEqual(["scraping", "failed"]));
+      const saved = await room.read();
+      expect(saved.importsUsed).toBe(0);
+      expect(statuses[1]?.stateVersion).toBe(saved.version);
     });
 
     it("rejects import when the payload is invalid", async () => {

@@ -54,10 +54,14 @@ export const hintResponseSchema = z.object({
   requestId: z.string().uuid(),
 });
 
+/** Store version of the room commit an event came from. See StateVersioned. */
+export const stateVersionSchema = z.number().int().nonnegative();
+
 export const solutionRevealedPayloadSchema = z.object({
   solution: z.string(),
   // Optional, since servers released before it was added don't send it.
   problemId: z.string().min(1).optional(),
+  stateVersion: stateVersionSchema.optional(),
 });
 
 export type SolutionRevealedPayload = z.infer<typeof solutionRevealedPayloadSchema>;
@@ -69,6 +73,7 @@ export const executionStartedPayloadSchema = z.object({
   executionType: z.enum([ExecutionType.RUN, ExecutionType.SUBMIT]),
   // Optional, since servers released before it was added don't send it.
   executionStaleInMs: executionStaleInMsSchema.optional(),
+  stateVersion: stateVersionSchema.optional(),
 });
 
 export type ExecutionStartedPayload = z.infer<typeof executionStartedPayloadSchema>;
@@ -76,6 +81,7 @@ export type ExecutionStartedPayload = z.infer<typeof executionStartedPayloadSche
 /** Sent to the room each time the running claim's stale clock restarts. */
 export const executionRenewedPayloadSchema = z.object({
   executionStaleInMs: executionStaleInMsSchema,
+  stateVersion: stateVersionSchema.optional(),
 });
 
 export type ExecutionRenewedPayload = z.infer<typeof executionRenewedPayloadSchema>;
@@ -86,6 +92,16 @@ export const roomClosedPayloadSchema = z.object({
 });
 
 export type RoomClosedPayload = z.infer<typeof roomClosedPayloadSchema>;
+
+/** The fields of a full room state that a client orders it by. Other fields pass unchecked. */
+export const roomStateOrderSchema = z.object({
+  roomCode: z.string().min(1),
+  createdAt: z.string().min(1),
+  // Optional, since servers released before it was added don't send it.
+  stateVersion: stateVersionSchema.optional(),
+});
+
+export type RoomStateOrder = z.infer<typeof roomStateOrderSchema>;
 
 // --- Execution Result Schemas ---
 

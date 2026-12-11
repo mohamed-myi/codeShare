@@ -20,6 +20,7 @@ import { appMetrics } from "../lib/metrics/appMetrics.js";
 import { isOperationLimitExceededError, type OperationLimiter } from "../lib/operationLimiter.js";
 import { globalCounters } from "../lib/rateLimitCounters.js";
 import { createStoreHandlerSession, type StoreHandlerSession } from "../lib/sessionFactory.js";
+import { type Committed, committed, emitVersioned, withStateVersion } from "../lib/stateVersion.js";
 import {
   type ClaimAttempt,
   type ClaimCheck,
@@ -136,8 +137,9 @@ function emitToRequester(
   session: ExecutionSession,
   errorType: ExecutionErrorType,
   message: string,
+  stateVersion?: number,
 ): void {
-  emitExecutionError({ socket: session.socket }, { errorType, message }, "socket");
+  emitExecutionError({ socket: session.socket }, { errorType, message, stateVersion }, "socket");
 }
 
 async function openExecutionSession(context: ExecutionContext): Promise<ExecutionSession | null> {
@@ -216,10 +218,12 @@ function rejectWhileResetPending(session: ExecutionSession): void {
   emitToRequester(session, ExecutionErrorType.EDITOR_RESET_PENDING, EDITOR_RESET_PENDING);
 }
 
-async function takeClaim(session: ExecutionSession): Promise<ClaimedExecution | null> {
-  let attempt: ClaimAttempt | undefined;
+async function takeClaim(
+  session: ExecutionSession,
+): Promise<(ClaimedExecution & { stateVersion: number }) | null> {
+  let committedAttempt: Committed<ClaimAttempt> | undefined;
   try {
-    attempt = await session.updateRoom(claimExecution);
+    committedAttempt = await session.updateRoom(committed(claimExecution));
   } catch (err) {
     session.logger.error(
       {
@@ -234,10 +238,11 @@ async function takeClaim(session: ExecutionSession): Promise<ClaimedExecution | 
     return null;
   }
 
-  if (!attempt) {
+  if (!committedAttempt) {
     emitToRequester(session, ExecutionErrorType.API_ERROR, ROOM_NOT_FOUND);
     return null;
   }
+  const { value: attempt, stateVersion } = committedAttempt;
   if (!attempt.ok) {
     session.logger.info({
       event: "execution_rejected",
@@ -245,12 +250,12 @@ async function takeClaim(session: ExecutionSession): Promise<ClaimedExecution | 
       execution_type: session.executionType,
       reason: attempt.reason,
     });
-    emitToRequester(session, attempt.errorType, attempt.reason);
+    emitToRequester(session, attempt.errorType, attempt.reason, stateVersion);
     return null;
   }
 
   const { ok: _ok, ...claimed } = attempt;
-  return claimed;
+  return { ...claimed, stateVersion };
 }
 
 async function readCurrentCode(session: ExecutionSession): Promise<string> {
@@ -452,11 +457,14 @@ function lostClaimOutcome(check: ClaimCheck): ExecutionOutcome {
 }
 
 // Clients set their unlock timers from the start, so they need the restarted clock too.
-function announceRenewal(session: ExecutionSession, staleAtMs: number | null): void {
-  const { executionStaleInMs } = executionStaleInField(staleAtMs);
+function announceRenewal(session: ExecutionSession, renewal: Committed<number | null>): void {
+  const { executionStaleInMs } = executionStaleInField(renewal.value);
   if (executionStaleInMs === undefined) return;
   const renewed: ExecutionRenewedPayload = { executionStaleInMs };
-  session.io.to(session.roomCode).emit(SocketEvents.EXECUTION_RENEWED, renewed);
+  emitVersioned(session.io.to(session.roomCode), SocketEvents.EXECUTION_RENEWED, {
+    ...renewed,
+    stateVersion: renewal.stateVersion,
+  });
 }
 
 /** Restarts the claim's stale clock. Returns null on success, else the outcome the run ends with. */
@@ -464,9 +472,9 @@ async function renewExecutionClaim(
   session: ExecutionSession,
   claimed: ClaimedExecution,
 ): Promise<ExecutionOutcome | null> {
-  let check: ClaimCheck | undefined;
+  let renewal: Committed<ClaimCheck> | undefined;
   try {
-    check = await session.updateRoom((room) => renewClaim(room, claimed));
+    renewal = await session.updateRoom(committed((room) => renewClaim(room, claimed)));
   } catch (err) {
     session.logger.error(
       {
@@ -480,8 +488,9 @@ async function renewExecutionClaim(
     // EXECUTION_STARTED already went to the room.
     return errorOutcome(ExecutionErrorType.API_ERROR, EXECUTION_UNAVAILABLE);
   }
-  if (check?.isOwner) {
-    announceRenewal(session, check.staleAtMs);
+  const check = renewal?.value;
+  if (renewal && check?.isOwner) {
+    announceRenewal(session, { value: check.staleAtMs, stateVersion: renewal.stateVersion });
     return null;
   }
 
@@ -598,14 +607,15 @@ async function runWhileRenewing(
 async function releaseClaim(
   session: ExecutionSession,
   options: FinishOptions,
-): Promise<ClaimCheck | null> {
+): Promise<Committed<ClaimCheck> | null> {
   const logContext = {
     ...handlerLogContext(session.roomCode, session.socket),
     execution_type: session.executionType,
     submission_reserved: options.submissionReserved,
   };
   try {
-    const check = await session.updateRoom((room) => finishClaim(room, options));
+    const finished = await session.updateRoom(committed((room) => finishClaim(room, options)));
+    const check = finished?.value;
     if (check?.isOwner === false) {
       session.logger.warn({
         event: "execution_claim_lost",
@@ -614,7 +624,7 @@ async function releaseClaim(
         other_run_active: check.isOtherRunActive,
       });
     }
-    return check ?? null;
+    return finished ?? null;
   } catch (err) {
     // The claim expires once it goes stale.
     session.logger.error(
@@ -625,18 +635,24 @@ async function releaseClaim(
   }
 }
 
-function deliverOutcome(session: ExecutionSession, outcome: ExecutionOutcome): void {
+function deliverOutcome(
+  session: ExecutionSession,
+  outcome: ExecutionOutcome,
+  stateVersion: number | undefined,
+): void {
   if (outcome.kind === "error") {
     const { errorType, message, isRunStillActive, scope } = outcome;
     emitExecutionError(
       { io: session.io, socket: session.socket, roomCode: session.roomCode },
-      { errorType, message, isRunStillActive },
+      { errorType, message, isRunStillActive, stateVersion },
       scope,
     );
     return;
   }
 
-  session.io.to(session.roomCode).emit(SocketEvents.EXECUTION_RESULT, outcome.result);
+  session.io
+    .to(session.roomCode)
+    .emit(SocketEvents.EXECUTION_RESULT, withStateVersion(outcome.result, stateVersion));
   appMetrics.executionsCompleted.inc();
   if (session.room.interviewerEnabled) {
     void session.deps.interviewers?.send(session.roomCode, {
@@ -665,7 +681,10 @@ async function handleExecution(session: ExecutionSession): Promise<void> {
     executionType: session.executionType,
     ...executionStaleInField(claimed.staleAtMs),
   };
-  session.io.to(session.roomCode).emit(SocketEvents.EXECUTION_STARTED, started);
+  emitVersioned(session.io.to(session.roomCode), SocketEvents.EXECUTION_STARTED, {
+    ...started,
+    stateVersion: claimed.stateVersion,
+  });
 
   const progress: ExecutionProgress = { submissionReserved: false, renewalOutcome: null };
   const outcome = await runWhileRenewing(session, claimed, progress);
@@ -674,7 +693,12 @@ async function handleExecution(session: ExecutionSession): Promise<void> {
     problemId: claimed.problemId,
     submissionReserved: progress.submissionReserved,
   });
-  deliverOutcome(session, finished?.isOwner === false ? lostClaimOutcome(finished) : outcome);
+  const check = finished?.value;
+  deliverOutcome(
+    session,
+    check?.isOwner === false ? lostClaimOutcome(check) : outcome,
+    finished?.stateVersion,
+  );
 }
 
 async function runJudge0Operation(

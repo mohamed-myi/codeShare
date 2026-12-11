@@ -22,6 +22,7 @@ export const CLIENT_LOG_EVENTS = {
   CLIENT_JOIN_EMIT_FAILED: "client_join_emit_failed",
   CLIENT_PROBLEM_IMPORT_FAILED: "client_problem_import_failed",
   CLIENT_RENDER_FAILED: "client_render_failed",
+  CLIENT_ROOM_SYNC_STALE_IGNORED: "client_room_sync_stale_ignored",
   CLIENT_SESSION_PERSIST_FAILED: "client_session_persist_failed",
   CLIENT_SOCKET_CONNECTED: "client_socket_connected",
   CLIENT_SOCKET_CONNECT_FAILED: "client_socket_connect_failed",

@@ -4,6 +4,7 @@ import { hintResponseSchema, SocketEvents, TIMEOUTS } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server, Socket } from "socket.io";
 import { handlerLogContext } from "../lib/handlerContext.js";
+import { committed, emitVersioned, withStateVersion } from "../lib/stateVersion.js";
 import { validatePayloadOrReject } from "../lib/validation.js";
 import {
   approveHintRequest,
@@ -58,16 +59,20 @@ async function handleHintRequest(ctx: HintContext, settings: ConsentSettings): P
   // Before the request is stored, so a pending request always has a timeout.
   const dueAt = now + settings.consentMs;
   await scheduleConsentTimeout(ctx.deps.deadlines, { roomCode: ctx.roomCode, requestId, dueAt });
-  const opened = await ctx.deps.store.update(ctx.roomCode, (room) =>
-    openHintRequest(room, { socketId: ctx.socket.id, requestId, now, ...settings }),
+  const opening = await ctx.deps.store.update(
+    ctx.roomCode,
+    committed((room) =>
+      openHintRequest(room, { socketId: ctx.socket.id, requestId, now, ...settings }),
+    ),
   );
-  if (opened?.kind !== "pending") {
+  if (opening?.value.kind !== "pending") {
     void cancelConsentTimeout(denialTarget(ctx), requestId);
   }
-  if (!opened) {
+  if (!opening) {
     rejectRoomGone(ctx, "socket");
     return;
   }
+  const opened = opening.value;
   // Before the new request's events, so they don't clear the new prompt.
   if (opened.expired) {
     announceDenied(denialTarget(ctx), { resolution: opened.expired, reason: "consent_timeout" });
@@ -75,7 +80,7 @@ async function handleHintRequest(ctx: HintContext, settings: ConsentSettings): P
 
   switch (opened.kind) {
     case "rejected":
-      rejectOpenRequest(ctx, opened);
+      rejectOpenRequest(ctx, { ...opened, stateVersion: opening.stateVersion });
       return;
     case "solo":
       await deliverHint(ctx, { target: opened.target, scope: "socket" });
@@ -85,19 +90,23 @@ async function handleHintRequest(ctx: HintContext, settings: ConsentSettings): P
   }
 }
 
-function rejectOpenRequest(ctx: HintContext, rejected: RejectedRequest): void {
+function rejectOpenRequest(
+  ctx: HintContext,
+  rejected: RejectedRequest & { stateVersion: number },
+): void {
+  const { reason, stateVersion } = rejected;
   const extra =
-    rejected.reason === "hint_limit_reached"
+    reason === "hint_limit_reached"
       ? { hints_used: rejected.hintsUsed, hint_limit: rejected.hintLimit }
       : undefined;
-  rejectHint(
-    ctx,
-    { reason: rejected.reason, message: REQUEST_REJECTION_MESSAGES[rejected.reason], extra },
-    "socket",
-  );
+  const message = REQUEST_REJECTION_MESSAGES[reason];
+  rejectHint(ctx, { reason, message, extra, stateVersion }, "socket");
   // HINT_ERROR clears the client's pending state, so send the request that is still pending.
   if (rejected.pendingNotice) {
-    ctx.socket.emit(SocketEvents.HINT_PENDING, rejected.pendingNotice);
+    emitVersioned(ctx.socket, SocketEvents.HINT_PENDING, {
+      ...rejected.pendingNotice,
+      stateVersion,
+    });
   }
 }
 
@@ -108,7 +117,10 @@ function announcePendingRequest(ctx: HintContext, opened: OpenedRequest): void {
     requested_by: opened.requesterId,
   });
   ctx.io.to(ctx.roomCode).emit(SocketEvents.ROOM_SYNC, opened.sync);
-  ctx.io.to(opened.approverSocketId).emit(SocketEvents.HINT_PENDING, opened.notice);
+  emitVersioned(ctx.io.to(opened.approverSocketId), SocketEvents.HINT_PENDING, {
+    ...opened.notice,
+    stateVersion: opened.sync.stateVersion,
+  });
 }
 
 function parseResponse(
@@ -181,7 +193,11 @@ async function handleHintApprove(ctx: HintContext, payload: unknown): Promise<vo
   if (!approved.target) {
     rejectHint(
       ctx,
-      { reason: "problem_not_selected", message: REQUEST_REJECTION_MESSAGES.problem_not_selected },
+      {
+        reason: "problem_not_selected",
+        message: REQUEST_REJECTION_MESSAGES.problem_not_selected,
+        stateVersion: approved.resolution.sync.stateVersion,
+      },
       "room",
     );
     return;
@@ -224,9 +240,10 @@ async function handleParticipantDisconnect(ctx: HintContext): Promise<void> {
     reason: "participant_left",
   });
   if (cancelled.requesterSocketId) {
-    ctx.io.to(cancelled.requesterSocketId).emit(SocketEvents.HINT_ERROR, {
-      message: "The other participant left before answering. Request the hint again.",
-    });
+    const message = "The other participant left before answering. Request the hint again.";
+    ctx.io
+      .to(cancelled.requesterSocketId)
+      .emit(SocketEvents.HINT_ERROR, withStateVersion({ message }, cancelled.sync.stateVersion));
   }
 }
 
@@ -239,7 +256,7 @@ async function runHintEvent(ctx: HintContext, run: () => Promise<void>): Promise
       err,
       ...handlerLogContext(ctx.roomCode, ctx.socket),
     });
-    sendHintError(ctx, HINT_FAILED_MESSAGE, "socket");
+    sendHintError(ctx, { message: HINT_FAILED_MESSAGE, stateVersion: undefined }, "socket");
   }
 }
 

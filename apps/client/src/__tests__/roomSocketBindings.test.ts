@@ -14,7 +14,7 @@ const RUNNING_SYNC: RoomState = {
 
 function setup() {
   const dispatch = vi.fn<(action: RoomAction) => void>();
-  const logger = { warn: vi.fn(), error: vi.fn() };
+  const logger = { debug: vi.fn(), warn: vi.fn(), error: vi.fn() };
   const reconnection = vi.fn();
   const handlers = createRoomSocketHandlers({
     dispatch,

@@ -1,6 +1,7 @@
 import type { ExecutionError } from "@codeshare/shared";
 import { SocketEvents } from "@codeshare/shared";
 import type { Server, Socket } from "socket.io";
+import { withStateVersion } from "./stateVersion.js";
 
 export interface EmissionContext {
   socket: Pick<Socket, "emit">;
@@ -13,7 +14,7 @@ export type EmissionScope = "socket" | "room";
 export function emitScopedEvent(
   context: EmissionContext,
   eventName: string,
-  payload: Record<string, unknown>,
+  payload: object,
   scope: EmissionScope,
 ): void {
   if (scope === "room" && context.io && context.roomCode) {
@@ -43,5 +44,10 @@ export function emitExecutionError(
   const payload = error.isRunStillActive
     ? { errorType, message, isRunStillActive: true }
     : { errorType, message };
-  emitScopedEvent(context, SocketEvents.EXECUTION_ERROR, payload, scope);
+  emitScopedEvent(
+    context,
+    SocketEvents.EXECUTION_ERROR,
+    withStateVersion(payload, error.stateVersion),
+    scope,
+  );
 }

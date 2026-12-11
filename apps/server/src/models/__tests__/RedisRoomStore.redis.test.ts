@@ -25,9 +25,21 @@ describeWithRedis("RedisRoomStore", (redis) => {
     await clients.close();
   });
 
+  let contractPrefix = "";
   registerRoomStoreContract("RedisRoomStore", {
-    makeStore: () => makeRedisRoomStore(clients, { keyPrefix: redis.uniqueKeyPrefix() }),
+    makeStore: () => {
+      contractPrefix = redis.uniqueKeyPrefix();
+      return makeRedisRoomStore(clients, { keyPrefix: contractPrefix });
+    },
     isolatesSnapshots: true,
+    writeRival: (room, change) =>
+      writeRivalVersion({
+        clients,
+        keyPrefix: contractPrefix,
+        room,
+        storedVersion: room.version - 1,
+        change,
+      }),
   });
 
   describe("update with compare-and-set", () => {
@@ -43,8 +55,9 @@ describeWithRedis("RedisRoomStore", (redis) => {
       await deleteKeysUnder(clients, keyPrefix);
     });
 
+    // Called from a mutator, whose room already has the version its write would commit.
     function writeAsRival(room: Room, change: (rival: Room) => void): void {
-      writeRivalVersion({ clients, keyPrefix, room, change });
+      writeRivalVersion({ clients, keyPrefix, room, storedVersion: room.version - 1, change });
     }
 
     function increment(room: Room): void {

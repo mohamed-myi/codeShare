@@ -8,7 +8,8 @@ import type { Room } from "./Room.js";
  * - `get` returns a detached snapshot. Changing it doesn't change the stored room.
  * - `update` runs `mutate` on the stored room, saves the result, increases `version` by 1,
  *   and resolves to the value `mutate` returns. It resolves to `undefined` when the room
- *   doesn't exist, without calling `mutate`.
+ *   doesn't exist, without calling `mutate`. The room given to `mutate` already has the
+ *   version it is saved with, so a sync payload built there carries the committed version.
  * - `mutate` is synchronous and must be pure apart from changing the room it is given:
  *   no I/O, timers, socket events or outside state. A shared store may run it more than
  *   once when another writer changes the room first.

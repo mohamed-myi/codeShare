@@ -27,6 +27,7 @@ import type { OnUsersReleased } from "./releasedUsers.js";
 import type { RoomBus } from "./roomBus.js";
 import { RoomClosures } from "./roomClosures.js";
 import { RoomTimers } from "./roomTimers.js";
+import { committed } from "./stateVersion.js";
 
 export interface RoomRuntimeOptions {
   config: RoomStoreConfig;
@@ -172,12 +173,14 @@ export async function releaseInstanceRooms(options: ReleaseInstanceRoomsOptions)
       const snapshot = await store.get(roomCode);
       const seats = snapshot ? heldSeats(snapshot, [instanceId]) : [];
       if (seats.length === 0) continue;
-      const users = await store.update(roomCode, (room) =>
-        releaseInstanceUsers(room, { seats, nowMs }),
+      const release = await store.update(
+        roomCode,
+        committed((room) => releaseInstanceUsers(room, { seats, nowMs })),
       );
-      if (!users || users.length === 0) continue;
+      const users = release?.value;
+      if (!release || !users || users.length === 0) continue;
       released += users.length;
-      await onUsersReleased(roomCode, users);
+      await onUsersReleased(roomCode, users, release.stateVersion);
     } catch (err) {
       logger.error(
         { event: "instance_room_release_failed", err, ...roomCodeLogFields(roomCode) },

@@ -10,6 +10,7 @@ import type { Room } from "../models/Room.js";
 import type { RoomStore } from "../models/RoomStore.js";
 import { roomCodeLogFields } from "./logger.js";
 import type { OnUsersReleased } from "./releasedUsers.js";
+import { committed } from "./stateVersion.js";
 
 export interface DeadInstanceRepairOptions {
   store: Pick<RoomStore, "get" | "update">;
@@ -62,11 +63,13 @@ async function repairRoom(options: DeadInstanceRepairOptions, run: RepairRun): P
   if (dead.length === 0) return;
   // Only the seats the snapshot saw, so a seat taken back since then stays.
   const seats = heldSeats(snapshot, dead);
-  const released = await options.store.update(run.roomCode, (room) =>
-    releaseInstanceUsers(room, { seats, nowMs: run.nowMs }),
+  const committedRelease = await options.store.update(
+    run.roomCode,
+    committed((room) => releaseInstanceUsers(room, { seats, nowMs: run.nowMs })),
   );
+  const released = committedRelease?.value;
   // Another sweeper may have released them first; its write found them, so it tells the room.
-  if (!released || released.length === 0) return;
+  if (!committedRelease || !released || released.length === 0) return;
   options.logger.info(
     {
       event: "dead_instance_users_released",
@@ -76,7 +79,7 @@ async function repairRoom(options: DeadInstanceRepairOptions, run: RepairRun): P
     },
     "Released users of a dead instance",
   );
-  await options.onUsersReleased(run.roomCode, released);
+  await options.onUsersReleased(run.roomCode, released, committedRelease.stateVersion);
 }
 
 async function findDeadOwners(

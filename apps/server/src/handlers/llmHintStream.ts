@@ -4,6 +4,7 @@ import { dependencyErrorLogFields } from "../lib/dependencyError.js";
 import { handlerLogContext } from "../lib/handlerContext.js";
 import { appMetrics } from "../lib/metrics/appMetrics.js";
 import { globalCounters } from "../lib/rateLimitCounters.js";
+import { committed } from "../lib/stateVersion.js";
 import { hintService } from "../services/HintService.js";
 import {
   blockRejection,
@@ -31,23 +32,32 @@ export async function claimAndStreamLLMHint(
   prepared: PreparedLLMHintRequest,
 ): Promise<void> {
   const claim = crypto.randomUUID();
-  const start = await ctx.deps.store.update(ctx.roomCode, (room) =>
-    room.startHintStream({ ...prepared.target, llmCallLimit: ctx.deps.maxLLMCallsPerRoom, claim }),
+  const starting = await ctx.deps.store.update(
+    ctx.roomCode,
+    committed((room) =>
+      room.startHintStream({
+        ...prepared.target,
+        llmCallLimit: ctx.deps.maxLLMCallsPerRoom,
+        claim,
+      }),
+    ),
   );
-  if (!start) {
+  if (!starting) {
     rejectRoomGone(ctx, prepared.scope);
     return;
   }
+  const start = starting.value;
   if (!start.ok) {
-    rejectHint(ctx, blockRejection(start.reason), prepared.scope);
+    const rejection = { ...blockRejection(start.reason), stateVersion: starting.stateVersion };
+    rejectHint(ctx, rejection, prepared.scope);
     return;
   }
 
   try {
     await streamClaimedHint(ctx, { prepared, claim });
   } catch (err) {
-    await releaseClaimAfterError(ctx, claim);
-    reportHintDeliveryError(ctx, err, "room");
+    const stateVersion = await releaseClaimAfterError(ctx, claim);
+    reportHintDeliveryError(ctx, { err, scope: "room", stateVersion });
   }
 }
 
@@ -57,8 +67,8 @@ async function streamClaimedHint(
 ): Promise<void> {
   const { prepared, claim } = options;
   if (!(await globalCounters.reserveLLMCall(ctx.deps.llmDailyLimit ?? DEFAULT_LLM_DAILY_LIMIT))) {
-    await releaseClaim(ctx, claim);
-    rejectHint(ctx, dailyLimitRejection(ctx), prepared.scope);
+    const stateVersion = await releaseClaim(ctx, claim);
+    rejectHint(ctx, { ...dailyLimitRejection(ctx), stateVersion }, prepared.scope);
     return;
   }
 
@@ -66,22 +76,29 @@ async function streamClaimedHint(
   await finishLLMHint(ctx, { prepared, claim, outcome });
 }
 
-async function releaseClaim(ctx: HintContext, claim: string): Promise<void> {
-  await ctx.deps.store.update(ctx.roomCode, (room) =>
-    room.finishHintStream(claim, { refundUsage: true }),
+/** Returns the version the release committed, if the room still exists. */
+async function releaseClaim(ctx: HintContext, claim: string): Promise<number | undefined> {
+  const released = await ctx.deps.store.update(
+    ctx.roomCode,
+    committed((room) => room.finishHintStream(claim, { refundUsage: true })),
   );
+  return released?.stateVersion;
 }
 
 // If this fails too, the claim goes stale after hintStreamStaleMs and can be taken over.
-async function releaseClaimAfterError(ctx: HintContext, claim: string): Promise<void> {
+async function releaseClaimAfterError(
+  ctx: HintContext,
+  claim: string,
+): Promise<number | undefined> {
   try {
-    await releaseClaim(ctx, claim);
+    return await releaseClaim(ctx, claim);
   } catch (err) {
     ctx.logger.error({
       event: "hint_claim_release_failed",
       err,
       ...handlerLogContext(ctx.roomCode, ctx.socket),
     });
+    return undefined;
   }
 }
 
@@ -91,21 +108,25 @@ async function finishLLMHint(
   options: { prepared: PreparedLLMHintRequest; claim: string; outcome: GeneratedHint },
 ): Promise<void> {
   const { prepared, claim, outcome } = options;
-  const finished = await ctx.deps.store.update(ctx.roomCode, (room) => {
-    const isOwner = room.finishHintStream(
-      claim,
-      outcome.ok ? { deliveredHint: outcome.hint } : { refundUsage: true },
-    );
-    return {
-      isOwner,
-      isProblemChanged: room.problemId !== prepared.target.problemId,
-      hintsRemaining: room.hintsRemaining(),
-    };
-  });
-  if (!finished) {
+  const finishing = await ctx.deps.store.update(
+    ctx.roomCode,
+    committed((room) => {
+      const isOwner = room.finishHintStream(
+        claim,
+        outcome.ok ? { deliveredHint: outcome.hint } : { refundUsage: true },
+      );
+      return {
+        isOwner,
+        isProblemChanged: room.problemId !== prepared.target.problemId,
+        hintsRemaining: room.hintsRemaining(),
+      };
+    }),
+  );
+  if (!finishing) {
     rejectRoomGone(ctx, "room");
     return;
   }
+  const { value: finished, stateVersion } = finishing;
   // A stream that lost its claim keeps its reserved counts and records nothing.
   if (!finished.isOwner) {
     ctx.logger.warn({
@@ -116,17 +137,19 @@ async function finishLLMHint(
   }
 
   if (!outcome.ok) {
-    sendHintError(ctx, outcome.clientMessage, "room");
+    sendHintError(ctx, { message: outcome.clientMessage, stateVersion }, "room");
     return;
   }
   if (!finished.isOwner && finished.isProblemChanged) {
-    rejectHint(ctx, blockRejection("problem_changed"), "room");
+    rejectHint(ctx, { ...blockRejection("problem_changed"), stateVersion }, "room");
     return;
   }
   emitHintDelivered(ctx, {
     fullHint: outcome.hint,
     hintsRemaining: finished.hintsRemaining,
     source: "llm",
+    stateVersion,
+    problemId: prepared.target.problemId,
   });
 }
 
