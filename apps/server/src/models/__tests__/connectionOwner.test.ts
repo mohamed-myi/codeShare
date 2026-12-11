@@ -116,6 +116,7 @@ describe("join instance binding and takeover", () => {
       instanceId: SELF,
       isBeating: true,
       deadInstanceIds: [],
+      hasPassedLimit: true,
       ...overrides,
     };
   }

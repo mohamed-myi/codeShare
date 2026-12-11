@@ -23,7 +23,9 @@ export interface JoinView {
 export type JoinOutcome =
   | ({ kind: "duplicate" | "reconnected" | "joined" } & JoinView)
   | { kind: "full" }
-  | { kind: "session_active" };
+  | { kind: "session_active" }
+  // The attempt skipped the join limit and wasn't refused, so it must pass the limit first.
+  | { kind: "limit_required" };
 
 export interface JoinRequest {
   socketId: string;
@@ -40,6 +42,8 @@ export interface JoinRequest {
   isBeating: boolean;
   // Instances whose heartbeat is gone. Only their users' seats can move here.
   deadInstanceIds: readonly string[];
+  // False for a retry on a held seat: it can only be refused until it passes the limit.
+  hasPassedLimit: boolean;
 }
 
 // How long the token a reconnect replaced still works.
@@ -64,9 +68,14 @@ export function applyJoin(room: Room, request: JoinRequest): JoinOutcome {
     if (isTaken) {
       return { kind: "session_active" };
     }
-    return { kind: "reconnected", ...joinView(room, reseat(room, owner, request)) };
+  }
+  if (!request.hasPassedLimit) {
+    return { kind: "limit_required" };
   }
 
+  if (owner) {
+    return { kind: "reconnected", ...joinView(room, reseat(room, owner, request)) };
+  }
   if (room.isFull()) {
     return { kind: "full" };
   }
@@ -74,7 +83,7 @@ export function applyJoin(room: Room, request: JoinRequest): JoinOutcome {
 }
 
 /** True when the token is a connected user's current one, so only a real token holder gets here. */
-export function isConnectedUsersToken(room: Room, token: string | undefined): boolean {
+export function isConnectedUsersToken(room: Room, token: string | null): boolean {
   if (!token) return false;
   return room.users.some((user) => user.connected && hexTokensMatch(user.reconnectToken, token));
 }

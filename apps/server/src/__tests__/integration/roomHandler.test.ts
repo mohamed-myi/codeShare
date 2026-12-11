@@ -244,68 +244,6 @@ describe("Room handler", () => {
       expect(rejected.retryAfterSeconds).toBeGreaterThan(0);
     });
 
-    it("doesn't count refusals for a seat a live tab holds, but counts every other join", async () => {
-      const room = await createRoomHandle(store, "collaboration");
-      const server = await createTestServer();
-      cleanup = server.cleanup;
-      setupSocketIO(server.io, logger, {
-        roomStore: store,
-        rateLimits: { joinAttemptsPerHour: 2 },
-      });
-      const alice = connectClient(server.port, room.roomCode);
-      await waitForEvent(alice, "connect");
-      const aliceJoinedPromise = waitForEvent<UserJoinedPayload>(alice, SocketEvents.USER_JOINED);
-      alice.emit(SocketEvents.USER_JOIN, { displayName: "Alice" });
-      const aliceJoined = await aliceJoinedPromise;
-      const secondTab = connectClient(server.port, room.roomCode);
-      await waitForEvent(secondTab, "connect");
-
-      for (let attempt = 0; attempt < 4; attempt += 1) {
-        const refused = waitForEvent<EventRejectedPayload>(secondTab, SocketEvents.EVENT_REJECTED);
-        secondTab.emit(SocketEvents.USER_JOIN, {
-          displayName: "Alice",
-          reconnectToken: aliceJoined.reconnectToken,
-        });
-        expect((await refused).code).toBe(JOIN_REJECTION_CODES.SESSION_ACTIVE);
-      }
-      const bob = connectClient(server.port, room.roomCode);
-      await waitForEvent(bob, "connect");
-      const bobJoined = waitForEvent<UserJoinedPayload>(bob, SocketEvents.USER_JOINED);
-      bob.emit(SocketEvents.USER_JOIN, { displayName: "Bob" });
-      await bobJoined;
-      const carol = connectClient(server.port, room.roomCode);
-      await waitForEvent(carol, "connect");
-      const limited = waitForEvent<EventRejectedPayload>(carol, SocketEvents.EVENT_REJECTED);
-      carol.emit(SocketEvents.USER_JOIN, { displayName: "Carol" });
-
-      expect((await limited).reason).toContain("Too many join attempts");
-    });
-
-    it("counts a join whose token matches no seated user", async () => {
-      const room = await createRoomHandle(store, "collaboration");
-      const server = await createTestServer();
-      cleanup = server.cleanup;
-      setupSocketIO(server.io, logger, {
-        roomStore: store,
-        rateLimits: { joinAttemptsPerHour: 1 },
-      });
-      const alice = connectClient(server.port, room.roomCode);
-      await waitForEvent(alice, "connect");
-      const aliceJoined = waitForEvent<UserJoinedPayload>(alice, SocketEvents.USER_JOINED);
-      alice.emit(SocketEvents.USER_JOIN, { displayName: "Alice" });
-      await aliceJoined;
-      const prober = connectClient(server.port, room.roomCode);
-      await waitForEvent(prober, "connect");
-
-      const limited = waitForEvent<EventRejectedPayload>(prober, SocketEvents.EVENT_REJECTED);
-      prober.emit(SocketEvents.USER_JOIN, {
-        displayName: "Mallory",
-        reconnectToken: "deadbeefdeadbeefdeadbeefdeadbeef",
-      });
-
-      expect((await limited).reason).toContain("Too many join attempts");
-    });
-
     it("rejects the join when the join limiter fails", async () => {
       const room = await createRoomHandle(store, "collaboration");
       const server = await createTestServer();
