@@ -5,27 +5,24 @@ import type { Logger } from "pino";
 import type { Socket as ClientSocket } from "socket.io-client";
 import { createLogger } from "../../lib/logger.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
+import type { RoomOptions } from "../../models/Room.js";
 import type { RoomStore } from "../../models/RoomStore.js";
 import { wrapStoreForPurity } from "./frozenStoreHelper.js";
 
 export interface StoreVariant {
   name: string;
-  make: () => RoomStore;
+  make: (roomOptions?: RoomOptions) => RoomStore;
 }
 
 /** Store setups the lifecycle tests run against. Each adds a pause before store calls. */
 export const LIFECYCLE_STORE_VARIANTS: StoreVariant[] = [
   {
-    name: "live MemoryRoomStore with the purity wrapper",
-    make: () => withLatency(wrapStoreForPurity(new MemoryRoomStore())),
+    name: "MemoryRoomStore",
+    make: (roomOptions) => withLatency(new MemoryRoomStore({ roomOptions })),
   },
   {
-    name: "MemoryRoomStore with cloneOnRead",
-    make: () => withLatency(new MemoryRoomStore({ cloneOnRead: true })),
-  },
-  {
-    name: "MemoryRoomStore with cloneOnRead and the purity wrapper",
-    make: () => withLatency(wrapStoreForPurity(new MemoryRoomStore({ cloneOnRead: true }))),
+    name: "MemoryRoomStore with the purity wrapper",
+    make: (roomOptions) => withLatency(wrapStoreForPurity(new MemoryRoomStore({ roomOptions }))),
   },
 ];
 

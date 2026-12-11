@@ -6,8 +6,10 @@ import * as syncProtocol from "y-protocols/sync.js";
 import { WebsocketProvider } from "y-websocket";
 import * as Y from "yjs";
 import { createLogger } from "../../lib/logger.js";
+import type { RoomDestroyListener } from "../../lib/roomClosures.js";
+import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
+import { observeRoomStore } from "../../models/observedRoomStore.js";
 import { Room } from "../../models/Room.js";
-import { roomManager } from "../../models/RoomManager.js";
 import { setupYjsServer } from "../../ws/yjs.js";
 import { listenOnLocalhost, TEST_HOST } from "../helpers/networkTestHelper.js";
 import { waitForSharedCode } from "../helpers/yjsTestHelper.js";
@@ -17,14 +19,29 @@ type YWebsocketProvider = import("y-websocket").WebsocketProvider;
 
 const logger = createLogger("silent");
 
-async function startServer(options?: Parameters<typeof setupYjsServer>[1]): Promise<{
+// Stands in for this instance's room cleanup: a removal tells every listener.
+const destroyListeners = new Set<RoomDestroyListener>();
+const rooms = observeRoomStore(new MemoryRoomStore(), {
+  onCreated: () => {},
+  onDestroyed: (code) => {
+    for (const listener of destroyListeners) listener(code);
+  },
+});
+
+async function startServer(options: Partial<Parameters<typeof setupYjsServer>[1]> = {}): Promise<{
   httpServer: http.Server;
   port: number;
   getDoc: (room: string) => YDoc | undefined;
   cleanup: () => Promise<void>;
 }> {
   const httpServer = http.createServer();
-  const { wss, getDoc } = setupYjsServer(logger, options);
+  const { wss, getDoc } = setupYjsServer(logger, {
+    onRoomDestroy: (listener) => {
+      destroyListeners.add(listener);
+      return () => destroyListeners.delete(listener);
+    },
+    ...options,
+  });
 
   httpServer.on("upgrade", (req, socket, head) => {
     wss.handleUpgrade(req, socket, head, (ws) => {
@@ -72,7 +89,7 @@ describe("y-websocket server", () => {
     const origin = "http://client.test";
     const server = await startServer();
     cleanup = server.cleanup;
-    const { roomCode, yjsToken } = createTestRoom();
+    const { roomCode, yjsToken } = await createTestRoom();
     await expect(
       waitForSharedCode({
         url: `ws://${TEST_HOST}:${server.port}`,
@@ -87,7 +104,7 @@ describe("y-websocket server", () => {
   it("times out and disposes an observer when the expected code never arrives", async () => {
     const server = await startServer();
     cleanup = server.cleanup;
-    const { roomCode, yjsToken } = createTestRoom();
+    const { roomCode, yjsToken } = await createTestRoom();
     await expect(
       waitForSharedCode({
         url: `ws://${TEST_HOST}:${server.port}`,
@@ -102,7 +119,7 @@ describe("y-websocket server", () => {
   it("observes server-acknowledged editor updates without a fixed delay", async () => {
     const server = await startServer();
     cleanup = server.cleanup;
-    const { roomCode, yjsToken } = createTestRoom();
+    const { roomCode, yjsToken } = await createTestRoom();
     const client = createYjsClient(server.port, roomCode, yjsToken);
     providers.push(client.provider);
     const observed = waitForSharedCode({
@@ -123,7 +140,7 @@ describe("y-websocket server", () => {
     }
     providers.length = 0;
     for (const code of createdRoomCodes) {
-      roomManager.destroyRoom(code);
+      await rooms.destroy(code);
     }
     createdRoomCodes.length = 0;
     if (cleanup) {
@@ -132,8 +149,8 @@ describe("y-websocket server", () => {
     }
   });
 
-  function createTestRoom(): { roomCode: string; yjsToken: string } {
-    const room = roomManager.createRoom("collaboration");
+  async function createTestRoom(): Promise<{ roomCode: string; yjsToken: string }> {
+    const room = await rooms.create("collaboration");
     createdRoomCodes.push(room.roomCode);
     return { roomCode: room.roomCode, yjsToken: room.yjsToken };
   }
@@ -141,7 +158,7 @@ describe("y-websocket server", () => {
   it("two clients with same roomName and valid token share a document", async () => {
     const server = await startServer();
     cleanup = server.cleanup;
-    const { roomCode, yjsToken } = createTestRoom();
+    const { roomCode, yjsToken } = await createTestRoom();
 
     const c1 = createYjsClient(server.port, roomCode, yjsToken);
     const c2 = createYjsClient(server.port, roomCode, yjsToken);
@@ -157,8 +174,8 @@ describe("y-websocket server", () => {
   it("two clients with different roomNames have isolated documents", async () => {
     const server = await startServer();
     cleanup = server.cleanup;
-    const roomA = createTestRoom();
-    const roomB = createTestRoom();
+    const roomA = await createTestRoom();
+    const roomB = await createTestRoom();
 
     const c1 = createYjsClient(server.port, roomA.roomCode, roomA.yjsToken);
     const c2 = createYjsClient(server.port, roomB.roomCode, roomB.yjsToken);
@@ -178,7 +195,7 @@ describe("y-websocket server", () => {
   it("server maintains a Y.Doc per room accessible for reading", async () => {
     const server = await startServer();
     cleanup = server.cleanup;
-    const { roomCode, yjsToken } = createTestRoom();
+    const { roomCode, yjsToken } = await createTestRoom();
 
     const c1 = createYjsClient(server.port, roomCode, yjsToken);
     providers.push(c1.provider);
@@ -198,7 +215,7 @@ describe("y-websocket server", () => {
   it("destroys the Yjs doc when the owning room is destroyed", async () => {
     const server = await startServer();
     cleanup = server.cleanup;
-    const { roomCode, yjsToken } = createTestRoom();
+    const { roomCode, yjsToken } = await createTestRoom();
 
     const client = createYjsClient(server.port, roomCode, yjsToken);
     providers.push(client.provider);
@@ -211,7 +228,7 @@ describe("y-websocket server", () => {
 
     expect(server.getDoc(roomCode)).toBeDefined();
 
-    roomManager.destroyRoom(roomCode);
+    await rooms.destroy(roomCode);
     // Remove from our tracking since we just destroyed it
     createdRoomCodes.splice(createdRoomCodes.indexOf(roomCode), 1);
 
@@ -223,7 +240,7 @@ describe("y-websocket server", () => {
       maxMessageBytes: 32,
     });
     cleanup = server.cleanup;
-    const { roomCode, yjsToken } = createTestRoom();
+    const { roomCode, yjsToken } = await createTestRoom();
 
     const ws = new WebSocket(`ws://${TEST_HOST}:${server.port}/${roomCode}?token=${yjsToken}`);
 
@@ -243,7 +260,7 @@ describe("y-websocket server", () => {
   it("rejects malformed Yjs protocol messages", async () => {
     const server = await startServer();
     cleanup = server.cleanup;
-    const { roomCode, yjsToken } = createTestRoom();
+    const { roomCode, yjsToken } = await createTestRoom();
 
     const ws = new WebSocket(`ws://${TEST_HOST}:${server.port}/${roomCode}?token=${yjsToken}`);
 
@@ -265,7 +282,7 @@ describe("y-websocket server", () => {
       maxDocBytes: 64,
     });
     cleanup = server.cleanup;
-    const { roomCode, yjsToken } = createTestRoom();
+    const { roomCode, yjsToken } = await createTestRoom();
 
     const ws = new WebSocket(`ws://${TEST_HOST}:${server.port}/${roomCode}?token=${yjsToken}`);
 
@@ -295,7 +312,7 @@ describe("server readers of room docs", () => {
   const room = new Room("abc-def", "collaboration");
 
   async function readWith(get: () => Promise<Room | undefined>, roomCode: string) {
-    const server = setupYjsServer(logger, { roomStore: { get } });
+    const server = setupYjsServer(logger, { roomStore: { get }, onRoomDestroy: () => () => {} });
     try {
       return await server.docs.loadDoc(roomCode);
     } finally {

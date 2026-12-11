@@ -1,79 +1,96 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { MemoryRoomStore } from "../MemoryRoomStore.js";
-import { roomManager } from "../RoomManager.js";
+import { RoomCapacityError } from "../roomStoreErrors.js";
 import { registerRoomStoreContract } from "./roomStoreContract.js";
 
-afterEach(() => {
-  roomManager.resetRooms();
-  roomManager.resetDefaults();
-});
-
-registerRoomStoreContract("MemoryRoomStore with live objects", {
+registerRoomStoreContract("MemoryRoomStore", {
   makeStore: () => new MemoryRoomStore(),
-  isolatesSnapshots: false,
-});
-
-registerRoomStoreContract("MemoryRoomStore with cloneOnRead", {
-  makeStore: () => new MemoryRoomStore({ cloneOnRead: true }),
   isolatesSnapshots: true,
 });
 
-describe("MemoryRoomStore with live objects", () => {
-  it("get and update use the same object as roomManager.getRoom", async () => {
-    const store = new MemoryRoomStore();
-    const room = await store.create("collaboration");
+async function listAll(store: MemoryRoomStore): Promise<string[]> {
+  const codes: string[] = [];
+  for await (const code of store.listCodes()) codes.push(code);
+  return codes.sort();
+}
 
-    expect(roomManager.getRoom(room.roomCode)).toBe(room);
-    expect(await store.get(room.roomCode)).toBe(room);
-    await store.update(room.roomCode, (live) => {
-      expect(live).toBe(room);
-    });
+describe("MemoryRoomStore", () => {
+  it("refuses to create a room past its cap", async () => {
+    const store = new MemoryRoomStore({ maxRooms: 1 });
+    await store.create("collaboration");
+
+    await expect(store.create("collaboration")).rejects.toBeInstanceOf(RoomCapacityError);
+    expect(await store.count()).toBe(1);
   });
 
-  it("sees changes made through roomManager.getRoom", async () => {
-    const store = new MemoryRoomStore();
-    const room = await store.create("collaboration");
-
-    const live = roomManager.getRoom(room.roomCode);
-    if (!live) throw new Error("room missing");
-    live.hintsUsed = 2;
-
-    expect((await store.get(room.roomCode))?.hintsUsed).toBe(2);
-  });
-
-  it("normalizes the room code like roomManager.getRoom", async () => {
-    const store = new MemoryRoomStore();
-    const room = await store.create("collaboration");
-
-    expect(await store.get(room.roomCode.toUpperCase())).toBe(room);
-  });
-});
-
-describe("MemoryRoomStore with cloneOnRead", () => {
-  it("writes the updated room back so roomManager.getRoom sees it", async () => {
-    const store = new MemoryRoomStore({ cloneOnRead: true });
-    const { roomCode } = await store.create("collaboration");
-
-    await store.update(roomCode, (room) => {
-      room.problemId = "problem-1";
+  it("creates rooms with the configured limits", async () => {
+    const store = new MemoryRoomStore({
+      roomOptions: { submissionLimit: 7, gracePeriodMs: 1_234 },
     });
 
-    expect(roomManager.getRoom(roomCode)?.problemId).toBe("problem-1");
+    const room = await store.create("interview");
+
+    expect(room.submissionLimit).toBe(7);
+    expect(room.gracePeriodMs).toBe(1_234);
+    expect((await store.get(room.roomCode))?.gracePeriodMs).toBe(1_234);
   });
 
-  it("does not fire destroy listeners when it writes a room back", async () => {
-    const store = new MemoryRoomStore({ cloneOnRead: true });
+  it("normalizes the room code on every call", async () => {
+    const store = new MemoryRoomStore();
     const { roomCode } = await store.create("collaboration");
-    const listener = vi.fn();
-    const unsubscribe = roomManager.onDestroy(listener);
+    const upper = roomCode.toUpperCase();
 
-    try {
-      await store.update(roomCode, (room) => {
-        room.hintsUsed = 1;
-      });
-      expect(listener).not.toHaveBeenCalled();
-    } finally {
-      unsubscribe();
+    await store.update(upper, (room) => {
+      room.hintsUsed = 1;
+    });
+
+    expect((await store.get(upper))?.hintsUsed).toBe(1);
+    expect(await store.touchMany([upper])).toEqual([true]);
+    expect(await store.destroy(upper)).toBe(true);
+  });
+
+  it("lists every room once, even when a room is removed while listing", async () => {
+    const store = new MemoryRoomStore();
+    const codes = [
+      (await store.create("collaboration")).roomCode,
+      (await store.create("collaboration")).roomCode,
+      (await store.create("interview")).roomCode,
+    ];
+
+    const seen: string[] = [];
+    for await (const code of store.listCodes()) {
+      seen.push(code);
+      await store.destroy(code);
     }
+
+    expect(seen.sort()).toEqual([...codes].sort());
+    expect(await listAll(store)).toEqual([]);
+  });
+
+  it("reports which rooms exist when touched", async () => {
+    const store = new MemoryRoomStore();
+    const { roomCode } = await store.create("collaboration");
+
+    expect(await store.touchMany([roomCode, "zzz-zzz", "not a code"])).toEqual([
+      true,
+      false,
+      false,
+    ]);
+  });
+
+  it("keeps the room unchanged when a mutator throws after a partial change", async () => {
+    const store = new MemoryRoomStore();
+    const { roomCode } = await store.create("collaboration");
+
+    await expect(
+      store.update(roomCode, (room) => {
+        room.problemId = "problem-1";
+        throw new Error("mutator failed");
+      }),
+    ).rejects.toThrow("mutator failed");
+
+    const stored = await store.get(roomCode);
+    expect(stored?.problemId).toBeNull();
+    expect(stored?.version).toBe(0);
   });
 });

@@ -10,17 +10,18 @@ import type { Config } from "./config.js";
 import type { CircuitState } from "./lib/circuitBreaker.js";
 import type { DeadlineScheduler } from "./lib/deadlines/deadline.js";
 import type { RateLimitConsumer } from "./lib/ipRateLimiter.js";
+import { LocalRooms } from "./lib/localRooms.js";
 import { roomCodeLogFields } from "./lib/logger.js";
 import type { OperationLimiter } from "./lib/operationLimiter.js";
 import type { RedisClients } from "./lib/redis/clients.js";
 import { attachRedisAdapter } from "./lib/redis/socketIoAdapter.js";
-import { STALE_LOCK_MARGIN_MS } from "./models/Room.js";
-import { roomManager } from "./models/RoomManager.js";
+import type { RoomDestroySource } from "./lib/roomClosures.js";
+import type { RoomTimers } from "./lib/roomTimers.js";
 import type { RoomStore } from "./models/RoomStore.js";
 import type { AccessService } from "./services/AccessService.js";
-import { destroyAgent } from "./services/interviewer/agentRegistry.js";
 import { createScraperService } from "./services/ScraperService.js";
 import { createTestCaseGeneratorService } from "./services/TestCaseGeneratorService.js";
+import { closeRoomSockets } from "./ws/roomClosedSockets.js";
 import { createSocketIOServer, SOCKET_IO_PATH, setupSocketIO } from "./ws/socketio.js";
 import { registerUpgradeHandler } from "./ws/upgrade.js";
 import { setupYjsServer } from "./ws/yjs.js";
@@ -33,12 +34,17 @@ export interface ServerResources {
   judge0Client: { getCircuitState(): CircuitState };
   groqClient?: { getCircuitState(): CircuitState };
   openaiClient?: OpenAIClient;
+  /** Rooms this instance holds sockets or editor connections for. */
+  localRooms: LocalRooms;
 }
 
 export interface ServerRuntimeDeps {
   roomStore: RoomStore;
   /** Not started yet. Started with the room deadline handlers. */
   deadlines: DeadlineScheduler;
+  roomTimers: RoomTimers;
+  /** Destroyed rooms; each one closes its sockets and frees its doc here. */
+  onRoomDestroy: RoomDestroySource;
   ipRateLimiter?: RateLimitConsumer;
   operationLimiters?: {
     judge0?: OperationLimiter;
@@ -61,16 +67,6 @@ export async function setupUpgradeRouting(
   accessService: AccessService | undefined,
   runtimeDeps: ServerRuntimeDeps,
 ): Promise<ServerResources> {
-  roomManager.configureDefaults({
-    submissionLimit: config.ROOM_MAX_SUBMISSIONS,
-    importLimit: config.ROOM_MAX_IMPORTS,
-    customTestCaseLimit: config.ROOM_MAX_CUSTOM_TEST_CASES,
-    gracePeriodMs: config.ROOM_GRACE_PERIOD_MS,
-    executionStaleMs: config.JUDGE0_REQUEST_TIMEOUT_MS + STALE_LOCK_MARGIN_MS,
-    hintStreamStaleMs: config.GROQ_REQUEST_TIMEOUT_MS + STALE_LOCK_MARGIN_MS,
-    maxActiveRooms: config.MAX_ACTIVE_ROOMS,
-  });
-
   const io = createSocketIOServer({
     allowedOrigins: config.ALLOWED_ORIGINS,
     maxEventBytes: config.MAX_SOCKET_EVENT_BYTES,
@@ -80,6 +76,7 @@ export async function setupUpgradeRouting(
     await attachRedisAdapter(io, { ...runtimeDeps.redis, logger });
   }
   io.attach(httpServer, { path: SOCKET_IO_PATH });
+  runtimeDeps.onRoomDestroy((roomCode) => closeRoomSockets(io, roomCode));
 
   const { wss, docs, registry } = setupYjsServer(logger, {
     roomStore: runtimeDeps.roomStore,
@@ -92,11 +89,15 @@ export async function setupUpgradeRouting(
       // Same backstop as a room's key: 2 idle periods plus one sweep.
       snapshotTtlMs: 2 * config.ROOM_IDLE_TTL_MS + config.ROOM_SWEEP_INTERVAL_MS,
     },
+    onRoomDestroy: runtimeDeps.onRoomDestroy,
+  });
+  const localRooms = new LocalRooms({
+    socketRooms: () => io.of("/").adapter.rooms,
+    editorRooms: () => registry.roomsWithConnections(),
   });
   const judge0Client = createJudge0Client(config);
   const groqClient = config.GROQ_API_KEY ? createGroqClient(config) : undefined;
   const openaiClient = config.OPENAI_API_KEY ? createOpenAIClient(config) : undefined;
-  roomManager.onDestroy((roomCode) => destroyAgent(roomCode));
   const scraperService = createScraperService({
     graphQlUrl: config.LEETCODE_GRAPHQL_URL,
   });
@@ -121,6 +122,8 @@ export async function setupUpgradeRouting(
     roomStore: runtimeDeps.roomStore,
     deadlines: runtimeDeps.deadlines,
     roomDocs: docs,
+    roomTimers: runtimeDeps.roomTimers,
+    onRoomDestroy: runtimeDeps.onRoomDestroy,
     judge0Client,
     dailyLimit: config.JUDGE0_DAILY_LIMIT,
     groqClient,
@@ -197,5 +200,5 @@ export async function setupUpgradeRouting(
     "WebSocket upgrade routing configured",
   );
 
-  return { io, wss, yjsDocs: registry, judge0Client, groqClient, openaiClient };
+  return { io, wss, yjsDocs: registry, judge0Client, groqClient, openaiClient, localRooms };
 }

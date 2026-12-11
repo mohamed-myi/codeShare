@@ -8,6 +8,7 @@ import {
 } from "@codeshare/shared";
 import type { Logger } from "pino";
 import { z } from "zod";
+import { instanceIdSchema } from "../models/connectionOwner.js";
 import { roomCodeLogFields } from "./logger.js";
 import { type RedisClients, redisErrorLogFields } from "./redis/clients.js";
 import { createRedisRoomBusTransport } from "./redis/roomBusTransport.js";
@@ -17,12 +18,25 @@ export type RoomEvent =
   | { type: "execution_result"; result: ExecutionResult }
   | { type: "custom_test_added"; testCase: CustomTestCase };
 
+/** Server-wide notices about rooms, on one channel every instance listens to. */
+export type RoomNotice = { type: "room_destroyed"; roomCode: string; from: string };
+
 export type RoomEventHandler = (event: RoomEvent) => void | Promise<void>;
+export type RoomNoticeHandler = (notice: RoomNotice) => void | Promise<void>;
 export type Unsubscribe = () => Promise<void>;
 
 export const roomEventSchema: z.ZodType<RoomEvent> = z.discriminatedUnion("type", [
   z.object({ type: z.literal("execution_result"), result: executionResultSchema }),
   z.object({ type: z.literal("custom_test_added"), testCase: testcaseAddSchema }),
+]);
+
+export const roomNoticeSchema: z.ZodType<RoomNotice> = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("room_destroyed"),
+    roomCode: roomCodeSchema,
+    // Instance that destroyed the room.
+    from: instanceIdSchema,
+  }),
 ]);
 
 /** Moves raw messages between bus instances; it doesn't parse them. */
@@ -38,16 +52,30 @@ export type CreateRoomBusOptions =
   | { kind: "memory"; keyPrefix: string; logger: Logger; hub?: EventEmitter }
   | { kind: "redis"; keyPrefix: string; logger: Logger; clients: RedisClients };
 
-interface RoomSubscription {
-  readonly handlers: Set<RoomEventHandler>;
+type Handler = (event: unknown) => void | Promise<void>;
+
+interface ChannelSubscription {
+  readonly spec: ChannelSpec;
+  readonly handlers: Set<Handler>;
   readonly listener: (message: string) => void;
   readonly ready: Promise<void>;
 }
 
-type DecodeResult = { ok: true; event: RoomEvent } | { ok: false; reason: string };
+/** One channel and how to read and log its messages. */
+interface ChannelSpec {
+  readonly channel: string;
+  readonly schema: z.ZodType<unknown>;
+  readonly logFields: Record<string, string>;
+}
+
+type DecodeResult = { ok: true; event: unknown } | { ok: false; reason: string };
 
 export function roomBusChannel(keyPrefix: string, roomCode: string): string {
   return `${keyPrefix}room:${roomCode}`;
+}
+
+export function roomNoticeChannel(keyPrefix: string): string {
+  return `${keyPrefix}room-notices`;
 }
 
 export function createRoomBus(options: CreateRoomBusOptions): RoomBus {
@@ -77,10 +105,10 @@ export function createMemoryRoomBusTransport(hub: EventEmitter): RoomBusTranspor
 
 /**
  * Typed publish/subscribe for room events across server instances.
- * Every subscriber of a room gets each event, including ones on the publishing instance.
+ * Every subscriber of a channel gets each message, including ones on the publishing instance.
  */
 export class RoomBus {
-  private readonly rooms = new Map<string, RoomSubscription>();
+  private readonly channels = new Map<string, ChannelSubscription>();
   private readonly transport: RoomBusTransport;
   private readonly keyPrefix: string;
   private readonly logger: Logger;
@@ -97,26 +125,48 @@ export class RoomBus {
    */
   async publish(roomCode: string, event: RoomEvent): Promise<boolean> {
     const room = roomCodeSchema.safeParse(roomCode);
-    const parsed = roomEventSchema.safeParse(event);
-    if (!room.success || !parsed.success) {
-      this.logger.warn(
-        {
-          event: "room_bus_publish_rejected",
-          reason: room.success ? "invalid_event" : "invalid_room",
-        },
-        "Room bus event rejected before publish",
-      );
-      return false;
-    }
+    if (!room.success) return this.rejectPublish("invalid_room");
+    return this.send(this.roomSpec(room.data), event);
+  }
+
+  /** Resolves once events for the room can be received; rejects if the transport fails or is late. */
+  async subscribe(roomCode: string, handler: RoomEventHandler): Promise<Unsubscribe> {
+    const room = roomCodeSchema.safeParse(roomCode);
+    if (!room.success) throw new Error("Invalid room code");
+    // The room channel only delivers events that passed roomEventSchema.
+    return this.addHandler(this.roomSpec(room.data), handler as Handler);
+  }
+
+  /** Sends a notice to every instance. Never rejects; like publish, it resolves false on failure. */
+  async publishNotice(notice: RoomNotice): Promise<boolean> {
+    return this.send(this.noticeSpec(), notice);
+  }
+
+  /** Resolves once notices can be received; rejects if the transport fails or is late. */
+  async subscribeNotices(handler: RoomNoticeHandler): Promise<Unsubscribe> {
+    // The notice channel only delivers notices that passed roomNoticeSchema.
+    return this.addHandler(this.noticeSpec(), handler as Handler);
+  }
+
+  async close(): Promise<void> {
+    const channels = [...this.channels.entries()];
+    this.channels.clear();
+    await Promise.all(channels.map(([channel, sub]) => this.closeChannel(channel, sub)));
+    this.transport.close();
+  }
+
+  private async send(spec: ChannelSpec, event: unknown): Promise<boolean> {
+    const parsed = spec.schema.safeParse(event);
+    if (!parsed.success) return this.rejectPublish("invalid_event");
     try {
-      await this.transport.publish(this.channel(room.data), JSON.stringify(parsed.data));
+      await this.transport.publish(spec.channel, JSON.stringify(parsed.data));
       return true;
     } catch (error) {
       this.logger.warn(
         {
           event: "room_bus_publish_failed",
-          ...roomCodeLogFields(room.data),
-          room_event_type: parsed.data.type,
+          ...spec.logFields,
+          room_event_type: typeOf(parsed.data),
           ...redisErrorLogFields(error),
         },
         "Room bus publish failed",
@@ -125,17 +175,21 @@ export class RoomBus {
     }
   }
 
-  /** Resolves once events for the room can be received; rejects if the transport fails or is late. */
-  async subscribe(roomCode: string, handler: RoomEventHandler): Promise<Unsubscribe> {
-    const room = roomCodeSchema.safeParse(roomCode);
-    if (!room.success) throw new Error("Invalid room code");
-    const code = room.data;
-    const subscription = this.rooms.get(code) ?? this.openRoom(code);
+  private rejectPublish(reason: "invalid_room" | "invalid_event"): boolean {
+    this.logger.warn(
+      { event: "room_bus_publish_rejected", reason },
+      "Room bus event rejected before publish",
+    );
+    return false;
+  }
+
+  private async addHandler(spec: ChannelSpec, handler: Handler): Promise<Unsubscribe> {
+    const subscription = this.channels.get(spec.channel) ?? this.openChannel(spec);
     subscription.handlers.add(handler);
     try {
       await subscription.ready;
     } catch (error) {
-      await this.removeHandler(code, subscription, handler);
+      await this.removeHandler(spec.channel, subscription, handler);
       throw error;
     }
 
@@ -143,40 +197,33 @@ export class RoomBus {
     return async () => {
       if (!isSubscribed) return;
       isSubscribed = false;
-      await this.removeHandler(code, subscription, handler);
+      await this.removeHandler(spec.channel, subscription, handler);
     };
   }
 
-  async close(): Promise<void> {
-    const rooms = [...this.rooms.entries()];
-    this.rooms.clear();
-    await Promise.all(rooms.map(([code, subscription]) => this.closeRoom(code, subscription)));
-    this.transport.close();
-  }
-
-  private openRoom(code: string): RoomSubscription {
-    const handlers = new Set<RoomEventHandler>();
-    const listener = (message: string) => this.deliver(code, handlers, message);
-    const ready = this.transport.subscribe(this.channel(code), listener);
-    // Each subscribe() awaits `ready`; this only stops an early rejection being reported twice.
+  private openChannel(spec: ChannelSpec): ChannelSubscription {
+    const handlers = new Set<Handler>();
+    const listener = (message: string) => this.deliver(spec, handlers, message);
+    const ready = this.transport.subscribe(spec.channel, listener);
+    // Each subscriber awaits `ready`; this only stops an early rejection being reported twice.
     ready.catch(() => undefined);
-    const subscription = { handlers, listener, ready };
-    this.rooms.set(code, subscription);
+    const subscription = { spec, handlers, listener, ready };
+    this.channels.set(spec.channel, subscription);
     return subscription;
   }
 
   private async removeHandler(
-    code: string,
-    subscription: RoomSubscription,
-    handler: RoomEventHandler,
+    channel: string,
+    subscription: ChannelSubscription,
+    handler: Handler,
   ): Promise<void> {
     subscription.handlers.delete(handler);
-    if (subscription.handlers.size > 0 || this.rooms.get(code) !== subscription) return;
-    this.rooms.delete(code);
-    await this.closeRoom(code, subscription);
+    if (subscription.handlers.size > 0 || this.channels.get(channel) !== subscription) return;
+    this.channels.delete(channel);
+    await this.closeChannel(channel, subscription);
   }
 
-  private async closeRoom(code: string, subscription: RoomSubscription): Promise<void> {
+  private async closeChannel(channel: string, subscription: ChannelSubscription): Promise<void> {
     subscription.handlers.clear();
     const isSubscribed = await subscription.ready.then(
       () => true,
@@ -184,12 +231,12 @@ export class RoomBus {
     );
     if (!isSubscribed) return;
     try {
-      await this.transport.unsubscribe(this.channel(code), subscription.listener);
+      await this.transport.unsubscribe(channel, subscription.listener);
     } catch (error) {
       this.logger.warn(
         {
           event: "room_bus_unsubscribe_failed",
-          ...roomCodeLogFields(code),
+          ...subscription.spec.logFields,
           ...redisErrorLogFields(error),
         },
         "Room bus unsubscribe failed",
@@ -197,13 +244,13 @@ export class RoomBus {
     }
   }
 
-  private deliver(code: string, handlers: ReadonlySet<RoomEventHandler>, message: string): void {
-    const decoded = decodeRoomEvent(message);
+  private deliver(spec: ChannelSpec, handlers: ReadonlySet<Handler>, message: string): void {
+    const decoded = decodeMessage(spec.schema, message);
     if (!decoded.ok) {
       this.logger.warn(
         {
           event: "room_bus_message_dropped",
-          ...roomCodeLogFields(code),
+          ...spec.logFields,
           reason: decoded.reason,
           message_bytes: Buffer.byteLength(String(message)),
         },
@@ -211,16 +258,16 @@ export class RoomBus {
       );
       return;
     }
-    for (const handler of [...handlers]) this.runHandler(code, handler, decoded.event);
+    for (const handler of [...handlers]) this.runHandler(spec, handler, decoded.event);
   }
 
-  private runHandler(code: string, handler: RoomEventHandler, event: RoomEvent): void {
+  private runHandler(spec: ChannelSpec, handler: Handler, event: unknown): void {
     const onError = (error: unknown) => {
       this.logger.error(
         {
           event: "room_bus_handler_failed",
-          ...roomCodeLogFields(code),
-          room_event_type: event.type,
+          ...spec.logFields,
+          room_event_type: typeOf(event),
           err: error,
         },
         "Room bus handler failed",
@@ -234,18 +281,32 @@ export class RoomBus {
     }
   }
 
-  private channel(code: string): string {
-    return roomBusChannel(this.keyPrefix, code);
+  private roomSpec(code: string): ChannelSpec {
+    return {
+      channel: roomBusChannel(this.keyPrefix, code),
+      schema: roomEventSchema,
+      logFields: roomCodeLogFields(code),
+    };
+  }
+
+  private noticeSpec(): ChannelSpec {
+    return { channel: roomNoticeChannel(this.keyPrefix), schema: roomNoticeSchema, logFields: {} };
   }
 }
 
-function decodeRoomEvent(message: string): DecodeResult {
+function decodeMessage(schema: z.ZodType<unknown>, message: string): DecodeResult {
   let value: unknown;
   try {
     value = JSON.parse(message);
   } catch {
     return { ok: false, reason: "invalid_json" };
   }
-  const parsed = roomEventSchema.safeParse(value);
+  const parsed = schema.safeParse(value);
   return parsed.success ? { ok: true, event: parsed.data } : { ok: false, reason: "invalid_event" };
+}
+
+function typeOf(event: unknown): string | undefined {
+  return typeof event === "object" && event !== null && "type" in event
+    ? String(event.type)
+    : undefined;
 }

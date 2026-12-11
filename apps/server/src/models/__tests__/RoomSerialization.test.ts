@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Room, type SerializedRoom } from "../Room.js";
 
-// Not serialized: timers belong to the process, maxUsers is a constant.
+// Not serialized: maxUsers is a constant.
 const NOT_SERIALIZED = new Set(["maxUsers"]);
 const PROBLEM_ID = "11111111-1111-4111-8111-111111111111";
 

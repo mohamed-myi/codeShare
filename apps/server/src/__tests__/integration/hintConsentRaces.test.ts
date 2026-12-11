@@ -18,6 +18,7 @@ import {
   trackHintUi,
   withFailingUpdates,
 } from "../helpers/hintTestHelper.js";
+import { withRoomDestroyEvents } from "../helpers/roomDestroyEvents.js";
 import { createTestClient, waitForEvent } from "../helpers/socketTestHelper.js";
 
 const mockFindProblemById = vi.hoisted(() => vi.fn());
@@ -86,8 +87,8 @@ describe.each(HINT_STORE_VARIANTS)("hint consent races ($name)", ({ makeStore })
     expect(aliceUi.done.map((done) => done.hintsRemaining)).toEqual([1]);
     expect(bobUi.done.map((done) => done.fullHint)).toEqual(["Use a hash map"]);
     expect(bobUi.rejected).toEqual([NOT_PENDING]);
-    expect(room.readRoom().hintsUsed).toBe(1);
-    expect(room.readRoom().pendingHintRequest).toBeNull();
+    expect((await room.readRoom()).hintsUsed).toBe(1);
+    expect((await room.readRoom()).pendingHintRequest).toBeNull();
     expect(isLocked(aliceUi) || isLocked(bobUi)).toBe(false);
   });
 
@@ -115,8 +116,8 @@ describe.each(HINT_STORE_VARIANTS)("hint consent races ($name)", ({ makeStore })
     expect(aliceUi.denied).toBe(approved ? 0 : 1);
     expect(bobUi.rejected[0]?.event).toBe(events[1]);
     expect(findStoredHint).toHaveBeenCalledTimes(approved ? 1 : 0);
-    expect(room.readRoom().hintsUsed).toBe(approved ? 1 : 0);
-    expect(room.readRoom().pendingHintRequest).toBeNull();
+    expect((await room.readRoom()).hintsUsed).toBe(approved ? 1 : 0);
+    expect((await room.readRoom()).pendingHintRequest).toBeNull();
     expect(isLocked(aliceUi) || isLocked(bobUi)).toBe(false);
   });
 
@@ -134,7 +135,7 @@ describe.each(HINT_STORE_VARIANTS)("hint consent races ($name)", ({ makeStore })
     expect(aliceUi.errors).toEqual([PENDING_MESSAGE]);
     expect(bobUi.errors).toEqual([PENDING_MESSAGE]);
     expect(aliceUi.pending && bobUi.pending).toBe(true);
-    expect(room.readRoom().pendingHintRequest?.requestedBy).toBe(room.userIds[0]);
+    expect((await room.readRoom()).pendingHintRequest?.requestedBy).toBe(room.userIds[0]);
   });
 
   it.each([
@@ -175,7 +176,7 @@ describe.each(HINT_STORE_VARIANTS)("hint consent races ($name)", ({ makeStore })
     await vi.waitFor(() => expect(bobUi.done.length + bobUi.errors.length).toBe(2));
     await settle();
 
-    const saved = room.readRoom();
+    const saved = await room.readRoom();
     for (const ui of [aliceUi, bobUi]) {
       expect(ui.done).toHaveLength(1);
       expect(ui.done[0]?.hintsRemaining).toBe(0);
@@ -204,12 +205,12 @@ describe.each(HINT_STORE_VARIANTS)("hint consent races ($name)", ({ makeStore })
 
     expect(aliceUi.errors[0]).toMatch(/left before answering/);
     expect(isLocked(aliceUi)).toBe(false);
-    expect(room.readRoom().pendingHintRequest).toBeNull();
+    expect((await room.readRoom()).pendingHintRequest).toBeNull();
 
     const done = waitForEvent(alice, SocketEvents.HINT_DONE);
     alice.emit(SocketEvents.HINT_REQUEST);
     await done;
-    expect(room.readRoom().hintsUsed).toBe(1);
+    expect((await room.readRoom()).hintsUsed).toBe(1);
   });
 
   it("the requester leaving while a request is pending unlocks the approver", async () => {
@@ -223,7 +224,7 @@ describe.each(HINT_STORE_VARIANTS)("hint consent races ($name)", ({ makeStore })
     await settle();
 
     expect(bobUi.errors).toEqual([]);
-    expect(room.readRoom().pendingHintRequest).toBeNull();
+    expect((await room.readRoom()).pendingHintRequest).toBeNull();
   });
 });
 
@@ -292,8 +293,14 @@ describe("hint consent timers and store failures", () => {
 
   it("clears the consent timer when the room is destroyed", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    const { store, updates } = countingStore(wrapStoreForPurity(new MemoryRoomStore()));
-    const room = await openRoom({ store, userNames: ["Alice", "Bob"] });
+    // Wired like the runtime: a removal cancels the room's deadlines.
+    const events = withRoomDestroyEvents(wrapStoreForPurity(new MemoryRoomStore()));
+    const { store, updates } = countingStore(events.store);
+    const room = await openRoom({
+      store,
+      userNames: ["Alice", "Bob"],
+      deps: { onRoomDestroy: events.onRoomDestroy },
+    });
     await requestAsAlice(room);
     const updatesBefore = updates();
 
@@ -314,7 +321,7 @@ describe("hint consent timers and store failures", () => {
     await vi.waitFor(() => expect(aliceUi.errors).toHaveLength(1));
 
     expect(aliceUi.errors[0]).toBe("Failed to retrieve hint. Please try again.");
-    expect(room.readRoom().pendingHintRequest).toBeNull();
+    expect((await room.readRoom()).pendingHintRequest).toBeNull();
   });
 
   it("answers the approver when the store rejects the approval, then times out", async () => {
@@ -331,7 +338,7 @@ describe("hint consent timers and store failures", () => {
     await vi.waitFor(() => expect(aliceUi.denied).toBe(1));
 
     expect(isLocked(aliceUi) || isLocked(bobUi)).toBe(false);
-    expect(room.readRoom().pendingHintRequest).toBeNull();
+    expect((await room.readRoom()).pendingHintRequest).toBeNull();
   });
 
   it("retries a timeout that the store rejected", async () => {
@@ -345,11 +352,11 @@ describe("hint consent timers and store failures", () => {
     await vi.advanceTimersByTimeAsync(TIMEOUTS.HINT_CONSENT_MS);
     await settle(50);
     expect(aliceUi.denied).toBe(0);
-    expect(room.readRoom().pendingHintRequest).not.toBeNull();
+    expect((await room.readRoom()).pendingHintRequest).not.toBeNull();
 
     await vi.advanceTimersByTimeAsync(5_000);
     await vi.waitFor(() => expect(aliceUi.denied).toBe(1));
-    expect(room.readRoom().pendingHintRequest).toBeNull();
+    expect((await room.readRoom()).pendingHintRequest).toBeNull();
   });
 
   it("lets the timeout clear a request when the store rejects the disconnect", async () => {
@@ -364,11 +371,11 @@ describe("hint consent timers and store failures", () => {
     room.clients[0].disconnect();
     await settle(50);
     expect(failing.rejectedUpdates()).toBe(2);
-    expect(room.readRoom().pendingHintRequest).not.toBeNull();
+    expect((await room.readRoom()).pendingHintRequest).not.toBeNull();
 
     await vi.advanceTimersByTimeAsync(TIMEOUTS.HINT_CONSENT_MS);
     await vi.waitFor(() => expect(bobUi.pending).toBe(false));
-    expect(room.readRoom().pendingHintRequest).toBeNull();
+    expect((await room.readRoom()).pendingHintRequest).toBeNull();
   });
 
   it("keeps a user's cooldown when it comes back on a new socket", async () => {

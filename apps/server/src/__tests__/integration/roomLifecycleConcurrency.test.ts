@@ -3,7 +3,6 @@ import { SocketEvents } from "@codeshare/shared";
 import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createLogger } from "../../lib/logger.js";
-import { roomManager } from "../../models/RoomManager.js";
 import type { RoomStore } from "../../models/RoomStore.js";
 import { isEmpty } from "../../models/roomLifecycle.js";
 import { setupSocketIO } from "../../ws/socketio.js";
@@ -29,8 +28,6 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle concurrency: $name", ({ 
   afterEach(async () => {
     for (const client of clients) client.disconnect();
     clients.length = 0;
-    roomManager.resetRooms();
-    roomManager.resetDefaults();
     await cleanup?.();
     cleanup = undefined;
   });

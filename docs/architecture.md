@@ -51,7 +51,7 @@ Code is never sent in a Socket.io event. The server keeps its own Yjs document f
 
 - A room has a 6-letter code (`abc-xyz`), a mode, and at most 2 users.
 - Collaboration mode has two peers with equal rights. Mock Interview mode has an interviewer and a candidate. Only the interviewer can pick or import a problem, reveal the solution, and turn on or end the AI interviewer. Hints are off.
-- `RoomManager` holds all rooms in a `Map`. Room state includes the users, the selected problem, custom test cases, and the counters for runs, hints and imports.
+- The room store holds all rooms. Room state includes the users, the selected problem, custom test cases, and the counters for runs, hints and imports. With `STATE_STORE=memory`, `MemoryRoomStore` keeps them in the process and hands out copies only.
 - A user who disconnects has 5 minutes to come back with a reconnect token. After that the slot is freed.
 - A room with no connected users is destroyed after 30 minutes without activity.
 - The Yjs channel needs a per-room token that the server gives out on join and rotates when a user leaves.

@@ -64,6 +64,7 @@ function retryGraceArming(context: RoomHandlerContext, arming: GraceArming, err:
     attempt: arming.attempt + 1,
   };
   const delayMs = scheduleReleaseRetry(
+    context.deps.timers,
     { roomCode: arming.roomCode, key: `grace:${arming.userId}`, attempt: arming.attempt },
     () => {
       void armGraceExpiry(context, { ...arming, attempt: arming.attempt + 1 });
@@ -85,6 +86,7 @@ function retryGraceArming(context: RoomHandlerContext, arming: GraceArming, err:
 async function releaseSocket(context: RoomHandlerContext, release: SocketRelease): Promise<void> {
   let left: ReleasedUser | null | undefined;
   try {
+    // A retry is safe: once committed, the mutator finds no connected user on this socket.
     left = await context.store.update(release.roomCode, (room) => markDisconnected(room, release));
   } catch (err) {
     retryRelease(context, release, err);
@@ -121,6 +123,7 @@ function retryRelease(context: RoomHandlerContext, release: SocketRelease, err: 
     attempt: release.attempt + 1,
   };
   const delayMs = scheduleReleaseRetry(
+    context.deps.timers,
     { roomCode: release.roomCode, key: `disconnect:${release.socketId}`, attempt: release.attempt },
     () => {
       void releaseSocket(context, { ...release, attempt: release.attempt + 1 });

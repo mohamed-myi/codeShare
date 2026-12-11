@@ -4,7 +4,6 @@ import { createRoomDeadlineHandler } from "../../handlers/roomDeadlines.js";
 import { type DeadlineKind, deadlineKindSchema } from "../../lib/deadlines/deadline.js";
 import { MemoryDeadlineScheduler } from "../../lib/deadlines/memoryDeadlineScheduler.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
-import { roomManager } from "../../models/RoomManager.js";
 import { registerGraceDeadlineTests } from "../helpers/graceDeadlineContract.js";
 import { registerHintDeadlineTests } from "../helpers/hintDeadlineContract.js";
 import { withFailingUpdates } from "../helpers/hintTestHelper.js";
@@ -27,7 +26,6 @@ describe("room deadline handler", () => {
 
   afterEach(async () => {
     await deadlines.stop();
-    roomManager.resetRooms();
   });
 
   const deadlineFor = (kind: DeadlineKind, roomCode: string) => ({
@@ -40,7 +38,7 @@ describe("room deadline handler", () => {
   it.each(
     deadlineKindSchema.options,
   )("resolves %s for a room that no longer exists", async (kind) => {
-    const store = new MemoryRoomStore({ cloneOnRead: true });
+    const store = new MemoryRoomStore();
     const handler = createRoomDeadlineHandler({ io, store, logger: logs.logger, deadlines });
 
     await expect(handler(deadlineFor(kind, "abc-xyz"))).resolves.toBeUndefined();
@@ -48,7 +46,7 @@ describe("room deadline handler", () => {
   });
 
   it.each(deadlineKindSchema.options)("rejects %s when the store update fails", async (kind) => {
-    const failing = withFailingUpdates(new MemoryRoomStore({ cloneOnRead: true }));
+    const failing = withFailingUpdates(new MemoryRoomStore());
     const { roomCode } = await failing.store.create("collaboration");
     const handler = createRoomDeadlineHandler({
       io,

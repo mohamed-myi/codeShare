@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { createLogger } from "../../lib/logger.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
-import { roomManager } from "../../models/RoomManager.js";
 import {
   type AccessInviteRecord,
   type AccessSessionRecord,
@@ -101,6 +100,7 @@ async function createServer(options?: { accessRevalidationIntervalMs?: number })
   });
   io.attach(httpServer, { path: "/ws/socket" });
   setupSocketIO(io, logger, {
+    roomStore,
     accessService,
     accessRevalidationIntervalMs: options?.accessRevalidationIntervalMs,
   });
@@ -108,6 +108,7 @@ async function createServer(options?: { accessRevalidationIntervalMs?: number })
   const { wss } = setupYjsServer(logger, {
     accessService,
     accessRevalidationIntervalMs: options?.accessRevalidationIntervalMs,
+    onRoomDestroy: () => () => {},
   });
   httpServer.removeAllListeners("upgrade");
   registerUpgradeHandler(httpServer, {
@@ -123,6 +124,7 @@ async function createServer(options?: { accessRevalidationIntervalMs?: number })
     accessService,
     store,
     port,
+    roomStore,
     roomReads,
     cleanup: async () => {
       io.disconnectSockets(true);
@@ -160,13 +162,10 @@ function waitForWebSocketClose(ws: WebSocket, timeoutMs = 750): Promise<number> 
 describe("private access WebSocket enforcement", () => {
   let cleanup: (() => Promise<void>) | undefined;
   const clients: ClientSocket[] = [];
-  const roomCodes: string[] = [];
 
   afterEach(async () => {
     for (const client of clients) client.disconnect();
     clients.length = 0;
-    for (const roomCode of roomCodes) roomManager.destroyRoom(roomCode);
-    roomCodes.length = 0;
     if (cleanup) {
       await cleanup();
       cleanup = undefined;
@@ -220,8 +219,7 @@ describe("private access WebSocket enforcement", () => {
   it("rejects room joins after a previously valid access session is revoked", async () => {
     const server = await createServer();
     cleanup = server.cleanup;
-    const room = roomManager.createRoom("collaboration");
-    roomCodes.push(room.roomCode);
+    const room = await server.roomStore.create("collaboration");
     const login = await server.accessService.login("demo-code", new Date());
     if (!login.allowed) throw new Error("Unable to create access cookie");
     const client = ioClient(`http://${TEST_HOST}:${server.port}`, {
@@ -270,8 +268,7 @@ describe("private access WebSocket enforcement", () => {
   it("rejects Yjs upgrades without an access cookie", async () => {
     const server = await createServer();
     cleanup = server.cleanup;
-    const room = roomManager.createRoom("collaboration");
-    roomCodes.push(room.roomCode);
+    const room = await server.roomStore.create("collaboration");
 
     const ws = new WebSocket(
       `ws://${TEST_HOST}:${server.port}/ws/yjs/${room.roomCode}?token=${room.yjsToken}`,
@@ -291,8 +288,7 @@ describe("private access WebSocket enforcement", () => {
   it("disconnects active Yjs clients after access is revoked", async () => {
     const server = await createServer({ accessRevalidationIntervalMs: 25 });
     cleanup = server.cleanup;
-    const room = roomManager.createRoom("collaboration");
-    roomCodes.push(room.roomCode);
+    const room = await server.roomStore.create("collaboration");
     const login = await server.accessService.login("demo-code", new Date());
     if (!login.allowed) throw new Error("Unable to create access cookie");
     const ws = new WebSocket(

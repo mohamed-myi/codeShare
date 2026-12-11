@@ -10,7 +10,7 @@ export interface ShutdownDeps {
   logger: Logger;
   /** Flushes and closes shared docs. Runs while clients are still connected and Redis is open. */
   destroyAllDocs: () => Promise<void> | void;
-  resetRooms: () => void;
+  resetRooms: () => void | Promise<void>;
   closePool: () => Promise<void>;
   stopBackgroundTasks?: () => void;
   /** Runs before the servers close, so running handlers can still emit and use Redis. */

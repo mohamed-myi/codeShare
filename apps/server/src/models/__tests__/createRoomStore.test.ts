@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createTestConfig } from "../../__tests__/helpers/configHelper.js";
 import { createLogger } from "../../lib/logger.js";
 import {
@@ -10,7 +10,6 @@ import {
 } from "../createRoomStore.js";
 import { MemoryRoomStore } from "../MemoryRoomStore.js";
 import { RedisRoomStore } from "../RedisRoomStore.js";
-import { roomManager } from "../RoomManager.js";
 import { InstanceHeartbeat } from "../redisRoomStore/instanceHeartbeat.js";
 import { ROOM_SCHEMA_VERSION } from "../roomSerialization.js";
 
@@ -43,14 +42,22 @@ const config = createTestConfig({
 });
 
 describe("createRoomStore", () => {
-  afterEach(() => {
-    roomManager.resetRooms();
-  });
-
-  it("returns the memory store over the room manager for STATE_STORE=memory", () => {
-    expect(createRoomStore({ ...config, STATE_STORE: "memory" }, { logger })).toBeInstanceOf(
-      MemoryRoomStore,
+  it("returns a memory store with the cap and room limits from config for STATE_STORE=memory", async () => {
+    const store = createRoomStore(
+      { ...config, STATE_STORE: "memory", MAX_ACTIVE_ROOMS: 1 },
+      { logger },
     );
+    expect(store).toBeInstanceOf(MemoryRoomStore);
+
+    const room = await store.create("collaboration");
+
+    expect(room).toMatchObject({
+      submissionLimit: 9,
+      importLimit: 4,
+      customTestCaseLimit: 6,
+      gracePeriodMs: 45_000,
+    });
+    await expect(store.create("collaboration")).rejects.toThrow();
   });
 
   it("returns a Redis store with the cap, TTL, prefix and room limits from config", async () => {

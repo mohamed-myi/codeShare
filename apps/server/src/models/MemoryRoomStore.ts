@@ -1,71 +1,83 @@
 import type { RoomMode } from "@codeshare/shared";
-import { Room } from "./Room.js";
-import { roomManager } from "./RoomManager.js";
-import type { RoomStore } from "./RoomStore.js";
+import { generateRoomCode, normalizeRoomCode } from "../lib/roomCode.js";
+import { Room, type RoomOptions } from "./Room.js";
+import type { ManagedRoomStore } from "./RoomStore.js";
+import { encodeRoom } from "./redisRoomStore/storedRoom.js";
+import { RoomCapacityError } from "./roomStoreErrors.js";
 
 export interface MemoryRoomStoreOptions {
-  // Hand out copies instead of the live rooms that roomManager.getRoom() returns.
-  cloneOnRead?: boolean;
+  /** Room cap for this process. Default 500. */
+  maxRooms?: number;
+  roomOptions?: RoomOptions;
 }
 
+const DEFAULT_MAX_ROOMS = 500;
+
 /**
- * RoomStore over roomManager. By default it hands out the live rooms, so handlers that still
- * call roomManager.getRoom() and handlers that use the store see the same objects. Only
- * `cloneOnRead` mode meets the snapshot part of the RoomStore contract.
+ * RoomStore in process memory, for STATE_STORE=memory and tests. Rooms are kept encoded the
+ * way the Redis store keeps them: every read is a copy, a throwing mutator saves nothing, and
+ * a result the Redis store would refuse is refused here with the same RoomStateInvalidError.
  */
-export class MemoryRoomStore implements RoomStore {
-  private readonly cloneOnRead: boolean;
+export class MemoryRoomStore implements ManagedRoomStore {
+  private readonly rooms = new Map<string, string>();
+  private readonly maxRooms: number;
+  private readonly roomOptions: RoomOptions;
 
   constructor(options: MemoryRoomStoreOptions = {}) {
-    this.cloneOnRead = options.cloneOnRead ?? false;
+    this.maxRooms = options.maxRooms ?? DEFAULT_MAX_ROOMS;
+    this.roomOptions = { ...options.roomOptions };
   }
 
   async create(mode: RoomMode): Promise<Room> {
-    return this.read(roomManager.createRoom(mode));
+    if (this.rooms.size >= this.maxRooms) throw new RoomCapacityError(this.maxRooms);
+    const code = generateRoomCode(new Set(this.rooms.keys()));
+    const encoded = encodeRoom(new Room(code, mode, this.roomOptions));
+    this.rooms.set(code, encoded);
+    return decodeRoom(encoded);
   }
 
   async get(code: string): Promise<Room | undefined> {
-    const room = roomManager.getRoom(code);
-    return room ? this.read(room) : undefined;
+    const encoded = this.rooms.get(normalizeRoomCode(code));
+    return encoded === undefined ? undefined : decodeRoom(encoded);
   }
 
   async update<T>(code: string, mutate: (room: Room) => T): Promise<T | undefined> {
-    const live = roomManager.getRoom(code);
-    if (!live) return undefined;
-
-    if (!this.cloneOnRead) {
-      const result = mutate(live);
-      live.version += 1;
-      return result;
-    }
-
-    const draft = cloneRoom(live);
-    const result = mutate(draft);
-    draft.version = live.version + 1;
-    roomManager.replaceRoom(cloneRoom(draft));
-    return result;
+    const key = normalizeRoomCode(code);
+    const encoded = this.rooms.get(key);
+    if (encoded === undefined) return undefined;
+    const draft = decodeRoom(encoded);
+    const version = draft.version;
+    const value = mutate(draft);
+    draft.version = version + 1;
+    this.rooms.set(key, encodeRoom(draft));
+    return value;
   }
 
   async destroyIf(code: string, shouldDestroy: (room: Room) => boolean): Promise<boolean> {
-    const live = roomManager.getRoom(code);
-    if (!live || !shouldDestroy(this.read(live))) return false;
-    roomManager.destroyRoom(code);
-    return true;
+    const key = normalizeRoomCode(code);
+    const encoded = this.rooms.get(key);
+    if (encoded === undefined || !shouldDestroy(decodeRoom(encoded))) return false;
+    return this.rooms.delete(key);
   }
 
-  async destroy(code: string): Promise<void> {
-    roomManager.destroyRoom(code);
+  async destroy(code: string): Promise<boolean> {
+    return this.rooms.delete(normalizeRoomCode(code));
   }
 
   async count(): Promise<number> {
-    return roomManager.getRoomCount();
+    return this.rooms.size;
   }
 
-  private read(room: Room): Room {
-    return this.cloneOnRead ? cloneRoom(room) : room;
+  async *listCodes(): AsyncGenerator<string> {
+    for (const code of [...this.rooms.keys()]) yield code;
+  }
+
+  /** Memory rooms don't expire, so this only reports which rooms still exist. */
+  async touchMany(codes: readonly string[]): Promise<boolean[]> {
+    return codes.map((code) => this.rooms.has(normalizeRoomCode(code)));
   }
 }
 
-function cloneRoom(room: Room): Room {
-  return Room.fromJSON(room.toJSON());
+function decodeRoom(encoded: string): Room {
+  return Room.fromJSON(JSON.parse(encoded));
 }

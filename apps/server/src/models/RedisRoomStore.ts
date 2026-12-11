@@ -135,10 +135,10 @@ export class RedisRoomStore implements RoomStore {
     return destroyed ?? false;
   }
 
-  async destroy(code: string): Promise<void> {
+  async destroy(code: string): Promise<boolean> {
     const normalized = validCode(code);
-    if (!normalized) return;
-    await this.redis.run(DESTROY_ROOM, normalized, []);
+    if (!normalized) return false;
+    return (await this.redis.run(DESTROY_ROOM, normalized, [])) === 1;
   }
 
   async count(): Promise<number> {
@@ -222,7 +222,7 @@ export class RedisRoomStore implements RoomStore {
   }
 }
 
-/** Normalizes like roomManager; undefined for anything that isn't a room code. */
+/** Normalizes like the memory store; undefined for anything that isn't a room code. */
 function validCode(code: string): string | undefined {
   const parsed = roomCodeSchema.safeParse(normalizeRoomCode(code));
   return parsed.success ? parsed.data : undefined;

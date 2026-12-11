@@ -4,9 +4,15 @@ import type { FastifyInstance } from "fastify";
 import type { CircuitState } from "../lib/circuitBreaker.js";
 import type { OperationLimiterSnapshot } from "../lib/operationLimiter.js";
 import type { DailyUsageSnapshot } from "../lib/reliabilityStore.js";
-import { roomManager } from "../models/RoomManager.js";
+
+export interface RoomCapacity {
+  activeRooms: number;
+  maxActiveRooms: number;
+}
 
 export interface HealthRouteDeps {
+  // Rejects when the room store can't count; health then reports degraded.
+  getRoomCapacity?: () => Promise<RoomCapacity>;
   getJudge0State?: () => CircuitState | undefined;
   getGroqState?: () => CircuitState | undefined;
   getReliabilityStoreHealth?: () => Promise<ReliabilityStoreHealth | undefined>;
@@ -22,6 +28,23 @@ function toDependencyHealth(circuitState: CircuitState | undefined): DependencyH
   return {
     available: circuitState !== "open",
     circuitState,
+  };
+}
+
+/** Undefined without a source, null when the source failed. */
+async function readRoomCapacity(
+  deps: HealthRouteDeps | undefined,
+): Promise<RoomCapacity | null | undefined> {
+  if (!deps?.getRoomCapacity) return undefined;
+  return deps.getRoomCapacity().catch(() => null);
+}
+
+function capacityFields(capacity: RoomCapacity | null | undefined) {
+  if (!capacity) return {};
+  const used = capacity.maxActiveRooms > 0 ? capacity.activeRooms / capacity.maxActiveRooms : 1;
+  return {
+    maxActiveRooms: capacity.maxActiveRooms,
+    roomCapacityUsed: Math.round(used * 1000) / 1000,
   };
 }
 
@@ -45,7 +68,7 @@ export async function healthRoutes(
     const reliabilityStore = await deps?.getReliabilityStoreHealth?.();
     // Store health already reports the outage, so a failed read only leaves usage out.
     const dailyUsage = await deps?.getDailyUsage?.().catch(() => undefined);
-    const capacity = roomManager.getCapacitySnapshot();
+    const capacity = await readRoomCapacity(deps);
 
     const judge0 = toDependencyHealth(judge0State);
     const groq = toDependencyHealth(groqState);
@@ -55,15 +78,15 @@ export async function healthRoutes(
       shuttingDown ||
       !dbConnected ||
       judge0State === "open" ||
-      reliabilityStore?.available === false;
+      reliabilityStore?.available === false ||
+      capacity === null;
 
     const response: HealthResponse = {
       status: isDegraded ? "degraded" : "ok",
-      roomCount: capacity.activeRooms,
+      roomCount: capacity?.activeRooms ?? 0,
       dbConnected,
       shuttingDown,
-      maxActiveRooms: capacity.maxActiveRooms,
-      roomCapacityUsed: Math.round(capacity.roomCapacityUsed * 1000) / 1000,
+      ...capacityFields(capacity),
     };
 
     if (judge0 !== undefined) response.judge0 = judge0;

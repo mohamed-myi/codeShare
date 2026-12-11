@@ -1,10 +1,15 @@
 import { problemRepository } from "@codeshare/db";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { globalCounters } from "../lib/rateLimitCounters.js";
-import { roomManager } from "../models/RoomManager.js";
+import { destroyAllRooms } from "../lib/roomRuntime.js";
+import type { ManagedRoomStore } from "../models/RoomStore.js";
 import { resetSocketIORateLimits } from "../ws/socketio.js";
 
 const TEST_SECRET = process.env.TEST_ROUTE_SECRET ?? "";
+
+export interface TestRouteOptions {
+  roomStore: Pick<ManagedRoomStore, "listCodes" | "destroy" | "count">;
+}
 
 function requireTestSecret(request: FastifyRequest, reply: FastifyReply, done: () => void): void {
   if (TEST_SECRET && request.headers["x-test-secret"] !== TEST_SECRET) {
@@ -14,18 +19,18 @@ function requireTestSecret(request: FastifyRequest, reply: FastifyReply, done: (
   done();
 }
 
-export async function testRoutes(app: FastifyInstance): Promise<void> {
+export async function testRoutes(app: FastifyInstance, options: TestRouteOptions): Promise<void> {
   app.addHook("preHandler", requireTestSecret);
 
   app.post("/api/test/reset", async () => {
-    roomManager.resetRooms();
+    await destroyAllRooms(options.roomStore);
     await globalCounters.reset();
     await resetSocketIORateLimits();
     const e2eImportCleanup = await problemRepository.softDeleteE2eImportedProblems();
 
     return {
       ok: true,
-      roomCount: roomManager.getRoomCount(),
+      roomCount: await options.roomStore.count(),
       e2eImportCleanup,
     };
   });

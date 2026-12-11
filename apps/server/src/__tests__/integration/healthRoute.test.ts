@@ -215,4 +215,35 @@ describe("GET /api/health (extended)", () => {
     expect(body.reliabilityStore).toEqual({ available: false, kind: "redis" });
     expect(body).not.toHaveProperty("dailyUsage");
   });
+
+  it("reports room capacity from the room store", async () => {
+    mockPool.query.mockResolvedValueOnce({});
+    app = buildApp({
+      getJudge0State: () => "closed",
+      getRoomCapacity: async () => ({ activeRooms: 3, maxActiveRooms: 8 }),
+    });
+
+    const res = await app.inject({ method: "GET", url: "/api/ready" });
+    const body = res.json<HealthResponse>();
+
+    expect(res.statusCode).toBe(200);
+    expect(body).toMatchObject({ roomCount: 3, maxActiveRooms: 8, roomCapacityUsed: 0.375 });
+  });
+
+  it("returns 503 ready when the room store can't count rooms", async () => {
+    mockPool.query.mockResolvedValueOnce({});
+    app = buildApp({
+      getJudge0State: () => "closed",
+      getRoomCapacity: async () => {
+        throw new Error("room store unavailable");
+      },
+    });
+
+    const res = await app.inject({ method: "GET", url: "/api/ready" });
+    const body = res.json<HealthResponse>();
+
+    expect(res.statusCode).toBe(503);
+    expect(body).toMatchObject({ status: "degraded", roomCount: 0 });
+    expect(body).not.toHaveProperty("maxActiveRooms");
+  });
 });

@@ -4,9 +4,9 @@ import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLogger } from "../../lib/logger.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
-import { roomManager } from "../../models/RoomManager.js";
 import { setupSocketIO } from "../../ws/socketio.js";
 import { wrapStoreForPurity } from "../helpers/frozenStoreHelper.js";
+import { createRoomHandle } from "../helpers/roomHandle.js";
 import { createTestClient, createTestServer, waitForEvent } from "../helpers/socketTestHelper.js";
 
 const VALID_UUID = "00000000-0000-4000-8000-000000000001";
@@ -64,13 +64,10 @@ const logger = createLogger("silent");
 describe("Solution handler", () => {
   let cleanup: (() => Promise<void>) | undefined;
   const clients: ClientSocket[] = [];
-  const roomCodes: string[] = [];
 
   afterEach(async () => {
     for (const c of clients) c.disconnect();
     clients.length = 0;
-    for (const code of roomCodes) roomManager.destroyRoom(code);
-    roomCodes.length = 0;
     if (cleanup) {
       await cleanup();
       cleanup = undefined;
@@ -79,12 +76,12 @@ describe("Solution handler", () => {
   });
 
   async function setup() {
-    const room = roomManager.createRoom("interview");
-    roomCodes.push(room.roomCode);
+    const store = wrapStoreForPurity(new MemoryRoomStore());
+    const room = await createRoomHandle(store, "interview");
 
     const server = await createTestServer();
     cleanup = server.cleanup;
-    setupSocketIO(server.io, logger, { roomStore: wrapStoreForPurity(new MemoryRoomStore()) });
+    setupSocketIO(server.io, logger, { roomStore: store });
 
     // Interviewer joins first (gets role=interviewer)
     const interviewer = createTestClient(server.port, room.roomCode);
@@ -110,12 +107,12 @@ describe("Solution handler", () => {
   }
 
   async function setupSingleUser() {
-    const room = roomManager.createRoom("interview");
-    roomCodes.push(room.roomCode);
+    const store = wrapStoreForPurity(new MemoryRoomStore());
+    const room = await createRoomHandle(store, "interview");
 
     const server = await createTestServer();
     cleanup = server.cleanup;
-    setupSocketIO(server.io, logger, { roomStore: wrapStoreForPurity(new MemoryRoomStore()) });
+    setupSocketIO(server.io, logger, { roomStore: store });
 
     const interviewer = createTestClient(server.port, room.roomCode);
     clients.push(interviewer);
@@ -129,7 +126,9 @@ describe("Solution handler", () => {
 
   it("reveals solution when interviewer requests", async () => {
     const { room, interviewer, candidate } = await setup();
-    room.problemId = VALID_UUID;
+    await room.edit((draft) => {
+      draft.problemId = VALID_UUID;
+    });
     mockFindProblemById.mockResolvedValue(mockProblem);
 
     const interviewerResult = waitForEvent<{ solution: string }>(
@@ -151,7 +150,9 @@ describe("Solution handler", () => {
 
   it("names the problem the revealed solution belongs to", async () => {
     const { room, interviewer } = await setupSingleUser();
-    room.problemId = VALID_UUID;
+    await room.edit((draft) => {
+      draft.problemId = VALID_UUID;
+    });
     mockFindProblemById.mockResolvedValue(mockProblem);
 
     const revealed = waitForEvent(interviewer, SocketEvents.SOLUTION_REVEALED);
@@ -162,7 +163,9 @@ describe("Solution handler", () => {
 
   it("rejects a reveal when the problem changes during the lookup", async () => {
     const { room, interviewer } = await setupSingleUser();
-    room.problemId = VALID_UUID;
+    await room.edit((draft) => {
+      draft.problemId = VALID_UUID;
+    });
     let finishLookup: (problem: Problem) => void = () => {};
     mockFindProblemById.mockReturnValue(
       new Promise<Problem>((resolve) => {
@@ -175,7 +178,9 @@ describe("Solution handler", () => {
 
     interviewer.emit(SocketEvents.SOLUTION_REVEAL);
     await vi.waitFor(() => expect(mockFindProblemById).toHaveBeenCalled());
-    room.problemId = "00000000-0000-4000-8000-000000000002";
+    await room.edit((draft) => {
+      draft.problemId = "00000000-0000-4000-8000-000000000002";
+    });
     finishLookup(mockProblem);
 
     expect((await error).message).toBe("The problem changed. Reveal the solution again.");
@@ -184,7 +189,7 @@ describe("Solution handler", () => {
 
   it("rejects solution reveal when no problem selected", async () => {
     const { interviewer } = await setupSingleUser();
-    // room.problemId is null by default
+    // (await room.read()).problemId is null by default
 
     const error = waitForEvent<{ message: string }>(interviewer, SocketEvents.HINT_ERROR);
     interviewer.emit(SocketEvents.SOLUTION_REVEAL);
@@ -195,7 +200,9 @@ describe("Solution handler", () => {
 
   it("rejects solution reveal when problem has no solution", async () => {
     const { room, interviewer } = await setupSingleUser();
-    room.problemId = VALID_UUID;
+    await room.edit((draft) => {
+      draft.problemId = VALID_UUID;
+    });
 
     const problemWithoutSolution: Problem = {
       ...mockProblem,
@@ -211,13 +218,15 @@ describe("Solution handler", () => {
   });
 
   it("rejects solution reveal in collaboration rooms", async () => {
-    const room = roomManager.createRoom("collaboration");
-    roomCodes.push(room.roomCode);
-    room.problemId = VALID_UUID;
+    const store = wrapStoreForPurity(new MemoryRoomStore());
+    const room = await createRoomHandle(store, "collaboration");
+    await room.edit((draft) => {
+      draft.problemId = VALID_UUID;
+    });
 
     const server = await createTestServer();
     cleanup = server.cleanup;
-    setupSocketIO(server.io, logger, { roomStore: wrapStoreForPurity(new MemoryRoomStore()) });
+    setupSocketIO(server.io, logger, { roomStore: store });
 
     const client = createTestClient(server.port, room.roomCode);
     clients.push(client);

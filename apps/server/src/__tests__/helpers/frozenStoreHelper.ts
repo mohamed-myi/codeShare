@@ -1,12 +1,25 @@
 import { Room } from "../../models/Room.js";
-import type { RoomStore } from "../../models/RoomStore.js";
+import type { ManagedRoomStore, RoomStore } from "../../models/RoomStore.js";
 
 /**
  * Wraps a store for tests. Rooms from `get` and `create` are deeply frozen copies, so a write
  * outside `update` throws. Each mutator and destroy check runs twice and the first result is
  * dropped, as a shared store does after a write conflict.
  */
-export function wrapStoreForPurity(store: RoomStore): RoomStore {
+export function wrapStoreForPurity(store: ManagedRoomStore): ManagedRoomStore;
+export function wrapStoreForPurity(store: RoomStore): RoomStore;
+export function wrapStoreForPurity(store: RoomStore | ManagedRoomStore): RoomStore {
+  const wrapped = wrapRoomStore(store);
+  if (!("listCodes" in store)) return wrapped;
+  const managed: ManagedRoomStore = {
+    ...wrapped,
+    listCodes: (options) => store.listCodes(options),
+    touchMany: (codes) => store.touchMany(codes),
+  };
+  return managed;
+}
+
+function wrapRoomStore(store: RoomStore): RoomStore {
   return {
     create: async (mode) => frozenCopy(await store.create(mode)),
     get: async (code) => {

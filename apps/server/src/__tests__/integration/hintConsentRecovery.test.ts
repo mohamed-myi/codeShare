@@ -17,6 +17,7 @@ import {
   withFailingUpdates,
 } from "../helpers/hintTestHelper.js";
 import { createCapturingLogger } from "../helpers/logCaptureHelper.js";
+import { withRoomDestroyEvents } from "../helpers/roomDestroyEvents.js";
 import { waitForEvent } from "../helpers/socketTestHelper.js";
 
 vi.mock("@codeshare/db", () => ({
@@ -79,7 +80,7 @@ describe.each(HINT_STORE_VARIANTS)("hint consent recovery ($name)", ({ makeStore
     expect(aliceUi.done).toHaveLength(1);
     expect(aliceUi.errors).toEqual([COOLDOWN_MESSAGE]);
     expect(findStoredHint).toHaveBeenCalledTimes(1);
-    expect(room.readRoom().hintsUsed).toBe(1);
+    expect((await room.readRoom()).hintsUsed).toBe(1);
   });
 
   it("a request rejected for its cooldown while another is pending brings the prompt back", async () => {
@@ -128,7 +129,7 @@ describe.each(HINT_STORE_VARIANTS)("hint consent recovery ($name)", ({ makeStore
     expect(aliceUi.denied).toBe(1);
     expect(aliceSyncs).not.toHaveBeenCalled();
     expect(bobUi.pending && bobUi.requestId === secondId).toBe(true);
-    expect(room.readRoom().pendingHintRequest?.requestId).toBe(secondId);
+    expect((await room.readRoom()).pendingHintRequest?.requestId).toBe(secondId);
 
     const done = waitForEvent(alice, SocketEvents.HINT_DONE);
     bob.emit(SocketEvents.HINT_APPROVE, { requestId: secondId });
@@ -154,7 +155,7 @@ describe.each(HINT_STORE_VARIANTS)("hint consent recovery ($name)", ({ makeStore
       ]),
     );
     expect(aliceUi.denied).toBe(0);
-    expect(room.readRoom().pendingHintRequest?.requestId).toBe(requestId);
+    expect((await room.readRoom()).pendingHintRequest?.requestId).toBe(requestId);
   });
 
   it("a request after a lost timer's expiry goes through, and the old requester is told once", async () => {
@@ -212,13 +213,15 @@ describe("hint consent timeout retries", () => {
     await vi.waitFor(() => expect(aliceUi.denied).toBe(1));
     expect(failing.rejectedUpdates()).toBe(FAILED_TIMEOUT_ATTEMPTS);
     expect(logs.byEvent("deadline_handler_failed")).toHaveLength(FAILED_TIMEOUT_ATTEMPTS);
-    expect(room.readRoom().pendingHintRequest).toBeNull();
+    expect((await room.readRoom()).pendingHintRequest).toBeNull();
     expect(isLocked(aliceUi)).toBe(false);
   });
 
   it("doesn't re-arm a failed timeout when the room was destroyed meanwhile", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    const inner = wrapStoreForPurity(new MemoryRoomStore());
+    // Wired like the runtime: a removal cancels the room's deadlines.
+    const events = withRoomDestroyEvents(wrapStoreForPurity(new MemoryRoomStore()));
+    const inner = events.store;
     const held: Array<() => void> = [];
     let isHolding = false;
     let updates = 0;
@@ -233,7 +236,11 @@ describe("hint consent timeout retries", () => {
         });
       },
     };
-    const room = await openRoom({ store, userNames: ["Alice", "Bob"] });
+    const room = await openRoom({
+      store,
+      userNames: ["Alice", "Bob"],
+      deps: { onRoomDestroy: events.onRoomDestroy },
+    });
     await requestHint(room.clients[0], room.clients[1]);
 
     isHolding = true;

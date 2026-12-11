@@ -142,6 +142,11 @@ export class YjsDocRegistry {
   }
 
   /** Flushes and frees every doc. Safe to call more than once. */
+  /** Rooms with at least 1 editor connected to this instance. */
+  roomsWithConnections(): string[] {
+    return [...this.entries].filter(([, entry]) => entry.doc.conns.size > 0).map(([code]) => code);
+  }
+
   close(): Promise<void> {
     this.closePromise ??= this.closeAll();
     return this.closePromise;

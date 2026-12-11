@@ -1,42 +1,38 @@
 import Fastify from "fastify";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import type { Config } from "../../config.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
-import { roomManager } from "../../models/RoomManager.js";
 import type { RoomStore } from "../../models/RoomStore.js";
 import { registerRateLimit } from "../../plugins/rateLimit.js";
 import { healthRoutes } from "../../routes/health.js";
 import { roomRoutes } from "../../routes/rooms.js";
 import { createTestConfig } from "../helpers/configHelper.js";
 
-async function buildApp(
-  configOverrides?: Partial<Config>,
-  roomStore: RoomStore = new MemoryRoomStore(),
-) {
+// The store the routes in each test use.
+let store: MemoryRoomStore;
+
+beforeEach(() => {
+  store = new MemoryRoomStore();
+});
+
+async function buildApp(configOverrides?: Partial<Config>, roomStore: RoomStore = store) {
   const app = Fastify();
   const config = createTestConfig(configOverrides);
   await registerRateLimit(app, { config });
   app.register(roomRoutes, { prefix: "/api", config, roomStore });
-  app.register(healthRoutes);
+  app.register(healthRoutes, {
+    deps: {
+      getRoomCapacity: async () => ({
+        activeRooms: await roomStore.count(),
+        maxActiveRooms: config.MAX_ACTIVE_ROOMS,
+      }),
+    },
+  });
   await app.ready();
   return app;
 }
 
-function _destroyAllRooms() {
-  // getRoomCount tells us how many exist; iterate via creating/checking codes
-  // Simpler: we track codes ourselves in each test
-}
-
 describe("POST /api/rooms", () => {
-  const createdCodes: string[] = [];
-
-  afterEach(() => {
-    for (const code of createdCodes) {
-      roomManager.destroyRoom(code);
-    }
-    createdCodes.length = 0;
-  });
-
   it("returns 201 with roomCode matching /^[a-z2-7]{3}-[a-z2-7]{3}$/ for collaboration mode", async () => {
     const app = await buildApp();
     const res = await app.inject({
@@ -48,9 +44,8 @@ describe("POST /api/rooms", () => {
     expect(res.statusCode).toBe(201);
     const body = res.json();
     expect(body.roomCode).toMatch(/^[a-z2-7]{3}-[a-z2-7]{3}$/);
-    createdCodes.push(body.roomCode);
 
-    const room = roomManager.getRoom(body.roomCode);
+    const room = await store.get(body.roomCode);
     expect(room).toBeDefined();
     expect(room?.mode).toBe("collaboration");
   });
@@ -66,9 +61,8 @@ describe("POST /api/rooms", () => {
     expect(res.statusCode).toBe(201);
     const body = res.json();
     expect(body.roomCode).toMatch(/^[a-z2-7]{3}-[a-z2-7]{3}$/);
-    createdCodes.push(body.roomCode);
 
-    const room = roomManager.getRoom(body.roomCode);
+    const room = await store.get(body.roomCode);
     expect(room).toBeDefined();
     expect(room?.mode).toBe("interview");
   });
@@ -120,7 +114,6 @@ describe("POST /api/rooms", () => {
       });
       const body = res.json();
       codes.add(body.roomCode);
-      createdCodes.push(body.roomCode);
     }
 
     expect(codes.size).toBe(5);
@@ -134,8 +127,7 @@ describe("POST /api/rooms", () => {
       url: "/api/rooms",
       payload: { mode: "collaboration", displayName: "Alice" },
     });
-    const { roomCode } = first.json();
-    createdCodes.push(roomCode);
+    expect(first.statusCode).toBe(201);
 
     const second = await app.inject({
       method: "POST",
@@ -155,15 +147,6 @@ describe("POST /api/rooms", () => {
 });
 
 describe("GET /api/rooms/:roomCode", () => {
-  const createdCodes: string[] = [];
-
-  afterEach(() => {
-    for (const code of createdCodes) {
-      roomManager.destroyRoom(code);
-    }
-    createdCodes.length = 0;
-  });
-
   it("returns { exists: true, mode, userCount, maxUsers } for existing room", async () => {
     const app = await buildApp();
     const createRes = await app.inject({
@@ -172,7 +155,6 @@ describe("GET /api/rooms/:roomCode", () => {
       payload: { mode: "collaboration", displayName: "Alice" },
     });
     const { roomCode } = createRes.json();
-    createdCodes.push(roomCode);
 
     const res = await app.inject({
       method: "GET",
@@ -207,7 +189,6 @@ describe("GET /api/rooms/:roomCode", () => {
       payload: { mode: "interview", displayName: "Interviewer" },
     });
     const { roomCode } = createRes.json();
-    createdCodes.push(roomCode);
 
     const res = await app.inject({
       method: "GET",
@@ -227,13 +208,12 @@ describe("GET /api/rooms/:roomCode", () => {
       payload: { mode: "collaboration", displayName: "Alice" },
     });
     const { roomCode } = createRes.json();
-    createdCodes.push(roomCode);
 
-    const room = roomManager.getRoom(roomCode);
-    if (!room) throw new Error("Room not found");
-    room.addUser("Alice", "peer", "socket-a");
-    const disconnectedUser = room.addUser("Bob", "peer", "socket-b");
-    disconnectedUser.connected = false;
+    await store.update(roomCode, (room) => {
+      room.addUser("Alice", "peer", "socket-a");
+      const disconnectedUser = room.addUser("Bob", "peer", "socket-b");
+      disconnectedUser.connected = false;
+    });
 
     const res = await app.inject({
       method: "GET",
@@ -246,26 +226,11 @@ describe("GET /api/rooms/:roomCode", () => {
 });
 
 describe("GET /api/health", () => {
-  const createdCodes: string[] = [];
-
-  beforeEach(() => {
-    roomManager.resetRooms();
-  });
-
-  afterEach(() => {
-    for (const code of createdCodes) {
-      roomManager.destroyRoom(code);
-    }
-    createdCodes.length = 0;
-    roomManager.resetRooms();
-  });
-
   it("returns roomCount reflecting active rooms", async () => {
     const app = await buildApp();
 
-    const room1 = roomManager.createRoom("collaboration");
-    const room2 = roomManager.createRoom("interview");
-    createdCodes.push(room1.roomCode, room2.roomCode);
+    await store.create("collaboration");
+    await store.create("interview");
 
     const res = await app.inject({
       method: "GET",

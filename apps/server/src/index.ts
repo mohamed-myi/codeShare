@@ -22,8 +22,7 @@ import {
 } from "./lib/redis/clients.js";
 import { createReliabilityStore } from "./lib/reliabilityStore.js";
 import { createRoomBus } from "./lib/roomBus.js";
-import { MemoryRoomStore } from "./models/MemoryRoomStore.js";
-import { roomManager } from "./models/RoomManager.js";
+import { createRoomRuntime, destroyAllRooms } from "./lib/roomRuntime.js";
 import { registerCors } from "./plugins/cors.js";
 import { registerPrivateAccessProtection } from "./plugins/privateAccess.js";
 import { registerRateLimit } from "./plugins/rateLimit.js";
@@ -77,12 +76,15 @@ const reliabilityStore = createReliabilityStore(
     : { kind: "memory", logger },
 );
 globalCounters.configure(reliabilityStore);
-// Not used by handlers yet; created here so its lifecycle follows the Redis clients.
 const roomBus = createRoomBus(
   redisClients
     ? { kind: "redis", clients: redisClients, keyPrefix, logger }
     : { kind: "memory", keyPrefix, logger },
 );
+const instanceId = randomUUID();
+const rooms = createRoomRuntime({ config, logger, bus: roomBus, instanceId, redis: redisClients });
+const roomStore = rooms.store;
+await rooms.closures.listen();
 // Started by setupSocketIO with a handler for every deadline kind. Its kind must match the room
 // store below, which is still memory: the store switch passes config.STATE_STORE here.
 const deadlineScheduler = createDeadlineScheduler(
@@ -121,19 +123,17 @@ await registerSecurityHeaders(app, config);
 
 let resources: import("./server.js").ServerResources | null = null;
 let shutdownState: ReturnType<typeof createGracefulShutdown> | null = null;
-const roomStore = new MemoryRoomStore();
 const stopRoomSweep = startIdleRoomSweep({
   store: roomStore,
-  listRoomCodes: () => roomManager.roomCodes(),
   idleRoomTtlMs: config.ROOM_IDLE_TTL_MS,
   intervalMs: config.ROOM_SWEEP_INTERVAL_MS,
   logger,
 });
 
 const serverStartedAt = new Date();
-const instanceId = randomUUID();
 const disposeProcessGauges = registerProcessGauges({
-  getActiveRooms: () => roomManager.getCapacitySnapshot().activeRooms,
+  // Rooms held here, so the sum across instances in the status history stays right.
+  getActiveRooms: () => resources?.localRooms.held().length ?? 0,
   getSocketConnections: () => resources?.io.engine.clientsCount ?? 0,
   getYjsConnections: () => resources?.yjsDocs.docCount() ?? 0,
 });
@@ -192,6 +192,10 @@ const accessService = config.ENABLE_PRIVATE_ACCESS
   : undefined;
 await app.register(healthRoutes, {
   deps: {
+    getRoomCapacity: async () => ({
+      activeRooms: await roomStore.count(),
+      maxActiveRooms: config.MAX_ACTIVE_ROOMS,
+    }),
     getJudge0State: () => resources?.judge0Client.getCircuitState(),
     getGroqState: () => resources?.groqClient?.getCircuitState(),
     getReliabilityStoreHealth: () => reliabilityStore.health(),
@@ -227,7 +231,7 @@ if (config.NODE_ENV === "test") {
     event: "test_routes_enabled",
     environment: config.NODE_ENV,
   });
-  await app.register(testRoutes);
+  await app.register(testRoutes, { roomStore });
 }
 await registerStaticAssets(app, {
   staticAssetDir: config.STATIC_ASSET_DIR ?? resolveDefaultStaticAssetDir(),
@@ -245,6 +249,8 @@ const httpServer = app.server;
 resources = await setupUpgradeRouting(httpServer, config, logger, accessService, {
   roomStore,
   deadlines: deadlineScheduler,
+  roomTimers: rooms.timers,
+  onRoomDestroy: rooms.closures.onRoomDestroy,
   ipRateLimiter,
   operationLimiters,
   redis: redisClients ? { clients: redisClients, keyPrefix } : undefined,
@@ -256,17 +262,20 @@ shutdownState = createGracefulShutdown({
   wss: resources.wss,
   logger,
   destroyAllDocs: () => resources?.yjsDocs.close() ?? Promise.resolve(),
-  resetRooms: () => roomManager.resetRooms(),
+  // Only memory mode: rooms in Redis outlive this instance.
+  resetRooms: () => (config.STATE_STORE === "memory" ? destroyAllRooms(roomStore) : undefined),
   closePool: () => pool.end(),
   stopBackgroundTasks: () => {
     stopRoomSweep();
     metricsSampler.stop();
     disposeProcessGauges();
     destroyAllAgents();
+    rooms.timers.clearAll();
   },
   stopDeadlines: () => deadlineScheduler.stop(),
   closeReliabilityStore: () => reliabilityStore.close(),
   closeRedis: async () => {
+    await rooms.closures.close();
     await roomBus.close();
     await redisClients?.close();
   },

@@ -4,7 +4,6 @@ import type { Server } from "socket.io";
 import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createLogger } from "../../lib/logger.js";
-import { roomManager } from "../../models/RoomManager.js";
 import type { RoomStore } from "../../models/RoomStore.js";
 import { setupSocketIO } from "../../ws/socketio.js";
 import {
@@ -65,7 +64,6 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle join broadcasts: $name",
   afterEach(async () => {
     for (const client of clients) client.disconnect();
     clients.length = 0;
-    roomManager.resetRooms();
     await cleanup?.();
     cleanup = undefined;
   });

@@ -1,5 +1,5 @@
 import type { Deadline, DeadlineHandler, DeadlineKind } from "../lib/deadlines/deadline.js";
-import { roomManager } from "../models/RoomManager.js";
+import type { RoomDestroySource } from "../lib/roomClosures.js";
 import { cancelRoomDeadlines, type RoomDeadlineDeps } from "./deadlineContext.js";
 import { expireGracePeriod } from "./graceExpiry.js";
 import { expireConsentRequest } from "./hintConsentExpiry.js";
@@ -17,10 +17,12 @@ export function createRoomDeadlineHandler(deps: RoomDeadlineDeps): DeadlineHandl
 }
 
 /** Starts the scheduler with a handler for every kind. Call once per scheduler. */
-export function startRoomDeadlines(deps: RoomDeadlineDeps): void {
+export function startRoomDeadlines(
+  deps: RoomDeadlineDeps & { onRoomDestroy?: RoomDestroySource },
+): void {
   deps.deadlines.start(createRoomDeadlineHandler(deps));
-  // Covers in-memory destroys, such as the idle sweep's.
-  roomManager.onDestroy((roomCode) => {
+  // Every destroy this instance sees, the sweep's and peers' included. Cancelling twice is harmless.
+  deps.onRoomDestroy?.((roomCode) => {
     void cancelRoomDeadlines(deps, roomCode);
   });
 }

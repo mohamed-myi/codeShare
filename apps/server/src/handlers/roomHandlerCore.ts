@@ -9,6 +9,7 @@ import { checkRateLimit, type RateLimitConsumer } from "../lib/ipRateLimiter.js"
 import { getClientIp } from "../lib/ipUtils.js";
 import { generateReconnectToken } from "../lib/reconnectToken.js";
 import { normalizeRoomCode } from "../lib/roomCode.js";
+import type { RoomTimers } from "../lib/roomTimers.js";
 import { validatePayloadOrReject } from "../lib/validation.js";
 import type { RoomStore } from "../models/RoomStore.js";
 import { applyJoin, type JoinRequest, joinViewForSocket } from "../models/roomLifecycle.js";
@@ -20,6 +21,8 @@ export interface RoomHandlerDeps {
   ipRateLimiter: RateLimitConsumer;
   joinAttemptsPerHour: number;
   deadlines: DeadlineScheduler;
+  // This instance's release retry timers.
+  timers: RoomTimers;
 }
 
 export interface RoomHandlerContext {

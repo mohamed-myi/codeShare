@@ -6,7 +6,6 @@ import {
 import { MemoryDeadlineScheduler } from "../../lib/deadlines/memoryDeadlineScheduler.js";
 import { attachRedisAdapter } from "../../lib/redis/socketIoAdapter.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
-import { roomManager } from "../../models/RoomManager.js";
 import { wrapStoreForPurity } from "./frozenStoreHelper.js";
 import { createCapturingLogger } from "./logCaptureHelper.js";
 import {
@@ -25,10 +24,11 @@ import {
   RETRY_MS,
   startApp,
 } from "./roomDeadlineHarness.js";
+import { withRoomDestroyEvents } from "./roomDestroyEvents.js";
 
 type OwnedApp = DeadlineApp & { close(): Promise<void> };
 
-/** 1 instance on a MemoryRoomStore that clones on read and checks mutator purity. */
+/** 1 instance on a MemoryRoomStore that checks mutator purity. */
 export const memoryDeadlineSetup: DeadlineSetupKind = {
   name: "memory",
   open: async (): Promise<DeadlineSetup> => {
@@ -37,8 +37,10 @@ export const memoryDeadlineSetup: DeadlineSetupKind = {
       logger: logs.logger,
       retry: { baseDelayMs: RETRY_MS },
     });
-    const store = wrapStoreForPurity(new MemoryRoomStore({ cloneOnRead: true }));
-    const app = await startApp({ store, scheduler, logs });
+    const { store, onRoomDestroy } = withRoomDestroyEvents(
+      wrapStoreForPurity(new MemoryRoomStore()),
+    );
+    const app = await startApp({ store, scheduler, logs, extraDeps: { onRoomDestroy } });
     const clients: ClientSocket[] = [];
     return {
       start: async (count) => Array.from({ length: count }, () => app),
@@ -53,7 +55,6 @@ export const memoryDeadlineSetup: DeadlineSetupKind = {
       close: async () => {
         for (const client of clients) client.disconnect();
         await app.close();
-        roomManager.resetRooms();
       },
     };
   },
@@ -72,8 +73,12 @@ export function redisDeadlineSetup(redis: RedisTestContext): DeadlineSetupKind {
       const startOne = async (): Promise<OwnedApp> => {
         const logs = createCapturingLogger();
         const own = await connectTestClients(redis.url, { logger: logs.logger });
+        const { store, onRoomDestroy } = withRoomDestroyEvents(
+          makeRedisRoomStore(own, { keyPrefix }),
+        );
         const app = await startApp({
-          store: makeRedisRoomStore(own, { keyPrefix }),
+          store,
+          extraDeps: { onRoomDestroy },
           scheduler: schedulerOnClients({
             clients: own,
             keyPrefix,

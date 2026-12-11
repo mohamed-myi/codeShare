@@ -142,7 +142,7 @@ describe("handlers when the room store fails", () => {
     mode?: RoomMode;
     deps?: Parameters<typeof createStoreFixture>[0]["deps"];
   }) {
-    const inner = new MemoryRoomStore({ cloneOnRead: true });
+    const inner = new MemoryRoomStore();
     const failing = failingStore(inner);
     fixture = await createStoreFixture({
       store: failing.store,
@@ -201,7 +201,7 @@ describe("handlers when the room store fails", () => {
     });
     expect(importProblem).not.toHaveBeenCalled();
     expect((await globalCounters.getStore().getUsageSnapshot()).imports).toBe(0);
-    expect(f.room().importsUsed).toBe(0);
+    expect((await f.room()).importsUsed).toBe(0);
   });
 
   it("fails an import for the room and keeps its quota when the switch write fails", async () => {
@@ -216,7 +216,7 @@ describe("handlers when the room store fails", () => {
     await vi.waitFor(() => expect(statuses.at(-1)?.status).toBe("failed"));
     expect(statuses.at(-1)?.message).toBe("Failed to load the imported problem. Please try again.");
     expect((await globalCounters.getStore().getUsageSnapshot()).imports).toBe(1);
-    expect(f.room().problemId).toBe(OLD_PROBLEM_ID);
+    expect((await f.room()).problemId).toBe(OLD_PROBLEM_ID);
   });
 
   it("sends a failed claim renewal to the whole room so nobody stays locked", async () => {
@@ -249,7 +249,7 @@ describe("handlers when the room store fails", () => {
 
     expect((await result).type).toBe("run");
     // The claim stays until it goes stale.
-    expect(f.room().executionClaim).not.toBeNull();
+    expect((await f.room()).executionClaim).not.toBeNull();
   });
 
   describe("when a claim lost at renewal can't be finished", () => {
@@ -331,7 +331,7 @@ describe("handlers when the room is destroyed during a request", () => {
   });
 
   async function setup(deps: Parameters<typeof createStoreFixture>[0]["deps"] = {}) {
-    const f = await createStoreFixture({ store: new MemoryRoomStore({ cloneOnRead: true }), deps });
+    const f = await createStoreFixture({ store: new MemoryRoomStore(), deps });
     fixture = f;
     const alice = await f.join("Alice");
     await f.setRoom((room) => {

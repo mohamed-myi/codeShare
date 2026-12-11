@@ -1,7 +1,7 @@
 import Fastify from "fastify";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { globalCounters } from "../../lib/rateLimitCounters.js";
-import { roomManager } from "../../models/RoomManager.js";
+import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
 import { testRoutes } from "../../routes/test.js";
 
 const mockProblemRepository = vi.hoisted(() => ({
@@ -20,7 +20,6 @@ vi.mock("../../ws/socketio.js", () => ({
 
 describe("POST /api/test/reset", () => {
   afterEach(async () => {
-    roomManager.resetRooms();
     await globalCounters.reset();
     mockProblemRepository.softDeleteE2eImportedProblems.mockReset();
     mockResetSocketIORateLimits.mockReset();
@@ -30,12 +29,13 @@ describe("POST /api/test/reset", () => {
     mockProblemRepository.softDeleteE2eImportedProblems.mockResolvedValue({
       softDeletedProblemCount: 3,
     });
-
-    const room = roomManager.createRoom("collaboration");
+    const roomStore = new MemoryRoomStore();
+    const room = await roomStore.create("collaboration");
+    await roomStore.create("interview");
     await globalCounters.recordImport();
 
     const app = Fastify();
-    await app.register(testRoutes);
+    await app.register(testRoutes, { roomStore });
 
     const response = await app.inject({
       method: "POST",
@@ -45,7 +45,7 @@ describe("POST /api/test/reset", () => {
     expect(response.statusCode).toBe(200);
     expect(mockProblemRepository.softDeleteE2eImportedProblems).toHaveBeenCalledTimes(1);
     expect(mockResetSocketIORateLimits).toHaveBeenCalledTimes(1);
-    expect(roomManager.getRoom(room.roomCode)).toBeUndefined();
+    await expect(roomStore.get(room.roomCode)).resolves.toBeUndefined();
     await expect(globalCounters.canImport(1)).resolves.toBe(true);
     expect(response.json()).toEqual({
       ok: true,

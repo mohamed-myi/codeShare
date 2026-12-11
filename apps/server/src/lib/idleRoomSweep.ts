@@ -1,24 +1,26 @@
 import type { Logger } from "pino";
-import type { RoomStore } from "../models/RoomStore.js";
+import type { ManagedRoomStore } from "../models/RoomStore.js";
 import { isIdle } from "../models/roomLifecycle.js";
 import { roomCodeLogFields } from "./logger.js";
 
 export interface IdleRoomSweepOptions {
-  store: Pick<RoomStore, "destroyIf">;
-  // Rooms this process knows about. The store has no list operation.
-  listRoomCodes: () => string[];
+  // Every room in the store, so any instance can sweep a shared store.
+  store: Pick<ManagedRoomStore, "destroyIf" | "listCodes">;
   idleRoomTtlMs: number;
   logger: Logger;
 }
 
-/** Destroys each room that is idle at the moment the store checks it. Returns the count. */
+/**
+ * Destroys each room that is idle at the moment the store checks it. Returns the count.
+ * The check runs inside destroyIf, so instances sweeping at once can't remove an active room.
+ */
 export async function sweepIdleRooms(
   options: IdleRoomSweepOptions,
   nowMs = Date.now(),
 ): Promise<number> {
   const idle = { idleTtlMs: options.idleRoomTtlMs, nowMs };
   let destroyed = 0;
-  for (const roomCode of options.listRoomCodes()) {
+  for await (const roomCode of options.store.listCodes()) {
     try {
       if (await options.store.destroyIf(roomCode, (room) => isIdle(room, idle))) {
         destroyed += 1;

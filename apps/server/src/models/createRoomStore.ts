@@ -32,7 +32,7 @@ export interface RoomStoreDeps {
   redis?: RoomStoreRedis;
 }
 
-/** Room limits from config; the same values server.ts gives roomManager.configureDefaults. */
+/** Room limits from config, for both stores. */
 export function roomOptionsFromConfig(config: RoomStoreConfig): RoomOptions {
   return {
     submissionLimit: config.ROOM_MAX_SUBMISSIONS,
@@ -49,12 +49,17 @@ export function roomKeyTtlMs(config: RoomStoreConfig): number {
   return 2 * config.ROOM_IDLE_TTL_MS + config.ROOM_SWEEP_INTERVAL_MS;
 }
 
-/** The store for STATE_STORE. Memory hands out live rooms, as the handlers expect today. */
+/** The store for STATE_STORE. Both stores hand out copies and refuse the same invalid rooms. */
 export function createRoomStore(
   config: RoomStoreConfig,
   deps: RoomStoreDeps,
 ): MemoryRoomStore | RedisRoomStore {
-  if (config.STATE_STORE === "memory") return new MemoryRoomStore();
+  if (config.STATE_STORE === "memory") {
+    return new MemoryRoomStore({
+      maxRooms: config.MAX_ACTIVE_ROOMS,
+      roomOptions: roomOptionsFromConfig(config),
+    });
+  }
   const redis = requireRedis(deps);
   return new RedisRoomStore({
     client: redis.command,

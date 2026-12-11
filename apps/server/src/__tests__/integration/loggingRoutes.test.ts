@@ -9,7 +9,6 @@ import type pino from "pino";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLogger } from "../../lib/logger.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
-import { roomManager } from "../../models/RoomManager.js";
 import { registerRateLimit } from "../../plugins/rateLimit.js";
 import { registerRequestLogging } from "../../plugins/requestLogging.js";
 import { devLogRoutes } from "../../routes/devLogs.js";
@@ -69,7 +68,8 @@ async function buildApp(options?: {
 
   await registerRateLimit(app, { config });
   await registerRequestLogging(app, config);
-  await app.register(roomRoutes, { prefix: "/api", config, roomStore: new MemoryRoomStore() });
+  const roomStore = new MemoryRoomStore({ maxRooms: config.MAX_ACTIVE_ROOMS });
+  await app.register(roomRoutes, { prefix: "/api", config, roomStore });
   await app.register(healthRoutes);
 
   if (environment !== "production") {
@@ -83,8 +83,6 @@ async function buildApp(options?: {
 describe("request logging integration", () => {
   afterEach(() => {
     vi.restoreAllMocks();
-    roomManager.resetRooms();
-    roomManager.configureDefaults({ maxActiveRooms: 500 });
   });
 
   it("adds X-Request-Id to API responses", async () => {
@@ -107,12 +105,11 @@ describe("request logging integration", () => {
       configOverrides: { RATE_LIMIT_ROOM_CREATE: 1 },
     });
 
-    const firstResponse = await app.inject({
+    await app.inject({
       method: "POST",
       url: "/api/rooms",
       payload: { mode: "collaboration", displayName: "Alice" },
     });
-    const roomCode = firstResponse.json().roomCode as string;
 
     const secondResponse = await app.inject({
       method: "POST",
@@ -131,13 +128,10 @@ describe("request logging integration", () => {
     expect(rateLimitEntry?.route).toBe("/api/rooms");
     expect(rateLimitEntry?.method).toBe("POST");
     expect(rateLimitEntry?.request_id).toBeDefined();
-
-    roomManager.destroyRoom(roomCode);
   });
 
   it("emits room_create_rejected when room capacity is exhausted", async () => {
     const chunks: string[] = [];
-    roomManager.configureDefaults({ maxActiveRooms: 0 });
     const app = await buildApp({
       logLevel: "info",
       stream: createMemoryStream(chunks),
