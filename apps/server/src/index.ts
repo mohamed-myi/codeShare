@@ -167,6 +167,7 @@ await app.register(statusRoutes, {
     startedAt: serverStartedAt,
     getDependencyStates: collectDependencyStates,
     rateLimitPerMinute: config.RATE_LIMIT_STATUS,
+    metricsAuthToken: config.METRICS_AUTH_TOKEN,
   },
 });
 await app.register(accessRoutes, { prefix: "/api", config, accessService });

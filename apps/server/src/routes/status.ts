@@ -4,7 +4,8 @@ import type {
   StatusResponse,
   StatusSnapshot,
 } from "@codeshare/shared";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, RouteShorthandOptions } from "fastify";
+import { createBearerTokenVerifier } from "../lib/bearerToken.js";
 import { createHistoryCache, HistoryLoadTimeoutError } from "../lib/metrics/historyCache.js";
 import { renderPrometheus } from "../lib/metrics/prometheus.js";
 import { metricsRegistry } from "../lib/metrics/registry.js";
@@ -24,6 +25,8 @@ export interface StatusRouteDeps {
   getDependencyStates: () => StatusDependency[];
   /** Requests per minute per IP; omit to leave the routes unthrottled (tests). */
   rateLimitPerMinute?: number;
+  /** Bearer token for GET /metrics; without one the route answers 404. */
+  metricsAuthToken?: string;
 }
 
 function readGauge(name: string): number {
@@ -107,7 +110,34 @@ export async function statusRoutes(
     };
   });
 
-  app.get("/metrics", routeConfig, async (_request, reply) => {
+  registerMetricsRoute(app, { authToken: deps.metricsAuthToken, routeConfig });
+}
+
+function registerMetricsRoute(
+  app: FastifyInstance,
+  options: { authToken: string | undefined; routeConfig: RouteShorthandOptions },
+): void {
+  const verifyToken = options.authToken ? createBearerTokenVerifier(options.authToken) : null;
+  // No rate limit without a token, so a 429 can't reveal the route.
+  const routeConfig = verifyToken ? options.routeConfig : {};
+
+  app.get("/metrics", routeConfig, async (request, reply) => {
+    if (!verifyToken) {
+      return reply.callNotFound();
+    }
+
+    const check = verifyToken(request.headers.authorization);
+    if (check !== "valid") {
+      request.log.warn(
+        { event: "metrics_request_rejected", reason: check },
+        "Metrics request rejected",
+      );
+      return reply
+        .status(401)
+        .header("www-authenticate", "Bearer")
+        .send({ error: "Unauthorized." });
+    }
+
     reply.header("content-type", "text/plain; version=0.0.4; charset=utf-8");
     return renderPrometheus(metricsRegistry);
   });

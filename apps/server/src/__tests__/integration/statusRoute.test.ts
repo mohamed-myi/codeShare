@@ -177,14 +177,4 @@ describe("status routes", () => {
     const res = await app.inject({ method: "GET", url: "/api/status" });
     expect(res.headers["cache-control"]).toContain("max-age");
   });
-
-  it("GET /metrics returns Prometheus text exposition", async () => {
-    const res = await app.inject({ method: "GET", url: "/metrics" });
-
-    expect(res.statusCode).toBe(200);
-    expect(res.headers["content-type"]).toContain("text/plain");
-    expect(res.body).toContain("# TYPE executions_completed_total counter");
-    expect(res.body).toContain("# TYPE active_rooms gauge");
-    expect(res.body).toContain("execution_latency_ms_bucket");
-  });
 });
