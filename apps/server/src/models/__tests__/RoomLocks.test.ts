@@ -156,6 +156,20 @@ describe("Room lock flags", () => {
       limited.finishExecution(second);
       expect(limited.submissionsUsed).toBe(2);
     });
+
+    it("switching problems drops a stale run claim so its late finish changes nothing", () => {
+      const stale = room.startExecution();
+      vi.advanceTimersByTime(EXECUTION_STALE_MS + 1);
+      expect(room.canSwitchProblem().allowed).toBe(true);
+
+      room.switchProblem("problem-2", 2);
+
+      expect(room.executionInProgress).toBe(false);
+      expect(room.executionStartedAt).toBeNull();
+      expect(room.executionClaim).toBeNull();
+      expect(room.finishExecution(stale, { refundSubmission: true })).toBe(false);
+      expect(room.submissionsUsed).toBe(1);
+    });
   });
 
   describe("hint streaming", () => {
