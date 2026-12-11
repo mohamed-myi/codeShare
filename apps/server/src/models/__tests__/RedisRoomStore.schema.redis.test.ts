@@ -94,6 +94,25 @@ describeWithRedis("RedisRoomStore schema changes", (redis) => {
     expect(logs.byEvent("room_store_value_invalid")).toEqual([]);
   });
 
+  it("logs the path of a bad token field but never the current or previous token", async () => {
+    const room = await createRoomWithUser();
+    const previousToken = "e".repeat(64);
+    await writeJson(room, (json) => {
+      const [user] = json.users as Json[];
+      if (!user) throw new Error("user missing");
+      user.previousReconnectToken = previousToken;
+      user.previousTokenRotatedAt = -1;
+    });
+
+    await expect(store.get(room.roomCode)).rejects.toBeInstanceOf(RoomStateInvalidError);
+
+    expect(logs.byEvent("room_store_value_rejected")[0]).toEqual(
+      expect.objectContaining({ issue_paths: ["users.0.previousTokenRotatedAt"] }),
+    );
+    expect(logs.text()).not.toContain(previousToken);
+    expect(logs.text()).not.toContain(room.users[0]?.reconnectToken);
+  });
+
   it("keeps a field a newer release added when this release writes the room", async () => {
     const room = await createRoomWithUser();
     await writeJson(room, (json) => {
