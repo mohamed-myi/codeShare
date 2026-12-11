@@ -3,6 +3,7 @@ import {
   type InterviewerStatePayload,
   SocketEvents,
 } from "@codeshare/shared";
+import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   interviewerLeaseKey,
@@ -57,12 +58,15 @@ describeWithRedis("the AI interviewer on 2 instances with the Redis room store",
   });
 
   /** An instance whose interviewer asks its own model, so each call shows where it ran. */
-  async function startWith(complete: Complete): Promise<TestInstance> {
+  async function startWith(
+    complete: Complete,
+    interviewerLeaseTtlMs = LEASE_TTL_MS,
+  ): Promise<TestInstance> {
     const instance = await startInstance({
       url: redis.url,
       keyPrefix,
       heartbeatTtlMs: HEARTBEAT_TTL_MS,
-      interviewerLeaseTtlMs: LEASE_TTL_MS,
+      interviewerLeaseTtlMs,
       deps: { openaiComplete: complete, enableInterviewer: true },
     });
     started.push(instance);
@@ -80,6 +84,12 @@ describeWithRedis("the AI interviewer on 2 instances with the Redis room store",
     alice.client.emit(SocketEvents.INTERVIEWER_TOGGLE, { enabled: true });
     await intro;
     return roomCode;
+  }
+
+  function rejectionOf(client: ClientSocket, event: string) {
+    return waitForEvent<{ event: string; reason: string }>(client, SocketEvents.EVENT_REJECTED, {
+      accept: (rejection) => rejection.event === event,
+    });
   }
 
   async function interviewerKeyCount(instance: TestInstance, roomCode: string): Promise<number> {
@@ -168,6 +178,38 @@ describeWithRedis("the AI interviewer on 2 instances with the Redis room store",
           }),
         WAIT,
       );
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "rejects a message and End when Redis fails before this instance swept the room",
+    async () => {
+      const first = await startWith(vi.fn<Complete>().mockResolvedValue(askResponse));
+      // Its first sweep comes after TTL / 3 = 10s, so it hasn't read the room yet.
+      const second = await startWith(vi.fn<Complete>().mockResolvedValue(askResponse), 30_000);
+      const roomCode = await interviewOn(first);
+      const bob = await second.join(roomCode, "Bob");
+      expect(second.interviewers?.footprint(roomCode)).toEqual({
+        runner: false,
+        lock: false,
+        watch: false,
+        notice: false,
+      });
+
+      second.setRedisReachable(false);
+      try {
+        // The room read fails in the auth middleware, which rejects the event before the handler.
+        const messageRejected = rejectionOf(bob.client, SocketEvents.INTERVIEWER_USER_MESSAGE);
+        bob.client.emit(SocketEvents.INTERVIEWER_USER_MESSAGE, { text: "A hash map." });
+        expect((await messageRejected).reason).toMatch(/unavailable/);
+
+        const endRejected = rejectionOf(bob.client, SocketEvents.INTERVIEWER_END);
+        bob.client.emit(SocketEvents.INTERVIEWER_END);
+        expect((await endRejected).reason).toMatch(/unavailable/);
+      } finally {
+        second.setRedisReachable(true);
+      }
     },
     TEST_TIMEOUT_MS,
   );
