@@ -208,6 +208,56 @@ describe("createGracefulShutdown", () => {
     expect(deps.stopDeadlines).toHaveBeenCalledTimes(1);
   });
 
+  it("stops the interviewers after users and deadlines, before the servers and Redis close", async () => {
+    const callOrder: string[] = [];
+    const record = (step: string) => async () => {
+      callOrder.push(step);
+    };
+    const deps = createMockDeps({
+      releaseUsers: vi.fn(record("releaseUsers")),
+      stopDeadlines: vi.fn(record("stopDeadlines")),
+      stopInterviewers: vi.fn(record("stopInterviewers")),
+      httpServer: {
+        close: vi.fn((cb: () => void) => {
+          callOrder.push("httpServer.close");
+          cb();
+        }),
+      } as unknown as ShutdownDeps["httpServer"],
+      resetRooms: vi.fn(record("resetRooms")),
+      closeRedis: vi.fn(record("closeRedis")),
+    });
+
+    const { shutdown } = createGracefulShutdown(deps);
+    await shutdown();
+
+    expect(callOrder).toEqual([
+      "releaseUsers",
+      "stopDeadlines",
+      "stopInterviewers",
+      "httpServer.close",
+      "resetRooms",
+      "closeRedis",
+    ]);
+  });
+
+  it("cuts off a hung interviewer stop and still closes Redis", async () => {
+    const deps = createMockDeps({
+      stopInterviewers: vi.fn(() => new Promise<void>(() => undefined)),
+      closeRedis: vi.fn(async () => {}),
+      forceTimeoutMs: 10_000,
+    });
+
+    const done = createGracefulShutdown(deps).shutdown();
+    await vi.advanceTimersByTimeAsync(2_500);
+    await done;
+
+    expect(deps.logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ event: "graceful_shutdown_step_failed", step: "stopInterviewers" }),
+      expect.any(String),
+    );
+    expect(deps.closeRedis).toHaveBeenCalledTimes(1);
+  });
+
   it("logs a failed deadline stop and still completes", async () => {
     const deps = createMockDeps({
       stopDeadlines: vi.fn().mockRejectedValue(new Error("stop failed")),

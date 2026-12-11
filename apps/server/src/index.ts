@@ -39,7 +39,6 @@ import { statusRoutes } from "./routes/status.js";
 import { testRoutes } from "./routes/test.js";
 import { setupUpgradeRouting } from "./server.js";
 import { createAccessService } from "./services/AccessService.js";
-import { destroyAllAgents } from "./services/interviewer/agentRegistry.js";
 
 async function connectStateStoreRedis(
   config: Config,
@@ -261,6 +260,7 @@ resources = await setupUpgradeRouting(httpServer, config, logger, accessService,
   instance: rooms.instance,
   onRoomDestroy: rooms.closures.onRoomDestroy,
   onHeartbeatLapse: rooms.heartbeat?.onLapse.bind(rooms.heartbeat),
+  roomBus,
   ipRateLimiter,
   operationLimiters,
   redis: redisClients ? { clients: redisClients, keyPrefix } : undefined,
@@ -279,7 +279,6 @@ shutdownState = createGracefulShutdown({
     stopRoomUpkeep();
     metricsSampler.stop();
     disposeProcessGauges();
-    destroyAllAgents();
     rooms.timers.clearAll();
   },
   releaseUsers: async () => {
@@ -288,6 +287,7 @@ shutdownState = createGracefulShutdown({
     );
   },
   stopDeadlines: () => deadlineScheduler.stop(),
+  stopInterviewers: () => resources?.interviewers?.close() ?? Promise.resolve(),
   drainDisconnects: () => disconnectWork.drain(),
   closeReliabilityStore: () => reliabilityStore.close(),
   closeRedis: async () => {

@@ -8,7 +8,7 @@ import { createStoreHandlerSession, type StoreHandlerSession } from "../lib/sess
 import { validatePayloadOrReject } from "../lib/validation.js";
 import type { Room } from "../models/Room.js";
 import type { RoomStore } from "../models/RoomStore.js";
-import { findAgent } from "../services/interviewer/agentRegistry.js";
+import type { InterviewerEvents } from "./interviewerHandler.js";
 
 const ADD_FAILED = "Failed to add test case. Please try again.";
 
@@ -18,6 +18,7 @@ interface TestcaseContext {
   io: Server;
   socket: Socket;
   logger: Logger;
+  interviewers?: InterviewerEvents;
 }
 
 type TestcaseSession = StoreHandlerSession<TestcaseContext>;
@@ -172,7 +173,9 @@ function answerAdd(session: TestcaseSession, testCase: CustomTestCase, attempt: 
   const { roomCode, socket, logger } = session;
   if (attempt.ok) {
     session.io.to(roomCode).emit(SocketEvents.TESTCASE_ADDED, { testCase });
-    findAgent(roomCode)?.noteCustomTestAdded();
+    if (session.room.interviewerEnabled) {
+      void session.interviewers?.send(roomCode, { type: "custom_test_added", testCase });
+    }
     logger.info(
       {
         event: "testcase_added",
@@ -238,9 +241,10 @@ export function registerTestcaseHandler(
   logger: Logger,
   roomStore: RoomStore,
   getBoilerplate: GetBoilerplate,
+  interviewers?: InterviewerEvents,
 ): void {
   socket.on(SocketEvents.TESTCASE_ADD, async (data: unknown) => {
-    const session = await openSession({ io, socket, logger }, roomStore);
+    const session = await openSession({ io, socket, logger, interviewers }, roomStore);
     if (!session) {
       return;
     }

@@ -14,7 +14,6 @@ import {
 import { observeRoomStore } from "../models/observedRoomStore.js";
 import type { ManagedRoomStore } from "../models/RoomStore.js";
 import type { InstanceHeartbeat } from "../models/redisRoomStore/instanceHeartbeat.js";
-import { destroyAgent } from "../services/interviewer/agentRegistry.js";
 import { createDeadlineScheduler } from "./deadlines/createDeadlineScheduler.js";
 import type { DeadlineScheduler } from "./deadlines/deadline.js";
 import { roomCodeLogFields } from "./logger.js";
@@ -69,7 +68,6 @@ export function createRoomRuntime(options: RoomRuntimeOptions): RoomRuntime {
   const closures = new RoomClosures({ bus, instanceId, logger });
   const timers = new RoomTimers();
   closures.onRoomDestroy((roomCode) => timers.clearRoom(roomCode));
-  closures.onRoomDestroy(destroyAgent);
 
   const store = observeRoomStore(
     createRoomStore(options.config, {

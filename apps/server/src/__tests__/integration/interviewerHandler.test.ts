@@ -7,8 +7,7 @@ import { IpRateLimiter, type RateLimitConsumer } from "../../lib/ipRateLimiter.j
 import { createLogger } from "../../lib/logger.js";
 import { metricsRegistry } from "../../lib/metrics/registry.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
-import { destroyAllAgents } from "../../services/interviewer/agentRegistry.js";
-import { emptyRoomDocs } from "../../ws/roomDocs.js";
+import type { InterviewerSupervisor } from "../../services/interviewer/InterviewerSupervisor.js";
 import { type SocketIODeps, setupSocketIO } from "../../ws/socketio.js";
 import { createDeferredCompletion } from "../helpers/deferredCompletion.js";
 import { wrapStoreForPurity } from "../helpers/frozenStoreHelper.js";
@@ -94,6 +93,7 @@ async function waitForCount<T>(received: T[], count: number, timeoutMs = 3000): 
 
 describe("interviewer handler", () => {
   let cleanup: (() => Promise<void>) | undefined;
+  let interviewers: InterviewerSupervisor | undefined;
   const clients: ClientSocket[] = [];
   const logger = createLogger("silent");
 
@@ -102,7 +102,8 @@ describe("interviewer handler", () => {
   });
 
   afterEach(async () => {
-    destroyAllAgents();
+    await interviewers?.close();
+    interviewers = undefined;
     for (const c of clients) c.disconnect();
     clients.length = 0;
     if (cleanup) {
@@ -126,13 +127,13 @@ describe("interviewer handler", () => {
     const server = await createTestServer();
     cleanup = server.cleanup;
 
-    setupSocketIO(server.io, logger, {
+    ({ interviewers } = setupSocketIO(server.io, logger, {
       roomStore: store,
       openaiComplete: vi.fn().mockResolvedValue(askResponse),
       enableInterviewer: true,
       interviewerEvaluationIntervalMs: 60_000,
       ...options?.deps,
-    });
+    }));
 
     const client = createTestClient(server.port, room.roomCode, options?.clientOptions);
     clients.push(client);
@@ -321,11 +322,8 @@ describe("interviewer handler", () => {
     server.io.on("connection", (socket) => {
       socket.data.roomCode = room.roomCode;
       registerInterviewerHandler(server.io, socket, logger, {
-        store,
-        retainDoc: emptyRoomDocs.retainDoc,
-        openaiComplete: vi.fn().mockResolvedValue(askResponse),
-        findProblem: mockFindProblemById,
-        reserveLLMCall: vi.fn().mockResolvedValue(true),
+        roomStore: store,
+        interviewers: { send: vi.fn().mockResolvedValue(true) },
         enableInterviewer: true,
         ipRateLimiter: new IpRateLimiter(),
         messagesPerHourPerIp: 30,
