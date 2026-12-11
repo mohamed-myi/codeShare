@@ -10,7 +10,7 @@ import { createTestConfig } from "../helpers/configHelper.js";
 async function buildApp(configOverrides?: Partial<Config>) {
   const app = Fastify();
   const config = createTestConfig(configOverrides);
-  await registerRateLimit(app, config);
+  await registerRateLimit(app, { config });
   app.register(roomRoutes, { prefix: "/api", config });
   app.register(healthRoutes);
   await app.ready();

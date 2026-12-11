@@ -66,8 +66,8 @@ async function buildApp(options?: {
     ...options?.configOverrides,
   });
 
-  await registerRateLimit(app, config);
-  await registerRequestLogging(app);
+  await registerRateLimit(app, { config });
+  await registerRequestLogging(app, config);
   await app.register(roomRoutes, { prefix: "/api", config });
   await app.register(healthRoutes);
 

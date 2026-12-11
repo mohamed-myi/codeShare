@@ -55,6 +55,7 @@ describe("extractClientIp", () => {
         remoteAddress: "10.0.0.1",
         forwardedForHeader: "203.0.113.7, 10.0.0.1",
         trustedProxyIps: ["10.0.0.1"],
+        trustedProxyHops: 0,
       }),
     ).toBe("203.0.113.7");
 
@@ -63,6 +64,7 @@ describe("extractClientIp", () => {
         remoteAddress: "10.0.0.2",
         forwardedForHeader: "203.0.113.7",
         trustedProxyIps: ["10.0.0.1"],
+        trustedProxyHops: 0,
       }),
     ).toBe("10.0.0.2");
   });

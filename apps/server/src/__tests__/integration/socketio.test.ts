@@ -173,4 +173,32 @@ describe("Socket.io server setup", () => {
     const error = await waitForEvent<Error>(second, "connect_error");
     expect(error.message).toContain("Too many websocket connections");
   });
+
+  it("limits websocket connections by the last-hop IP when trusted proxy hops is set", async () => {
+    const server = await createTestServer();
+    cleanup = server.cleanup;
+
+    setupSocketIO(server.io, logger, {
+      rateLimits: {
+        wsConnectionsPerMinute: 1,
+      },
+      trustedProxyHops: 1,
+    });
+    const connectFrom = (roomCode: string, forwardedFor: string) => {
+      const client = createTestClient(server.port, roomCode, {
+        extraHeaders: { "x-forwarded-for": forwardedFor },
+      });
+      clients.push(client);
+      return client;
+    };
+
+    await waitForEvent(connectFrom("room-aaa", "1.1.1.1, 203.0.113.10"), "connect");
+    await waitForEvent(connectFrom("room-bbb", "1.1.1.1, 203.0.113.11"), "connect");
+    const error = await waitForEvent<Error>(
+      connectFrom("room-ccc", "9.9.9.9, 203.0.113.10"),
+      "connect_error",
+    );
+
+    expect(error.message).toContain("Too many websocket connections");
+  });
 });

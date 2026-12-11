@@ -119,7 +119,7 @@ async function buildRateLimitedAccessApp(options?: { trustedProxyIps?: string[] 
     secureCookies: false,
   });
 
-  await registerRateLimit(app, config);
+  await registerRateLimit(app, { config });
   await app.register(accessRoutes, { prefix: "/api", config, accessService: service });
   await app.ready();
   return app;
