@@ -1,5 +1,9 @@
 import type { Logger } from "pino";
-import { type InstanceIdentity, soloInstance } from "../models/connectionOwner.js";
+import {
+  type InstanceIdentity,
+  releaseInstanceUsers,
+  soloInstance,
+} from "../models/connectionOwner.js";
 import {
   createInstanceHeartbeat,
   createRoomStore,
@@ -10,6 +14,7 @@ import { observeRoomStore } from "../models/observedRoomStore.js";
 import type { ManagedRoomStore } from "../models/RoomStore.js";
 import type { InstanceHeartbeat } from "../models/redisRoomStore/instanceHeartbeat.js";
 import { destroyAgent } from "../services/interviewer/agentRegistry.js";
+import { roomCodeLogFields } from "./logger.js";
 import { appMetrics } from "./metrics/appMetrics.js";
 import type { RoomBus } from "./roomBus.js";
 import { RoomClosures } from "./roomClosures.js";
@@ -33,6 +38,8 @@ export interface RoomRuntime {
   instance: InstanceIdentity;
   /** Started before sockets are accepted. Undefined in memory mode, which has 1 instance. */
   heartbeat: InstanceHeartbeat | undefined;
+  /** Memory mode destroys every room. A shared store keeps them, minus this instance's users. */
+  shutDown(): Promise<void>;
 }
 
 export function createRoomRuntime(options: RoomRuntimeOptions): RoomRuntime {
@@ -59,7 +66,15 @@ export function createRoomRuntime(options: RoomRuntimeOptions): RoomRuntime {
     },
   );
   const instance = heartbeat ? heartbeatInstance(heartbeat) : soloInstance(instanceId);
-  return { store, closures, timers, instance, heartbeat };
+  const shutDown = async () => {
+    if (!heartbeat) return destroyAllRooms(store);
+    try {
+      await releaseInstanceRooms({ store, instanceId, logger });
+    } finally {
+      await heartbeat.close();
+    }
+  };
+  return { store, closures, timers, instance, heartbeat, shutDown };
 }
 
 function heartbeatInstance(heartbeat: InstanceHeartbeat): InstanceIdentity {
@@ -78,4 +93,37 @@ export async function destroyAllRooms(
   const codes: string[] = [];
   for await (const code of store.listCodes()) codes.push(code);
   for (const code of codes) await store.destroy(code);
+}
+
+export interface ReleaseInstanceRoomsOptions {
+  store: Pick<ManagedRoomStore, "listCodes" | "get" | "update">;
+  instanceId: string;
+  logger: Logger;
+}
+
+/** Marks this instance's users disconnected in every room. Returns how many were released. */
+export async function releaseInstanceRooms(options: ReleaseInstanceRoomsOptions): Promise<number> {
+  const { store, instanceId, logger } = options;
+  const nowMs = Date.now();
+  let released = 0;
+  for await (const roomCode of store.listCodes()) {
+    try {
+      const snapshot = await store.get(roomCode);
+      const holdsUser = snapshot?.users.some(
+        (user) => user.connected && user.connectedInstanceId === instanceId,
+      );
+      if (!holdsUser) continue;
+      const ids = await store.update(roomCode, (room) =>
+        releaseInstanceUsers(room, { instanceIds: [instanceId], nowMs }),
+      );
+      released += ids?.length ?? 0;
+    } catch (err) {
+      logger.error(
+        { event: "instance_room_release_failed", err, ...roomCodeLogFields(roomCode) },
+        "Could not release this instance's users; peers release them once its heartbeat is gone",
+      );
+    }
+  }
+  logger.info({ event: "instance_rooms_released", released_users: released });
+  return released;
 }

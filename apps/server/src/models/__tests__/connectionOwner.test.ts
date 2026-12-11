@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { type InstanceLiveness, isConnectedFlagStale } from "../connectionOwner.js";
+import {
+  type InstanceLiveness,
+  isConnectedFlagStale,
+  releaseInstanceUsers,
+} from "../connectionOwner.js";
 import { Room } from "../Room.js";
 import {
   applyJoin,
@@ -198,6 +202,46 @@ describe("join instance binding and takeover", () => {
     const outcome = applyJoin(room, join({ reconnectToken: token, deadInstanceIds: [OTHER] }));
 
     expect(outcome).toEqual({ kind: "session_active" });
+  });
+});
+
+describe("releaseInstanceUsers", () => {
+  function roomWithUsersOn(...owners: string[]): Room {
+    const room = new Room("abc-xyz", "collaboration");
+    owners.forEach((owner, index) => {
+      const user = room.addUser(`User ${index}`, "peer", `socket-${index}`);
+      room.bindUserInstance(user.id, owner);
+    });
+    room.lastActivityAt = new Date(1_000);
+    return room;
+  }
+
+  it("marks the users held by the given instances disconnected and records the time", () => {
+    const room = roomWithUsersOn(OTHER, SELF);
+
+    const released = releaseInstanceUsers(room, { instanceIds: [OTHER], nowMs: 9_000 });
+
+    expect(released).toEqual([room.users[0]?.id]);
+    expect(room.users[0]).toMatchObject({
+      connected: false,
+      socketId: null,
+      connectedInstanceId: null,
+      disconnectedAt: 9_000,
+    });
+    expect(room.users[1]).toMatchObject({ connected: true, connectedInstanceId: SELF });
+    // The released users get the idle time to come back.
+    expect(room.lastActivityAt.getTime()).toBe(9_000);
+  });
+
+  it("changes nothing when no user is held by those instances, so a rerun is safe", () => {
+    const room = roomWithUsersOn(OTHER);
+    releaseInstanceUsers(room, { instanceIds: [OTHER], nowMs: 9_000 });
+
+    const again = releaseInstanceUsers(room, { instanceIds: [OTHER], nowMs: 12_000 });
+
+    expect(again).toEqual([]);
+    expect(room.users[0]?.disconnectedAt).toBe(9_000);
+    expect(room.lastActivityAt.getTime()).toBe(9_000);
   });
 });
 

@@ -7,7 +7,6 @@ import type { Logger } from "pino";
 import { type Config, loadConfig } from "./config.js";
 import { createDeadlineScheduler } from "./lib/deadlines/createDeadlineScheduler.js";
 import { createGracefulShutdown, registerProcessErrorHandlers } from "./lib/gracefulShutdown.js";
-import { startIdleRoomSweep } from "./lib/idleRoomSweep.js";
 import { IpRateLimiter } from "./lib/ipRateLimiter.js";
 import { createLogger } from "./lib/logger.js";
 import { registerProcessGauges } from "./lib/metrics/appMetrics.js";
@@ -22,7 +21,8 @@ import {
 } from "./lib/redis/clients.js";
 import { createReliabilityStore } from "./lib/reliabilityStore.js";
 import { createRoomBus } from "./lib/roomBus.js";
-import { createRoomRuntime, destroyAllRooms } from "./lib/roomRuntime.js";
+import { createRoomRuntime } from "./lib/roomRuntime.js";
+import { startRoomUpkeep } from "./lib/roomUpkeep.js";
 import { registerCors } from "./plugins/cors.js";
 import { registerPrivateAccessProtection } from "./plugins/privateAccess.js";
 import { registerRateLimit } from "./plugins/rateLimit.js";
@@ -130,11 +130,12 @@ await registerSecurityHeaders(app, config);
 
 let resources: import("./server.js").ServerResources | null = null;
 let shutdownState: ReturnType<typeof createGracefulShutdown> | null = null;
-const stopRoomSweep = startIdleRoomSweep({
-  store: roomStore,
-  idleRoomTtlMs: config.ROOM_IDLE_TTL_MS,
-  intervalMs: config.ROOM_SWEEP_INTERVAL_MS,
+const stopRoomUpkeep = startRoomUpkeep({
+  rooms,
+  config,
   logger,
+  getIo: () => resources?.io,
+  heldRooms: () => resources?.localRooms.held() ?? [],
 });
 
 const serverStartedAt = new Date();
@@ -271,11 +272,11 @@ shutdownState = createGracefulShutdown({
   wss: resources.wss,
   logger,
   destroyAllDocs: () => resources?.yjsDocs.close() ?? Promise.resolve(),
-  // Only memory mode: rooms in Redis outlive this instance.
-  resetRooms: () => (config.STATE_STORE === "memory" ? destroyAllRooms(roomStore) : undefined),
+  // Rooms in Redis outlive this instance; only its users are released.
+  resetRooms: () => rooms.shutDown(),
   closePool: () => pool.end(),
   stopBackgroundTasks: () => {
-    stopRoomSweep();
+    stopRoomUpkeep();
     metricsSampler.stop();
     disposeProcessGauges();
     destroyAllAgents();
@@ -284,7 +285,6 @@ shutdownState = createGracefulShutdown({
   stopDeadlines: () => deadlineScheduler.stop(),
   closeReliabilityStore: () => reliabilityStore.close(),
   closeRedis: async () => {
-    await rooms.heartbeat?.close();
     await rooms.closures.close();
     await roomBus.close();
     await redisClients?.close();

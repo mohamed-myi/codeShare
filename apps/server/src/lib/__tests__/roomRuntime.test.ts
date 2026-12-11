@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestConfig } from "../../__tests__/helpers/configHelper.js";
 import { createCapturingLogger } from "../../__tests__/helpers/logCaptureHelper.js";
+import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
 import { appMetrics } from "../metrics/appMetrics.js";
 import { metricsRegistry } from "../metrics/registry.js";
 import { createRoomBus, type RoomBus } from "../roomBus.js";
-import { createRoomRuntime, type RoomRuntime } from "../roomRuntime.js";
+import { createRoomRuntime, type RoomRuntime, releaseInstanceRooms } from "../roomRuntime.js";
 
 const INSTANCE_ID = "11111111-1111-4111-8111-111111111111";
 
@@ -70,5 +71,47 @@ describe("createRoomRuntime", () => {
 
     expect(listener).toHaveBeenCalledExactlyOnceWith(roomCode);
     expect(roomTimer).not.toHaveBeenCalled();
+  });
+
+  it("destroys every room on shutdown in memory mode", async () => {
+    await runtime.store.create("collaboration");
+    await runtime.store.create("interview");
+
+    await runtime.shutDown();
+
+    expect(await runtime.store.count()).toBe(0);
+  });
+});
+
+describe("releaseInstanceRooms", () => {
+  const OTHER_ID = "22222222-2222-4222-8222-222222222222";
+
+  it("marks only this instance's users disconnected and keeps every room", async () => {
+    vi.setSystemTime(new Date("2099-01-01T00:00:00Z"));
+    const store = new MemoryRoomStore();
+    const { roomCode } = await store.create("collaboration");
+    const { roomCode: otherCode } = await store.create("collaboration");
+    await store.update(roomCode, (room) => {
+      room.bindUserInstance(room.addUser("Alice", "peer", "socket-1").id, INSTANCE_ID);
+      room.bindUserInstance(room.addUser("Bob", "peer", "socket-2").id, OTHER_ID);
+    });
+    await store.update(otherCode, (room) => {
+      room.bindUserInstance(room.addUser("Cam", "peer", "socket-3").id, OTHER_ID);
+    });
+    const update = vi.spyOn(store, "update");
+
+    const released = await releaseInstanceRooms({
+      store,
+      instanceId: INSTANCE_ID,
+      logger: createCapturingLogger().logger,
+    });
+
+    const room = await store.get(roomCode);
+    expect(released).toBe(1);
+    expect(room?.users.map((user) => user.connected)).toEqual([false, true]);
+    expect(room?.users[0]?.disconnectedAt).toBe(Date.now());
+    expect((await store.get(otherCode))?.users[0]?.connected).toBe(true);
+    // A room with none of this instance's users isn't written.
+    expect(update).toHaveBeenCalledTimes(1);
   });
 });

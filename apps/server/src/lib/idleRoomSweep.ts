@@ -1,6 +1,7 @@
 import type { Logger } from "pino";
 import type { ManagedRoomStore } from "../models/RoomStore.js";
 import { isIdle } from "../models/roomLifecycle.js";
+import type { RoomRepair } from "./deadInstanceRepair.js";
 import { roomCodeLogFields } from "./logger.js";
 
 export interface IdleRoomSweepOptions {
@@ -8,6 +9,8 @@ export interface IdleRoomSweepOptions {
   store: Pick<ManagedRoomStore, "destroyIf" | "listCodes">;
   idleRoomTtlMs: number;
   logger: Logger;
+  /** Starts one sweep's repair, which runs on each room before its idle check. */
+  startRepair?: () => RoomRepair;
 }
 
 /**
@@ -20,7 +23,9 @@ export async function sweepIdleRooms(
 ): Promise<number> {
   const idle = { idleTtlMs: options.idleRoomTtlMs, nowMs };
   let destroyed = 0;
+  const repair = options.startRepair?.();
   for await (const roomCode of options.store.listCodes()) {
+    await repair?.(roomCode);
     try {
       if (await options.store.destroyIf(roomCode, (room) => isIdle(room, idle))) {
         destroyed += 1;

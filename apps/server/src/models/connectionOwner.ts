@@ -45,3 +45,34 @@ export function isConnectedFlagStale(user: ConnectionOwner, check: StalenessChec
   // "unknown" waits for a later check; a wrong "stale" would disconnect a live user.
   return check.ownerLiveness === "dead";
 }
+
+/** The part of a room this file changes. */
+interface InstanceHeldRoom {
+  users: Array<
+    ConnectionOwner & { id: string; socketId: string | null; disconnectedAt: number | null }
+  >;
+  lastActivityAt: Date;
+}
+
+/**
+ * Marks every connected user held by these instances disconnected. Returns their ids.
+ * Pure and safe to rerun: a released user is no longer held by any instance.
+ */
+export function releaseInstanceUsers(
+  room: InstanceHeldRoom,
+  request: { instanceIds: readonly string[]; nowMs: number },
+): string[] {
+  const released: string[] = [];
+  for (const user of room.users) {
+    const owner = user.connectedInstanceId;
+    if (!user.connected || owner === null || !request.instanceIds.includes(owner)) continue;
+    user.connected = false;
+    user.socketId = null;
+    user.connectedInstanceId = null;
+    user.disconnectedAt = request.nowMs;
+    released.push(user.id);
+  }
+  // Gives the released users the idle time to come back before the room can go.
+  if (released.length > 0) room.lastActivityAt = new Date(request.nowMs);
+  return released;
+}
