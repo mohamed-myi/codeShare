@@ -36,7 +36,7 @@ export async function deliverHint(ctx: HintContext, delivery: HintDelivery): Pro
     }
     await runLLMHintOperation(ctx, () => claimAndStreamLLMHint(ctx, prepared));
   } catch (err) {
-    reportHintDeliveryError(ctx, err, delivery.scope);
+    reportHintDeliveryError(ctx, { err, scope: delivery.scope, stateVersion: undefined });
   }
 }
 

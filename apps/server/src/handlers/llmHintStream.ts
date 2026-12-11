@@ -56,8 +56,8 @@ export async function claimAndStreamLLMHint(
   try {
     await streamClaimedHint(ctx, { prepared, claim });
   } catch (err) {
-    await releaseClaimAfterError(ctx, claim);
-    reportHintDeliveryError(ctx, err, "room");
+    const stateVersion = await releaseClaimAfterError(ctx, claim);
+    reportHintDeliveryError(ctx, { err, scope: "room", stateVersion });
   }
 }
 
@@ -86,15 +86,19 @@ async function releaseClaim(ctx: HintContext, claim: string): Promise<number | u
 }
 
 // If this fails too, the claim goes stale after hintStreamStaleMs and can be taken over.
-async function releaseClaimAfterError(ctx: HintContext, claim: string): Promise<void> {
+async function releaseClaimAfterError(
+  ctx: HintContext,
+  claim: string,
+): Promise<number | undefined> {
   try {
-    await releaseClaim(ctx, claim);
+    return await releaseClaim(ctx, claim);
   } catch (err) {
     ctx.logger.error({
       event: "hint_claim_release_failed",
       err,
       ...handlerLogContext(ctx.roomCode, ctx.socket),
     });
+    return undefined;
   }
 }
 

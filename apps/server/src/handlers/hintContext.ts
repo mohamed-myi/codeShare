@@ -139,11 +139,15 @@ export function emitHintDelivered(
     .emit(SocketEvents.HINT_DONE, withStateVersion(done, delivery.stateVersion));
 }
 
-export function reportHintDeliveryError(
-  ctx: HintContext,
-  err: unknown,
-  scope: EmissionScope,
-): void {
+/** A failed delivery. `stateVersion` is the commit made before the failure was sent, if any. */
+export interface HintDeliveryFailure {
+  err: unknown;
+  scope: EmissionScope;
+  stateVersion: number | undefined;
+}
+
+export function reportHintDeliveryError(ctx: HintContext, failure: HintDeliveryFailure): void {
+  const { err, scope, stateVersion } = failure;
   if (isOperationLimitExceededError(err)) {
     ctx.logger.warn({
       event: "hint_request_rejected",
@@ -153,7 +157,7 @@ export function reportHintDeliveryError(
       reason: "server_capacity_reached",
     });
     const message = `AI hint service is busy. Try again in ${err.retryAfterSeconds}s.`;
-    sendHintError(ctx, { message }, scope);
+    sendHintError(ctx, { message, stateVersion }, scope);
     return;
   }
 
@@ -166,5 +170,5 @@ export function reportHintDeliveryError(
     },
     "Failed to deliver hint",
   );
-  sendHintError(ctx, { message: HINT_FAILED_MESSAGE }, scope);
+  sendHintError(ctx, { message: HINT_FAILED_MESSAGE, stateVersion }, scope);
 }
