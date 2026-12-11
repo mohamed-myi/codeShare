@@ -1,7 +1,11 @@
 import crypto from "node:crypto";
 import type { ExecutionResult, InterviewerMessage, InterviewerTrigger } from "@codeshare/shared";
 import { INTERVIEWER_LIMITS } from "@codeshare/shared";
-import { type AgentSnapshot, EDIT_BUFFER_LIMIT } from "./interviewerState.js";
+import {
+  type AgentSnapshot,
+  EDIT_BUFFER_LIMIT,
+  type StoredInterviewerState,
+} from "./interviewerState.js";
 import type { ExecutionHistory } from "./ScorecardService.js";
 import type { EditEvent } from "./triggerEngine.js";
 
@@ -35,8 +39,23 @@ export function idleSession(): AgentSnapshot {
     edits: [],
     lastEditAt: null,
     charsSinceLastAnalysis: 0,
-    scorecard: "none",
+    scorecard: { step: "none" },
   };
+}
+
+/**
+ * The stored session to resume. For a new session after End and a problem switch, an idle
+ * session with the ended one's transcript; otherwise null.
+ */
+export function sessionToRun(
+  stored: StoredInterviewerState | null,
+  next: { sessionId: string; endedProblemId: string | null },
+): AgentSnapshot | null {
+  if (!stored) return null;
+  if (stored.sessionId === next.sessionId) return stored;
+  const hasEnded =
+    stored.scorecard.step === "announced" && stored.armedProblemId === next.endedProblemId;
+  return hasEnded ? { ...idleSession(), transcript: stored.transcript } : null;
 }
 
 /** A fresh session for a newly armed problem; the transcript carries over, as before. */

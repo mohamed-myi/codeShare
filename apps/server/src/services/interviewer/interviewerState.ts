@@ -3,18 +3,28 @@ import type {
   InterviewerRole,
   InterviewerStatePayload,
   InterviewerTrigger,
+  Scorecard,
 } from "@codeshare/shared";
-import { INTERVIEWER_LIMITS } from "@codeshare/shared";
+import { INTERVIEWER_LIMITS, scorecardSchema } from "@codeshare/shared";
 import { z } from "zod";
 import type { ExecutionHistory } from "./ScorecardService.js";
 import type { EditEvent } from "./triggerEngine.js";
 
 export type InterviewerPhase = InterviewerStatePayload["phase"];
-/** Where a scorecard is, so a runner that takes over never generates it twice. */
-export type ScorecardProgress = "none" | "in_flight" | "delivered";
+/**
+ * Where a scorecard is, so a runner that takes over finishes it instead of starting again.
+ * - pending: the room may be waiting for it; a runner that resumes it tells the room it failed.
+ * - generated: made but not confirmed sent; a runner that resumes it sends it again.
+ * - announced: sent; the session can end.
+ */
+export type ScorecardStep =
+  | { step: "none" }
+  | { step: "pending" }
+  | { step: "generated"; scorecard: Scorecard }
+  | { step: "announced" };
 
 export const EDIT_BUFFER_LIMIT = 300;
-// The largest legal state (200 escaped messages and 300 edits) is about 1.5 MiB.
+// The largest legal state (200 escaped messages, 300 edits and a scorecard) is about 1.7 MiB.
 export const INTERVIEWER_STATE_MAX_BYTES = 2 * 1024 * 1024;
 
 /** What the agent needs to continue a session on another instance. */
@@ -28,7 +38,7 @@ export interface AgentSnapshot {
   edits: EditEvent[];
   lastEditAt: number | null;
   charsSinceLastAnalysis: number;
-  scorecard: ScorecardProgress;
+  scorecard: ScorecardStep;
 }
 
 /** The stored form: the snapshot plus the room session it belongs to. */
@@ -94,6 +104,13 @@ const editSchema: z.ZodType<EditEvent> = z.object({
   line: z.number().int().positive(),
 });
 
+const scorecardStepSchema: z.ZodType<ScorecardStep> = z.discriminatedUnion("step", [
+  z.object({ step: z.literal("none") }),
+  z.object({ step: z.literal("pending") }),
+  z.object({ step: z.literal("generated"), scorecard: scorecardSchema }),
+  z.object({ step: z.literal("announced") }),
+]);
+
 // Unknown keys are dropped, so a state from a newer release still loads.
 const storedStateSchema = z.object({
   sessionId: z.string().min(1).nullable(),
@@ -103,10 +120,10 @@ const storedStateSchema = z.object({
   sessionStartedAt: timeSchema,
   codingStartedAt: timeSchema,
   history: historySchema,
-  edits: z.array(editSchema).max(EDIT_BUFFER_LIMIT).default([]),
-  lastEditAt: timeSchema.default(null),
-  charsSinceLastAnalysis: countSchema.default(0),
-  scorecard: z.enum(["none", "in_flight", "delivered"]).default("none"),
+  edits: z.array(editSchema).max(EDIT_BUFFER_LIMIT),
+  lastEditAt: timeSchema,
+  charsSinceLastAnalysis: countSchema,
+  scorecard: scorecardStepSchema,
 });
 
 /** Serializes a state; throws InterviewerStateInvalidError when it is over the size cap. */

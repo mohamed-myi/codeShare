@@ -1,6 +1,6 @@
-import type { InterviewerMessage, Problem } from "@codeshare/shared";
+import type { InterviewerMessage, Problem, Scorecard } from "@codeshare/shared";
 import { INTERVIEWER_LIMITS } from "@codeshare/shared";
-import type { StoredInterviewerState } from "../interviewerState.js";
+import type { ScorecardStep, StoredInterviewerState } from "../interviewerState.js";
 
 export const PROBLEM_ID = "00000000-0000-4000-8000-000000000001";
 export const OTHER_PROBLEM_ID = "00000000-0000-4000-8000-000000000002";
@@ -37,6 +37,35 @@ export const scorecardResponse = JSON.stringify({
   improvements: [],
 });
 
+/** A scorecard as ScorecardService builds it, with `text` in every free-text field. */
+export function scorecard(text = "Solid."): Scorecard {
+  const dimension = { score: 3, evidence: [text] };
+  return {
+    correctness: {
+      score: 2,
+      passed: 1,
+      total: 3,
+      runAttempts: 1,
+      submitAttempts: 0,
+      customTestsAdded: 1,
+    },
+    complexity: dimension,
+    codeQuality: dimension,
+    edgeCases: dimension,
+    communication: dimension,
+    summary: text,
+    strengths: [text],
+    improvements: [text],
+    problemTitle: "Two Sum",
+    durationMs: 60_000,
+    generatedAt: "2026-01-01T00:10:00.000Z",
+  };
+}
+
+export function generatedScorecard(text?: string): Extract<ScorecardStep, { step: "generated" }> {
+  return { step: "generated", scorecard: scorecard(text) };
+}
+
 export function message(index: number, text = `message ${index}`): InterviewerMessage {
   return {
     id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
@@ -68,13 +97,15 @@ export function storedState(
     edits: [{ at: 2_500, sizeDelta: 4, line: 2 }],
     lastEditAt: 2_500,
     charsSinceLastAnalysis: 4,
-    scorecard: "none",
+    scorecard: { step: "none" },
     ...overrides,
   };
 }
 
 // A 300-token model reply at about 4 characters a token is longer than a user message.
 const LONGEST_MESSAGE_CHARS = Math.max(INTERVIEWER_LIMITS.MAX_USER_MESSAGE_CHARS, 1_200);
+// A scorecard reply has at most 1,200 tokens (about 4,800 characters); each field gets all of it.
+const LONGEST_SCORECARD_CHARS = 4_800;
 
 /** A state at every size limit, with text that JSON escapes to 6 bytes per character. */
 export function largestLegalState(): StoredInterviewerState {
@@ -88,5 +119,7 @@ export function largestLegalState(): StoredInterviewerState {
       sizeDelta: -1_000_000,
       line: 1_000_000,
     })),
+    phase: "wrapped",
+    scorecard: generatedScorecard("\u0001".repeat(LONGEST_SCORECARD_CHARS)),
   });
 }

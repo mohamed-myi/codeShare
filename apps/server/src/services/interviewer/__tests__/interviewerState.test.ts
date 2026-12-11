@@ -5,7 +5,12 @@ import {
   INTERVIEWER_STATE_MAX_BYTES,
   InterviewerStateInvalidError,
 } from "../interviewerState.js";
-import { largestLegalState, message, storedState } from "./interviewerFixtures.js";
+import {
+  generatedScorecard,
+  largestLegalState,
+  message,
+  storedState,
+} from "./interviewerFixtures.js";
 
 function encodedWith(change: (json: Record<string, unknown>) => void): string {
   const json = JSON.parse(encodeInterviewerState(storedState())) as Record<string, unknown>;
@@ -20,20 +25,10 @@ describe("interviewer state encoding", () => {
     expect(decodeInterviewerState(encodeInterviewerState(state))).toEqual(state);
   });
 
-  it("fills defaults for fields a state saved earlier doesn't have", () => {
-    const raw = encodedWith((json) => {
-      delete json.edits;
-      delete json.lastEditAt;
-      delete json.charsSinceLastAnalysis;
-      delete json.scorecard;
-    });
+  it("round trips a scorecard that wasn't announced yet", () => {
+    const state = storedState({ phase: "wrapped", scorecard: generatedScorecard() });
 
-    expect(decodeInterviewerState(raw)).toMatchObject({
-      edits: [],
-      lastEditAt: null,
-      charsSinceLastAnalysis: 0,
-      scorecard: "none",
-    });
+    expect(decodeInterviewerState(encodeInterviewerState(state))).toEqual(state);
   });
 
   it("accepts fields from a newer release", () => {
@@ -61,7 +56,22 @@ describe("interviewer state encoding", () => {
     ["a message without an id", (json) => (json.transcript = [{ ...message(1), id: "" }])],
     ["a transcript past the limit", (json) => (json.transcript = Array(201).fill(message(1)))],
     ["a missing transcript", (json) => delete json.transcript],
-    ["an unknown scorecard step", (json) => (json.scorecard = "half")],
+    ["an unknown scorecard step", (json) => (json.scorecard = { step: "half" })],
+    ["a generated step without its scorecard", (json) => (json.scorecard = { step: "generated" })],
+    [
+      "a scorecard with a score out of range",
+      (json) => {
+        const scorecard = generatedScorecard();
+        scorecard.scorecard.complexity.score = 9;
+        json.scorecard = scorecard;
+      },
+    ],
+    ...(["edits", "lastEditAt", "charsSinceLastAnalysis", "scorecard"] as const).map(
+      (field): [string, (json: Record<string, unknown>) => void] => [
+        `a state without ${field}`,
+        (json) => delete json[field],
+      ],
+    ),
   ])("rejects %s", (_label, corrupt) => {
     expect(() => decodeInterviewerState(encodedWith(corrupt))).toThrow(
       InterviewerStateInvalidError,
