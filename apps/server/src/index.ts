@@ -28,6 +28,7 @@ import { statusRoutes } from "./routes/status.js";
 import { testRoutes } from "./routes/test.js";
 import { setupUpgradeRouting } from "./server.js";
 import { createAccessService } from "./services/AccessService.js";
+import { destroyAllAgents } from "./services/interviewer/agentRegistry.js";
 import { destroyAllSharedDocs, getSharedDocCount } from "./ws/yjsDocRegistry.js";
 
 const config = loadConfig();
@@ -125,6 +126,10 @@ function collectDependencyStates(): StatusDependency[] {
   if (groqState) {
     states.push({ name: "groq", circuitState: groqState, available: groqState !== "open" });
   }
+  const openaiState = resources?.openaiClient?.getCircuitState();
+  if (openaiState) {
+    states.push({ name: "openai", circuitState: openaiState, available: openaiState !== "open" });
+  }
   return states;
 }
 
@@ -202,6 +207,7 @@ shutdownState = createGracefulShutdown({
     clearInterval(roomSweepTimer);
     metricsSampler.stop();
     disposeProcessGauges();
+    destroyAllAgents();
   },
   closeReliabilityStore: () => reliabilityStore.close(),
 });

@@ -17,6 +17,7 @@ const INTERVIEWER_ONLY_EVENTS = new Set<string>([
   SocketEvents.PROBLEM_SELECT,
   SocketEvents.PROBLEM_IMPORT,
   SocketEvents.SOLUTION_REVEAL,
+  SocketEvents.INTERVIEWER_TOGGLE,
 ]);
 
 // Events blocked in interview mode entirely

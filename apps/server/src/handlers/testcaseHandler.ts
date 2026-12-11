@@ -6,6 +6,7 @@ import { emitMessageEvent } from "../lib/errorEmitter.js";
 import { handlerLogContext } from "../lib/handlerContext.js";
 import { validatePayloadOrReject } from "../lib/validation.js";
 import type { Room } from "../models/Room.js";
+import { findAgent } from "../services/interviewer/agentRegistry.js";
 
 interface RoomLookup {
   getRoom(roomCode: string): Room | undefined;
@@ -120,6 +121,7 @@ export function registerTestcaseHandler(
       room.lastActivityAt = new Date();
 
       io.to(roomCode).emit(SocketEvents.TESTCASE_ADDED, { testCase });
+      findAgent(roomCode)?.noteCustomTestAdded();
 
       logger.info(
         {

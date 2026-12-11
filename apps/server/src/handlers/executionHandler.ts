@@ -14,6 +14,7 @@ import { globalCounters } from "../lib/rateLimitCounters.js";
 import { createHandlerSession } from "../lib/sessionFactory.js";
 import type { Room } from "../models/Room.js";
 import { executionService, type HarnessCase } from "../services/ExecutionService.js";
+import { findAgent } from "../services/interviewer/agentRegistry.js";
 
 const MAX_STDERR_CHARS = 500;
 
@@ -309,6 +310,7 @@ function emitExecutionResult(
     }
     session.io.to(session.roomCode).emit(SocketEvents.EXECUTION_RESULT, result);
     appMetrics.executionsCompleted.inc();
+    findAgent(session.roomCode)?.handleExecutionResult(result);
     return true;
   }
 
@@ -318,6 +320,7 @@ function emitExecutionResult(
   }
   session.io.to(session.roomCode).emit(SocketEvents.EXECUTION_RESULT, result);
   appMetrics.executionsCompleted.inc();
+  findAgent(session.roomCode)?.handleExecutionResult(result);
   return true;
 }
 

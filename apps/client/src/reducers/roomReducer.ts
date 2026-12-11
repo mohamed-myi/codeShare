@@ -62,6 +62,7 @@ export const initialRoomState: ClientRoomState = {
   submissionsUsed: 0,
   submissionLimit: 20,
   executionInProgress: false,
+  interviewerEnabled: false,
   createdAt: "",
   lastActivityAt: "",
   currentUserId: null,

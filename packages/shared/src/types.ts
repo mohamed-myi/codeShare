@@ -85,6 +85,7 @@ export interface RoomState {
   submissionsUsed: number;
   submissionLimit: number;
   executionInProgress: boolean;
+  interviewerEnabled: boolean;
   createdAt: string;
   lastActivityAt: string;
 }

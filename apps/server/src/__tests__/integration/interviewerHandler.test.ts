@@ -1,0 +1,220 @@
+import type { InterviewerMessage, InterviewerStatePayload, RoomState } from "@codeshare/shared";
+import { SocketEvents } from "@codeshare/shared";
+import type { Socket as ClientSocket } from "socket.io-client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createLogger } from "../../lib/logger.js";
+import { metricsRegistry } from "../../lib/metrics/registry.js";
+import { roomManager } from "../../models/RoomManager.js";
+import { destroyAllAgents } from "../../services/interviewer/agentRegistry.js";
+import { type SocketIODeps, setupSocketIO } from "../../ws/socketio.js";
+import { createTestClient, createTestServer, waitForEvent } from "../helpers/socketTestHelper.js";
+
+const VALID_UUID = "00000000-0000-4000-8000-000000000001";
+
+const mockFindProblemById = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    id: "00000000-0000-4000-8000-000000000001",
+    slug: "two-sum",
+    title: "Two Sum",
+    difficulty: "easy",
+    category: "arrays",
+    description: "Find two numbers that add to target.",
+    constraints: [],
+    solution: null,
+    timeLimitMs: 5000,
+    source: "curated",
+    sourceUrl: null,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  }),
+);
+
+vi.mock("@codeshare/db", () => ({
+  testCaseRepository: {
+    findVisible: vi.fn().mockResolvedValue([]),
+    findByProblemId: vi.fn().mockResolvedValue([]),
+  },
+  boilerplateRepository: {
+    findByProblemAndLanguage: vi.fn().mockResolvedValue(null),
+  },
+  problemRepository: {
+    findById: mockFindProblemById,
+    findAll: vi.fn().mockResolvedValue([]),
+  },
+  hintRepository: {
+    findByProblemId: vi.fn().mockResolvedValue([]),
+  },
+}));
+
+const askResponse = JSON.stringify({
+  action: "ask",
+  message: "Why a nested loop?",
+  lineRef: null,
+});
+
+function collectEvents<T>(client: ClientSocket, event: string): T[] {
+  const received: T[] = [];
+  client.on(event, (payload: T) => {
+    received.push(payload);
+  });
+  return received;
+}
+
+async function waitForCount<T>(received: T[], count: number, timeoutMs = 3000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (received.length < count) {
+    if (Date.now() > deadline) {
+      throw new Error(`Timed out waiting for ${count} events; got ${received.length}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+describe("interviewer handler", () => {
+  let cleanup: (() => Promise<void>) | undefined;
+  const clients: ClientSocket[] = [];
+  const roomCodes: string[] = [];
+  const logger = createLogger("silent");
+
+  beforeEach(() => {
+    metricsRegistry.reset();
+  });
+
+  afterEach(async () => {
+    destroyAllAgents();
+    for (const c of clients) c.disconnect();
+    clients.length = 0;
+    for (const code of roomCodes) roomManager.destroyRoom(code);
+    roomCodes.length = 0;
+    if (cleanup) {
+      await cleanup();
+      cleanup = undefined;
+    }
+  });
+
+  async function setup(options?: {
+    deps?: Partial<SocketIODeps>;
+    mode?: "collaboration" | "interview";
+    displayName?: string;
+  }) {
+    const room = roomManager.createRoom(options?.mode ?? "collaboration");
+    roomCodes.push(room.roomCode);
+    room.problemId = VALID_UUID;
+
+    const server = await createTestServer();
+    cleanup = server.cleanup;
+
+    setupSocketIO(server.io, logger, {
+      openaiComplete: vi.fn().mockResolvedValue(askResponse),
+      enableInterviewer: true,
+      interviewerEvaluationIntervalMs: 60_000,
+      ...options?.deps,
+    });
+
+    const client = createTestClient(server.port, room.roomCode);
+    clients.push(client);
+    await waitForEvent(client, "connect");
+
+    const joinP = waitForEvent(client, SocketEvents.USER_JOINED);
+    client.emit(SocketEvents.USER_JOIN, { displayName: options?.displayName ?? "Alice" });
+    await joinP;
+
+    return { room, client, server };
+  }
+
+  it("enables the interviewer, syncs room state, and sends the intro", async () => {
+    const { room, client } = await setup();
+
+    const syncP = waitForEvent<RoomState>(client, SocketEvents.ROOM_SYNC);
+    const stateP = waitForEvent<InterviewerStatePayload>(client, SocketEvents.INTERVIEWER_STATE);
+    const introP = waitForEvent<InterviewerMessage>(client, SocketEvents.INTERVIEWER_MESSAGE);
+    client.emit(SocketEvents.INTERVIEWER_TOGGLE, { enabled: true });
+
+    const sync = await syncP;
+    const state = await stateP;
+    const intro = await introP;
+
+    expect(sync.interviewerEnabled).toBe(true);
+    expect(room.interviewerEnabled).toBe(true);
+    expect(state.enabled).toBe(true);
+    expect(intro.role).toBe("interviewer");
+    expect(intro.trigger).toBe("session_start");
+    expect(intro.text).toContain("Two Sum");
+  });
+
+  it("relays candidate messages and replies with the LLM answer", async () => {
+    const { client } = await setup();
+
+    const messages = collectEvents<InterviewerMessage>(client, SocketEvents.INTERVIEWER_MESSAGE);
+    client.emit(SocketEvents.INTERVIEWER_TOGGLE, { enabled: true });
+    await waitForCount(messages, 1); // intro
+
+    client.emit(SocketEvents.INTERVIEWER_USER_MESSAGE, { text: "I'll sort first." });
+    await waitForCount(messages, 3); // echo + reply
+
+    expect(messages[1]).toMatchObject({ role: "user", text: "I'll sort first." });
+    expect(messages[2]).toMatchObject({ role: "interviewer", text: "Why a nested loop?" });
+  });
+
+  it("rejects the toggle when the interviewer feature is disabled", async () => {
+    const { client } = await setup({ deps: { enableInterviewer: false } });
+
+    const errorP = waitForEvent<{ message: string }>(client, SocketEvents.INTERVIEWER_ERROR);
+    client.emit(SocketEvents.INTERVIEWER_TOGGLE, { enabled: true });
+    const error = await errorP;
+
+    expect(error.message).toContain("disabled");
+  });
+
+  it("rejects the toggle when OpenAI is not configured", async () => {
+    const { client } = await setup({ deps: { openaiComplete: undefined } });
+
+    const errorP = waitForEvent<{ message: string }>(client, SocketEvents.INTERVIEWER_ERROR);
+    client.emit(SocketEvents.INTERVIEWER_TOGGLE, { enabled: true });
+    const error = await errorP;
+
+    expect(error.message).toContain("not available");
+  });
+
+  it("blocks candidates from toggling in interview mode via auth middleware", async () => {
+    const { room, server } = await setup({ mode: "interview", displayName: "Ivy" });
+    expect(room.users[0]?.role).toBe("interviewer");
+
+    const candidate = createTestClient(server.port, room.roomCode);
+    clients.push(candidate);
+    await waitForEvent(candidate, "connect");
+    const joinP = waitForEvent(candidate, SocketEvents.USER_JOINED);
+    candidate.emit(SocketEvents.USER_JOIN, { displayName: "Cam" });
+    await joinP;
+
+    const rejectedP = waitForEvent<{ event: string; reason: string }>(
+      candidate,
+      SocketEvents.EVENT_REJECTED,
+    );
+    candidate.emit(SocketEvents.INTERVIEWER_TOGGLE, { enabled: true });
+    const rejected = await rejectedP;
+
+    expect(rejected.event).toBe(SocketEvents.INTERVIEWER_TOGGLE);
+    expect(room.interviewerEnabled).toBe(false);
+  });
+
+  it("disables the interviewer and clears state", async () => {
+    const { room, client } = await setup();
+
+    const states = collectEvents<InterviewerStatePayload>(client, SocketEvents.INTERVIEWER_STATE);
+    const introP = waitForEvent(client, SocketEvents.INTERVIEWER_MESSAGE);
+    client.emit(SocketEvents.INTERVIEWER_TOGGLE, { enabled: true });
+    await introP;
+
+    client.emit(SocketEvents.INTERVIEWER_TOGGLE, { enabled: false });
+    const deadline = Date.now() + 3000;
+    while (!states.some((state) => state.enabled === false)) {
+      if (Date.now() > deadline) {
+        throw new Error("Timed out waiting for disabled interviewer state");
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+
+    expect(room.interviewerEnabled).toBe(false);
+  });
+});

@@ -1,0 +1,330 @@
+import type { Problem, SubmitResult } from "@codeshare/shared";
+import { SocketEvents } from "@codeshare/shared";
+import type { Server } from "socket.io";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as Y from "yjs";
+import { createLogger } from "../../../lib/logger.js";
+import { metricsRegistry } from "../../../lib/metrics/registry.js";
+import { Room } from "../../../models/Room.js";
+import { InterviewerAgent, type InterviewerAgentDeps } from "../InterviewerAgent.js";
+
+const problem: Problem = {
+  id: "00000000-0000-4000-8000-000000000001",
+  slug: "two-sum",
+  title: "Two Sum",
+  difficulty: "easy",
+  category: "arrays",
+  description: "Find two numbers that add to target.",
+  constraints: ["2 <= nums.length"],
+  solution: null,
+  timeLimitMs: 5000,
+  source: "curated",
+  sourceUrl: null,
+  createdAt: new Date().toISOString(),
+  updatedAt: new Date().toISOString(),
+};
+
+const askResponse = JSON.stringify({
+  action: "ask",
+  message: "What is the complexity of that loop?",
+  lineRef: 2,
+});
+
+const noneResponse = JSON.stringify({ action: "none", message: "", lineRef: null });
+
+const scorecardResponse = JSON.stringify({
+  complexity: { score: 3, evidence: [] },
+  codeQuality: { score: 3, evidence: [] },
+  edgeCases: { score: 3, evidence: [] },
+  communication: { score: 3, evidence: [] },
+  summary: "Solid.",
+  strengths: [],
+  improvements: [],
+});
+
+interface EmittedEvent {
+  event: string;
+  payload: unknown;
+}
+
+function createHarness(overrides?: Partial<InterviewerAgentDeps>) {
+  const emitted: EmittedEvent[] = [];
+  const io = {
+    to: () => ({
+      emit: (event: string, payload: unknown) => {
+        emitted.push({ event, payload });
+      },
+    }),
+  } as unknown as Server;
+
+  const room = new Room("abc-def", "collaboration");
+  room.interviewerEnabled = true;
+  room.problemId = problem.id;
+
+  const doc = new Y.Doc();
+  let nowMs = 1_000_000;
+
+  const deps: InterviewerAgentDeps = {
+    io,
+    logger: createLogger("silent"),
+    room,
+    getDoc: () => doc,
+    findProblem: vi.fn().mockResolvedValue(problem),
+    complete: vi.fn().mockResolvedValue(askResponse),
+    reserveLLMCall: vi.fn().mockResolvedValue(true),
+    now: () => nowMs,
+    ...overrides,
+  };
+
+  const agent = new InterviewerAgent(deps);
+  return {
+    agent,
+    deps,
+    room,
+    doc,
+    emitted,
+    advance: (ms: number) => {
+      nowMs += ms;
+    },
+    messagesOf: (event: string) => emitted.filter((entry) => entry.event === event),
+  };
+}
+
+beforeEach(() => {
+  metricsRegistry.reset();
+});
+
+describe("session arming", () => {
+  it("sends a deterministic intro asking for the approach, without an LLM call", async () => {
+    const harness = createHarness();
+    await harness.agent.tick();
+
+    const messages = harness.messagesOf(SocketEvents.INTERVIEWER_MESSAGE);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]?.payload).toMatchObject({
+      role: "interviewer",
+      trigger: "session_start",
+    });
+    expect(harness.deps.complete).not.toHaveBeenCalled();
+    expect(harness.agent.getStatePayload().phase).toBe("awaiting_approach");
+  });
+
+  it("does nothing when no problem is selected", async () => {
+    const harness = createHarness();
+    harness.room.problemId = null;
+    await harness.agent.tick();
+
+    expect(harness.messagesOf(SocketEvents.INTERVIEWER_MESSAGE)).toHaveLength(0);
+  });
+});
+
+describe("approach conversation", () => {
+  it("moves to coding and replies when the candidate explains their approach", async () => {
+    const harness = createHarness();
+    await harness.agent.tick();
+
+    await harness.agent.handleUserMessage("Alice", "I'll use a hash map for O(1) lookups.");
+
+    expect(harness.agent.getStatePayload().phase).toBe("coding");
+    const messages = harness.messagesOf(SocketEvents.INTERVIEWER_MESSAGE);
+    // intro + echoed user message + LLM reply
+    expect(messages).toHaveLength(3);
+    expect(messages[1]?.payload).toMatchObject({ role: "user" });
+    expect(messages[2]?.payload).toMatchObject({
+      role: "interviewer",
+      text: "What is the complexity of that loop?",
+      lineRef: 2,
+    });
+  });
+});
+
+describe("timed triggers", () => {
+  it("nudges after a long idle stall", async () => {
+    const harness = createHarness();
+    await harness.agent.tick();
+    await harness.agent.handleUserMessage("Alice", "Hash map."); // consumes 1 intervention
+
+    harness.advance(120_000); // past cooldown and idle threshold
+    await harness.agent.tick();
+
+    expect(harness.deps.complete).toHaveBeenCalledTimes(2);
+  });
+
+  it("respects the cooldown between interventions", async () => {
+    const harness = createHarness();
+    await harness.agent.tick();
+    await harness.agent.handleUserMessage("Alice", "Hash map.");
+
+    harness.advance(5_000); // within cooldown
+    await harness.agent.tick();
+
+    expect(harness.deps.complete).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays silent when the model chooses action none, but consumes budget", async () => {
+    const harness = createHarness({ complete: vi.fn().mockResolvedValue(noneResponse) });
+    await harness.agent.tick();
+    const before = harness.messagesOf(SocketEvents.INTERVIEWER_MESSAGE).length;
+
+    harness.advance(120_000);
+    await harness.agent.tick();
+
+    expect(harness.messagesOf(SocketEvents.INTERVIEWER_MESSAGE)).toHaveLength(before);
+    expect(harness.agent.getStatePayload().interventionsUsed).toBe(1);
+  });
+
+  it("stays silent when the daily LLM quota is exhausted", async () => {
+    const harness = createHarness({ reserveLLMCall: vi.fn().mockResolvedValue(false) });
+    await harness.agent.tick();
+
+    harness.advance(120_000);
+    await harness.agent.tick();
+
+    expect(harness.deps.complete).not.toHaveBeenCalled();
+  });
+
+  it("survives LLM failures silently", async () => {
+    const harness = createHarness({ complete: vi.fn().mockRejectedValue(new Error("boom")) });
+    await harness.agent.tick();
+
+    harness.advance(120_000);
+    await expect(harness.agent.tick()).resolves.toBeUndefined();
+  });
+});
+
+describe("review regressions", () => {
+  it("nags about premature coding at most once, then treats the candidate as coding", async () => {
+    const harness = createHarness();
+    await harness.agent.tick();
+
+    harness.doc.getText("monaco").insert(0, "def twoSum(nums, target):\n    seen = {}\n");
+    harness.advance(120_000);
+    await harness.agent.tick();
+    expect(harness.deps.complete).toHaveBeenCalledTimes(1);
+    expect(harness.agent.getStatePayload().phase).toBe("coding");
+
+    // More typing plus another cooldown window must not re-trigger the nag.
+    harness.doc.getText("monaco").insert(0, "# more\n");
+    harness.advance(120_000);
+    await harness.agent.tick();
+    const secondCall = (harness.deps.complete as ReturnType<typeof vi.fn>).mock.calls[1];
+    if (secondCall) {
+      expect(secondCall[0][1].content).not.toContain("without explaining their approach");
+    }
+  });
+
+  it("drops an intervention that resolves after the session wrapped", async () => {
+    let resolveCompletion: (value: string) => void = () => {};
+    const scorecardOrSlowAsk = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<string>((resolve) => {
+            resolveCompletion = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(scorecardResponse);
+    const harness = createHarness({ complete: scorecardOrSlowAsk });
+    await harness.agent.tick();
+
+    // Start a slow intervention (idle stall), then wrap the session before it resolves.
+    harness.advance(120_000);
+    const pendingIntervention = harness.agent.tick();
+
+    const submit: SubmitResult = { type: "submit", passed: 10, total: 10, firstFailure: null };
+    harness.agent.handleExecutionResult(submit);
+    await vi.waitFor(() => {
+      expect(harness.messagesOf(SocketEvents.SCORECARD_READY)).toHaveLength(1);
+    });
+
+    resolveCompletion(askResponse);
+    await pendingIntervention;
+
+    const lateChat = harness
+      .messagesOf(SocketEvents.INTERVIEWER_MESSAGE)
+      .filter(
+        (entry) =>
+          (entry.payload as { text?: string }).text === "What is the complexity of that loop?",
+      );
+    expect(lateChat).toHaveLength(0);
+  });
+
+  it("abandons an arm when the problem switches during the fetch", async () => {
+    let resolveProblem: (value: typeof problem) => void = () => {};
+    const findProblem = vi.fn().mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveProblem = resolve;
+        }),
+    );
+    const harness = createHarness({ findProblem });
+
+    const arming = harness.agent.tick();
+    harness.room.problemId = "00000000-0000-4000-8000-000000000099"; // switched mid-fetch
+    resolveProblem(problem);
+    await arming;
+
+    expect(harness.messagesOf(SocketEvents.INTERVIEWER_MESSAGE)).toHaveLength(0);
+  });
+});
+
+describe("edit observation", () => {
+  it("records Yjs document edits as trigger signals", async () => {
+    const harness = createHarness();
+    await harness.agent.tick();
+
+    harness.doc.getText("monaco").insert(0, "def twoSum(nums, target):\n    seen = {}\n");
+
+    harness.advance(120_000);
+    await harness.agent.tick();
+
+    // premature coding: user typed >=40 chars while awaiting approach
+    expect(harness.deps.complete).toHaveBeenCalledTimes(1);
+    const call = (harness.deps.complete as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(call[0][1].content).toContain("without explaining their approach");
+  });
+});
+
+describe("execution results", () => {
+  it("generates a scorecard when a submit passes all tests", async () => {
+    const complete = vi
+      .fn()
+      .mockResolvedValueOnce(askResponse) // approach reply
+      .mockResolvedValueOnce(scorecardResponse);
+    const harness = createHarness({ complete });
+    await harness.agent.tick();
+    await harness.agent.handleUserMessage("Alice", "Hash map.");
+
+    const submit: SubmitResult = { type: "submit", passed: 10, total: 10, firstFailure: null };
+    harness.agent.handleExecutionResult(submit);
+    await vi.waitFor(() => {
+      expect(harness.messagesOf(SocketEvents.SCORECARD_READY)).toHaveLength(1);
+    });
+
+    expect(harness.messagesOf(SocketEvents.SCORECARD_PENDING)).toHaveLength(1);
+    const scorecard = harness.messagesOf(SocketEvents.SCORECARD_READY)[0]?.payload as {
+      correctness: { score: number };
+      problemTitle: string;
+    };
+    expect(scorecard.correctness.score).toBe(4);
+    expect(scorecard.problemTitle).toBe("Two Sum");
+    expect(harness.agent.getStatePayload().phase).toBe("wrapped");
+  });
+
+  it("asks about failures after a failed run, bypassing cooldown", async () => {
+    const harness = createHarness();
+    await harness.agent.tick();
+    await harness.agent.handleUserMessage("Alice", "Hash map."); // starts cooldown
+
+    harness.agent.handleExecutionResult({
+      type: "run",
+      passed: 1,
+      total: 3,
+      cases: [],
+      userStdout: "",
+    });
+    await vi.waitFor(() => {
+      expect(harness.deps.complete).toHaveBeenCalledTimes(2);
+    });
+  });
+});

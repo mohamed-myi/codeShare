@@ -40,6 +40,7 @@ export class Room {
   submissionLimit: number;
   executionInProgress = false;
   hintStreaming = false;
+  interviewerEnabled = false;
   llmCallsUsed = 0;
   importsUsed = 0;
   importLimit: number;
@@ -200,6 +201,7 @@ export class Room {
       submissionsUsed: this.submissionsUsed,
       submissionLimit: this.submissionLimit,
       executionInProgress: this.executionInProgress,
+      interviewerEnabled: this.interviewerEnabled,
       createdAt: this.createdAt.toISOString(),
       lastActivityAt: this.lastActivityAt.toISOString(),
     };

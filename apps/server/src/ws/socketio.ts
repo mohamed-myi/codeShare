@@ -10,6 +10,7 @@ import type { Server, Socket } from "socket.io";
 import type * as Y from "yjs";
 import { registerExecutionHandler } from "../handlers/executionHandler.js";
 import { registerHintHandler } from "../handlers/hintHandler.js";
+import { registerInterviewerHandler } from "../handlers/interviewerHandler.js";
 import { registerProblemHandler } from "../handlers/problemHandler.js";
 import { registerRoomHandler } from "../handlers/roomHandler.js";
 import { registerSolutionHandler } from "../handlers/solutionHandler.js";
@@ -18,6 +19,7 @@ import { IpRateLimiter, type RateLimitConsumer } from "../lib/ipRateLimiter.js";
 import { roomCodeLogFields } from "../lib/logger.js";
 import { extractClientIp, isOriginAllowed } from "../lib/networkSecurity.js";
 import type { OperationLimiter } from "../lib/operationLimiter.js";
+import { globalCounters } from "../lib/rateLimitCounters.js";
 import { normalizeRoomCode } from "../lib/roomCode.js";
 import { createAuthMiddleware } from "../middleware/authMiddleware.js";
 import { roomManager } from "../models/RoomManager.js";
@@ -48,6 +50,23 @@ export interface SocketIODeps {
       messages: Array<{ role: "system" | "user"; content: string }>,
     ): AsyncGenerator<string>;
   };
+  openaiComplete?: (
+    messages: Array<{ role: "system" | "user" | "assistant"; content: string }>,
+    options?: {
+      temperature?: number;
+      maxTokens?: number;
+      jsonSchema?: { name: string; schema: Record<string, unknown> };
+    },
+  ) => Promise<string>;
+  enableInterviewer?: boolean;
+  interviewerDailyLimit?: number;
+  interviewerTriggerConfig?: {
+    cooldownMs?: number;
+    maxInterventions?: number;
+    idleStallMs?: number;
+    milestonePauseMs?: number;
+  };
+  interviewerEvaluationIntervalMs?: number;
   findStoredHint?: (problemId: string, hintsUsed: number) => Promise<Hint | null>;
   rateLimits?: {
     wsConnectionsPerMinute?: number;
@@ -359,6 +378,18 @@ function registerSocketHandlers(
   registerSolutionHandler(io, socket, logger, {
     roomLookup: roomManager,
     findProblem: (problemId) => problemRepository.findById(problemId),
+  });
+
+  registerInterviewerHandler(io, socket, logger, {
+    roomLookup: roomManager,
+    getDoc: deps?.getDoc ?? (() => undefined),
+    openaiComplete: deps?.openaiComplete,
+    findProblem: (problemId) => problemRepository.findById(problemId),
+    reserveLLMCall: () => globalCounters.reserveLLMCall(deps?.interviewerDailyLimit ?? 300),
+    llmLimiter: deps?.operationLimiters?.llm,
+    enableInterviewer: deps?.enableInterviewer ?? false,
+    triggerConfig: deps?.interviewerTriggerConfig,
+    evaluationIntervalMs: deps?.interviewerEvaluationIntervalMs,
   });
 
   if (!deps?.judge0Client || !deps.getDoc) {

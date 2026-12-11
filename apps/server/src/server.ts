@@ -5,6 +5,7 @@ import { Server as SocketIOServer } from "socket.io";
 import type { WebSocketServer } from "ws";
 import { createGroqClient } from "./clients/GroqClient.js";
 import { createJudge0Client } from "./clients/Judge0Client.js";
+import { createOpenAIClient, type OpenAIClient } from "./clients/OpenAIClient.js";
 import type { Config } from "./config.js";
 import type { CircuitState } from "./lib/circuitBreaker.js";
 import type { RateLimitConsumer } from "./lib/ipRateLimiter.js";
@@ -12,6 +13,7 @@ import { roomCodeLogFields } from "./lib/logger.js";
 import type { OperationLimiter } from "./lib/operationLimiter.js";
 import { roomManager } from "./models/RoomManager.js";
 import type { AccessService } from "./services/AccessService.js";
+import { destroyAgent } from "./services/interviewer/agentRegistry.js";
 import { createScraperService } from "./services/ScraperService.js";
 import { createTestCaseGeneratorService } from "./services/TestCaseGeneratorService.js";
 import { setupSocketIO } from "./ws/socketio.js";
@@ -23,6 +25,7 @@ export interface ServerResources {
   wss: WebSocketServer;
   judge0Client: { getCircuitState(): CircuitState };
   groqClient?: { getCircuitState(): CircuitState };
+  openaiClient?: OpenAIClient;
 }
 
 export interface ServerRuntimeDeps {
@@ -74,6 +77,8 @@ export function setupUpgradeRouting(
   });
   const judge0Client = createJudge0Client(config);
   const groqClient = config.GROQ_API_KEY ? createGroqClient(config) : undefined;
+  const openaiClient = config.OPENAI_API_KEY ? createOpenAIClient(config) : undefined;
+  roomManager.onDestroy((roomCode) => destroyAgent(roomCode));
   const scraperService = createScraperService({
     graphQlUrl: config.LEETCODE_GRAPHQL_URL,
   });
@@ -123,6 +128,17 @@ export function setupUpgradeRouting(
     importsDailyLimit: config.IMPORTS_DAILY_LIMIT,
     accessService,
     accessRevalidationIntervalMs: config.ACCESS_REVALIDATION_INTERVAL_MS,
+    openaiComplete: openaiClient
+      ? (messages, options) => openaiClient.complete(messages, options)
+      : undefined,
+    enableInterviewer: config.ENABLE_INTERVIEWER && openaiClient !== undefined,
+    interviewerDailyLimit: config.INTERVIEWER_DAILY_LLM_LIMIT,
+    interviewerTriggerConfig: {
+      cooldownMs: config.INTERVIEWER_COOLDOWN_MS,
+      maxInterventions: config.INTERVIEWER_MAX_INTERVENTIONS,
+      idleStallMs: config.INTERVIEWER_IDLE_STALL_MS,
+      milestonePauseMs: config.INTERVIEWER_MILESTONE_PAUSE_MS,
+    },
     importProblem: (url) => scraperService.importFromUrl(url),
     generateTestCases: testCaseGenerator
       ? (ctx) => {
@@ -150,5 +166,5 @@ export function setupUpgradeRouting(
     "WebSocket upgrade routing configured",
   );
 
-  return { io, wss, judge0Client, groqClient };
+  return { io, wss, judge0Client, groqClient, openaiClient };
 }
