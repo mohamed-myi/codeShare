@@ -21,6 +21,8 @@ vi.mock("@codeshare/db", () => ({
   pool: mockPool,
 }));
 
+const METRICS_TOKEN = "metrics-token-0123456789abcdefghijklmnop";
+
 const failingLimiter: RateLimitConsumer = {
   consume: () => Promise.reject(new Error("redis unavailable")),
 };
@@ -57,6 +59,7 @@ async function buildApp(): Promise<FastifyInstance> {
       startedAt: new Date(),
       getDependencyStates: () => [],
       rateLimitPerMinute: config.RATE_LIMIT_STATUS,
+      metricsAuthToken: METRICS_TOKEN,
     },
   });
   await instance.register(accessRoutes, { prefix: "/api", config });
@@ -87,14 +90,28 @@ describe("HTTP rate limits when the limiter store fails", () => {
   });
 
   it.each([
-    "/api/status",
-    "/metrics",
-  ])("serves %s without a limit and logs a warning", async (url) => {
-    const response = await app.inject({ method: "GET", url });
+    ["/api/status", {}],
+    ["/metrics", { authorization: `Bearer ${METRICS_TOKEN}` }],
+  ])("serves %s without a limit and logs a warning", async (url, headers) => {
+    const response = await app.inject({ method: "GET", url, headers });
 
     expect(response.statusCode).toBe(200);
     expect(logEvents()).toContain("rate_limit_store_failed_open");
     expect(logEvents()).not.toContain("rate_limit_store_failed_closed");
+  });
+
+  it("still requires the /metrics token when the limit fails open", async () => {
+    const missing = await app.inject({ method: "GET", url: "/metrics" });
+    const wrong = await app.inject({
+      method: "GET",
+      url: "/metrics",
+      headers: { authorization: `Bearer ${METRICS_TOKEN.slice(0, -1)}X` },
+    });
+
+    expect(missing.statusCode).toBe(401);
+    expect(wrong.statusCode).toBe(401);
+    expect(wrong.body).not.toContain("# TYPE");
+    expect(logEvents()).toContain("rate_limit_store_failed_open");
   });
 
   it.each([

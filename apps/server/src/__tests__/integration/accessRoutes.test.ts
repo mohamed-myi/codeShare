@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { registerPrivateAccessProtection } from "../../plugins/privateAccess.js";
 import { registerRateLimit } from "../../plugins/rateLimit.js";
 import { accessRoutes } from "../../routes/access.js";
+import { statusRoutes } from "../../routes/status.js";
 import {
   type AccessInviteRecord,
   type AccessSessionRecord,
@@ -12,6 +13,7 @@ import {
   createInviteLookupHash,
 } from "../../services/AccessService.js";
 import { createTestConfig } from "../helpers/configHelper.js";
+import { createStatusRouteDeps } from "../helpers/statusRouteHelper.js";
 
 class MemoryAccessStore implements AccessStore {
   invites: AccessInviteRecord[] = [
@@ -82,11 +84,16 @@ class MemoryAccessStore implements AccessStore {
   }
 }
 
-async function buildApp(options?: { enabled?: boolean; store?: MemoryAccessStore }) {
+async function buildApp(options?: {
+  enabled?: boolean;
+  store?: MemoryAccessStore;
+  metricsAuthToken?: string;
+}) {
   const app = Fastify();
   const config = createTestConfig({
     ENABLE_PRIVATE_ACCESS: options?.enabled ?? true,
     ACCESS_SESSION_SECRET: "test-access-secret-that-is-long-enough",
+    METRICS_AUTH_TOKEN: options?.metricsAuthToken,
   });
   const service = createAccessService({
     store: options?.store ?? new MemoryAccessStore(),
@@ -97,6 +104,11 @@ async function buildApp(options?: { enabled?: boolean; store?: MemoryAccessStore
   });
 
   await app.register(accessRoutes, { prefix: "/api", config, accessService: service });
+  if (config.METRICS_AUTH_TOKEN) {
+    await app.register(statusRoutes, {
+      deps: createStatusRouteDeps({ metricsAuthToken: config.METRICS_AUTH_TOKEN }),
+    });
+  }
   registerPrivateAccessProtection(app, config, service);
   app.get("/api/protected", async () => ({ ok: true }));
   await app.ready();
@@ -142,11 +154,26 @@ describe("private access routes", () => {
 
     const asset = await app.inject({ method: "GET", url: "/assets/app.js" });
     const spaRoute = await app.inject({ method: "GET", url: "/status" });
-    const metrics = await app.inject({ method: "GET", url: "/metrics" });
 
     expect(asset.statusCode).toBe(404);
     expect(spaRoute.statusCode).toBe(404);
-    expect(metrics.statusCode).toBe(404);
+  });
+
+  it("leaves /metrics to its own bearer token instead of the invite cookie", async () => {
+    const token = "metrics-token-0123456789abcdefghijklmnop";
+    const app = await buildApp({ metricsAuthToken: token });
+
+    const denied = await app.inject({ method: "GET", url: "/metrics" });
+    const allowed = await app.inject({
+      method: "GET",
+      url: "/metrics",
+      headers: { authorization: `Bearer ${token}` },
+    });
+
+    expect(denied.statusCode).toBe(401);
+    expect(denied.headers["www-authenticate"]).toBe("Bearer");
+    expect(denied.json()).not.toEqual({ error: "Access required." });
+    expect(allowed.statusCode).toBe(200);
   });
 
   it("leaves the status API public while keeping other APIs gated", async () => {

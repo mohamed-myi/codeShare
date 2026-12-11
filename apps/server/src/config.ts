@@ -8,6 +8,12 @@ const optionalSecretSchema = z
   .optional()
   .transform((value) => (value && value.length > 0 ? value : undefined));
 
+// Visible ASCII only, so the token fits in a Bearer header unchanged.
+const optionalBearerTokenSchema = optionalSecretSchema.refine(
+  (value) => value === undefined || /^[\x21-\x7e]{32,}$/.test(value),
+  { message: "Must be at least 32 visible ASCII characters with no spaces" },
+);
+
 const optionalTrimmedStringSchema = z
   .string()
   .trim()
@@ -119,6 +125,7 @@ const envSchema = z.object({
   INTERVIEWER_MILESTONE_PAUSE_MS: z.coerce.number().int().positive().default(8_000),
   INTERVIEWER_MAX_SCORECARDS_PER_ROOM: z.coerce.number().int().positive().default(3),
   METRICS_FLUSH_INTERVAL_MS: z.coerce.number().int().positive().default(60_000),
+  METRICS_AUTH_TOKEN: optionalBearerTokenSchema,
   APP_VERSION: z.string().default("dev"),
   ENABLE_LLM_TEST_GENERATION: booleanFromStringSchema.default(false),
   LLM_TEST_GENERATION_MAX_CASES: z.coerce.number().int().positive().default(12),

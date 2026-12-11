@@ -141,6 +141,24 @@ describe("loadConfig", () => {
     expect(logEntry.invalid_fields).toContain("JUDGE0_API_KEY");
   });
 
+  it("marks the startup failure with severity ERROR in production", () => {
+    setEnv({ NODE_ENV: "production", JUDGE0_API_KEY: undefined });
+
+    const stderrWrites: string[] = [];
+    vi.spyOn(process.stderr, "write").mockImplementation(((chunk: string | Uint8Array) => {
+      stderrWrites.push(String(chunk));
+      return true;
+    }) as typeof process.stderr.write);
+    vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+      throw new Error(`process.exit:${code}`);
+    }) as never);
+
+    expect(() => loadConfig()).toThrow("process.exit:1");
+    const logEntry = JSON.parse(stderrWrites.join("").trim()) as Record<string, unknown>;
+    expect(logEntry.event).toBe("bootstrap_validation_failed");
+    expect(logEntry.severity).toBe("ERROR");
+  });
+
   it("rejects empty JUDGE0_API_KEY", () => {
     setEnv({ JUDGE0_API_KEY: "" });
 
@@ -269,6 +287,46 @@ describe("loadConfig", () => {
     const logEntry = JSON.parse(stderrWrites.join("").trim()) as Record<string, unknown>;
     expect(logEntry.event).toBe("bootstrap_configuration_rejected");
     expect(logEntry.invalid_fields).toEqual(["ACCESS_SESSION_SECRET"]);
+  });
+
+  it("leaves METRICS_AUTH_TOKEN unset when it is missing or empty", () => {
+    setEnv({ METRICS_AUTH_TOKEN: undefined });
+    expect(loadConfig().METRICS_AUTH_TOKEN).toBeUndefined();
+
+    setEnv({ METRICS_AUTH_TOKEN: "  " });
+    expect(loadConfig().METRICS_AUTH_TOKEN).toBeUndefined();
+  });
+
+  it("accepts a METRICS_AUTH_TOKEN of 32 characters", () => {
+    const token = "a".repeat(32);
+    setEnv({ METRICS_AUTH_TOKEN: token });
+
+    expect(loadConfig().METRICS_AUTH_TOKEN).toBe(token);
+  });
+
+  it.each([
+    ["shorter than 32 characters", "s".repeat(31)],
+    ["containing a space", `${"s".repeat(20)} ${"s".repeat(20)}`],
+  ])("rejects a METRICS_AUTH_TOKEN %s without logging it", (_label, token) => {
+    setEnv({ METRICS_AUTH_TOKEN: token });
+
+    const stderrWrites: string[] = [];
+    vi.spyOn(process.stderr, "write").mockImplementation(((chunk: string | Uint8Array) => {
+      stderrWrites.push(String(chunk));
+      return true;
+    }) as typeof process.stderr.write);
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+      throw new Error(`process.exit:${code}`);
+    }) as never);
+
+    expect(() => loadConfig()).toThrow("process.exit:1");
+    expect(exitSpy).toHaveBeenCalledWith(1);
+    const output = stderrWrites.join("");
+    const logEntry = JSON.parse(output.trim()) as Record<string, unknown>;
+    expect(logEntry.event).toBe("bootstrap_validation_failed");
+    expect(logEntry.invalid_fields).toEqual(["METRICS_AUTH_TOKEN"]);
+    expect(output).not.toContain(token);
+    expect(output).not.toContain("s".repeat(20));
   });
 
   it("rejects Redis reliability store configuration when REDIS_URL is missing", () => {
