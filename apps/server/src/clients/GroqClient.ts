@@ -1,4 +1,5 @@
 import type { Config } from "../config.js";
+import { readChatCompletionStream } from "../lib/chatCompletionStream.js";
 import {
   type CircuitBreaker,
   type CircuitState,
@@ -117,7 +118,7 @@ export function createGroqClient(config: Config) {
           });
         }
 
-        return readStreamChunks(response);
+        return readChatCompletionStream(response, "groq");
       });
 
       yield* generator;
@@ -127,49 +128,6 @@ export function createGroqClient(config: Config) {
       return circuitBreaker.getState();
     },
   };
-}
-
-async function* readStreamChunks(response: Response): AsyncGenerator<string> {
-  const reader = (response.body as ReadableStream<Uint8Array>).getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      buffer += decoder.decode(value ?? new Uint8Array(), { stream: !done });
-
-      const frames = buffer.split("\n");
-      buffer = frames.pop() ?? "";
-
-      for (const frame of frames) {
-        const line = frame.trim();
-        if (!line.startsWith("data: ")) {
-          continue;
-        }
-
-        const data = line.slice(6);
-        if (data === "[DONE]") return;
-
-        try {
-          const parsed = JSON.parse(data);
-          const content = parsed.choices?.[0]?.delta?.content;
-          if (content) yield content;
-        } catch {
-          throw new DependencyError({
-            dependency: "groq",
-            operation: "stream_completion",
-            errorType: "invalid_response",
-            message: "Groq stream returned invalid JSON data.",
-          });
-        }
-      }
-
-      if (done) break;
-    }
-  } finally {
-    reader.releaseLock();
-  }
 }
 
 function toGroqDependencyError(error: unknown, operation: "complete" | "stream_completion") {
