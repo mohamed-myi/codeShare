@@ -4,6 +4,7 @@ import type { DeadlineKey } from "../../lib/deadlines/deadline.js";
 import {
   type DeadlineSetup,
   type DeadlineSetupKind,
+  expectRunsEndResolved,
   type RecordedRun,
   SUITE,
   WAIT,
@@ -71,7 +72,7 @@ export function registerGraceDeadlineTests(kind: DeadlineSetupKind): void {
       await vi.waitFor(() => expect(rotations()).toBe(1), WAIT);
       await waitForPending(0);
       expect(left()).toBe(1);
-      expect(graceRunsFor(alice.joined.userId)).toEqual(["resolved"]);
+      expectRunsEndResolved(graceRunsFor(alice.joined.userId));
       expect((await setup.readRoom(roomCode))?.yjsToken).not.toBe(alice.joined.yjsToken);
     });
 
@@ -120,10 +121,12 @@ export function registerGraceDeadlineTests(kind: DeadlineSetupKind): void {
       );
       await waitForPending(0);
       await sleep(100);
-      expect(graceRunsFor(aliceId)).toEqual(["resolved", "resolved"]);
-      // The disconnect's schedule, this test's, and 1 from the handler.
+      const runs = graceRunsFor(aliceId);
+      // This test's early run, then the run that removes the user.
+      expectRunsEndResolved(runs, ["resolved"]);
+      // The disconnect's schedule, this test's, and 1 from each run that found the user not due.
       const schedules = setup.scheduled().filter((deadline) => deadline.subject === aliceId);
-      expect(schedules).toHaveLength(3);
+      expect(schedules).toHaveLength(runs.length + 1);
     });
 
     it("retries a handler whose store update failed, then removes the user", async () => {
@@ -144,7 +147,7 @@ export function registerGraceDeadlineTests(kind: DeadlineSetupKind): void {
         WAIT,
       );
       await waitForPending(0);
-      expect(graceRunsFor(alice.joined.userId)).toEqual(["rejected", "resolved"]);
+      expectRunsEndResolved(graceRunsFor(alice.joined.userId), ["rejected"]);
       expect(setup.logEvents("deadline_handler_failed")).toEqual([
         expect.objectContaining({ deadline_kind: "grace_expiry", attempts: 1 }),
       ]);

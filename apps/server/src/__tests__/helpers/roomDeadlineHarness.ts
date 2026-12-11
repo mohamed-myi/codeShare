@@ -2,6 +2,7 @@ import type { Hint, UserJoinedPayload } from "@codeshare/shared";
 import { SocketEvents } from "@codeshare/shared";
 import type { Server } from "socket.io";
 import type { Socket as ClientSocket } from "socket.io-client";
+import { expect } from "vitest";
 import type { Deadline, DeadlineScheduler } from "../../lib/deadlines/deadline.js";
 import type { RoomStore } from "../../models/RoomStore.js";
 import { type SocketIODeps, setupSocketIO } from "../../ws/socketio.js";
@@ -27,6 +28,18 @@ let runSequence = 0;
 /** Every instance's runs, in the order they ended. */
 export function inRunOrder(runs: RecordedRun[]): RecordedRun[] {
   return [...runs].sort((left, right) => left.sequence - right.sequence);
+}
+
+/**
+ * Checks the outcomes of 1 deadline: `leading`, then the run that acted.
+ * A Node timer can fire a few ms early, so 1 extra run that only reschedules is allowed.
+ */
+export function expectRunsEndResolved(
+  outcomes: Array<RecordedRun["outcome"]>,
+  leading: Array<RecordedRun["outcome"]> = [],
+): void {
+  expect(outcomes.slice(0, leading.length)).toEqual(leading);
+  expect([["resolved"], ["resolved", "resolved"]]).toContainEqual(outcomes.slice(leading.length));
 }
 
 /** A scheduler that records what was scheduled and how each handler run ended. */

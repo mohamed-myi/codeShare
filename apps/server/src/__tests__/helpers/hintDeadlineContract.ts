@@ -5,6 +5,7 @@ import {
   CONSENT_MS,
   type DeadlineSetup,
   type DeadlineSetupKind,
+  expectRunsEndResolved,
   type SeatedClient,
   SUITE,
   WAIT,
@@ -68,7 +69,7 @@ export function registerHintDeadlineTests(kind: DeadlineSetupKind): void {
 
       expect(denied()).toBe(1);
       expect(bobSyncs.at(-1)?.pendingHintRequest).toBeNull();
-      expect(consentRunsFor(requestId)).toEqual(["resolved"]);
+      expectRunsEndResolved(consentRunsFor(requestId));
       expect((await setup.readRoom(roomCode))?.pendingHintRequest).toBeNull();
     });
 
@@ -102,6 +103,7 @@ export function registerHintDeadlineTests(kind: DeadlineSetupKind): void {
       await vi.waitFor(() => expect(denied()).toBe(1), WAIT);
       await waitForPending(0);
       const syncsBefore = bobSyncs.length;
+      const runsBefore = consentRunsFor(requestId).length;
 
       await first.deadlines.schedule({
         kind: "hint_consent_timeout",
@@ -110,11 +112,9 @@ export function registerHintDeadlineTests(kind: DeadlineSetupKind): void {
         dueAt: Date.now(),
       });
 
-      await vi.waitFor(
-        () => expect(consentRunsFor(requestId)).toEqual(["resolved", "resolved"]),
-        WAIT,
-      );
+      await vi.waitFor(() => expect(consentRunsFor(requestId)).toHaveLength(runsBefore + 1), WAIT);
       await waitForPending(0);
+      expect(consentRunsFor(requestId).at(-1)).toBe("resolved");
       expect(denied()).toBe(1);
       expect(bobSyncs).toHaveLength(syncsBefore);
     });
