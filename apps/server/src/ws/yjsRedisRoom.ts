@@ -43,6 +43,7 @@ export class RoomReplica {
   firstDirtyAt: number | undefined;
   saving: Promise<void> | undefined;
   lastSyncRequestAt = 0;
+  lastOversizeWarningAt = Number.NEGATIVE_INFINITY;
 
   constructor(doc: WSSharedDoc, listeners: RoomListeners) {
     this.doc = doc;

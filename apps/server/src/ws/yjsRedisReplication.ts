@@ -21,7 +21,12 @@ import {
   type RedisReplicationTuning,
 } from "./yjsReplicationTuning.js";
 import { ResyncScheduler } from "./yjsResync.js";
-import { type AwarenessChange, isLocalOrigin, type WSSharedDoc } from "./yjsSharedDoc.js";
+import {
+  type AwarenessChange,
+  isLocalOrigin,
+  SNAPSHOT_ORIGIN,
+  type WSSharedDoc,
+} from "./yjsSharedDoc.js";
 import { SnapshotSync } from "./yjsSnapshotSync.js";
 import { SwitchLease } from "./yjsSwitchLease.js";
 
@@ -72,6 +77,7 @@ class RedisReplication implements DocReplication {
       maxDocBytes: options.maxDocBytes,
       saveDebounceMs: this.tuning.saveDebounceMs,
       saveMaxDelayMs: this.tuning.saveMaxDelayMs,
+      remoteSaveDebounceMs: this.tuning.remoteSaveDebounceMs,
       afterSnapshotRead: options.testHooks?.afterSnapshotRead,
       onSaveFailed: (room) => this.resync.mark(room),
     });
@@ -132,9 +138,13 @@ class RedisReplication implements DocReplication {
     const room = this.roomFor(doc);
     if (!room) return;
     room.isDirty = true;
-    if (!isLocalOrigin(origin)) return;
+    if (origin === SNAPSHOT_ORIGIN) return;
+    if (!isLocalOrigin(origin)) {
+      this.snapshots.scheduleSave(room, "remote");
+      return;
+    }
     this.publishLocal(room, FrameKind.Update, update);
-    this.snapshots.scheduleSave(room);
+    this.snapshots.scheduleSave(room, "local");
   }
 
   onAwareness(doc: WSSharedDoc, change: AwarenessChange, update: Uint8Array, origin: unknown) {

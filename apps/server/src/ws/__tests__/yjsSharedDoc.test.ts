@@ -55,12 +55,16 @@ describeWithRedis("Shared Yjs document across instances", (redis) => {
     expect(unhandled.failures).toEqual([]);
   });
 
-  async function start(redisOptions: YjsInstanceOptions["redis"] = {}): Promise<YjsTestInstance> {
+  async function start(
+    redisOptions: YjsInstanceOptions["redis"] = {},
+    maxDocBytes?: number,
+  ): Promise<YjsTestInstance> {
     const instance = await startYjsInstance({
       redisUrl: redis.url,
       keyPrefix,
       logger: logs.logger,
       redis: redisOptions,
+      maxDocBytes,
     });
     instances.push(instance);
     return instance;
@@ -216,5 +220,41 @@ describeWithRedis("Shared Yjs document across instances", (redis) => {
     const text = textOf(await (await start()).server.registry.loadDoc(TEST_ROOM));
     expect(text).toContain("only on A ");
     expect(text).toContain("only on B ");
+  });
+
+  it("saves an edit received from an instance that never saves it", async () => {
+    const a = await start({ tuning: NO_DEBOUNCE_SAVE });
+    const b = await start({ tuning: { ...NO_DEBOUNCE_SAVE, remoteSaveDebounceMs: 20 } });
+    const [docA, docB] = [await retain(a), await retain(b)];
+
+    docA.getText("monaco").insert(0, "only A had it");
+    await vi.waitFor(() => expect(textOf(docB)).toBe("only A had it"));
+
+    const key = snapshotKey(keyPrefix, TEST_ROOM);
+    await vi.waitFor(async () => expect(await inspector.command.exists(key)).toBe(1));
+    expect(a.server.registry.inspect().replication.saveTimers).toBe(1);
+  });
+
+  it("keeps a merged doc over the size limit loaded, dirty and unsaved", async () => {
+    let saveAttempts = 0;
+    const afterSnapshotRead = async () => {
+      saveAttempts += 1;
+    };
+    const testHooks = { afterSnapshotRead };
+    const a = await start({ idleUnloadMs: 20, tuning: NO_DEBOUNCE_SAVE, testHooks }, 2_048);
+    const b = await start({ tuning: NO_DEBOUNCE_SAVE }, 2_048);
+    const leaseA = await a.server.registry.retainDoc(TEST_ROOM);
+    const docB = await retain(b);
+    leaseA.doc.getText("monaco").insert(0, "a".repeat(1_200));
+    await vi.waitFor(() => expect(textOf(docB)).toHaveLength(1_200));
+    docB.getText("monaco").insert(0, "b".repeat(1_200));
+    await vi.waitFor(() => expect(textOf(leaseA.doc)).toHaveLength(2_400));
+
+    leaseA.release();
+
+    await vi.waitFor(() => expect(saveAttempts).toBeGreaterThanOrEqual(3));
+    expect(a.server.registry.docCount()).toBe(1);
+    expect(await inspector.command.exists(snapshotKey(keyPrefix, TEST_ROOM))).toBe(0);
+    expect(logs.byEvent("yjs_snapshot_save_rejected")).toHaveLength(1);
   });
 });

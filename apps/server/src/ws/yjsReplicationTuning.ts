@@ -1,9 +1,14 @@
 import type { Logger } from "pino";
 import type { RedisClients } from "../lib/redis/clients.js";
 
+// Longer than a local save, so 2 instances don't both write on every keystroke.
+const REMOTE_SAVE_DEBOUNCE_MS = 5_000;
+
 export interface RedisReplicationTuning {
   saveDebounceMs: number;
   saveMaxDelayMs: number;
+  /** Saves edits received from other instances, in case their sender never saves them. */
+  remoteSaveDebounceMs: number;
   /** How long a load waits for other instances to send edits they hold but haven't saved. */
   syncReplyTimeoutMs: number;
   /** Retry period for rooms whose publish or save failed. */
@@ -36,6 +41,7 @@ export function defaultReplicationTuning(commandTimeoutMs: number): RedisReplica
   return {
     saveDebounceMs: 1_000,
     saveMaxDelayMs: 5_000,
+    remoteSaveDebounceMs: REMOTE_SAVE_DEBOUNCE_MS,
     syncReplyTimeoutMs: commandTimeoutMs,
     resyncIntervalMs: 2_000,
     awarenessTimeoutMs: 30_000,
