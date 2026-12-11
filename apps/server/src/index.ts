@@ -83,8 +83,7 @@ const roomBus = createRoomBus(
     ? { kind: "redis", clients: redisClients, keyPrefix, logger }
     : { kind: "memory", keyPrefix, logger },
 );
-// Not started until handlers use it: an instance without real handlers would claim and drop
-// deadlines scheduled by newer instances during a rolling deploy.
+// Started by setupSocketIO with a handler for every deadline kind.
 const deadlineScheduler = createDeadlineScheduler(config, { logger, redisClients });
 
 const ipRateLimiter = new IpRateLimiter(reliabilityStore);
@@ -241,6 +240,7 @@ logger.info({
 const httpServer = app.server;
 resources = await setupUpgradeRouting(httpServer, config, logger, accessService, {
   roomStore,
+  deadlines: deadlineScheduler,
   ipRateLimiter,
   operationLimiters,
   redis: redisClients ? { clients: redisClients, keyPrefix } : undefined,

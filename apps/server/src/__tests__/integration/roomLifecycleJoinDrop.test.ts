@@ -2,6 +2,7 @@ import type { RoomMode } from "@codeshare/shared";
 import { SocketEvents } from "@codeshare/shared";
 import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryDeadlineScheduler } from "../../lib/deadlines/memoryDeadlineScheduler.js";
 import type { RateLimitConsumer } from "../../lib/ipRateLimiter.js";
 import { createLogger } from "../../lib/logger.js";
 import { roomManager } from "../../models/RoomManager.js";
@@ -64,6 +65,7 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle join dropped mid-join: $
 }) => {
   let store: RoomStore;
   let cleanup: (() => Promise<void>) | undefined;
+  let deadlines: MemoryDeadlineScheduler | undefined;
   const clients: ClientSocket[] = [];
 
   beforeEach(() => {
@@ -82,6 +84,8 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle join dropped mid-join: $
     roomManager.resetDefaults();
     await cleanup?.();
     cleanup = undefined;
+    await deadlines?.stop();
+    deadlines = undefined;
     vi.useRealTimers();
   });
 
@@ -94,7 +98,8 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle join dropped mid-join: $
     server.io.on("connection", (socket) => {
       socket.on("disconnect", () => serverDisconnects.push(socket.id));
     });
-    setupSocketIO(server.io, logger, { roomStore: store, ipRateLimiter: limiter });
+    deadlines = new MemoryDeadlineScheduler({ logger });
+    setupSocketIO(server.io, logger, { roomStore: store, ipRateLimiter: limiter, deadlines });
     const connect = async () => {
       const client = createTestClient(server.port, roomCode);
       clients.push(client);
@@ -131,8 +136,8 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle join dropped mid-join: $
     options.gate.release();
   }
 
-  function graceTimerCount(roomCode: string): number {
-    return roomManager.getRoom(roomCode)?.gracePeriodTimers.size ?? 0;
+  function graceTimerCount(): number {
+    return deadlines?.pendingCount() ?? 0;
   }
 
   it("removes a new user whose socket drops mid-join and keeps the room for the next join", async () => {
@@ -142,7 +147,7 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle join dropped mid-join: $
     await dropDuringJoin({ client: await connect(), gate, serverDisconnects });
 
     await vi.waitFor(async () => expect((await store.get(roomCode))?.users).toEqual([]));
-    expect(graceTimerCount(roomCode)).toBe(0);
+    expect(graceTimerCount()).toBe(0);
     const retried = await join(await connect(), "Alice");
     expect((await store.get(roomCode))?.users.map((user) => user.id)).toEqual([retried.userId]);
   });
@@ -158,7 +163,7 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle join dropped mid-join: $
 
     await vi.advanceTimersByTimeAsync(600);
     await vi.waitFor(async () => expect((await store.get(roomCode))?.users).toEqual([]));
-    expect(graceTimerCount(roomCode)).toBe(0);
+    expect(graceTimerCount()).toBe(0);
   });
 
   it("leaves no ghost interviewer when the first Mock Interview join drops", async () => {
@@ -193,7 +198,7 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle join dropped mid-join: $
       expect(user?.socketId).toBeNull();
       expect(user?.reconnectToken).toBe(aliceJoined.reconnectToken);
     });
-    expect(graceTimerCount(roomCode)).toBe(1);
+    expect(graceTimerCount()).toBe(1);
     const back = await join(await connect(), "Alice", aliceJoined.reconnectToken);
     expect(back.userId).toBe(aliceJoined.userId);
   });

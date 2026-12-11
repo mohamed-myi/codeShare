@@ -2,6 +2,7 @@ import type { EventRejectedPayload, UserJoinedPayload } from "@codeshare/shared"
 import { SocketEvents } from "@codeshare/shared";
 import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryDeadlineScheduler } from "../../lib/deadlines/memoryDeadlineScheduler.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
 import { roomManager } from "../../models/RoomManager.js";
 import type { RoomStore } from "../../models/RoomStore.js";
@@ -46,6 +47,7 @@ describe("room lifecycle when the room store fails", () => {
   let store: RoomStore;
   let logs: CapturedLogs;
   let cleanup: (() => Promise<void>) | undefined;
+  let deadlines: MemoryDeadlineScheduler | undefined;
   const clients: ClientSocket[] = [];
 
   beforeEach(() => {
@@ -66,6 +68,8 @@ describe("room lifecycle when the room store fails", () => {
     roomManager.resetDefaults();
     await cleanup?.();
     cleanup = undefined;
+    await deadlines?.stop();
+    deadlines = undefined;
     vi.useRealTimers();
   });
 
@@ -73,7 +77,8 @@ describe("room lifecycle when the room store fails", () => {
     const { roomCode } = await store.create("collaboration");
     const server = await createTestServer({ pingInterval: 60_000, pingTimeout: 60_000 });
     cleanup = server.cleanup;
-    setupSocketIO(server.io, logs.logger, { roomStore: store });
+    deadlines = new MemoryDeadlineScheduler({ logger: logs.logger });
+    setupSocketIO(server.io, logs.logger, { roomStore: store, deadlines });
     const connect = async () => {
       const client = createTestClient(server.port, roomCode);
       clients.push(client);
@@ -160,7 +165,7 @@ describe("room lifecycle when the room store fails", () => {
     outage.update = true;
 
     await vi.advanceTimersByTimeAsync(GRACE_MS + 50);
-    await vi.waitFor(() => expect(loggedEvents()).toContain("room_grace_expiry_failed"));
+    await vi.waitFor(() => expect(loggedEvents()).toContain("deadline_handler_failed"));
     outage.update = false;
     await vi.advanceTimersByTimeAsync(GRACE_MS + 50);
 
@@ -183,7 +188,7 @@ describe("room lifecycle when the room store fails", () => {
     await vi.waitFor(() => expect(leftCount()).toBe(1));
     const room = roomManager.getRoom(roomCode);
     expect(room?.users.find((user) => user.displayName === "Alice")?.connected).toBe(false);
-    expect([...(room?.gracePeriodTimers.keys() ?? [])]).toHaveLength(1);
+    expect(deadlines?.pendingCount()).toBe(1);
     expect(loggedEvents()).not.toContain("room_disconnect_retries_exhausted");
   });
 

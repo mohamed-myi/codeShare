@@ -10,9 +10,6 @@ describe("Room", () => {
   });
 
   afterEach(() => {
-    for (const [, timer] of room.gracePeriodTimers) {
-      clearTimeout(timer);
-    }
     vi.useRealTimers();
   });
 
@@ -53,25 +50,15 @@ describe("Room", () => {
       room.removeUser(user.id);
       expect(room.users).toHaveLength(0);
     });
-
-    it("clears grace timer for removed user", () => {
-      const user = room.addUser("Alice", "peer", "s1");
-      room.startGracePeriod(user.id, vi.fn());
-      expect(room.gracePeriodTimers.has(user.id)).toBe(true);
-
-      room.removeUser(user.id);
-      expect(room.gracePeriodTimers.has(user.id)).toBe(false);
-    });
   });
 
   describe("reconnectUser", () => {
-    it("sets connected=true, assigns new socketId, issues new token, cancels grace timer", () => {
+    it("sets connected=true, assigns new socketId, issues new token", () => {
       const user = room.addUser("Alice", "peer", "s1");
       const oldToken = user.reconnectToken;
 
       user.connected = false;
       user.socketId = null;
-      room.startGracePeriod(user.id, vi.fn());
 
       const reconnected = room.reconnectUser(user.id, "s2");
 
@@ -79,7 +66,6 @@ describe("Room", () => {
       expect(reconnected?.connected).toBe(true);
       expect(reconnected?.socketId).toBe("s2");
       expect(reconnected?.reconnectToken).not.toBe(oldToken);
-      expect(room.gracePeriodTimers.has(user.id)).toBe(false);
     });
 
     it("returns null for unknown userId", () => {
@@ -113,47 +99,12 @@ describe("Room", () => {
     });
   });
 
-  describe("gracePeriod", () => {
-    it("startGracePeriod callback fires after 5 minutes", () => {
-      const user = room.addUser("Alice", "peer", "s1");
-      const onExpire = vi.fn();
-
-      room.startGracePeriod(user.id, onExpire);
-      expect(onExpire).not.toHaveBeenCalled();
-
-      vi.advanceTimersByTime(5 * 60 * 1000);
-      expect(onExpire).toHaveBeenCalledTimes(1);
-    });
-
-    it("cancelGracePeriod prevents callback from firing", () => {
-      const user = room.addUser("Alice", "peer", "s1");
-      const onExpire = vi.fn();
-
-      room.startGracePeriod(user.id, onExpire);
-      room.cancelGracePeriod(user.id);
-
-      vi.advanceTimersByTime(5 * 60 * 1000);
-      expect(onExpire).not.toHaveBeenCalled();
-      expect(room.gracePeriodTimers.has(user.id)).toBe(false);
-    });
-
-    it("cancelGracePeriod is safe to call when no timer exists", () => {
-      expect(() => room.cancelGracePeriod("nonexistent")).not.toThrow();
-    });
-
-    it("uses the configured grace period duration", () => {
-      const customRoom = new Room("wxyz-2345", "collaboration", {
-        gracePeriodMs: 1_500,
-      });
-      const user = customRoom.addUser("Alice", "peer", "s1");
-      const onExpire = vi.fn();
-
-      customRoom.startGracePeriod(user.id, onExpire);
-      vi.advanceTimersByTime(1_499);
-      expect(onExpire).not.toHaveBeenCalled();
-
-      vi.advanceTimersByTime(1);
-      expect(onExpire).toHaveBeenCalledTimes(1);
+  describe("gracePeriodMs", () => {
+    it("defaults to 5 minutes and takes the configured value", () => {
+      expect(room.gracePeriodMs).toBe(5 * 60 * 1000);
+      expect(new Room("wxyz-2345", "collaboration", { gracePeriodMs: 1_500 }).gracePeriodMs).toBe(
+        1_500,
+      );
     });
   });
 

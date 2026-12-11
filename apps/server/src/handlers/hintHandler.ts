@@ -14,8 +14,12 @@ import {
   openHintRequest,
   type UnresolvedHintResponse,
 } from "../models/hintRequests.js";
-import { announceDenied, scheduleConsentTimeout } from "./hintConsentExpiry.js";
-import { clearConsentTimer } from "./hintConsentTimers.js";
+import {
+  announceDenied,
+  cancelConsentTimeout,
+  denialTarget,
+  scheduleConsentTimeout,
+} from "./hintConsentExpiry.js";
 import {
   HINT_FAILED_MESSAGE,
   type HintContext,
@@ -51,16 +55,22 @@ type RejectedRequest = Extract<OpenHintRequestResult, { kind: "rejected" }>;
 async function handleHintRequest(ctx: HintContext, settings: ConsentSettings): Promise<void> {
   const now = Date.now();
   const requestId = crypto.randomUUID();
+  // Before the request is stored, so a pending request always has a timeout.
+  const dueAt = now + settings.consentMs;
+  await scheduleConsentTimeout(ctx.deps.deadlines, { roomCode: ctx.roomCode, requestId, dueAt });
   const opened = await ctx.deps.store.update(ctx.roomCode, (room) =>
     openHintRequest(room, { socketId: ctx.socket.id, requestId, now, ...settings }),
   );
+  if (opened?.kind !== "pending") {
+    void cancelConsentTimeout(denialTarget(ctx), requestId);
+  }
   if (!opened) {
     rejectRoomGone(ctx, "socket");
     return;
   }
   // Before the new request's events, so they don't clear the new prompt.
   if (opened.expired) {
-    announceDenied(ctx, { resolution: opened.expired, reason: "consent_timeout" });
+    announceDenied(denialTarget(ctx), { resolution: opened.expired, reason: "consent_timeout" });
   }
 
   switch (opened.kind) {
@@ -71,7 +81,7 @@ async function handleHintRequest(ctx: HintContext, settings: ConsentSettings): P
       await deliverHint(ctx, { target: opened.target, scope: "socket" });
       return;
     case "pending":
-      announcePendingRequest(ctx, { opened, consentMs: settings.consentMs });
+      announcePendingRequest(ctx, opened);
   }
 }
 
@@ -91,11 +101,7 @@ function rejectOpenRequest(ctx: HintContext, rejected: RejectedRequest): void {
   }
 }
 
-function announcePendingRequest(
-  ctx: HintContext,
-  options: { opened: OpenedRequest; consentMs: number },
-): void {
-  const { opened } = options;
+function announcePendingRequest(ctx: HintContext, opened: OpenedRequest): void {
   ctx.logger.info({
     event: "hint_request_pending",
     ...handlerLogContext(ctx.roomCode, ctx.socket),
@@ -103,7 +109,6 @@ function announcePendingRequest(
   });
   ctx.io.to(ctx.roomCode).emit(SocketEvents.ROOM_SYNC, opened.sync);
   ctx.io.to(opened.approverSocketId).emit(SocketEvents.HINT_PENDING, opened.notice);
-  scheduleConsentTimeout(ctx, { requestId: opened.requestId, delayMs: options.consentMs });
 }
 
 function parseResponse(
@@ -137,7 +142,7 @@ function answerUnresolved(
     return;
   }
   if (result.kind === "expired") {
-    announceDenied(ctx, { resolution: result.resolution, reason: "consent_timeout" });
+    announceDenied(denialTarget(ctx), { resolution: result.resolution, reason: "consent_timeout" });
   }
   const reasons = {
     none: "No hint request is pending.",
@@ -167,7 +172,7 @@ async function handleHintApprove(ctx: HintContext, payload: unknown): Promise<vo
     return;
   }
 
-  clearConsentTimer(approved.resolution.requestId);
+  void cancelConsentTimeout(denialTarget(ctx), approved.resolution.requestId);
   ctx.io.to(ctx.roomCode).emit(SocketEvents.ROOM_SYNC, approved.resolution.sync);
   ctx.logger.info({
     event: "hint_request_approved",
@@ -200,7 +205,7 @@ async function handleHintDeny(ctx: HintContext, payload: unknown): Promise<void>
     answerUnresolved(ctx, { event, result: denied });
     return;
   }
-  announceDenied(ctx, { resolution: denied.resolution, reason: "peer_denied" });
+  announceDenied(denialTarget(ctx), { resolution: denied.resolution, reason: "peer_denied" });
 }
 
 // A store failure here leaves the request to its consent timeout.
@@ -210,7 +215,7 @@ async function handleParticipantDisconnect(ctx: HintContext): Promise<void> {
   );
   if (!cancelled) return;
 
-  clearConsentTimer(cancelled.requestId);
+  void cancelConsentTimeout(denialTarget(ctx), cancelled.requestId);
   ctx.io.to(ctx.roomCode).emit(SocketEvents.ROOM_SYNC, cancelled.sync);
   ctx.logger.info({
     event: "hint_request_cancelled",

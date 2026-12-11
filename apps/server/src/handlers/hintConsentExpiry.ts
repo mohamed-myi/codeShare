@@ -1,108 +1,86 @@
 import { SocketEvents } from "@codeshare/shared";
+import type { Logger } from "pino";
+import type { Server } from "socket.io";
+import type { Deadline, DeadlineKey, DeadlineScheduler } from "../lib/deadlines/deadline.js";
 import { handlerLogContext } from "../lib/handlerContext.js";
-import {
-  type ExpireHintRequestResult,
-  expireHintRequest,
-  type ResolvedHintRequest,
-} from "../models/hintRequests.js";
-import { clearConsentTimer, setConsentTimer } from "./hintConsentTimers.js";
+import { roomCodeLogFields } from "../lib/logger.js";
+import { expireHintRequest, type ResolvedHintRequest } from "../models/hintRequests.js";
+import { cancelDeadline, type RoomDeadlineDeps } from "./deadlineContext.js";
 import type { HintContext } from "./hintContext.js";
 
-// Wait before a consent timeout that the store rejected is tried again.
-const CONSENT_RETRY_MS = 5_000;
-// Past this, the next request or answer expires the request.
-const CONSENT_MAX_ATTEMPTS = 3;
+/** Where a resolved request is announced from: a socket's handler or a deadline handler. */
+export interface DenialTarget {
+  io: Server;
+  logger: Logger;
+  deadlines: DeadlineScheduler;
+  roomCode: string;
+  logFields: Record<string, string>;
+}
 
-interface ConsentTimeout {
-  requestId: string;
-  // Store failures so far.
-  failures: number;
+export function consentKey(roomCode: string, requestId: string): DeadlineKey {
+  return { kind: "hint_consent_timeout", roomCode, subject: requestId };
+}
+
+export function scheduleConsentTimeout(
+  deadlines: DeadlineScheduler,
+  timeout: { roomCode: string; requestId: string; dueAt: number },
+): Promise<void> {
+  return deadlines.schedule({
+    ...consentKey(timeout.roomCode, timeout.requestId),
+    dueAt: timeout.dueAt,
+  });
+}
+
+export function denialTarget(ctx: HintContext): DenialTarget {
+  return {
+    io: ctx.io,
+    logger: ctx.logger,
+    deadlines: ctx.deps.deadlines,
+    roomCode: ctx.roomCode,
+    logFields: handlerLogContext(ctx.roomCode, ctx.socket),
+  };
+}
+
+/** Stops the timeout of a request that ended. Never rejects. */
+export function cancelConsentTimeout(target: DenialTarget, requestId: string): Promise<void> {
+  return cancelDeadline(target, consentKey(target.roomCode, requestId), target.logFields);
 }
 
 /** Tells the room a request ended without a hint, and tells the requester it was denied. */
 export function announceDenied(
-  ctx: HintContext,
+  target: DenialTarget,
   options: { resolution: ResolvedHintRequest; reason: "peer_denied" | "consent_timeout" },
 ): void {
   const { resolution } = options;
-  clearConsentTimer(resolution.requestId);
-  ctx.io.to(ctx.roomCode).emit(SocketEvents.ROOM_SYNC, resolution.sync);
-  ctx.logger.info({
+  void cancelConsentTimeout(target, resolution.requestId);
+  target.io.to(target.roomCode).emit(SocketEvents.ROOM_SYNC, resolution.sync);
+  target.logger.info({
     event: "hint_request_denied",
-    ...handlerLogContext(ctx.roomCode, ctx.socket),
+    ...target.logFields,
     requested_by: resolution.requesterId,
     reason: options.reason,
   });
   if (resolution.requesterSocketId) {
-    ctx.io.to(resolution.requesterSocketId).emit(SocketEvents.HINT_DENIED);
+    target.io.to(resolution.requesterSocketId).emit(SocketEvents.HINT_DENIED);
   }
 }
 
-export function scheduleConsentTimeout(
-  ctx: HintContext,
-  options: { requestId: string; delayMs: number; failures?: number },
-): void {
-  const timeout = { requestId: options.requestId, failures: options.failures ?? 0 };
-  setConsentTimer({
-    roomCode: ctx.roomCode,
-    requestId: options.requestId,
-    delayMs: options.delayMs,
-    onFire: () => void expirePendingRequest(ctx, timeout),
-  });
-}
-
-async function expirePendingRequest(ctx: HintContext, timeout: ConsentTimeout): Promise<void> {
+/** Deadline handler: denies the request if nobody answered in time. Store errors reject. */
+export async function expireConsentRequest(
+  deps: RoomDeadlineDeps,
+  deadline: Deadline,
+): Promise<void> {
+  const { roomCode, subject: requestId } = deadline;
   const now = Date.now();
-  let expired: ExpireHintRequestResult | undefined;
-  try {
-    expired = await ctx.deps.store.update(ctx.roomCode, (room) =>
-      expireHintRequest(room, { requestId: timeout.requestId, now }),
-    );
-  } catch (err) {
-    await retryConsentTimeout(ctx, { ...timeout, failures: timeout.failures + 1 }, err);
-    return;
-  }
-
+  const expired = await deps.store.update(roomCode, (room) =>
+    expireHintRequest(room, { requestId, now }),
+  );
   if (!expired || expired.kind === "stale") return;
   if (expired.kind === "not_due") {
-    scheduleConsentTimeout(ctx, { ...timeout, delayMs: expired.remainingMs });
+    const dueAt = Date.now() + expired.remainingMs;
+    await scheduleConsentTimeout(deps.deadlines, { roomCode, requestId, dueAt });
     return;
   }
-  announceDenied(ctx, { resolution: expired.resolution, reason: "consent_timeout" });
-}
-
-async function retryConsentTimeout(
-  ctx: HintContext,
-  timeout: ConsentTimeout,
-  err: unknown,
-): Promise<void> {
-  const logContext = handlerLogContext(ctx.roomCode, ctx.socket);
-  if (timeout.failures >= CONSENT_MAX_ATTEMPTS) {
-    ctx.logger.error({
-      event: "hint_consent_timeout_abandoned",
-      err,
-      ...logContext,
-      attempts: timeout.failures,
-    });
-    return;
-  }
-  ctx.logger.error({
-    event: "hint_consent_timeout_failed",
-    err,
-    ...logContext,
-    attempts: timeout.failures,
-    retry_in_ms: CONSENT_RETRY_MS,
-  });
-  // A destroy can land while the update is in flight.
-  if (!(await isRoomPresent(ctx))) return;
-  scheduleConsentTimeout(ctx, { ...timeout, delayMs: CONSENT_RETRY_MS });
-}
-
-async function isRoomPresent(ctx: HintContext): Promise<boolean> {
-  try {
-    return (await ctx.deps.store.get(ctx.roomCode)) !== undefined;
-  } catch {
-    // The attempt cap still bounds the retries.
-    return true;
-  }
+  const target = { ...deps, roomCode, logFields: roomCodeLogFields(roomCode) };
+  announceDenied(target, { resolution: expired.resolution, reason: "consent_timeout" });
 }

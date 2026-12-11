@@ -7,6 +7,7 @@ import {
 } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server, Socket } from "socket.io";
+import type { DeadlineScheduler } from "../lib/deadlines/deadline.js";
 import { dependencyErrorLogFields } from "../lib/dependencyError.js";
 import { emitMessageEvent } from "../lib/errorEmitter.js";
 import { handlerLogContext } from "../lib/handlerContext.js";
@@ -22,11 +23,13 @@ import { problemService } from "../services/ProblemService.js";
 import { scraperService } from "../services/ScraperService.js";
 import type { GenerationContext } from "../services/TestCaseGeneratorService.js";
 import type { RoomDocs } from "../ws/roomDocs.js";
+import { cancelDeadline } from "./deadlineContext.js";
 import {
   broadcastRoomState,
   markEditorResetPending,
   resetCodeDocument,
 } from "./editorResetHandler.js";
+import { consentKey } from "./hintConsentExpiry.js";
 
 type CodeDocs = Pick<RoomDocs, "replaceText">;
 
@@ -42,6 +45,7 @@ interface ProblemHandlerDeps {
   importProblem?: (url: string) => Promise<{ id: string; sourceUrl: string | null }>;
   generateTestCases?: (ctx: GenerationContext) => Promise<void>;
   importLimiter?: OperationLimiter;
+  deadlines: DeadlineScheduler;
 }
 
 interface ProblemContext {
@@ -55,8 +59,9 @@ interface ProblemContext {
 
 type ProblemSession = StoreHandlerSession<ProblemContext>;
 
+// The switch clears a pending hint request, whose timeout then has nothing to do.
 type SwitchCheck =
-  | { allowed: true; wasEditorResetPending: boolean }
+  | { allowed: true; wasEditorResetPending: boolean; clearedRequestId: string | null }
   | { allowed: false; reason: string };
 
 type SlotCheck =
@@ -158,8 +163,9 @@ function switchProblem(room: Room, detail: ProblemDetail): SwitchCheck {
     return { allowed: false, reason: check.reason ?? SWITCH_BLOCKED };
   }
   const wasEditorResetPending = room.isEditorResetPending;
+  const clearedRequestId = room.pendingHintRequest?.requestId ?? null;
   room.switchProblem(detail.id, HINT_LIMIT_BY_DIFFICULTY[detail.difficulty]);
-  return { allowed: true, wasEditorResetPending };
+  return { allowed: true, wasEditorResetPending, clearedRequestId };
 }
 
 function importLimitMessage(importLimit: number): string {
@@ -204,6 +210,13 @@ async function loadProblemIntoRoom(
       reason: check.reason,
     });
     return { status: "rejected", reason: check.reason };
+  }
+  if (check.clearedRequestId) {
+    void cancelDeadline(
+      { deadlines: session.deps.deadlines, logger: session.logger },
+      consentKey(session.roomCode, check.clearedRequestId),
+      handlerLogContext(session.roomCode, session.socket),
+    );
   }
 
   const boilerplateText = detail.boilerplate?.template ?? "";

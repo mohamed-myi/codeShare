@@ -51,13 +51,8 @@ class RoomManagerSingleton {
 
   destroyRoom(roomCode: string): void {
     const normalizedRoomCode = normalizeRoomCode(roomCode);
-    const room = this.rooms.get(normalizedRoomCode);
-    if (!room) return;
+    if (!this.rooms.has(normalizedRoomCode)) return;
 
-    for (const [, timer] of room.gracePeriodTimers) {
-      clearTimeout(timer);
-    }
-    room.gracePeriodTimers.clear();
     for (const listener of this.destroyListeners) {
       listener(normalizedRoomCode);
     }

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Room, type SerializedRoom } from "../Room.js";
 
 // Not serialized: timers belong to the process, maxUsers is a constant.
-const NOT_SERIALIZED = new Set(["gracePeriodTimers", "maxUsers"]);
+const NOT_SERIALIZED = new Set(["maxUsers"]);
 const PROBLEM_ID = "11111111-1111-4111-8111-111111111111";
 
 function buildBusyRoom(): Room {
@@ -153,7 +153,6 @@ describe("Room serialization", () => {
     expect(restored.executionInProgress).toBe(false);
     expect(restored.executionStartedAt).toBeNull();
     expect(restored.hintStreamStartedAt).toBeNull();
-    expect(restored.gracePeriodTimers.size).toBe(0);
   });
 
   it("returns data that does not share objects with the room", () => {

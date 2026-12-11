@@ -75,11 +75,17 @@ export function joinViewForSocket(room: Room, socketId: string): JoinView | null
   return user ? joinView(room, user) : null;
 }
 
+/** A user who left their seat, and how long they have to come back. */
+export interface ReleasedUser {
+  userId: string;
+  gracePeriodMs: number;
+}
+
 /** Marks the user on this socket as disconnected. Returns null when no connected user has it. */
 export function markDisconnected(
   room: Room,
   request: { socketId: string; nowMs: number },
-): { userId: string } | null {
+): ReleasedUser | null {
   const user = room.findBySocketId(request.socketId);
   if (!user) return null;
   user.connected = false;
@@ -87,7 +93,7 @@ export function markDisconnected(
   user.connectedInstanceId = null;
   user.disconnectedAt = request.nowMs;
   dropStaleReplacedToken(user, request.nowMs);
-  return { userId: user.id };
+  return { userId: user.id, gracePeriodMs: room.gracePeriodMs };
 }
 
 export type GraceExpiryOutcome =
@@ -146,7 +152,10 @@ export type DroppedJoin =
       nowMs: number;
     };
 
-export type DropRelease = { kind: "removed" } | { kind: "released" } | { kind: "unchanged" };
+export type DropRelease =
+  | { kind: "removed" }
+  | { kind: "released"; gracePeriodMs: number }
+  | { kind: "unchanged" };
 
 /**
  * Undoes a join whose socket closed before the client got its token. A new user is removed.
@@ -169,7 +178,7 @@ export function releaseDroppedJoin(room: Room, drop: DroppedJoin): DropRelease {
   user.disconnectedAt = drop.nowMs;
   user.reconnectToken = drop.presentedToken;
   clearReplacedToken(user);
-  return { kind: "released" };
+  return { kind: "released", gracePeriodMs: room.gracePeriodMs };
 }
 
 export function isEmpty(room: Room): boolean {

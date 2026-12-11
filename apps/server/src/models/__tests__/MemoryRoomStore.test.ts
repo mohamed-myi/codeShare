@@ -61,27 +61,6 @@ describe("MemoryRoomStore with cloneOnRead", () => {
     expect(roomManager.getRoom(roomCode)?.problemId).toBe("problem-1");
   });
 
-  it("keeps grace period timers after an update", async () => {
-    vi.useFakeTimers();
-    try {
-      const store = new MemoryRoomStore({ cloneOnRead: true });
-      const { roomCode } = await store.create("collaboration");
-      const userId = await store.update(roomCode, (room) => room.addUser("A", "peer", "s1").id);
-      const onExpire = vi.fn();
-      roomManager.getRoom(roomCode)?.startGracePeriod(userId as string, onExpire);
-
-      await store.update(roomCode, (room) => {
-        room.hintsUsed = 1;
-      });
-      roomManager.getRoom(roomCode)?.cancelGracePeriod(userId as string);
-      vi.runAllTimers();
-
-      expect(onExpire).not.toHaveBeenCalled();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
   it("does not fire destroy listeners when it writes a room back", async () => {
     const store = new MemoryRoomStore({ cloneOnRead: true });
     const { roomCode } = await store.create("collaboration");

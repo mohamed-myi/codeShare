@@ -1,7 +1,7 @@
 import type { Hint, RoomState } from "@codeshare/shared";
 import { SocketEvents, TIMEOUTS } from "@codeshare/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clearConsentTimer } from "../../handlers/hintConsentTimers.js";
+import { MemoryDeadlineScheduler } from "../../lib/deadlines/memoryDeadlineScheduler.js";
 import { createLogger } from "../../lib/logger.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
 import type { RoomStore } from "../../models/RoomStore.js";
@@ -32,8 +32,9 @@ vi.mock("@codeshare/db", () => ({
 const logger = createLogger("silent");
 const PENDING_MESSAGE = "A hint request is already pending.";
 const COOLDOWN_MESSAGE = "Please wait a few seconds before requesting another hint.";
-const CONSENT_RETRY_MS = 5_000;
-const CONSENT_MAX_ATTEMPTS = 3;
+// Longer than each of the scheduler's first retry delays.
+const RETRY_STEP_MS = 5_000;
+const FAILED_TIMEOUT_ATTEMPTS = 3;
 
 function storedHint(text: string): Hint {
   return { id: "h1", problemId: HINT_PROBLEM_ID, hintText: text, orderIndex: 1 };
@@ -158,12 +159,21 @@ describe.each(HINT_STORE_VARIANTS)("hint consent recovery ($name)", ({ makeStore
 
   it("a request after a lost timer's expiry goes through, and the old requester is told once", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    const room = await openRoom({ store: makeStore(), userNames: ["Alice", "Bob"] });
+    const deadlines = new MemoryDeadlineScheduler({ logger });
+    const room = await openRoom({
+      store: makeStore(),
+      userNames: ["Alice", "Bob"],
+      deps: { deadlines },
+    });
     const [alice, bob] = room.clients;
     const [aliceUi, bobUi] = room.uis;
     const firstId = await requestHint(alice, bob);
-    // Stands in for a timer that lives on another instance.
-    clearConsentTimer(firstId);
+    // Stands in for a deadline that was lost.
+    await deadlines.cancel({
+      kind: "hint_consent_timeout",
+      roomCode: room.roomCode,
+      subject: firstId,
+    });
 
     vi.setSystemTime(Date.now() + TIMEOUTS.HINT_CONSENT_MS);
     const secondId = await requestHint(bob, alice);
@@ -181,7 +191,7 @@ describe.each(HINT_STORE_VARIANTS)("hint consent recovery ($name)", ({ makeStore
 });
 
 describe("hint consent timeout retries", () => {
-  it("stops retrying a timeout the store keeps rejecting after a few attempts", async () => {
+  it("retries a timeout the store rejected until it lands, then denies once", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const logs = createCapturingLogger();
     const failing = withFailingUpdates(wrapStoreForPurity(new MemoryRoomStore()));
@@ -190,19 +200,20 @@ describe("hint consent timeout retries", () => {
       logger: logs.logger,
       userNames: ["Alice", "Bob"],
     });
+    const [aliceUi] = room.uis;
     await requestHint(room.clients[0], room.clients[1]);
 
-    failing.failNextUpdates(1_000);
+    failing.failNextUpdates(FAILED_TIMEOUT_ATTEMPTS);
     await vi.advanceTimersByTimeAsync(TIMEOUTS.HINT_CONSENT_MS);
-    for (let step = 0; step < CONSENT_MAX_ATTEMPTS * 2; step += 1) {
-      await vi.advanceTimersByTimeAsync(CONSENT_RETRY_MS);
+    for (let step = 0; step < FAILED_TIMEOUT_ATTEMPTS; step += 1) {
+      await vi.advanceTimersByTimeAsync(RETRY_STEP_MS);
     }
 
-    expect(failing.rejectedUpdates()).toBe(CONSENT_MAX_ATTEMPTS);
-    expect(logs.byEvent("hint_consent_timeout_failed")).toHaveLength(CONSENT_MAX_ATTEMPTS - 1);
-    expect(logs.byEvent("hint_consent_timeout_abandoned")).toEqual([
-      expect.objectContaining({ level: 50, attempts: CONSENT_MAX_ATTEMPTS }),
-    ]);
+    await vi.waitFor(() => expect(aliceUi.denied).toBe(1));
+    expect(failing.rejectedUpdates()).toBe(FAILED_TIMEOUT_ATTEMPTS);
+    expect(logs.byEvent("deadline_handler_failed")).toHaveLength(FAILED_TIMEOUT_ATTEMPTS);
+    expect(room.readRoom().pendingHintRequest).toBeNull();
+    expect(isLocked(aliceUi)).toBe(false);
   });
 
   it("doesn't re-arm a failed timeout when the room was destroyed meanwhile", async () => {
@@ -231,7 +242,7 @@ describe("hint consent timeout retries", () => {
     await store.destroy(room.roomCode);
     held[0]?.();
     const updatesAfterDestroy = updates;
-    await vi.advanceTimersByTimeAsync(CONSENT_RETRY_MS * 3);
+    await vi.advanceTimersByTimeAsync(RETRY_STEP_MS * 3);
 
     expect(updates).toBe(updatesAfterDestroy);
   });

@@ -42,10 +42,7 @@ export class MemoryRoomStore implements RoomStore {
     const draft = cloneRoom(live);
     const result = mutate(draft);
     draft.version = live.version + 1;
-    const saved = cloneRoom(draft);
-    // Timers aren't serialized, so the saved room keeps the live ones.
-    saved.gracePeriodTimers = live.gracePeriodTimers;
-    roomManager.replaceRoom(saved);
+    roomManager.replaceRoom(cloneRoom(draft));
     return result;
   }
 

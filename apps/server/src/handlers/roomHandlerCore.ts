@@ -3,6 +3,7 @@ import type { EventRejectedPayload, UserJoinPayload } from "@codeshare/shared";
 import { SocketEvents, userJoinSchema } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server, Socket } from "socket.io";
+import type { DeadlineScheduler } from "../lib/deadlines/deadline.js";
 import { handlerLogContext } from "../lib/handlerContext.js";
 import { checkRateLimit, type RateLimitConsumer } from "../lib/ipRateLimiter.js";
 import { getClientIp } from "../lib/ipUtils.js";
@@ -11,13 +12,14 @@ import { normalizeRoomCode } from "../lib/roomCode.js";
 import { validatePayloadOrReject } from "../lib/validation.js";
 import type { RoomStore } from "../models/RoomStore.js";
 import { applyJoin, type JoinRequest, joinViewForSocket } from "../models/roomLifecycle.js";
-import { cancelGraceTimer } from "./roomDisconnectHandler.js";
+import { cancelGraceExpiry } from "./roomDisconnectHandler.js";
 import { emitJoinedPayload, emitPresenceBroadcast, viewAfterRoomJoin } from "./roomJoinPayload.js";
 import { fetchLiveSocketIds, type SeatedJoin, undoDroppedJoin } from "./roomJoinRecovery.js";
 
 export interface RoomHandlerDeps {
   ipRateLimiter: RateLimitConsumer;
   joinAttemptsPerHour: number;
+  deadlines: DeadlineScheduler;
 }
 
 export interface RoomHandlerContext {
@@ -184,9 +186,9 @@ async function finishJoin(
     rejectJoin(context, roomCode, "seat_lost", JOIN_UNAVAILABLE_MESSAGE);
     return;
   }
-  // Only while the socket is open, so a timer from its own disconnect is never cancelled.
+  // Sent while the socket is open and not awaited, so it lands before its disconnect's schedule.
   if (seated.outcome.kind === "reconnected") {
-    cancelGraceTimer(roomCode, view.user.id);
+    void cancelGraceExpiry(context, roomCode, view.user.id);
   }
 
   await emitJoinedPayload(context, roomCode, view);
