@@ -17,15 +17,17 @@ export type InstanceLiveness = "alive" | "dead" | "unknown";
 /** This process, as the room code sees it. */
 export interface InstanceIdentity {
   readonly id: string;
-  /** False until this instance's heartbeat lands; users seated meanwhile stay unbound. */
+  /** Readiness: false until a beat lands, and again once the last one is nearly a TTL old. */
   isBeating(): boolean;
+  /** True while this instance's key surely outlives a room write that starts now. */
+  canBindUsers(): boolean;
   /** Liveness of another instance, from its heartbeat key. */
   liveness(instanceId: string): Promise<InstanceLiveness>;
 }
 
 /** A server with no peers: always bound, and no other instance to judge. */
 export function soloInstance(id: string): InstanceIdentity {
-  return { id, isBeating: () => true, liveness: async () => "unknown" };
+  return { id, isBeating: () => true, canBindUsers: () => true, liveness: async () => "unknown" };
 }
 
 export interface StalenessCheck {

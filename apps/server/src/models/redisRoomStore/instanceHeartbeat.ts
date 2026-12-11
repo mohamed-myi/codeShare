@@ -22,6 +22,10 @@ export interface InstanceHeartbeatOptions {
   ttlMs?: number;
   /** Refresh period. Default a third of the TTL, so 2 missed beats are survived. */
   intervalMs?: number;
+  /** Longest room write a join binding must outlive. Default 0. */
+  bindWriteMs?: number;
+  /** Monotonic milliseconds, so a wall clock step can't hide a lapse. */
+  clock?: () => number;
 }
 
 const DEFAULT_TTL_MS = 15_000;
@@ -39,6 +43,8 @@ export class InstanceHeartbeat {
   private readonly options: InstanceHeartbeatOptions;
   private readonly ttlMs: number;
   private readonly intervalMs: number;
+  private readonly bindWriteMs: number;
+  private readonly clock: () => number;
   private timer: NodeJS.Timeout | undefined;
   private inFlight: Promise<void> | undefined;
   private isClosed = false;
@@ -58,6 +64,8 @@ export class InstanceHeartbeat {
     this.options = options;
     this.ttlMs = options.ttlMs ?? DEFAULT_TTL_MS;
     this.intervalMs = options.intervalMs ?? Math.floor(this.ttlMs / 3);
+    this.bindWriteMs = options.bindWriteMs ?? 0;
+    this.clock = options.clock ?? (() => performance.now());
   }
 
   /**
@@ -78,8 +86,12 @@ export class InstanceHeartbeat {
    * the TTL minus a command deadline old. Readiness and joins use it, so 1 failed beat is fine.
    */
   isBeating(): boolean {
-    if (this.isClosed || this.lastLandedSentAt === undefined) return false;
-    return Date.now() - this.lastLandedSentAt < this.ttlMs - this.options.commandTimeoutMs;
+    return this.keyOutlives(this.options.commandTimeoutMs);
+  }
+
+  /** True while the key surely outlives a room write that starts now. Joins bind users only then. */
+  canBindUsers(): boolean {
+    return this.keyOutlives(this.options.commandTimeoutMs + this.bindWriteMs);
   }
 
   /**
@@ -96,7 +108,7 @@ export class InstanceHeartbeat {
   /** Sets the key with a full TTL. */
   async beat(): Promise<void> {
     const key = instanceKey(this.options.keyPrefix, this.instanceId);
-    const sentAt = Date.now();
+    const sentAt = this.clock();
     try {
       const reply = await this.send(["SET", key, "1", "PX", String(this.ttlMs)]);
       if (reply !== "OK") throw new RoomStoreUnavailableError("SET");
@@ -104,11 +116,12 @@ export class InstanceHeartbeat {
       this.beatingSince = undefined;
       throw error;
     }
-    this.beatingSince ??= Date.now();
+    const landedAt = this.clock();
+    this.beatingSince ??= landedAt;
     const previous = this.lastLandedSentAt;
     this.lastLandedSentAt = sentAt;
-    if (previous !== undefined && Date.now() - previous >= this.ttlMs) {
-      this.notifyLapse(Date.now() - previous);
+    if (previous !== undefined && landedAt - previous >= this.ttlMs) {
+      this.notifyLapse(landedAt - previous);
     }
   }
 
@@ -153,6 +166,11 @@ export class InstanceHeartbeat {
     }
   }
 
+  private keyOutlives(marginMs: number): boolean {
+    if (this.isClosed || this.lastLandedSentAt === undefined) return false;
+    return this.clock() - this.lastLandedSentAt < this.ttlMs - marginMs;
+  }
+
   private notifyLapse(gapMs: number): void {
     for (const listener of [...this.lapseListeners]) {
       try {
@@ -168,7 +186,7 @@ export class InstanceHeartbeat {
 
   private isOwnViewTrusted(): boolean {
     if (this.isClosed || this.beatingSince === undefined) return false;
-    return Date.now() - this.beatingSince >= this.intervalMs + this.options.commandTimeoutMs;
+    return this.clock() - this.beatingSince >= this.intervalMs + this.options.commandTimeoutMs;
   }
 
   private async tick(): Promise<void> {

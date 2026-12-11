@@ -1,7 +1,7 @@
 import type { Logger } from "pino";
 import type { Config } from "../config.js";
 import { MemoryRoomStore } from "./MemoryRoomStore.js";
-import { RedisRoomStore } from "./RedisRoomStore.js";
+import { RedisRoomStore, UPDATE_BUDGET_MS } from "./RedisRoomStore.js";
 import { type RoomOptions, STALE_LOCK_MARGIN_MS } from "./Room.js";
 import { type HeartbeatClient, InstanceHeartbeat } from "./redisRoomStore/instanceHeartbeat.js";
 
@@ -30,6 +30,8 @@ export interface RoomStoreDeps {
   logger: Logger;
   /** Required for STATE_STORE=redis. */
   redis?: RoomStoreRedis;
+  /** Time one store write may take. Tests shorten it along with the heartbeat TTL. */
+  updateBudgetMs?: number;
 }
 
 /** Room limits from config, for both stores. */
@@ -69,6 +71,7 @@ export function createRoomStore(
     maxRooms: config.MAX_ACTIVE_ROOMS,
     roomTtlMs: roomKeyTtlMs(config),
     roomOptions: roomOptionsFromConfig(config),
+    updateBudgetMs: deps.updateBudgetMs,
   });
 }
 
@@ -86,6 +89,8 @@ export function createInstanceHeartbeat(
     instanceId: deps.instanceId,
     logger: deps.logger,
     ttlMs: deps.heartbeatTtlMs,
+    // A join's binding must outlive its store write.
+    bindWriteMs: deps.updateBudgetMs ?? UPDATE_BUDGET_MS,
   });
 }
 

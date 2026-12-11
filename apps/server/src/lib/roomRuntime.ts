@@ -32,6 +32,8 @@ export interface RoomRuntimeOptions {
   redis?: RoomStoreRedis;
   /** How long peers see this instance alive without a beat. Default 15s. */
   heartbeatTtlMs?: number;
+  /** Time one store write may take. Tests shorten it along with the heartbeat TTL. */
+  updateBudgetMs?: number;
 }
 
 /** This instance's view of rooms: the store plus the local state each room keeps here. */
@@ -61,6 +63,7 @@ export function createRoomRuntime(options: RoomRuntimeOptions): RoomRuntime {
     redis: options.redis,
     instanceId,
     heartbeatTtlMs: options.heartbeatTtlMs,
+    updateBudgetMs: options.updateBudgetMs,
   });
   const closures = new RoomClosures({ bus, instanceId, logger });
   const timers = new RoomTimers();
@@ -68,7 +71,11 @@ export function createRoomRuntime(options: RoomRuntimeOptions): RoomRuntime {
   closures.onRoomDestroy(destroyAgent);
 
   const store = observeRoomStore(
-    createRoomStore(options.config, { logger, redis: options.redis }),
+    createRoomStore(options.config, {
+      logger,
+      redis: options.redis,
+      updateBudgetMs: options.updateBudgetMs,
+    }),
     {
       onCreated: () => appMetrics.roomsCreated.inc(),
       // Counted only here, on the instance that removed the room.
@@ -97,6 +104,7 @@ function heartbeatInstance(heartbeat: InstanceHeartbeat): InstanceIdentity {
   return {
     id: heartbeat.instanceId,
     isBeating: () => heartbeat.isBeating(),
+    canBindUsers: () => heartbeat.canBindUsers(),
     liveness: (instanceId) => heartbeat.isInstanceAlive(instanceId),
   };
 }

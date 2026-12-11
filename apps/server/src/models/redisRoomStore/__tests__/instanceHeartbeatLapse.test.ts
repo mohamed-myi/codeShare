@@ -1,20 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCapturingLogger } from "../../../__tests__/helpers/logCaptureHelper.js";
-import { InstanceHeartbeat } from "../instanceHeartbeat.js";
+import { InstanceHeartbeat, type InstanceHeartbeatOptions } from "../instanceHeartbeat.js";
 import { type FakeClient, failing, fakeClient, healthy } from "./fakeHeartbeatClient.js";
 
 const INTERVAL_MS = 1_000;
 const TTL_MS = 3_000;
 
-function heartbeatWith(client: FakeClient, logs = createCapturingLogger()) {
+const DEADLINE_MS = 100;
+
+function heartbeatWith(
+  client: FakeClient,
+  logs = createCapturingLogger(),
+  extra: Partial<InstanceHeartbeatOptions> = {},
+) {
   return new InstanceHeartbeat({
     client,
-    commandTimeoutMs: 100,
+    commandTimeoutMs: DEADLINE_MS,
     keyPrefix: "test:",
     instanceId: "11111111-1111-4111-8111-111111111111",
     logger: logs.logger,
     ttlMs: TTL_MS,
     intervalMs: INTERVAL_MS,
+    ...extra,
   });
 }
 
@@ -96,5 +103,53 @@ describe("InstanceHeartbeat lapse", () => {
     await vi.advanceTimersByTimeAsync(INTERVAL_MS);
 
     expect(onLapse).not.toHaveBeenCalled();
+  });
+});
+
+describe("InstanceHeartbeat clock", () => {
+  let heartbeat: InstanceHeartbeat;
+  let now = 0;
+  const clock = () => now;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    now = 0;
+  });
+
+  afterEach(async () => {
+    await heartbeat.close();
+    vi.useRealTimers();
+  });
+
+  it("measures with its own monotonic clock, so a wall clock step back hides no lapse", async () => {
+    heartbeat = heartbeatWith(fakeClient(healthy), undefined, { clock });
+    const onLapse = vi.fn();
+    heartbeat.onLapse(onLapse);
+    await heartbeat.beat();
+
+    now += TTL_MS;
+    vi.setSystemTime(Date.now() - 60 * 60 * 1000);
+
+    expect(heartbeat.isBeating()).toBe(false);
+    await heartbeat.beat();
+    expect(onLapse).toHaveBeenCalledExactlyOnceWith(TTL_MS);
+  });
+
+  it("binds users only while the key outlives a room write that starts now", async () => {
+    const writeMs = 500;
+    heartbeat = heartbeatWith(fakeClient(healthy), undefined, { clock, bindWriteMs: writeMs });
+    expect(heartbeat.canBindUsers()).toBe(false);
+    await heartbeat.beat();
+
+    now = TTL_MS - DEADLINE_MS - writeMs - 1;
+    expect(heartbeat.canBindUsers()).toBe(true);
+    now += 1;
+    expect(heartbeat.canBindUsers()).toBe(false);
+    // Readiness keeps the smaller margin.
+    expect(heartbeat.isBeating()).toBe(true);
+
+    await heartbeat.close();
+    now = 0;
+    expect(heartbeat.canBindUsers()).toBe(false);
   });
 });

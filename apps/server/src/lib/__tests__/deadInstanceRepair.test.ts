@@ -20,6 +20,7 @@ function identity(liveness: Record<string, InstanceLiveness>) {
   return {
     id: SELF,
     isBeating: () => true,
+    canBindUsers: () => true,
     liveness: vi.fn(async (id: string) => liveness[id] ?? "unknown"),
   } satisfies InstanceIdentity;
 }

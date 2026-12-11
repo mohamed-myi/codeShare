@@ -25,6 +25,7 @@ function stubInstance(): StubInstance {
     beating: true,
     others: "alive",
     isBeating: () => stub.beating,
+    canBindUsers: () => stub.beating,
     liveness: vi.fn(async () => stub.others),
   };
   return stub;
@@ -96,6 +97,23 @@ describe("joins bind users to this instance and take seats from dead instances",
 
     expect((await result).kind).toBe("joined");
     expect((await room.read()).users[0]?.connectedInstanceId).toBeNull();
+  });
+
+  it("decides the binding after the liveness reads, right before the write", async () => {
+    const token = await seatAliceOn(OTHER);
+    instance.liveness.mockImplementation(async () => {
+      // This instance's key ages past the binding margin while the join reads peers.
+      instance.beating = false;
+      return "dead";
+    });
+
+    const { result } = await reconnectAlice(token);
+
+    expect(result.kind).toBe("joined");
+    expect((await room.read()).users[0]).toMatchObject({
+      connected: true,
+      connectedInstanceId: null,
+    });
   });
 
   it("takes the seat once the owning instance is dead", async () => {

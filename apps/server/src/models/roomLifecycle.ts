@@ -35,7 +35,7 @@ export interface JoinRequest {
   newUserId: string;
   newReconnectToken: string;
   nowMs: number;
-  // This instance. A seated user is bound to it only while its heartbeat beats.
+  // This instance. A seated user is bound to it only while its key outlives this write.
   instanceId: string;
   isBeating: boolean;
   // Instances whose heartbeat is gone. Only their users' seats can move here.

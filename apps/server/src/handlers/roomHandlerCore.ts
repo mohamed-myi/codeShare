@@ -116,7 +116,9 @@ async function joinRoom(
     return;
   }
 
-  const request = await buildJoinRequest(context, snapshot, payload);
+  const built = await buildJoinRequest(context, snapshot, payload);
+  // Sampled last, after the peer reads, so a bound seat's key outlives this write.
+  const request: JoinRequest = { ...built, isBeating: context.deps.instance.canBindUsers() };
   const outcome = await context.store.update(roomCode, (room) => applyJoin(room, request));
   if (!outcome) {
     rejectJoin(context, roomCode, "room_not_found", "Room not found.");
@@ -137,7 +139,7 @@ async function buildJoinRequest(
   context: RoomHandlerContext,
   snapshot: Room,
   payload: UserJoinPayload,
-): Promise<JoinRequest> {
+): Promise<Omit<JoinRequest, "isBeating">> {
   const { roomCode } = snapshot;
   const { instance } = context.deps;
   const reconnectToken = validReconnectToken(context, roomCode, payload.reconnectToken);
@@ -151,7 +153,6 @@ async function buildJoinRequest(
     newReconnectToken: generateReconnectToken(),
     nowMs: Date.now(),
     instanceId: instance.id,
-    isBeating: instance.isBeating(),
     deadInstanceIds: reconnectToken ? await findDeadInstances(context, snapshot) : [],
   };
 }
