@@ -39,7 +39,7 @@ interface SpawnedProcesses {
   serverUrl: string;
   serverUrls?: string[];
   stubUrl: string;
-  kill: () => void;
+  kill: () => void | Promise<void>;
 }
 
 interface TerminationHandlerOptions {

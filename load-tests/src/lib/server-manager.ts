@@ -2,6 +2,7 @@ import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { waitForHealthy } from "./health-client.js";
+import { deleteKeyPrefix } from "./redis-keys.js";
 import { resolveDatabaseUrl } from "./server-env.js";
 
 interface ServerProcesses {
@@ -11,8 +12,12 @@ interface ServerProcesses {
   serverUrl: string;
   serverUrls: string[];
   stubUrl: string;
-  kill(): void;
+  /** Stops every process. With 2 instances, then deletes the run's Redis keys. */
+  kill(): Promise<void>;
 }
+
+// Longer than the server's 8s shutdown budget.
+const SHUTDOWN_WAIT_MS = 10_000;
 
 export type InstanceCount = 1 | 2;
 
@@ -169,17 +174,35 @@ export async function spawnServerProcesses(opts: SpawnOptions = {}): Promise<Ser
       cwd: repoRoot,
     }),
   );
-  const kill = () => {
+  const kill = async () => {
     for (const server of servers) server.kill("SIGTERM");
     stub.kill("SIGTERM");
+    const prefix = sharedState.REDIS_KEY_PREFIX;
+    if (!prefix || !opts.redisUrl) return;
+    // Shutdown still writes keys, and deadline keys have no TTL.
+    await Promise.all(servers.map((server) => waitForExit(server, SHUTDOWN_WAIT_MS)));
+    await deleteKeyPrefix(opts.redisUrl, prefix);
   };
 
   try {
     for (const url of serverUrls) await waitForHealthy(url, 30_000);
   } catch (err) {
-    kill();
+    await kill();
     throw new Error(`Server failed to start: ${String(err)}`);
   }
 
   return { servers, stub, serverUrl: serverUrls[0], serverUrls, stubUrl, kill };
+}
+
+/** Resolves when the process exits, or after the timeout. */
+function waitForExit(child: ChildProcess, timeoutMs: number): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
+  return new Promise((done) => {
+    const timer = setTimeout(done, timeoutMs);
+    timer.unref();
+    child.once("exit", () => {
+      clearTimeout(timer);
+      done();
+    });
+  });
 }

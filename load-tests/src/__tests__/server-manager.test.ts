@@ -5,6 +5,7 @@ const execFileSync = vi.hoisted(() => vi.fn());
 const spawn = vi.hoisted(() => vi.fn());
 const waitForHealthy = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 const resolveDatabaseUrl = vi.hoisted(() => vi.fn().mockReturnValue("postgresql://codeshare/test"));
+const deleteKeyPrefix = vi.hoisted(() => vi.fn().mockResolvedValue(0));
 
 vi.mock("node:child_process", () => ({
   execFileSync,
@@ -19,21 +20,31 @@ vi.mock("../lib/server-env.js", () => ({
   resolveDatabaseUrl,
 }));
 
+vi.mock("../lib/redis-keys.js", () => ({
+  deleteKeyPrefix,
+}));
+
 import { spawnServerProcesses } from "../lib/server-manager.js";
 
-interface MockChildProcess {
+interface MockChildProcess extends EventEmitter {
   stdout: EventEmitter;
+  exitCode: number | null;
   kill: ReturnType<typeof vi.fn>;
-  on: ReturnType<typeof vi.fn>;
 }
 
+/** A child process that exits when it is signalled. */
 function createChildProcess(): MockChildProcess {
-  const stdout = new EventEmitter();
-  return {
-    stdout,
-    kill: vi.fn(),
-    on: vi.fn(),
-  };
+  const child = Object.assign(new EventEmitter(), {
+    stdout: new EventEmitter(),
+    exitCode: null as number | null,
+    signalCode: null,
+    kill: vi.fn(() => {
+      child.exitCode = 0;
+      child.emit("exit", 0, null);
+      return true;
+    }),
+  });
+  return child;
 }
 
 describe("spawnServerProcesses", () => {
@@ -112,11 +123,59 @@ describe("spawnServerProcesses", () => {
     expect(serverEnvs[1].REDIS_KEY_PREFIX).toBe(serverEnvs[0].REDIS_KEY_PREFIX);
     expect(waitForHealthy).toHaveBeenCalledTimes(2);
 
-    processes.kill();
+    await processes.kill();
 
     for (const child of children) {
       expect(child.kill).toHaveBeenCalledWith("SIGTERM");
     }
+  });
+
+  it("deletes the run's key prefix after both servers exit", async () => {
+    const children: MockChildProcess[] = [];
+    spawn.mockImplementation(() => {
+      const child = createChildProcess();
+      children.push(child);
+      if (spawn.mock.calls.length === 1) {
+        queueMicrotask(() => {
+          child.stdout.emit("data", Buffer.from("e2e_stub_server_ready"));
+        });
+      }
+      return child;
+    });
+    const processes = await spawnServerProcesses({
+      skipDbSetup: true,
+      instances: 2,
+      redisUrl: "redis://127.0.0.1:6379",
+    });
+    const prefix = (spawn.mock.calls[1][2] as { env: Record<string, string> }).env.REDIS_KEY_PREFIX;
+    const servers = children.slice(1);
+    // Shutdown still writes keys, so the servers exit only when the test says.
+    for (const server of servers) server.kill.mockReturnValue(true);
+
+    const killing = processes.kill();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(deleteKeyPrefix).not.toHaveBeenCalled();
+    for (const server of servers) server.emit("exit", 0, null);
+    await killing;
+
+    expect(deleteKeyPrefix).toHaveBeenCalledExactlyOnceWith("redis://127.0.0.1:6379", prefix);
+  });
+
+  it("deletes no keys with 1 instance", async () => {
+    spawn.mockImplementation(() => {
+      const child = createChildProcess();
+      if (spawn.mock.calls.length === 1) {
+        queueMicrotask(() => {
+          child.stdout.emit("data", Buffer.from("e2e_stub_server_ready"));
+        });
+      }
+      return child;
+    });
+    const processes = await spawnServerProcesses({ skipDbSetup: true });
+
+    await processes.kill();
+
+    expect(deleteKeyPrefix).not.toHaveBeenCalled();
   });
 
   it("refuses 2 instances without a Redis URL before starting anything", async () => {

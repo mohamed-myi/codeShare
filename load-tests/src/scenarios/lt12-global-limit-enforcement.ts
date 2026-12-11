@@ -168,7 +168,7 @@ const scenario: Scenario = {
         disconnectParticipant(room.userA);
         disconnectParticipant(room.userB);
       }
-      procs.kill();
+      await procs.kill();
     }
 
     return {

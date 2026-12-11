@@ -117,7 +117,7 @@ const scenario: Scenario = {
         passed: false,
       });
     } finally {
-      procs.kill();
+      await procs.kill();
     }
 
     return {
