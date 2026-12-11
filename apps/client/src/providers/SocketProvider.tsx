@@ -36,6 +36,8 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     const logger = getBrowserLogger();
     const s = io(getRealtimeHttpBase(), {
       path: "/ws/socket",
+      // The server serves websocket only, so every request stays on one instance.
+      transports: ["websocket"],
       autoConnect: true,
       withCredentials: true,
       query: { roomCode: normalizedRoomCode },

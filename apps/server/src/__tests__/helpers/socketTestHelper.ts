@@ -15,6 +15,8 @@ export async function createTestServer(opts?: Partial<ServerOptions>): Promise<T
   const io = new Server(httpServer, {
     path: "/ws/socket",
     cors: { origin: "*" },
+    // Matches production, which serves websocket only.
+    transports: ["websocket"],
     ...opts,
   });
 

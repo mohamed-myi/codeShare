@@ -86,6 +86,28 @@ describe("SocketProvider", () => {
     expect(mockGetBrowserLogger).toHaveBeenCalledWith();
   });
 
+  it("connects over the websocket transport only", () => {
+    mockIo.mockReturnValue(createMockSocket());
+
+    render(
+      <MemoryRouter initialEntries={["/room/abc-xyz/session"]}>
+        <Routes>
+          <Route
+            path="/room/:roomCode/session"
+            element={
+              <SocketProvider>
+                <TestConsumer />
+              </SocketProvider>
+            }
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(mockIo).toHaveBeenCalledTimes(1);
+    expect(mockIo.mock.calls[0]?.[1]).toMatchObject({ transports: ["websocket"] });
+  });
+
   it("does not create socket when roomCode is undefined", () => {
     render(
       <MemoryRouter initialEntries={["/no-room-code"]}>
