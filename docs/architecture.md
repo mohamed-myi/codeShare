@@ -198,7 +198,7 @@ Every name starts with `REDIS_KEY_PREFIX`.
 ### When an instance stops
 
 - **SIGTERM.** The instance hands its users off as described above. Their clients reconnect to another instance and take their seats back at once. The shutdown ends well inside its 10-second force timeout.
-- **Crash.** Users on other instances stay connected. A reconnect token takes a seat held by the dead instance only after its heartbeat key expires, up to 15 seconds after its last beat. Until then, the join is refused with "This session is already open in another tab." The idle sweep then releases the dead instance's users and starts their grace deadlines.
+- **Crash.** Users on other instances stay connected. A reconnect token takes a seat held by the dead instance only after its heartbeat key expires, up to 15 seconds after its last beat. Until then, the join is refused with the code `session_active` (`JOIN_REJECTION_CODES` in `@codeshare/shared`). The browser client shows "Reconnecting to the room..." and sends the join again with the same token every 2 to 3 seconds, for up to 30 seconds (`apps/client/src/providers/joinRetry.ts`). With the defaults, the user gets the seat back 10 to 18 seconds after the crash. The idle sweep then releases the dead instance's users who didn't come back and starts their grace deadlines.
 - In both cases, a user who doesn't come back is removed when the grace period ends, and the other user is told once.
 
 ### Rolling deploys
@@ -235,7 +235,7 @@ Migrations are plain SQL files in `packages/db/src/migrations`, applied in order
 ## Limits of the current design
 
 - **One server instance with `STATE_STORE=memory`.** Rooms and Yjs documents are in the process. With `redis`, rooms, documents and deadlines are shared, but interviewer agents and release retry timers still run in one process.
-- **No join retry after a crash.** The browser client sends its join once per connection. If an instance crashes and the client reconnects before the heartbeat key expires, the join is refused and the user has to reload the page.
+- **A crash pauses its users.** They get their seats back only after the dead instance's heartbeat key expires, 10 to 15 seconds after the crash. A second tab with the same token gets the same retries, is refused while the first tab is live, and then shows the refusal with a Reload button.
 - **No persistence for sessions.** With `memory`, a restart or deploy ends active rooms. Nothing about a finished session is stored.
 - **No accounts.** Users are anonymous, and limits are per IP address or per room.
 - **Python only**, and each room holds 2 users.

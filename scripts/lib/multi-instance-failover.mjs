@@ -1,6 +1,6 @@
 // @ts-check
 import { setTimeout as delay } from "node:timers/promises";
-import { SocketEvents } from "../../packages/shared/dist/index.js";
+import { JOIN_REJECTION_CODES, SocketEvents } from "../../packages/shared/dist/index.js";
 import {
   appendAndConverge,
   editAndRun,
@@ -23,6 +23,22 @@ import { expect, pause, waitUntil } from "./wait.mjs";
 
 // The server's force-exit timer.
 const FORCE_EXIT_MS = 10_000;
+// The dead key outlives the kill by at least the TTL minus 1 beat interval (TTL / 3), less 1s of slack.
+const EARLIEST_TAKEOVER_MS = HEARTBEAT_TTL_MS - HEARTBEAT_TTL_MS / 3 - 1_000;
+
+/**
+ * The server must refuse every reconnect with session_active until the dead key can expire.
+ * @param {number} seatedAfterMs
+ * @param {string[]} refusals
+ */
+function expectSeatHeldUntilExpiry(seatedAfterMs, refusals) {
+  expect(
+    seatedAfterMs >= EARLIEST_TAKEOVER_MS,
+    `A took the seat ${seatedAfterMs} ms after the kill, before p1's heartbeat key could expire`,
+  );
+  const others = refusals.filter((refusal) => refusal !== JOIN_REJECTION_CODES.SESSION_ACTIVE);
+  expect(others.length === 0, `A's reconnect was refused for another reason: ${others.join(", ")}`);
+}
 
 /**
  * SIGKILL p1: A moves to p2 with its token, B stays, and C (only on p1) is removed once.
@@ -45,8 +61,13 @@ export async function killFirstInstance(ctx, room) {
   a.close();
   leaving.leaver.close();
   const started = Date.now();
-  const attempts = await a.enter(p2.url, { useToken: true, timeoutMs: HEARTBEAT_TTL_MS + 15_000 });
-  ctx.report(`  A seated on p2 ${Date.now() - started} ms after the kill (${attempts} joins)`);
+  const { attempts, refusals } = await a.enter(p2.url, {
+    useToken: true,
+    timeoutMs: HEARTBEAT_TTL_MS + 15_000,
+  });
+  const seatedAfterMs = Date.now() - started;
+  ctx.report(`  A seated on p2 ${seatedAfterMs} ms after the kill (${attempts} joins)`);
+  expectSeatHeldUntilExpiry(seatedAfterMs, refusals);
   await expectSameRoom(ctx, room, [a], before);
   expect(b.count("disconnect", { since: sinceB }) === 0, "B was disconnected");
   expect(!b.editor?.isClosed(), "B's editor connection closed");

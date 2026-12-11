@@ -138,7 +138,7 @@ export class RoomClient {
       { timeoutMs: JOIN_TIMEOUT_MS, what: `${this.name} to be seated`, signal: this.signal },
     );
     if (outcome.name !== SocketEvents.USER_JOINED) {
-      return outcome.payload?.reason ?? outcome.name;
+      return outcome.payload?.code ?? outcome.payload?.reason ?? outcome.name;
     }
     /** @type {UserJoinedPayload} */
     const joined = outcome.payload;
@@ -151,17 +151,21 @@ export class RoomClient {
 
   /**
    * Connects and joins, retrying a refused reconnect until the deadline.
+   * Returns the no. of joins and each refusal's code or reason.
    * @param {string} serverUrl
    * @param {{useToken?: boolean, timeoutMs?: number}} [options]
    */
   async enter(serverUrl, { useToken = false, timeoutMs = JOIN_TIMEOUT_MS } = {}) {
     const deadline = Date.now() + timeoutMs;
+    /** @type {string[]} */
+    const refusals = [];
     let attempts = 0;
     for (;;) {
       if (!this.socket?.connected) await this.connect(serverUrl);
       attempts += 1;
       const outcome = await this.join({ useToken });
-      if (outcome === "joined") return attempts;
+      if (outcome === "joined") return { attempts, refusals };
+      refusals.push(outcome);
       if (Date.now() >= deadline) {
         throw new Error(`${this.name} was not seated after ${attempts} attempts: ${outcome}`);
       }
