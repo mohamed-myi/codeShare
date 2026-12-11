@@ -68,7 +68,13 @@ describe("hint request mutators", () => {
         kind: "pending",
         requestId: "request-1",
         approverSocketId: "socket-b",
-        notice: { requestedBy: aliceId, displayName: "Alice", hintsUsed: 0, hintLimit: 2 },
+        notice: {
+          requestId: "request-1",
+          requestedBy: aliceId,
+          displayName: "Alice",
+          hintsUsed: 0,
+          hintLimit: 2,
+        },
       });
       expect(room.pendingHintRequest).toEqual({
         requestedBy: aliceId,
@@ -78,13 +84,14 @@ describe("hint request mutators", () => {
       });
     });
 
-    it("keeps the request id and expiry out of the sync payload", () => {
+    it("sends the request id but not the expiry in the sync payload", () => {
       const opened = openHintRequest(room, openOptions());
       if (opened.kind !== "pending") throw new Error("expected pending");
 
       expect(opened.sync.pendingHintRequest).toEqual({
         requestedBy: aliceId,
         requestedAt: new Date(NOW).toISOString(),
+        requestId: "request-1",
       });
       expect(room.toSyncPayload().pendingHintRequest).toEqual(opened.sync.pendingHintRequest);
     });
@@ -152,7 +159,13 @@ describe("hint request mutators", () => {
         reason: "hint_request_pending",
         hintsUsed: 0,
         hintLimit: 2,
-        pendingNotice: { requestedBy: aliceId, displayName: "Alice", hintsUsed: 0, hintLimit: 2 },
+        pendingNotice: {
+          requestId: "request-1",
+          requestedBy: aliceId,
+          displayName: "Alice",
+          hintsUsed: 0,
+          hintLimit: 2,
+        },
       });
     });
 
@@ -167,10 +180,74 @@ describe("hint request mutators", () => {
       });
     });
 
-    it("gives no pending notice for other rejections", () => {
+    it("gives no pending notice when no request is pending", () => {
       room.hintsUsed = room.hintLimit;
 
       expect(openHintRequest(room, openOptions())).toMatchObject({ pendingNotice: null });
+    });
+
+    it.each<[string, (target: Room) => void, string]>([
+      ["the cooldown", (target) => (target.lastHintRequestAt[bobId] = NOW), "cooldown_active"],
+      ["the hint limit", (target) => (target.hintsUsed = target.hintLimit), "hint_limit_reached"],
+      ["a running execution", (target) => target.startExecution(), "execution_in_progress"],
+    ])("returns the pending request with a rejection for %s", (_label, arrange, reason) => {
+      openPending();
+      arrange(room);
+
+      expect(
+        openHintRequest(room, openOptions({ socketId: "socket-b", now: NOW + 1 })),
+      ).toMatchObject({
+        reason,
+        pendingNotice: { requestId: "request-1", requestedBy: aliceId },
+      });
+    });
+
+    it("resolves a past-due request before it handles the new one", () => {
+      openPending();
+
+      const opened = openHintRequest(
+        room,
+        openOptions({ socketId: "socket-b", requestId: "request-2", now: NOW + CONSENT_MS }),
+      );
+
+      expect(opened).toMatchObject({
+        kind: "pending",
+        requestId: "request-2",
+        requesterId: bobId,
+        expired: { requestId: "request-1", requesterId: aliceId, requesterSocketId: "socket-a" },
+      });
+      expect(room.pendingHintRequest?.requestId).toBe("request-2");
+    });
+
+    it("resolves a past-due request even when the new request is rejected", () => {
+      openPending();
+      room.lastHintRequestAt[bobId] = NOW + CONSENT_MS - 1;
+
+      const rejected = openHintRequest(
+        room,
+        openOptions({ socketId: "socket-b", now: NOW + CONSENT_MS }),
+      );
+
+      expect(rejected).toMatchObject({
+        kind: "rejected",
+        reason: "cooldown_active",
+        pendingNotice: null,
+        expired: { requestId: "request-1" },
+      });
+      expect(room.pendingHintRequest).toBeNull();
+    });
+
+    it("keeps a request that isn't due yet", () => {
+      openPending();
+
+      const rejected = openHintRequest(
+        room,
+        openOptions({ socketId: "socket-b", now: NOW + CONSENT_MS - 1 }),
+      );
+
+      expect(rejected).toMatchObject({ reason: "hint_request_pending" });
+      expect(rejected).not.toHaveProperty("expired");
+      expect(room.pendingHintRequest?.requestId).toBe("request-1");
     });
 
     it("rejects a socket that isn't in the room and changes nothing", () => {
@@ -196,8 +273,16 @@ describe("hint request mutators", () => {
       openPending();
       room.hintsUsed = 1;
 
-      const first = approveHintRequest(room, { socketId: "socket-b", now: NOW + 1_000 });
-      const second = approveHintRequest(room, { socketId: "socket-b", now: NOW + 1_000 });
+      const first = approveHintRequest(room, {
+        socketId: "socket-b",
+        requestId: "request-1",
+        now: NOW + 1_000,
+      });
+      const second = approveHintRequest(room, {
+        socketId: "socket-b",
+        requestId: "request-1",
+        now: NOW + 1_000,
+      });
 
       expect(first).toMatchObject({
         kind: "approved",
@@ -211,7 +296,9 @@ describe("hint request mutators", () => {
     it("doesn't let the requester approve its own request", () => {
       openPending();
 
-      expect(approveHintRequest(room, { socketId: "socket-a", now: NOW })).toEqual({
+      expect(
+        approveHintRequest(room, { socketId: "socket-a", requestId: "request-1", now: NOW }),
+      ).toEqual({
         kind: "not_allowed",
       });
       expect(room.pendingHintRequest?.requestId).toBe("request-1");
@@ -220,10 +307,23 @@ describe("hint request mutators", () => {
     it("resolves an approval at or after the expiry as a timeout", () => {
       openPending();
 
-      const late = approveHintRequest(room, { socketId: "socket-b", now: NOW + CONSENT_MS });
+      const late = approveHintRequest(room, {
+        socketId: "socket-b",
+        requestId: "request-1",
+        now: NOW + CONSENT_MS,
+      });
 
       expect(late).toMatchObject({ kind: "expired", resolution: { requesterId: aliceId } });
       expect(room.pendingHintRequest).toBeNull();
+    });
+
+    it("ignores an approval for another request and returns the current state", () => {
+      openPending();
+
+      const answer = approveHintRequest(room, { socketId: "socket-b", requestId: "old", now: NOW });
+
+      expect(answer).toEqual({ kind: "mismatch", sync: room.toSyncPayload() });
+      expect(room.pendingHintRequest?.requestId).toBe("request-1");
     });
   });
 
@@ -231,18 +331,46 @@ describe("hint request mutators", () => {
     it("resolves the pending request once", () => {
       openPending();
 
-      expect(denyHintRequest(room, { socketId: "socket-b" })).toMatchObject({
+      expect(
+        denyHintRequest(room, { socketId: "socket-b", requestId: "request-1", now: NOW }),
+      ).toMatchObject({
         kind: "denied",
         resolution: { requesterSocketId: "socket-a" },
       });
-      expect(denyHintRequest(room, { socketId: "socket-b" })).toEqual({ kind: "none" });
+      expect(
+        denyHintRequest(room, { socketId: "socket-b", requestId: "request-1", now: NOW }),
+      ).toEqual({ kind: "none" });
     });
 
     it("doesn't let the requester deny its own request", () => {
       openPending();
 
-      expect(denyHintRequest(room, { socketId: "socket-a" })).toEqual({ kind: "not_allowed" });
+      expect(
+        denyHintRequest(room, { socketId: "socket-a", requestId: "request-1", now: NOW }),
+      ).toEqual({ kind: "not_allowed" });
       expect(room.pendingHintRequest).not.toBeNull();
+    });
+
+    it("ignores a deny for another request and returns the current state", () => {
+      openPending();
+
+      const answer = denyHintRequest(room, { socketId: "socket-b", requestId: "old", now: NOW });
+
+      expect(answer).toEqual({ kind: "mismatch", sync: room.toSyncPayload() });
+      expect(room.pendingHintRequest?.requestId).toBe("request-1");
+    });
+
+    it("resolves a deny at or after the expiry as a timeout", () => {
+      openPending();
+
+      const late = denyHintRequest(room, {
+        socketId: "socket-b",
+        requestId: "request-1",
+        now: NOW + CONSENT_MS,
+      });
+
+      expect(late).toMatchObject({ kind: "expired", resolution: { requesterId: aliceId } });
+      expect(room.pendingHintRequest).toBeNull();
     });
   });
 

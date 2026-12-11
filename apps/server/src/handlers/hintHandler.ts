@@ -1,22 +1,21 @@
 import crypto from "node:crypto";
-import type { EventRejectedPayload } from "@codeshare/shared";
-import { SocketEvents, TIMEOUTS } from "@codeshare/shared";
+import type { EventRejectedPayload, HintResponsePayload } from "@codeshare/shared";
+import { hintResponseSchema, SocketEvents, TIMEOUTS } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server, Socket } from "socket.io";
 import { handlerLogContext } from "../lib/handlerContext.js";
+import { validatePayloadOrReject } from "../lib/validation.js";
 import {
   approveHintRequest,
   cancelHintRequestOnDisconnect,
   denyHintRequest,
-  type ExpireHintRequestResult,
-  expireHintRequest,
   type HintRequestBlockReason,
-  type HintResponseRefusal,
   type OpenHintRequestResult,
   openHintRequest,
-  type ResolvedHintRequest,
+  type UnresolvedHintResponse,
 } from "../models/hintRequests.js";
-import { clearConsentTimer, setConsentTimer } from "./hintConsentTimers.js";
+import { announceDenied, scheduleConsentTimeout } from "./hintConsentExpiry.js";
+import { clearConsentTimer } from "./hintConsentTimers.js";
 import {
   HINT_FAILED_MESSAGE,
   type HintContext,
@@ -27,11 +26,7 @@ import {
 } from "./hintContext.js";
 import { deliverHint } from "./hintDelivery.js";
 
-export type { HintHandlerDeps } from "./hintContext.js";
-
 const DEFAULT_HINT_COOLDOWN_MS = 5_000;
-// Wait before a consent timeout that the store rejected is tried again.
-const CONSENT_RETRY_MS = 5_000;
 
 const REQUEST_REJECTION_MESSAGES: Record<HintRequestBlockReason, string> = {
   not_in_room: "Join the room to request hints.",
@@ -42,6 +37,8 @@ const REQUEST_REJECTION_MESSAGES: Record<HintRequestBlockReason, string> = {
   hint_request_pending: "A hint request is already pending.",
   hint_streaming_in_progress: "A hint is currently being delivered.",
 };
+
+type HintResponseEvent = typeof SocketEvents.HINT_APPROVE | typeof SocketEvents.HINT_DENY;
 
 interface ConsentSettings {
   cooldownMs: number;
@@ -60,6 +57,10 @@ async function handleHintRequest(ctx: HintContext, settings: ConsentSettings): P
   if (!opened) {
     rejectRoomGone(ctx, "socket");
     return;
+  }
+  // Before the new request's events, so they don't clear the new prompt.
+  if (opened.expired) {
+    announceDenied(ctx, { resolution: opened.expired, reason: "consent_timeout" });
   }
 
   switch (opened.kind) {
@@ -105,66 +106,39 @@ function announcePendingRequest(
   scheduleConsentTimeout(ctx, { requestId: opened.requestId, delayMs: options.consentMs });
 }
 
-function scheduleConsentTimeout(
+function parseResponse(
   ctx: HintContext,
-  options: { requestId: string; delayMs: number },
-): void {
-  setConsentTimer({
+  options: { event: HintResponseEvent; payload: unknown },
+): HintResponsePayload | null {
+  return validatePayloadOrReject(ctx.socket, ctx.logger, hintResponseSchema, options.payload, {
     roomCode: ctx.roomCode,
-    requestId: options.requestId,
-    delayMs: options.delayMs,
-    onFire: () => void expirePendingRequest(ctx, options.requestId),
+    eventType: options.event === SocketEvents.HINT_APPROVE ? "hint_approve" : "hint_deny",
+    onReject: (reason) => {
+      ctx.socket.emit(SocketEvents.EVENT_REJECTED, {
+        event: options.event,
+        reason,
+      } satisfies EventRejectedPayload);
+    },
   });
 }
 
-async function expirePendingRequest(ctx: HintContext, requestId: string): Promise<void> {
-  const now = Date.now();
-  let expired: ExpireHintRequestResult | undefined;
-  try {
-    expired = await ctx.deps.store.update(ctx.roomCode, (room) =>
-      expireHintRequest(room, { requestId, now }),
-    );
-  } catch (err) {
-    ctx.logger.error({
-      event: "hint_consent_timeout_failed",
-      err,
+/** Answers an approve or deny that resolved nothing, or only resolved a timeout. */
+function answerUnresolved(
+  ctx: HintContext,
+  options: { event: HintResponseEvent; result: UnresolvedHintResponse },
+): void {
+  const { result } = options;
+  if (result.kind === "mismatch") {
+    ctx.logger.info({
+      event: "hint_response_mismatch",
       ...handlerLogContext(ctx.roomCode, ctx.socket),
-      retry_in_ms: CONSENT_RETRY_MS,
     });
-    scheduleConsentTimeout(ctx, { requestId, delayMs: CONSENT_RETRY_MS });
+    ctx.socket.emit(SocketEvents.ROOM_SYNC, result.sync);
     return;
   }
-
-  if (!expired || expired.kind === "stale") return;
-  if (expired.kind === "not_due") {
-    scheduleConsentTimeout(ctx, { requestId, delayMs: expired.remainingMs });
-    return;
+  if (result.kind === "expired") {
+    announceDenied(ctx, { resolution: result.resolution, reason: "consent_timeout" });
   }
-  announceDenied(ctx, { resolution: expired.resolution, reason: "consent_timeout" });
-}
-
-function announceDenied(
-  ctx: HintContext,
-  options: { resolution: ResolvedHintRequest; reason: "peer_denied" | "consent_timeout" },
-): void {
-  const { resolution } = options;
-  clearConsentTimer(resolution.requestId);
-  ctx.io.to(ctx.roomCode).emit(SocketEvents.ROOM_SYNC, resolution.sync);
-  ctx.logger.info({
-    event: "hint_request_denied",
-    ...handlerLogContext(ctx.roomCode, ctx.socket),
-    requested_by: resolution.requesterId,
-    reason: options.reason,
-  });
-  if (resolution.requesterSocketId) {
-    ctx.io.to(resolution.requesterSocketId).emit(SocketEvents.HINT_DENIED);
-  }
-}
-
-function refuseResponse(
-  ctx: HintContext,
-  options: { event: string; refusal: HintResponseRefusal | { kind: "expired" } },
-): void {
   const reasons = {
     none: "No hint request is pending.",
     not_allowed: "Only the other participant can respond to a hint request.",
@@ -172,26 +146,24 @@ function refuseResponse(
   };
   ctx.socket.emit(SocketEvents.EVENT_REJECTED, {
     event: options.event,
-    reason: reasons[options.refusal.kind],
+    reason: reasons[result.kind],
   } satisfies EventRejectedPayload);
 }
 
-async function handleHintApprove(ctx: HintContext): Promise<void> {
+async function handleHintApprove(ctx: HintContext, payload: unknown): Promise<void> {
+  const event = SocketEvents.HINT_APPROVE;
+  const response = parseResponse(ctx, { event, payload });
+  if (!response) return;
   const now = Date.now();
   const approved = await ctx.deps.store.update(ctx.roomCode, (room) =>
-    approveHintRequest(room, { socketId: ctx.socket.id, now }),
+    approveHintRequest(room, { socketId: ctx.socket.id, requestId: response.requestId, now }),
   );
   if (!approved) {
     rejectRoomGone(ctx, "socket");
     return;
   }
-  if (approved.kind === "none" || approved.kind === "not_allowed") {
-    refuseResponse(ctx, { event: SocketEvents.HINT_APPROVE, refusal: approved });
-    return;
-  }
-  if (approved.kind === "expired") {
-    announceDenied(ctx, { resolution: approved.resolution, reason: "consent_timeout" });
-    refuseResponse(ctx, { event: SocketEvents.HINT_APPROVE, refusal: approved });
+  if (approved.kind !== "approved") {
+    answerUnresolved(ctx, { event, result: approved });
     return;
   }
 
@@ -212,16 +184,20 @@ async function handleHintApprove(ctx: HintContext): Promise<void> {
   await deliverHint(ctx, { target: approved.target, scope: "room" });
 }
 
-async function handleHintDeny(ctx: HintContext): Promise<void> {
+async function handleHintDeny(ctx: HintContext, payload: unknown): Promise<void> {
+  const event = SocketEvents.HINT_DENY;
+  const response = parseResponse(ctx, { event, payload });
+  if (!response) return;
+  const now = Date.now();
   const denied = await ctx.deps.store.update(ctx.roomCode, (room) =>
-    denyHintRequest(room, { socketId: ctx.socket.id }),
+    denyHintRequest(room, { socketId: ctx.socket.id, requestId: response.requestId, now }),
   );
   if (!denied) {
     rejectRoomGone(ctx, "socket");
     return;
   }
   if (denied.kind !== "denied") {
-    refuseResponse(ctx, { event: SocketEvents.HINT_DENY, refusal: denied });
+    answerUnresolved(ctx, { event, result: denied });
     return;
   }
   announceDenied(ctx, { resolution: denied.resolution, reason: "peer_denied" });
@@ -249,12 +225,9 @@ async function handleParticipantDisconnect(ctx: HintContext): Promise<void> {
   }
 }
 
-async function runHintEvent(
-  ctx: HintContext,
-  handle: (ctx: HintContext) => Promise<void>,
-): Promise<void> {
+async function runHintEvent(ctx: HintContext, run: () => Promise<void>): Promise<void> {
   try {
-    await handle(ctx);
+    await run();
   } catch (err) {
     ctx.logger.error({
       event: "hint_event_failed",
@@ -279,10 +252,10 @@ export function registerHintHandler(
     const roomCode: unknown = socket.data.roomCode;
     return typeof roomCode === "string" ? { io, socket, logger, deps, roomCode } : null;
   };
-  const on = (event: string, handle: (ctx: HintContext) => Promise<void>) => {
-    socket.on(event, () => {
+  const on = (event: string, handle: (ctx: HintContext, payload: unknown) => Promise<void>) => {
+    socket.on(event, (payload: unknown) => {
       const ctx = contextFor();
-      if (ctx) void runHintEvent(ctx, handle);
+      if (ctx) void runHintEvent(ctx, () => handle(ctx, payload));
     });
   };
 

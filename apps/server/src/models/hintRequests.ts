@@ -27,7 +27,7 @@ export interface OpenHintRequestOptions {
   consentMs: number;
 }
 
-export type OpenHintRequestResult =
+type HintRequestDecision =
   | {
       kind: "rejected";
       reason: HintRequestBlockReason;
@@ -46,6 +46,9 @@ export type OpenHintRequestResult =
       sync: RoomState;
     };
 
+// `expired` is a past-due request this call resolved, for when its timer was lost.
+export type OpenHintRequestResult = HintRequestDecision & { expired?: ResolvedHintRequest };
+
 /** A pending request that a mutator resolved, with what the handler needs to tell clients. */
 export interface ResolvedHintRequest {
   requestId: string;
@@ -54,15 +57,27 @@ export interface ResolvedHintRequest {
   sync: RoomState;
 }
 
+export interface HintResponseOptions {
+  socketId: string;
+  requestId: string;
+  now: number;
+}
+
 export type HintResponseRefusal = { kind: "none" } | { kind: "not_allowed" };
 
-export type ApproveHintRequestResult =
+/** An answer that approves or denies nothing. */
+export type UnresolvedHintResponse =
   | HintResponseRefusal
-  | { kind: "approved"; resolution: ResolvedHintRequest; target: HintTarget | null }
+  // The answer was for another request. `sync` is the current state for the caller.
+  | { kind: "mismatch"; sync: RoomState }
   | { kind: "expired"; resolution: ResolvedHintRequest };
 
+export type ApproveHintRequestResult =
+  | UnresolvedHintResponse
+  | { kind: "approved"; resolution: ResolvedHintRequest; target: HintTarget | null };
+
 export type DenyHintRequestResult =
-  | HintResponseRefusal
+  | UnresolvedHintResponse
   | { kind: "denied"; resolution: ResolvedHintRequest };
 
 export type ExpireHintRequestResult =
@@ -75,6 +90,12 @@ export function openHintRequest(
   room: Room,
   options: OpenHintRequestOptions,
 ): OpenHintRequestResult {
+  const expired = resolvePastDue(room, options.now);
+  const decision = decideHintRequest(room, options);
+  return expired ? { ...decision, expired } : decision;
+}
+
+function decideHintRequest(room: Room, options: OpenHintRequestOptions): HintRequestDecision {
   const requester = room.findBySocketId(options.socketId);
   if (!requester) return rejectRequest(room, "not_in_room");
 
@@ -88,10 +109,7 @@ export function openHintRequest(
   const problemId = room.problemId;
   if (!problemId) return rejectRequest(room, "problem_not_selected");
   const reason = requestBlockReason(room);
-  if (reason) {
-    const notice = reason === "hint_request_pending" ? currentPendingNotice(room) : null;
-    return rejectRequest(room, reason, notice);
-  }
+  if (reason) return rejectRequest(room, reason);
 
   const approver = room.users.find(
     (user) => user.connected && user.socketId !== null && user.id !== requester.id,
@@ -111,7 +129,7 @@ export function openHintRequest(
     requestId: options.requestId,
     requesterId: requester.id,
     approverSocketId: approver.socketId,
-    notice: pendingNotice(room, requester),
+    notice: pendingNotice(room, { requestId: options.requestId, requester }),
     sync: room.toSyncPayload(),
   };
 }
@@ -119,25 +137,21 @@ export function openHintRequest(
 /** Resolves the pending request as approved, or as timed out once it is past its expiry. */
 export function approveHintRequest(
   room: Room,
-  options: { socketId: string; now: number },
+  options: HintResponseOptions,
 ): ApproveHintRequestResult {
-  const responder = checkResponder(room, options.socketId);
-  if (responder.kind !== "ok") return responder;
-
-  const { pending } = responder;
-  if (options.now >= Date.parse(pending.expiresAt)) {
-    return { kind: "expired", resolution: resolvePending(room, pending) };
-  }
+  const checked = checkResponse(room, options);
+  if (checked.kind !== "ok") return checked;
 
   const target = room.problemId ? { problemId: room.problemId, hintIndex: room.hintsUsed } : null;
-  return { kind: "approved", resolution: resolvePending(room, pending), target };
+  return { kind: "approved", resolution: resolvePending(room, checked.pending), target };
 }
 
-export function denyHintRequest(room: Room, options: { socketId: string }): DenyHintRequestResult {
-  const responder = checkResponder(room, options.socketId);
-  if (responder.kind !== "ok") return responder;
+/** Resolves the pending request as denied, or as timed out once it is past its expiry. */
+export function denyHintRequest(room: Room, options: HintResponseOptions): DenyHintRequestResult {
+  const checked = checkResponse(room, options);
+  if (checked.kind !== "ok") return checked;
 
-  return { kind: "denied", resolution: resolvePending(room, responder.pending) };
+  return { kind: "denied", resolution: resolvePending(room, checked.pending) };
 }
 
 /** Clears the request only when it is still the pending one and past its expiry. */
@@ -181,17 +195,13 @@ function requestBlockReason(room: Room): HintRequestBlockReason | null {
   return null;
 }
 
-function rejectRequest(
-  room: Room,
-  reason: HintRequestBlockReason,
-  pendingNotice: HintPendingPayload | null = null,
-): OpenHintRequestResult {
+function rejectRequest(room: Room, reason: HintRequestBlockReason): HintRequestDecision {
   return {
     kind: "rejected",
     reason,
     hintsUsed: room.hintsUsed,
     hintLimit: room.hintLimit,
-    pendingNotice,
+    pendingNotice: reason === "not_in_room" ? null : currentPendingNotice(room),
   };
 }
 
@@ -201,35 +211,53 @@ function recordRequestTime(room: Room, userId: string, now: number): void {
   room.lastHintRequestAt = { ...Object.fromEntries(kept), [userId]: now };
 }
 
+function isPastDue(pending: PendingHintRequestState, now: number): boolean {
+  return now >= Date.parse(pending.expiresAt);
+}
+
+function resolvePastDue(room: Room, now: number): ResolvedHintRequest | null {
+  const pending = room.pendingHintRequest;
+  if (!pending || !isPastDue(pending, now)) return null;
+  return resolvePending(room, pending);
+}
+
 function currentPendingNotice(room: Room): HintPendingPayload | null {
   const pending = room.pendingHintRequest;
   if (!pending) return null;
 
   const requester = room.users.find((user) => user.id === pending.requestedBy);
-  return requester ? pendingNotice(room, requester) : null;
+  return requester ? pendingNotice(room, { requestId: pending.requestId, requester }) : null;
 }
 
 function pendingNotice(
   room: Room,
-  requester: { id: string; displayName: string },
+  options: { requestId: string; requester: { id: string; displayName: string } },
 ): HintPendingPayload {
   return {
-    requestedBy: requester.id,
-    displayName: requester.displayName,
+    requestId: options.requestId,
+    requestedBy: options.requester.id,
+    displayName: options.requester.displayName,
     hintsUsed: room.hintsUsed,
     hintLimit: room.hintLimit,
   };
 }
 
-function checkResponder(
+/** Checks the responder, then the expiry, then that the answer is for the pending request. */
+function checkResponse(
   room: Room,
-  socketId: string,
-): { kind: "ok"; pending: PendingHintRequestState } | HintResponseRefusal {
+  options: HintResponseOptions,
+): UnresolvedHintResponse | { kind: "ok"; pending: PendingHintRequestState } {
   const pending = room.pendingHintRequest;
   if (!pending) return { kind: "none" };
 
-  const responder = room.findBySocketId(socketId);
+  const responder = room.findBySocketId(options.socketId);
   if (!responder || responder.id === pending.requestedBy) return { kind: "not_allowed" };
+  if (isPastDue(pending, options.now)) {
+    return { kind: "expired", resolution: resolvePending(room, pending) };
+  }
+  if (pending.requestId !== options.requestId) {
+    return { kind: "mismatch", sync: room.toSyncPayload() };
+  }
   return { kind: "ok", pending };
 }
 

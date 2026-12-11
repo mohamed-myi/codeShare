@@ -233,6 +233,25 @@ describe("Room lock flags", () => {
       vi.advanceTimersByTime(1);
       expect(defaults.isHintStreamActive()).toBe(false);
     });
+
+    it("sends whether a stream is active in the sync payload, false once it is stale", () => {
+      expect(room.toSyncPayload().hintStreamActive).toBe(false);
+
+      claimHintStream(room);
+      vi.advanceTimersByTime(HINT_STREAM_STALE_MS);
+      expect(room.toSyncPayload().hintStreamActive).toBe(true);
+
+      vi.advanceTimersByTime(1);
+      expect(room.hintStreaming).toBe(true);
+      expect(room.toSyncPayload().hintStreamActive).toBe(false);
+    });
+
+    it("sends false in the sync payload once the stream finishes", () => {
+      const claim = claimHintStream(room);
+      room.finishHintStream(claim);
+
+      expect(room.toSyncPayload().hintStreamActive).toBe(false);
+    });
   });
 
   describe("hint stream claims", () => {

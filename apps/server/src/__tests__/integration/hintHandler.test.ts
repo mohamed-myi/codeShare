@@ -1322,14 +1322,14 @@ describe("Hint handler - two-user mutual consent flow", () => {
     // Alice requests -> Bob receives HINT_PENDING
     const pendingP = waitForEvent<HintPendingPayload>(clientB, SocketEvents.HINT_PENDING);
     clientA.emit(SocketEvents.HINT_REQUEST);
-    await pendingP;
+    const { requestId } = await pendingP;
 
     // Both users listen for HINT_DONE
     const donePA = waitForEvent<HintDonePayload>(clientA, SocketEvents.HINT_DONE);
     const donePB = waitForEvent<HintDonePayload>(clientB, SocketEvents.HINT_DONE);
 
     // Bob approves
-    clientB.emit(SocketEvents.HINT_APPROVE);
+    clientB.emit(SocketEvents.HINT_APPROVE, { requestId });
 
     const [resultA, resultB] = await Promise.all([donePA, donePB]);
 
@@ -1348,7 +1348,7 @@ describe("Hint handler - two-user mutual consent flow", () => {
     // Alice requests -> Bob receives HINT_PENDING
     const pendingP = waitForEvent<HintPendingPayload>(clientB, SocketEvents.HINT_PENDING);
     clientA.emit(SocketEvents.HINT_REQUEST);
-    await pendingP;
+    const { requestId } = await pendingP;
 
     // Alice listens for HINT_DENIED
     const deniedP = waitForEvent(clientA, SocketEvents.HINT_DENIED);
@@ -1360,7 +1360,7 @@ describe("Hint handler - two-user mutual consent flow", () => {
     });
 
     // Bob denies
-    clientB.emit(SocketEvents.HINT_DENY);
+    clientB.emit(SocketEvents.HINT_DENY, { requestId });
 
     await deniedP;
 
@@ -1377,13 +1377,13 @@ describe("Hint handler - two-user mutual consent flow", () => {
 
     const pendingP = waitForEvent<HintPendingPayload>(clientB, SocketEvents.HINT_PENDING);
     clientA.emit(SocketEvents.HINT_REQUEST);
-    await pendingP;
+    const { requestId } = await pendingP;
 
     const responderSync = waitForEvent<{ pendingHintRequest: null }>(
       clientB,
       SocketEvents.ROOM_SYNC,
     );
-    clientB.emit(SocketEvents.HINT_DENY);
+    clientB.emit(SocketEvents.HINT_DENY, { requestId });
 
     const syncPayload = await responderSync;
     expect(syncPayload.pendingHintRequest).toBeNull();

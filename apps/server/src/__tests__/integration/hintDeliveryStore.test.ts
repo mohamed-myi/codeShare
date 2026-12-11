@@ -67,8 +67,8 @@ async function approvedRequest(room: HintRoom): Promise<void> {
   const [alice, bob] = room.clients;
   const pending = waitForEvent<HintPendingPayload>(bob, SocketEvents.HINT_PENDING);
   alice.emit(SocketEvents.HINT_REQUEST);
-  await pending;
-  bob.emit(SocketEvents.HINT_APPROVE);
+  const { requestId } = await pending;
+  bob.emit(SocketEvents.HINT_APPROVE, { requestId });
 }
 
 async function bothAnswered(uis: HintUi[]): Promise<void> {

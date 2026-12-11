@@ -1,6 +1,7 @@
 import type {
   EventRejectedPayload,
   HintDonePayload,
+  HintPendingPayload,
   Problem,
   RoomState,
   UserJoinedPayload,
@@ -66,12 +67,14 @@ export function withLatency(store: RoomStore, delayMs: number): RoomStore {
 /** A store whose next `update` calls reject, like an outage of a shared store. */
 export function withFailingUpdates(store: RoomStore) {
   let failuresLeft = 0;
+  let rejected = 0;
   const failing: RoomStore = {
     create: (mode) => store.create(mode),
     get: (code) => store.get(code),
     update: (code, mutate) => {
       if (failuresLeft > 0) {
         failuresLeft -= 1;
+        rejected += 1;
         return Promise.reject(new Error("room store unavailable"));
       }
       return store.update(code, mutate);
@@ -84,12 +87,15 @@ export function withFailingUpdates(store: RoomStore) {
     failNextUpdates: (count: number) => {
       failuresLeft = count;
     },
+    rejectedUpdates: () => rejected,
   };
 }
 
 export interface HintUi {
   pending: boolean;
   streaming: boolean;
+  // The id an approve or deny from this client would send.
+  requestId: string | null;
   done: HintDonePayload[];
   errors: string[];
   denied: number;
@@ -101,6 +107,7 @@ export function trackHintUi(client: ClientSocket): HintUi {
   const ui: HintUi = {
     pending: false,
     streaming: false,
+    requestId: null,
     done: [],
     errors: [],
     denied: 0,
@@ -112,9 +119,12 @@ export function trackHintUi(client: ClientSocket): HintUi {
   };
   client.on(SocketEvents.ROOM_SYNC, (state: RoomState) => {
     ui.pending = state.pendingHintRequest !== null;
+    ui.requestId = state.pendingHintRequest?.requestId ?? null;
+    ui.streaming = state.hintStreamActive;
   });
-  client.on(SocketEvents.HINT_PENDING, () => {
+  client.on(SocketEvents.HINT_PENDING, (payload: HintPendingPayload) => {
     ui.pending = true;
+    ui.requestId = payload.requestId;
   });
   client.on(SocketEvents.HINT_CHUNK, () => {
     ui.streaming = true;
@@ -139,6 +149,16 @@ export function trackHintUi(client: ClientSocket): HintUi {
 
 export function isLocked(ui: HintUi): boolean {
   return ui.pending || ui.streaming;
+}
+
+/** `requester` asks and waits until `approver` sees the prompt. Returns the request id. */
+export async function requestHint(
+  requester: ClientSocket,
+  approver: ClientSocket,
+): Promise<string> {
+  const pending = waitForEvent<HintPendingPayload>(approver, SocketEvents.HINT_PENDING);
+  requester.emit(SocketEvents.HINT_REQUEST);
+  return (await pending).requestId;
 }
 
 export interface HintRoomOptions {

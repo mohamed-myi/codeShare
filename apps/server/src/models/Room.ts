@@ -41,9 +41,8 @@ export interface HintStreamStartOptions {
   claim: string;
 }
 
-/** Server copy of a pending request. requestId and expiresAt stay off the sync payload. */
+/** Server copy of a pending request. expiresAt stays off the sync payload. */
 export interface PendingHintRequestState extends PendingHintRequest {
-  requestId: string;
   expiresAt: string;
 }
 
@@ -368,7 +367,9 @@ export class Room {
       pendingHintRequest: this.pendingHintRequest && {
         requestedBy: this.pendingHintRequest.requestedBy,
         requestedAt: this.pendingHintRequest.requestedAt,
+        requestId: this.pendingHintRequest.requestId,
       },
+      hintStreamActive: this.isHintStreamActive(),
       customTestCases: this.customTestCases,
       submissionsUsed: this.submissionsUsed,
       submissionLimit: this.submissionLimit,

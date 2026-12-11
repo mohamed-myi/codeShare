@@ -1,4 +1,4 @@
-import type { Hint, HintPendingPayload } from "@codeshare/shared";
+import type { Hint } from "@codeshare/shared";
 import { SocketEvents, TIMEOUTS } from "@codeshare/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLogger } from "../../lib/logger.js";
@@ -13,6 +13,7 @@ import {
   type HintRoomOptions,
   hintTestProblem,
   isLocked,
+  requestHint,
   setupHintRoom,
   trackHintUi,
   withFailingUpdates,
@@ -58,12 +59,10 @@ async function openRoom(options: Omit<HintRoomOptions, "logger">): Promise<HintR
   return active;
 }
 
-/** Alice asks and waits until Bob sees the prompt. */
-async function requestAsAlice(room: HintRoom): Promise<void> {
+/** Alice asks and waits until Bob sees the prompt. Returns the request id. */
+function requestAsAlice(room: HintRoom): Promise<string> {
   const [alice, bob] = room.clients;
-  const pending = waitForEvent<HintPendingPayload>(bob, SocketEvents.HINT_PENDING);
-  alice.emit(SocketEvents.HINT_REQUEST);
-  await pending;
+  return requestHint(alice, bob);
 }
 
 describe.each(HINT_STORE_VARIANTS)("hint consent races ($name)", ({ makeStore }) => {
@@ -75,10 +74,10 @@ describe.each(HINT_STORE_VARIANTS)("hint consent races ($name)", ({ makeStore })
       deps: { findStoredHint },
     });
     const [aliceUi, bobUi] = room.uis;
-    await requestAsAlice(room);
+    const requestId = await requestAsAlice(room);
 
-    room.clients[1].emit(SocketEvents.HINT_APPROVE);
-    room.clients[1].emit(SocketEvents.HINT_APPROVE);
+    room.clients[1].emit(SocketEvents.HINT_APPROVE, { requestId });
+    room.clients[1].emit(SocketEvents.HINT_APPROVE, { requestId });
     await vi.waitFor(() => expect(bobUi.rejected).toHaveLength(1));
     await vi.waitFor(() => expect(aliceUi.done.length + bobUi.done.length).toBe(2));
     await settle();
@@ -103,9 +102,9 @@ describe.each(HINT_STORE_VARIANTS)("hint consent races ($name)", ({ makeStore })
       deps: { findStoredHint },
     });
     const [aliceUi, bobUi] = room.uis;
-    await requestAsAlice(room);
+    const requestId = await requestAsAlice(room);
 
-    for (const event of events) room.clients[1].emit(event);
+    for (const event of events) room.clients[1].emit(event, { requestId });
     await vi.waitFor(() => expect(bobUi.rejected).toHaveLength(1));
     await vi.waitFor(() => expect(aliceUi.done.length + aliceUi.denied).toBe(1));
     await settle();
@@ -164,13 +163,11 @@ describe.each(HINT_STORE_VARIANTS)("hint consent races ($name)", ({ makeStore })
     const [alice, bob] = room.clients;
     const [aliceUi, bobUi] = room.uis;
 
-    await requestAsAlice(room);
-    bob.emit(SocketEvents.HINT_APPROVE);
+    const aliceRequestId = await requestAsAlice(room);
+    bob.emit(SocketEvents.HINT_APPROVE, { requestId: aliceRequestId });
     await vi.waitFor(() => expect(lookups.waiting()).toBe(1));
-    const alicePrompt = waitForEvent(alice, SocketEvents.HINT_PENDING);
-    bob.emit(SocketEvents.HINT_REQUEST);
-    await alicePrompt;
-    alice.emit(SocketEvents.HINT_APPROVE);
+    const bobRequestId = await requestHint(bob, alice);
+    alice.emit(SocketEvents.HINT_APPROVE, { requestId: bobRequestId });
     await vi.waitFor(() => expect(lookups.waiting()).toBe(2));
     lookups.releaseNext(first === "stored" ? storedHint("Stored hint") : null);
     lookups.releaseNext(second === "stored" ? storedHint("Stored hint") : null);
@@ -240,10 +237,10 @@ describe.each(HINT_STORE_VARIANTS)("hint consent timeouts ($name)", ({ makeStore
       deps: { findStoredHint },
     });
     const [aliceUi, bobUi] = room.uis;
-    await requestAsAlice(room);
+    const requestId = await requestAsAlice(room);
 
     vi.setSystemTime(Date.now() + TIMEOUTS.HINT_CONSENT_MS);
-    room.clients[1].emit(SocketEvents.HINT_APPROVE);
+    room.clients[1].emit(SocketEvents.HINT_APPROVE, { requestId });
     await vi.waitFor(() => expect(aliceUi.denied).toBe(1));
     await vi.advanceTimersByTimeAsync(TIMEOUTS.HINT_CONSENT_MS);
     await vi.waitFor(() => expect(bobUi.rejected).toHaveLength(1));
@@ -262,14 +259,12 @@ describe.each(HINT_STORE_VARIANTS)("hint consent timeouts ($name)", ({ makeStore
     const room = await openRoom({ store: makeStore(), userNames: ["Alice", "Bob"] });
     const [alice, bob] = room.clients;
     const [aliceUi, bobUi] = room.uis;
-    await requestAsAlice(room);
+    const requestId = await requestAsAlice(room);
 
     await vi.advanceTimersByTimeAsync(10_000);
-    bob.emit(SocketEvents.HINT_DENY);
+    bob.emit(SocketEvents.HINT_DENY, { requestId });
     await vi.waitFor(() => expect(aliceUi.denied).toBe(1));
-    const alicePrompt = waitForEvent(alice, SocketEvents.HINT_PENDING);
-    bob.emit(SocketEvents.HINT_REQUEST);
-    await alicePrompt;
+    await requestHint(bob, alice);
 
     await vi.advanceTimersByTimeAsync(TIMEOUTS.HINT_CONSENT_MS - 5_000);
     expect(bobUi.denied).toBe(0);
@@ -327,10 +322,10 @@ describe("hint consent timers and store failures", () => {
     const failing = withFailingUpdates(wrapStoreForPurity(new MemoryRoomStore()));
     const room = await openRoom({ store: failing.store, userNames: ["Alice", "Bob"] });
     const [aliceUi, bobUi] = room.uis;
-    await requestAsAlice(room);
+    const requestId = await requestAsAlice(room);
 
     failing.failNextUpdates(1);
-    room.clients[1].emit(SocketEvents.HINT_APPROVE);
+    room.clients[1].emit(SocketEvents.HINT_APPROVE, { requestId });
     await vi.waitFor(() => expect(bobUi.errors).toHaveLength(1));
     await vi.advanceTimersByTimeAsync(TIMEOUTS.HINT_CONSENT_MS);
     await vi.waitFor(() => expect(aliceUi.denied).toBe(1));
