@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createRoomStateOrder, LOAD_FIELDS, stateVersionOf } from "../providers/roomStateOrder.ts";
 import { SYNC_FIELDS } from "../reducers/roomSyncFields.ts";
-import { syncAt } from "./utils/roomOrderFixtures.ts";
+import { problemLoadedAt, syncAt } from "./utils/roomOrderFixtures.ts";
 
 const CASE_A = { input: { n: 1 }, expectedOutput: 1 };
 const CASE_B = { input: { n: 2 }, expectedOutput: 2 };
@@ -51,9 +51,9 @@ describe("room state order", () => {
     const order = createRoomStateOrder();
     order.acceptSync(syncAt(5));
 
-    expect(order.acceptLoad({ stateVersion: 5 }).skipped).toEqual(LOAD_FIELDS);
+    expect(order.acceptLoad(problemLoadedAt(5, "p1")).skipped).toEqual(LOAD_FIELDS);
     order.recordChange({ stateVersion: 7 }, ["pendingHintRequest"]);
-    expect(order.acceptLoad({ stateVersion: 6 }).skipped).toEqual(["pendingHintRequest"]);
+    expect(order.acceptLoad(problemLoadedAt(6, "p1")).skipped).toEqual(["pendingHintRequest"]);
     expect(order.acceptSync(syncAt(5)).skipped).toEqual(LOAD_FIELDS);
   });
 
@@ -93,7 +93,7 @@ describe("room state order", () => {
       const order = createRoomStateOrder();
       order.recordTestCaseAdded({ testCase: CASE_B, stateVersion: 11 });
 
-      expect(order.acceptLoad({ stateVersion: 10 }).customTestCases).toEqual([CASE_B]);
+      expect(order.acceptLoad(problemLoadedAt(10, "p1")).customTestCases).toEqual([CASE_B]);
       expect(order.recordTestCaseAdded({ testCase: CASE_A, stateVersion: 9 })).toBe(true);
     });
   });

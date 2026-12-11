@@ -52,6 +52,21 @@ describe("room socket bindings: run event order", () => {
     expect(lockExpiries()).toBe(1);
   });
 
+  it("shows an older result after a newer state for the same problem", () => {
+    const { handlers, state, lockExpiries } = setupOrderedRoom();
+    handlers.onRoomSync(syncAt(7, { problemId: "p1" }));
+    handlers.onRoomSync(
+      syncAt(9, { problemId: "p1", executionInProgress: true, executionStaleInMs: 5_000 }),
+    );
+
+    handlers.onExecutionResult(resultAt(8));
+
+    expect(state().executionResult).toMatchObject({ passed: 1, total: 1 });
+    expect(state().executionInProgress).toBe(true);
+    vi.advanceTimersByTime(5_000);
+    expect(lockExpiries()).toBe(1);
+  });
+
   it("drops an older result for the problem a newer switch replaced", () => {
     const { handlers, state } = setupOrderedRoom();
     handlers.onRoomSync(syncAt(7, { problemId: "p1" }));

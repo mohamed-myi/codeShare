@@ -312,7 +312,7 @@ export function createRoomSocketHandlers({
     },
     onExecutionResult: (payload) => {
       // An older result is still shown, unless it's for a problem a switch replaced.
-      if (order.isStale(payload, ["problemId"])) return;
+      if (order.isBeforeProblemChange(payload)) return;
       const isStale = order.recordChange(payload, RUN_FIELDS);
       if (!isStale) lockTimer.clear();
       // The result is kept for display, so it doesn't keep the version.
