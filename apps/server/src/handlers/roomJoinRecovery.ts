@@ -1,11 +1,16 @@
 import { handlerLogContext } from "../lib/handlerContext.js";
 import {
   type DroppedJoin,
+  type DropRelease,
   type JoinOutcome,
   type JoinView,
   releaseDroppedJoin,
 } from "../models/roomLifecycle.js";
-import { cancelGraceTimer, scheduleGraceExpiry } from "./roomDisconnectHandler.js";
+import {
+  cancelGraceTimer,
+  scheduleGraceExpiry,
+  scheduleReleaseRetry,
+} from "./roomDisconnectHandler.js";
 import type { RoomHandlerContext } from "./roomHandlerCore.js";
 
 // Recovery from sockets that closed without a clean release.
@@ -16,6 +21,12 @@ export interface SeatedJoin {
   outcome: Extract<JoinOutcome, JoinView>;
   // The reconnect token the client sent, if it was well formed.
   presentedToken: string | null;
+}
+
+interface JoinUndo {
+  roomCode: string;
+  drop: DroppedJoin;
+  attempt: number;
 }
 
 /** Ids of the sockets in the room, or null when the adapter fails or is too slow. */
@@ -65,25 +76,58 @@ export async function undoDroppedJoin(
     // The socket was seated before this join, so its own disconnect releases it.
     return;
   }
-  const fields = { ...handlerLogContext(roomCode, context.socket), user_id: drop.userId };
+  await runUndo(context, { roomCode, drop, attempt: 0 });
+}
+
+async function runUndo(context: RoomHandlerContext, undo: JoinUndo): Promise<void> {
+  const { roomCode, drop } = undo;
+  const fields = {
+    ...handlerLogContext(roomCode, context.socket),
+    user_id: drop.userId,
+    join_kind: drop.kind,
+    attempt: undo.attempt + 1,
+  };
+  let result: DropRelease | undefined;
   try {
-    const result = await context.store.update(roomCode, (room) => releaseDroppedJoin(room, drop));
-    if (result?.kind === "removed") {
-      cancelGraceTimer(roomCode, drop.userId);
-    }
-    if (result?.kind === "released") {
-      scheduleGraceExpiry(context, { roomCode, userId: drop.userId });
-    }
-    context.logger.info(
-      { event: "room_join_dropped", ...fields, join_kind: drop.kind, result: result?.kind },
-      "Undid a join whose socket closed mid-join",
-    );
+    result = await context.store.update(roomCode, (room) => releaseDroppedJoin(room, drop));
   } catch (err) {
-    context.logger.error(
-      { event: "room_join_drop_failed", err, ...fields, join_kind: drop.kind },
-      "Failed to undo a join whose socket closed mid-join",
-    );
+    retryUndo(context, undo, { err, ...fields });
+    return;
   }
+  if (result?.kind === "removed") {
+    cancelGraceTimer(roomCode, drop.userId);
+  }
+  if (result?.kind === "released") {
+    scheduleGraceExpiry(context, { roomCode, userId: drop.userId });
+  }
+  context.logger.info(
+    { event: "room_join_dropped", ...fields, result: result?.kind },
+    "Undid a join whose socket closed mid-join",
+  );
+}
+
+function retryUndo(
+  context: RoomHandlerContext,
+  undo: JoinUndo,
+  fields: Record<string, unknown>,
+): void {
+  const delayMs = scheduleReleaseRetry(
+    { roomCode: undo.roomCode, key: `drop:${context.socket.id}`, attempt: undo.attempt },
+    () => {
+      void runUndo(context, { ...undo, attempt: undo.attempt + 1 });
+    },
+  );
+  if (delayMs === null) {
+    context.logger.error(
+      { event: "room_join_drop_retries_exhausted", ...fields },
+      "Gave up undoing a join whose socket closed mid-join",
+    );
+    return;
+  }
+  context.logger.warn(
+    { event: "room_join_drop_failed", ...fields, retry_in_ms: delayMs },
+    "Failed to undo a join whose socket closed mid-join; retrying",
+  );
 }
 
 function toDroppedJoin({ outcome, presentedToken }: SeatedJoin): DroppedJoin | null {

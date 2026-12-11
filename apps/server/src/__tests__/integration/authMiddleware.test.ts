@@ -2,6 +2,7 @@ import { SocketEvents } from "@codeshare/shared";
 import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLogger } from "../../lib/logger.js";
+import { currentRequestId } from "../../lib/requestContext.js";
 import { createAuthMiddleware } from "../../middleware/authMiddleware.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
 import { roomManager } from "../../models/RoomManager.js";
@@ -42,6 +43,41 @@ describe("Auth middleware", () => {
 
     return { server, room };
   }
+
+  it("keeps each event's request id through its handler's awaits on a real socket", async () => {
+    const room = roomManager.createRoom("collaboration");
+    roomCodes.push(room.roomCode);
+    const server = await createTestServer();
+    cleanup = server.cleanup;
+    const seen: Array<{ before?: string; after?: string }> = [];
+    let resumeFirst = () => {};
+    const firstPaused = new Promise<void>((resolve) => {
+      resumeFirst = resolve;
+    });
+    server.io.on("connection", (socket) => {
+      socket.use(createAuthMiddleware(new MemoryRoomStore())(socket));
+      socket.on(SocketEvents.USER_JOIN, async () => {
+        const entry: { before?: string; after?: string } = { before: currentRequestId() };
+        seen.push(entry);
+        if (seen.length === 1) await firstPaused;
+        else resumeFirst();
+        entry.after = currentRequestId();
+      });
+    });
+    const client = createTestClient(server.port, room.roomCode);
+    clients.push(client);
+    await waitForEvent(client, "connect");
+
+    client.emit(SocketEvents.USER_JOIN, { displayName: "Alice" });
+    client.emit(SocketEvents.USER_JOIN, { displayName: "Alice" });
+
+    await vi.waitFor(() => expect(seen.map((entry) => entry.after)).toHaveLength(2));
+    await vi.waitFor(() => expect(seen[0].after).toBeDefined());
+    expect(seen[0].before).toEqual(expect.any(String));
+    expect(seen[0].after).toBe(seen[0].before);
+    expect(seen[1].after).toBe(seen[1].before);
+    expect(seen[0].before).not.toBe(seen[1].before);
+  });
 
   it("silently drops events from socket not associated with any room user", async () => {
     const { server, room } = await setup();

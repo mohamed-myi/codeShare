@@ -98,6 +98,32 @@ describe("applyJoin", () => {
     expect(room.users.map((user) => user.role)).toEqual(["interviewer", "candidate"]);
   });
 
+  it.each([
+    ["the interviewer's grace period ends", "expired"],
+    ["the interviewer's join drops", "dropped"],
+  ])("gives the interviewer role to the next joiner after %s", (_label, release) => {
+    const room = newRoom("interview");
+    applyJoin(room, request());
+    applyJoin(
+      room,
+      request({ socketId: "socket-2", newUserId: "user-2", newReconnectToken: TOKEN_B }),
+    );
+    if (release === "expired") {
+      markDisconnected(room, { socketId: "socket-1", nowMs: T0 });
+      removeExpiredUser(room, { userId: "user-1", nowMs: T0 + GRACE_MS });
+    } else {
+      releaseDroppedJoin(room, { kind: "joined", userId: "user-1", issuedToken: TOKEN_A });
+    }
+
+    const outcome = applyJoin(
+      room,
+      request({ socketId: "socket-3", newUserId: "user-3", newReconnectToken: TOKEN_C }),
+    );
+
+    expect(outcome).toMatchObject({ kind: "joined", user: { role: "interviewer" } });
+    expect(room.users.map((user) => user.role).sort()).toEqual(["candidate", "interviewer"]);
+  });
+
   it("returns the same user again for a socket that already joined", () => {
     const room = newRoom();
     applyJoin(room, request());
@@ -176,8 +202,9 @@ describe("applyJoin", () => {
     expect(room.users).toHaveLength(1);
   });
 
-  it("never restores a user with the token they replaced", () => {
+  it("restores a disconnected user with the token their last reconnect replaced", () => {
     const room = roomWithDisconnectedAlice();
+    // The client never got TOKEN_B, so it still holds TOKEN_A.
     applyJoin(room, reconnect());
     markDisconnected(room, { socketId: "socket-2", nowMs: T0 + 2_000 });
 
@@ -186,8 +213,35 @@ describe("applyJoin", () => {
       reconnect({ socketId: "socket-3", newUserId: "user-2", newReconnectToken: TOKEN_C }),
     );
 
+    expect(outcome).toMatchObject({ kind: "reconnected", user: { id: "user-1" } });
+    expect(room.users).toHaveLength(1);
+    expect(room.users[0]).toMatchObject({
+      socketId: "socket-3",
+      reconnectToken: TOKEN_C,
+      previousReconnectToken: TOKEN_A,
+    });
+  });
+
+  it("stops accepting the older token once the client reconnects with the rotated one", () => {
+    const room = roomWithDisconnectedAlice();
+    applyJoin(room, reconnect());
+    markDisconnected(room, { socketId: "socket-2", nowMs: T0 + 2_000 });
+    applyJoin(
+      room,
+      reconnect({ socketId: "socket-3", reconnectToken: TOKEN_B, newReconnectToken: TOKEN_C }),
+    );
+    markDisconnected(room, { socketId: "socket-3", nowMs: T0 + 3_000 });
+
+    const outcome = applyJoin(
+      room,
+      reconnect({ socketId: "socket-4", newUserId: "user-2", newReconnectToken: "d".repeat(32) }),
+    );
+
     expect(outcome.kind).toBe("joined");
-    expect(room.users.find((user) => user.id === "user-1")?.connected).toBe(false);
+    expect(room.users.find((user) => user.id === "user-1")).toMatchObject({
+      connected: false,
+      previousReconnectToken: TOKEN_B,
+    });
   });
 });
 
@@ -256,13 +310,17 @@ describe("removeExpiredUser", () => {
     expect(room.users.map((user) => user.id)).toEqual(["user-2"]);
   });
 
-  it("removes a disconnected user with no disconnect time, as rooms stored earlier have", () => {
+  it("gives a full grace period to a disconnected user with no disconnect time, as older rooms have", () => {
     const room = roomWithDisconnectedAlice();
     room.users[0].disconnectedAt = null;
 
-    const outcome = removeExpiredUser(room, { userId: "user-1", nowMs: T0 });
+    const outcome = removeExpiredUser(room, { userId: "user-1", nowMs: T0 + 50_000 });
 
-    expect(outcome).toMatchObject({ kind: "removed", remainingUsers: 0, connectedSocketIds: [] });
+    expect(outcome).toEqual({ kind: "pending", remainingMs: GRACE_MS });
+    expect(room.users[0].disconnectedAt).toBe(T0 + 50_000);
+    expect(
+      removeExpiredUser(room, { userId: "user-1", nowMs: T0 + 50_000 + GRACE_MS }),
+    ).toMatchObject({ kind: "removed", remainingUsers: 0, connectedSocketIds: [] });
     expect(isEmpty(room)).toBe(true);
   });
 });

@@ -5,8 +5,10 @@ import type { Logger } from "pino";
 import type { Server as SocketIOServer } from "socket.io";
 import type { WebSocketServer } from "ws";
 import { roomCodeLogFields } from "../lib/logger.js";
+import { isOriginAllowed } from "../lib/networkSecurity.js";
 import { hexTokensMatch } from "../lib/tokenMatch.js";
 import type { RoomStore } from "../models/RoomStore.js";
+import type { AccessService } from "../services/AccessService.js";
 import { extractRoomName, extractToken } from "./yjsConnection.js";
 
 export interface UpgradeRouting {
@@ -14,6 +16,8 @@ export interface UpgradeRouting {
   io: SocketIOServer;
   logger: Logger;
   roomStore: Pick<RoomStore, "get">;
+  accessService?: Pick<AccessService, "validateCookie">;
+  allowedOrigins?: readonly string[];
 }
 
 interface PendingUpgrade {
@@ -22,7 +26,8 @@ interface PendingUpgrade {
   head: Buffer;
 }
 
-type YjsAdmission = "allowed" | 401 | 503;
+type RejectStatus = 401 | 403 | 503;
+type YjsAdmission = "allowed" | RejectStatus;
 
 /**
  * Registers the HTTP upgrade listener that routes WebSocket connections
@@ -57,7 +62,7 @@ export function registerUpgradeHandler(httpServer: http.Server, routing: Upgrade
   });
 }
 
-/** Checks the room and token before any WebSocket is accepted. */
+/** Checks origin, access, room and token before any WebSocket is accepted. */
 async function routeYjsUpgrade(routing: UpgradeRouting, upgrade: PendingUpgrade): Promise<void> {
   const { req, socket, head } = upgrade;
   // A reset during the room read would otherwise be an unhandled socket error.
@@ -87,6 +92,9 @@ async function admitYjsUpgrade(
   req: http.IncomingMessage,
 ): Promise<YjsAdmission> {
   const roomName = extractRoomName(req.url);
+  // Before the room read, so a caller without access learns nothing about rooms.
+  if (!(await isCallerAllowed(routing, req, roomName))) return 403;
+
   const token = extractToken(req.url);
   const reject = (reason: string): YjsAdmission => {
     routing.logger.warn(
@@ -119,7 +127,45 @@ async function admitYjsUpgrade(
   }
 }
 
-function rejectUpgrade(socket: Duplex, status: 401 | 503): void {
+async function isCallerAllowed(
+  routing: UpgradeRouting,
+  req: http.IncomingMessage,
+  roomName: string,
+): Promise<boolean> {
+  const origin = req.headers.origin;
+  const rejected = (reason: string, fields: Record<string, string> = {}) => {
+    routing.logger.warn(
+      {
+        event: "yjs_connection_rejected",
+        ...roomCodeLogFields(roomName),
+        origin,
+        reason,
+        ...fields,
+      },
+      "Yjs upgrade rejected: origin or access not allowed",
+    );
+    return false;
+  };
+  const isOriginOk =
+    routing.allowedOrigins === undefined ||
+    isOriginAllowed({
+      origin,
+      allowedOrigins: routing.allowedOrigins,
+      host: req.headers.host,
+      forwardedProto: req.headers["x-forwarded-proto"],
+    });
+  if (!isOriginOk) return rejected("origin_not_allowed");
+  if (!routing.accessService) return true;
+
+  const validation = await routing.accessService
+    .validateCookie(req.headers.cookie)
+    .catch(() => ({ allowed: false as const, reason: "service_unavailable" }));
+  return validation.allowed
+    ? true
+    : rejected("private_access_required", { access_reason: validation.reason });
+}
+
+function rejectUpgrade(socket: Duplex, status: RejectStatus): void {
   const retryAfter = status === 503 ? "Retry-After: 5\r\n" : "";
   socket.once("finish", () => socket.destroy());
   socket.end(

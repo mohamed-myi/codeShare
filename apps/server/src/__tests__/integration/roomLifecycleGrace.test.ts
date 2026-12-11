@@ -1,4 +1,9 @@
-import type { RoomState, UserJoinedPayload, YjsTokenRotatedPayload } from "@codeshare/shared";
+import type {
+  RoomMode,
+  RoomState,
+  UserJoinedPayload,
+  YjsTokenRotatedPayload,
+} from "@codeshare/shared";
 import { SocketEvents } from "@codeshare/shared";
 import type { Server } from "socket.io";
 import type { Socket as ClientSocket } from "socket.io-client";
@@ -42,8 +47,8 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle grace period: $name", ({
     vi.useRealTimers();
   });
 
-  async function setup() {
-    const { roomCode } = await store.create("collaboration");
+  async function setup(mode: RoomMode = "collaboration") {
+    const { roomCode } = await store.create(mode);
     const server = await createTestServer({ pingInterval: 60_000, pingTimeout: 60_000 });
     cleanup = server.cleanup;
     serverIo = server.io;
@@ -107,6 +112,20 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle grace period: $name", ({
     expect(graceTimerCount(roomCode)).toBe(0);
   });
 
+  it("gives the interviewer role to the next joiner after the interviewer's grace period ends", async () => {
+    const { roomCode, port } = await setup("interview");
+    const alice = await connect(port, roomCode);
+    const aliceJoined = await joinedPayload(alice, "Alice");
+    expect(aliceJoined.role).toBe("interviewer");
+    expect((await joinedPayload(await connect(port, roomCode), "Bob")).role).toBe("candidate");
+
+    await disconnectAndWait(roomCode, alice, aliceJoined.userId);
+    await vi.advanceTimersByTimeAsync(GRACE_MS + 50);
+    await vi.waitFor(async () => expect((await store.get(roomCode))?.users).toHaveLength(1));
+
+    expect((await joinedPayload(await connect(port, roomCode), "Carol")).role).toBe("interviewer");
+  });
+
   it("destroys the room when the last user's grace period ends", async () => {
     const { roomCode, port } = await setup();
     const alice = await connect(port, roomCode);
@@ -116,6 +135,24 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle grace period: $name", ({
     await vi.advanceTimersByTimeAsync(GRACE_MS + 50);
 
     await vi.waitFor(async () => expect(await store.get(roomCode)).toBeUndefined());
+  });
+
+  it("takes back the seat with the token a lost reconnect reply replaced, while the room is full", async () => {
+    const { roomCode, port } = await setup();
+    const alice = await connect(port, roomCode);
+    const aliceJoined = await joinedPayload(alice, "Alice");
+    await joinedPayload(await connect(port, roomCode), "Bob");
+    await disconnectAndWait(roomCode, alice, aliceJoined.userId);
+    // The client never sees this reply, so it keeps its first token.
+    const lostReply = await connect(port, roomCode);
+    const rotated = await join(lostReply, "Alice", aliceJoined.reconnectToken);
+    expect(rotated.kind).toBe("joined");
+    await disconnectAndWait(roomCode, lostReply, aliceJoined.userId);
+
+    const back = await join(await connect(port, roomCode), "Alice", aliceJoined.reconnectToken);
+
+    expect(back).toMatchObject({ kind: "joined", payload: { userId: aliceJoined.userId } });
+    expect((await store.get(roomCode))?.users).toHaveLength(2);
   });
 
   it("keeps a user who reconnects before the grace period ends and clears their timer", async () => {

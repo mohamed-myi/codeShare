@@ -3,7 +3,6 @@ import type { Logger } from "pino";
 import { WebSocketServer } from "ws";
 import type * as Y from "yjs";
 import { roomCodeLogFields } from "../lib/logger.js";
-import { isOriginAllowed } from "../lib/networkSecurity.js";
 import { normalizeRoomCode } from "../lib/roomCode.js";
 import { roomManager } from "../models/RoomManager.js";
 import type { AccessService } from "../services/AccessService.js";
@@ -17,8 +16,8 @@ interface YjsServerResult {
   getDoc: (roomCode: string) => Y.Doc | undefined;
 }
 
+// Origin and first access checks run before the upgrade, in upgrade.ts.
 interface YjsServerOptions {
-  allowedOrigins?: string[];
   maxMessageBytes?: number;
   maxDocBytes?: number;
   accessService?: AccessService;
@@ -29,7 +28,6 @@ export function setupYjsServer(logger: Logger, options: YjsServerOptions = {}): 
   registerRoomCleanupHook();
   const maxMessageBytes = options.maxMessageBytes ?? 32_768;
   const maxDocBytes = options.maxDocBytes ?? 65_536;
-  const allowedOrigins = options.allowedOrigins;
   const accessRevalidationIntervalMs = options.accessRevalidationIntervalMs ?? 15_000;
   const wss = new WebSocketServer({
     noServer: true,
@@ -42,7 +40,6 @@ export function setupYjsServer(logger: Logger, options: YjsServerOptions = {}): 
 
   wss.on("connection", async (ws, req) => {
     const roomName = extractRoomName(req.url);
-    const origin = req.headers.origin;
 
     const validateAccess = async () => {
       if (!options.accessService) return { allowed: true as const };
@@ -56,7 +53,7 @@ export function setupYjsServer(logger: Logger, options: YjsServerOptions = {}): 
         {
           event: "yjs_connection_rejected",
           ...roomCodeLogFields(roomName),
-          origin,
+          origin: req.headers.origin,
           reason: "private_access_required",
           access_reason: reason,
         },
@@ -64,36 +61,6 @@ export function setupYjsServer(logger: Logger, options: YjsServerOptions = {}): 
       );
       ws.close(4401, "Access required");
     };
-
-    if (options.accessService) {
-      const validation = await validateAccess();
-      if (!validation.allowed) {
-        closeForAccess(validation.reason);
-        return;
-      }
-    }
-
-    if (
-      allowedOrigins !== undefined &&
-      !isOriginAllowed({
-        origin,
-        allowedOrigins,
-        host: req.headers.host,
-        forwardedProto: req.headers["x-forwarded-proto"],
-      })
-    ) {
-      logger.warn(
-        {
-          event: "yjs_connection_rejected",
-          ...roomCodeLogFields(roomName),
-          origin,
-          reason: "origin_not_allowed",
-        },
-        "Yjs connection rejected: origin not allowed",
-      );
-      ws.close(4403, "Forbidden");
-      return;
-    }
 
     const connectionId = crypto.randomUUID();
     logger.info(

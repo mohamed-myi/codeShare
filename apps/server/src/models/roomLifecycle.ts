@@ -44,17 +44,17 @@ export function applyJoin(room: Room, request: JoinRequest): JoinOutcome {
     return { kind: "duplicate", ...joinView(room, current) };
   }
 
-  const token = request.reconnectToken;
-  const owner = token ? findUser(room, (user) => hexTokensMatch(user.reconnectToken, token)) : null;
+  const owner = request.reconnectToken ? findTokenOwner(room, request.reconnectToken) : null;
   if (owner) {
-    if (owner.connected && !isGhost(owner, request.liveSocketIds)) {
+    // The replaced token never takes a seat from a connected user: that is a twin of a
+    // reconnect that already won.
+    const isTaken =
+      owner.user.connected &&
+      (owner.viaReplacedToken || !isGhost(owner.user, request.liveSocketIds));
+    if (isTaken) {
       return { kind: "session_active" };
     }
-    return { kind: "reconnected", ...joinView(room, reseat(room, owner, request)) };
-  }
-  if (token && holdsReplacedToken(room, token)) {
-    // A twin of a reconnect that already won. It never gets a seat of its own.
-    return { kind: "session_active" };
+    return { kind: "reconnected", ...joinView(room, reseat(room, owner.user, request)) };
   }
 
   if (room.isFull()) {
@@ -104,8 +104,12 @@ export function removeExpiredUser(
   if (!user || user.connected || user.socketId !== null) {
     return { kind: "kept" };
   }
-  // Rooms stored before disconnectedAt existed have null. Those users are past grace.
-  const elapsedMs = request.nowMs - (user.disconnectedAt ?? Number.NEGATIVE_INFINITY);
+  if (user.disconnectedAt === null) {
+    // Rooms stored before disconnectedAt existed. The grace period starts now.
+    user.disconnectedAt = request.nowMs;
+    return { kind: "pending", remainingMs: room.gracePeriodMs };
+  }
+  const elapsedMs = request.nowMs - user.disconnectedAt;
   if (elapsedMs < room.gracePeriodMs) {
     return { kind: "pending", remainingMs: room.gracePeriodMs - elapsedMs };
   }
@@ -179,20 +183,28 @@ function isGhost(user: RoomUserRecord, liveSocketIds: readonly string[] | null):
   return !liveSocketIds.includes(user.socketId);
 }
 
-function holdsReplacedToken(room: Room, token: string): boolean {
-  return room.users.some(
+/** The user holding this token, or the token their last reconnect replaced. */
+function findTokenOwner(
+  room: Room,
+  token: string,
+): { user: RoomUserRecord; viaReplacedToken: boolean } | null {
+  const current = findUser(room, (user) => hexTokensMatch(user.reconnectToken, token));
+  if (current) return { user: current, viaReplacedToken: false };
+  const replaced = findUser(
+    room,
     (user) =>
-      user.connected &&
-      user.previousReconnectToken !== null &&
-      hexTokensMatch(user.previousReconnectToken, token),
+      user.previousReconnectToken !== null && hexTokensMatch(user.previousReconnectToken, token),
   );
+  return replaced ? { user: replaced, viaReplacedToken: true } : null;
 }
 
 function reseat(room: Room, user: RoomUserRecord, request: JoinRequest): RoomUserRecord {
   user.connected = true;
   user.socketId = request.socketId;
   user.disconnectedAt = null;
-  user.previousReconnectToken = user.reconnectToken;
+  // The client may never get the new token, so the one it sent stays valid while it's away.
+  // Sending the new token later replaces this one.
+  user.previousReconnectToken = request.reconnectToken;
   user.reconnectToken = request.newReconnectToken;
   room.lastActivityAt = new Date(request.nowMs);
   return user;
@@ -216,7 +228,8 @@ function seatNewUser(room: Room, request: JoinRequest): RoomUserRecord {
 
 function chooseRole(room: Room): UserRole {
   if (room.mode !== "interview") return "peer";
-  return room.users.length === 0 ? "interviewer" : "candidate";
+  const hasInterviewer = room.users.some((user) => user.role === "interviewer");
+  return hasInterviewer ? "candidate" : "interviewer";
 }
 
 function joinView(room: Room, user: RoomUserRecord): JoinView {

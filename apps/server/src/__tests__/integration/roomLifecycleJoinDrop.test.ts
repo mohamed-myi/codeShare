@@ -35,6 +35,30 @@ function gatedJoinLimiter() {
 
 type Gate = ReturnType<typeof gatedJoinLimiter>["gate"];
 
+/** Rejects the first update after a join seats a new user, which is the undo of a dropped join. */
+function failingFirstUndo(inner: RoomStore) {
+  const state = { armed: false, rejected: 0 };
+  const store: RoomStore = {
+    create: (mode) => inner.create(mode),
+    get: (code) => inner.get(code),
+    destroyIf: (code, check) => inner.destroyIf(code, check),
+    destroy: (code) => inner.destroy(code),
+    count: () => inner.count(),
+    update: async (code, mutate) => {
+      if (state.armed) {
+        state.armed = false;
+        state.rejected += 1;
+        throw new Error("room store unavailable");
+      }
+      const result = await inner.update(code, mutate);
+      const isJoin = typeof result === "object" && result !== null && "kind" in result;
+      if (isJoin && result.kind === "joined" && state.rejected === 0) state.armed = true;
+      return result;
+    },
+  };
+  return { store, rejected: () => state.rejected };
+}
+
 describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle join dropped mid-join: $name", ({
   make,
 }) => {
@@ -121,6 +145,20 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle join dropped mid-join: $
     expect(graceTimerCount(roomCode)).toBe(0);
     const retried = await join(await connect(), "Alice");
     expect((await store.get(roomCode))?.users.map((user) => user.id)).toEqual([retried.userId]);
+  });
+
+  it("retries a failed undo of a dropped join until the seat is freed", async () => {
+    const outage = failingFirstUndo(store);
+    store = outage.store;
+    const { roomCode, gate, serverDisconnects, connect } = await setup();
+
+    await dropDuringJoin({ client: await connect(), gate, serverDisconnects });
+    await vi.waitFor(() => expect(outage.rejected()).toBe(1));
+    expect((await store.get(roomCode))?.users).toHaveLength(1);
+
+    await vi.advanceTimersByTimeAsync(600);
+    await vi.waitFor(async () => expect((await store.get(roomCode))?.users).toEqual([]));
+    expect(graceTimerCount(roomCode)).toBe(0);
   });
 
   it("leaves no ghost interviewer when the first Mock Interview join drops", async () => {

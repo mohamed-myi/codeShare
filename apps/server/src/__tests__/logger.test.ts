@@ -42,6 +42,7 @@ describe("createLogger", () => {
           authorization: "Bearer super-secret",
         },
         reconnectToken: "deadbeefdeadbeefdeadbeefdeadbeef",
+        previousReconnectToken: "feedfacefeedfacefeedfacefeedface",
       },
       "Auth rejected",
     );
@@ -54,6 +55,7 @@ describe("createLogger", () => {
     expect(entry.event).toBe("auth_event_rejected");
     expect(entry.headers).toEqual({ authorization: "[REDACTED]" });
     expect(entry.reconnectToken).toBe("[REDACTED]");
+    expect(entry.previousReconnectToken).toBe("[REDACTED]");
   });
 });
 

@@ -1,7 +1,7 @@
 import http from "node:http";
 import { Server as SocketIOServer } from "socket.io";
 import { type Socket as ClientSocket, io as ioClient } from "socket.io-client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { WebsocketProvider } from "y-websocket";
 import * as Y from "yjs";
@@ -26,6 +26,7 @@ interface TestEnv {
 
 async function createFullServer(
   roomStore: Pick<RoomStore, "get"> = new MemoryRoomStore(),
+  allowedOrigins?: string[],
 ): Promise<TestEnv> {
   const httpServer = http.createServer();
   const io = new SocketIOServer({
@@ -40,7 +41,7 @@ async function createFullServer(
 
   // Remove Socket.io's default upgrade listener so we control routing
   httpServer.removeAllListeners("upgrade");
-  registerUpgradeHandler(httpServer, { yjsWss: wss, io, logger, roomStore });
+  registerUpgradeHandler(httpServer, { yjsWss: wss, io, logger, roomStore, allowedOrigins });
 
   const port = await listenOnLocalhost(httpServer);
 
@@ -197,8 +198,8 @@ describe("HTTP upgrade routing", () => {
   });
 
   /** The HTTP status the server answers a Yjs upgrade with, or "open" if a WebSocket opened. */
-  function upgradeOutcome(path: string): Promise<number | "open"> {
-    const ws = new WebSocket(`ws://${TEST_HOST}:${env?.port}${path}`);
+  function upgradeOutcome(path: string, origin?: string): Promise<number | "open"> {
+    const ws = new WebSocket(`ws://${TEST_HOST}:${env?.port}${path}`, { origin });
     cleanups.push(() => ws.terminate());
     return new Promise((resolve) => {
       ws.on("unexpected-response", (_req, res) => resolve(res.statusCode ?? 0));
@@ -238,5 +239,17 @@ describe("HTTP upgrade routing", () => {
 
     expect(await upgradeOutcome(`/ws/yjs/${roomCode}?token=${yjsToken}`)).toBe(503);
     expect(reads).toBe(1);
+  });
+
+  it("answers a Yjs upgrade from a disallowed origin with 403 before reading the room", async () => {
+    const store = new MemoryRoomStore();
+    const get = vi.spyOn(store, "get");
+    env = await createFullServer(store, ["http://localhost:5173"]);
+    const { roomCode, yjsToken } = createTestRoom();
+    const path = `/ws/yjs/${roomCode}?token=${yjsToken}`;
+
+    expect(await upgradeOutcome(path, "https://evil.example")).toBe(403);
+    expect(get).not.toHaveBeenCalled();
+    expect(await upgradeOutcome(path, "http://localhost:5173")).toBe("open");
   });
 });

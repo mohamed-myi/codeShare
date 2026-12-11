@@ -1,6 +1,7 @@
 import { SocketEvents } from "@codeshare/shared";
 import type { Socket } from "socket.io";
 import { describe, expect, it, vi } from "vitest";
+import { requestIdLogField } from "../../lib/logger.js";
 import type { Room } from "../../models/Room.js";
 import { createAuthMiddleware } from "../authMiddleware.js";
 
@@ -300,6 +301,34 @@ describe("authMiddleware requestId", () => {
     expect(seen.first).toEqual(expect.any(String));
     expect(seen.second).toEqual(expect.any(String));
     expect(seen.first).not.toBe(seen.second);
+  });
+
+  it("keeps an event's requestId in its log context after an await while a later event runs", async () => {
+    const roomStore = { get: vi.fn().mockResolvedValue(mockRoom()) };
+    const socket = mockSocket();
+    const perEvent = createAuthMiddleware(roomStore)(socket);
+    const logged: Record<string, string | undefined> = {};
+    let resumeFirst = () => {};
+    const firstPaused = new Promise<void>((resolve) => {
+      resumeFirst = resolve;
+    });
+
+    await perEvent([SocketEvents.CODE_RUN], () => {
+      void (async () => {
+        logged.firstBefore = requestIdLogField(socket).request_id;
+        await firstPaused;
+        logged.firstAfter = requestIdLogField(socket).request_id;
+      })();
+    });
+    await perEvent([SocketEvents.CODE_SUBMIT], () => {
+      logged.second = requestIdLogField(socket).request_id;
+    });
+    resumeFirst();
+    await vi.waitFor(() => expect(logged.firstAfter).toBeDefined());
+
+    expect(logged.firstAfter).toBe(logged.firstBefore);
+    expect(logged.second).toEqual(expect.any(String));
+    expect(logged.firstAfter).not.toBe(logged.second);
   });
 
   it("requestId appears in rejection log entries", async () => {

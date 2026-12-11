@@ -11,8 +11,26 @@ import type { RoomHandlerContext } from "./roomHandlerCore.js";
 
 type RemovedUser = Extract<GraceExpiryOutcome, { kind: "removed" }>;
 
-// Wait before each retry of a failed disconnect write. A failed write leaves the user seated.
+// Wait before each retry of a failed release write. A failed write leaves the user seated.
 const RELEASE_RETRY_DELAYS_MS = [500, 1_000, 2_000, 4_000, 8_000];
+
+export interface ReleaseRetry {
+  roomCode: string;
+  // Timer key. Kept with the grace timers so destroying the room clears it.
+  key: string;
+  attempt: number;
+}
+
+/** Schedules the next try of a failed release. Returns its delay, or null when none is left. */
+export function scheduleReleaseRetry(retry: ReleaseRetry, run: () => void): number | null {
+  const delayMs = RELEASE_RETRY_DELAYS_MS[retry.attempt];
+  const room = roomManager.getRoom(retry.roomCode);
+  if (delayMs === undefined || !room) {
+    return null;
+  }
+  room.startGracePeriod(retry.key, run, delayMs);
+  return delayMs;
+}
 
 interface SocketRelease {
   roomCode: string;
@@ -96,27 +114,22 @@ function retryRelease(context: RoomHandlerContext, release: SocketRelease, err: 
     ...handlerLogContext(release.roomCode, context.socket),
     attempt: release.attempt + 1,
   };
-  const delayMs = RELEASE_RETRY_DELAYS_MS[release.attempt];
-  const room = roomManager.getRoom(release.roomCode);
-  if (delayMs === undefined || !room) {
+  const delayMs = scheduleReleaseRetry(
+    { roomCode: release.roomCode, key: `disconnect:${release.socketId}`, attempt: release.attempt },
+    () => {
+      void releaseSocket(context, { ...release, attempt: release.attempt + 1 });
+    },
+  );
+  if (delayMs === null) {
     context.logger.error(
       { event: "room_disconnect_retries_exhausted", ...fields },
       "Gave up releasing user after disconnect",
     );
     return;
   }
-
   context.logger.warn(
     { event: "room_disconnect_failed", ...fields, retry_in_ms: delayMs },
     "Failed to release user after disconnect; retrying",
-  );
-  // Kept with the grace timers so destroying the room clears it.
-  room.startGracePeriod(
-    `disconnect:${release.socketId}`,
-    () => {
-      void releaseSocket(context, { ...release, attempt: release.attempt + 1 });
-    },
-    delayMs,
   );
 }
 

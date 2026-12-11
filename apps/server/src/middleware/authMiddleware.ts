@@ -3,6 +3,7 @@ import { SocketEvents } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Socket } from "socket.io";
 import { roomCodeLogFields } from "../lib/logger.js";
+import { runWithRequestId } from "../lib/requestContext.js";
 import type { Room } from "../models/Room.js";
 import type { RoomStore } from "../models/RoomStore.js";
 
@@ -55,10 +56,10 @@ export function createAuthMiddleware(store: RoomReader, logger?: Logger) {
     return async (event: [string, ...unknown[]], next: Next): Promise<void> => {
       const requestId = crypto.randomUUID();
       const eventName = event[0];
-      // Set right before next(), so an event that started later can't overwrite it first.
+      // The handler chain runs in this event's context, so its logs keep this id after awaits.
       const pass = () => {
         socket.data.requestId = requestId;
-        next();
+        runWithRequestId(requestId, () => next());
       };
 
       if (BYPASS_EVENTS.has(eventName)) {

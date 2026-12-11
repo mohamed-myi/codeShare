@@ -2,7 +2,7 @@ import http from "node:http";
 import { SocketEvents } from "@codeshare/shared";
 import { Server as SocketIOServer } from "socket.io";
 import { type Socket as ClientSocket, io as ioClient } from "socket.io-client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { createLogger } from "../../lib/logger.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
@@ -83,6 +83,8 @@ class MemoryAccessStore implements AccessStore {
 }
 
 async function createServer(options?: { accessRevalidationIntervalMs?: number }) {
+  const roomStore = new MemoryRoomStore();
+  const roomReads = vi.spyOn(roomStore, "get");
   const store = new MemoryAccessStore();
   const accessService = createAccessService({
     store,
@@ -112,7 +114,8 @@ async function createServer(options?: { accessRevalidationIntervalMs?: number })
     yjsWss: wss,
     io,
     logger,
-    roomStore: new MemoryRoomStore(),
+    roomStore,
+    accessService,
   });
   const port = await listenOnLocalhost(httpServer);
 
@@ -120,6 +123,7 @@ async function createServer(options?: { accessRevalidationIntervalMs?: number })
     accessService,
     store,
     port,
+    roomReads,
     cleanup: async () => {
       io.disconnectSockets(true);
       await new Promise<void>((resolve) => io.close(() => resolve()));
@@ -273,12 +277,15 @@ describe("private access WebSocket enforcement", () => {
       `ws://${TEST_HOST}:${server.port}/ws/yjs/${room.roomCode}?token=${room.yjsToken}`,
     );
 
-    const closeCode = await new Promise<number>((resolve) => {
-      ws.on("close", (code) => resolve(code));
+    const outcome = await new Promise<number | "open">((resolve) => {
+      ws.on("unexpected-response", (_req, res) => resolve(res.statusCode ?? 0));
+      ws.on("open", () => resolve("open"));
       ws.on("error", () => {});
     });
+    ws.terminate();
 
-    expect(closeCode).toBe(4401);
+    expect(outcome).toBe(403);
+    expect(server.roomReads).not.toHaveBeenCalled();
   });
 
   it("disconnects active Yjs clients after access is revoked", async () => {

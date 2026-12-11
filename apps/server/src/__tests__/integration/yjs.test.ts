@@ -69,7 +69,7 @@ describe("y-websocket server", () => {
 
   it("observes empty code with the browser origin required by the server", async () => {
     const origin = "http://client.test";
-    const server = await startServer({ allowedOrigins: [origin] });
+    const server = await startServer();
     cleanup = server.cleanup;
     const { roomCode, yjsToken } = createTestRoom();
     await expect(
@@ -215,25 +215,6 @@ describe("y-websocket server", () => {
     createdRoomCodes.splice(createdRoomCodes.indexOf(roomCode), 1);
 
     expect(server.getDoc(roomCode)).toBeUndefined();
-  });
-
-  it("rejects Yjs connections from disallowed origins", async () => {
-    const server = await startServer({
-      allowedOrigins: ["http://localhost:5173"],
-    });
-    cleanup = server.cleanup;
-    const { roomCode, yjsToken } = createTestRoom();
-
-    const ws = new WebSocket(`ws://${TEST_HOST}:${server.port}/${roomCode}?token=${yjsToken}`, {
-      origin: "https://evil.example",
-    });
-
-    const closeCode = await new Promise<number>((resolve) => {
-      ws.on("close", (code) => resolve(code));
-      ws.on("error", () => {});
-    });
-
-    expect(closeCode).toBe(4403);
   });
 
   it("rejects oversized websocket messages", async () => {

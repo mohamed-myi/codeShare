@@ -77,7 +77,6 @@ export async function setupUpgradeRouting(
   io.attach(httpServer, { path: SOCKET_IO_PATH });
 
   const { wss, getDoc } = setupYjsServer(logger, {
-    allowedOrigins: config.ALLOWED_ORIGINS,
     maxMessageBytes: config.MAX_YJS_MESSAGE_BYTES,
     maxDocBytes: config.MAX_YJS_DOC_BYTES,
     accessService,
@@ -172,6 +171,8 @@ export async function setupUpgradeRouting(
     io,
     logger,
     roomStore: runtimeDeps.roomStore,
+    accessService,
+    allowedOrigins: config.ALLOWED_ORIGINS,
   });
 
   logger.info(

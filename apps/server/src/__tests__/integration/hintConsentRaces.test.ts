@@ -359,9 +359,11 @@ describe("hint consent timers and store failures", () => {
     const [, bobUi] = room.uis;
     await requestAsAlice(room);
 
-    failing.failNextUpdates(1);
+    // The room's disconnect write and the hint request's both go through the store now.
+    failing.failNextUpdates(2);
     room.clients[0].disconnect();
     await settle(50);
+    expect(failing.rejectedUpdates()).toBe(2);
     expect(room.readRoom().pendingHintRequest).not.toBeNull();
 
     await vi.advanceTimersByTimeAsync(TIMEOUTS.HINT_CONSENT_MS);

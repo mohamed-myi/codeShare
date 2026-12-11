@@ -59,6 +59,7 @@ export function withLatency(store: RoomStore, delayMs: number): RoomStore {
     create: (mode) => pause().then(() => store.create(mode)),
     get: (code) => pause().then(() => store.get(code)),
     update: (code, mutate) => pause().then(() => store.update(code, mutate)),
+    destroyIf: (code, check) => pause().then(() => store.destroyIf(code, check)),
     destroy: (code) => pause().then(() => store.destroy(code)),
     count: () => pause().then(() => store.count()),
   };
@@ -79,6 +80,7 @@ export function withFailingUpdates(store: RoomStore) {
       }
       return store.update(code, mutate);
     },
+    destroyIf: (code, check) => store.destroyIf(code, check),
     destroy: (code) => store.destroy(code),
     count: () => store.count(),
   };

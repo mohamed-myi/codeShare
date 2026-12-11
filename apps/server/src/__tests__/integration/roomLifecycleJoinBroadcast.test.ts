@@ -22,13 +22,19 @@ interface UpdateHooks {
   before?: () => Promise<void>;
   // Runs after the next update committed, before its caller sees the result.
   after?: (code: string) => Promise<void>;
+  // Rejects the next read once.
+  failNextGet?: boolean;
 }
 
 /** Lets a test act inside a join, before or after its update commits. Each hook runs once. */
 function withUpdateHooks(store: RoomStore, hooks: UpdateHooks): RoomStore {
   return {
     ...store,
-    get: (code) => store.get(code),
+    get: (code) => {
+      if (!hooks.failNextGet) return store.get(code);
+      hooks.failNextGet = false;
+      return Promise.reject(new Error("room store unavailable"));
+    },
     create: (mode) => store.create(mode),
     destroyIf: (code, check) => store.destroyIf(code, check),
     destroy: (code) => store.destroy(code),
@@ -145,5 +151,20 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle join broadcasts: $name",
     const room = await store.get(roomCode);
     expect(aliceJoined.yjsToken).toBe(room?.yjsToken);
     expect((await sync).customTestCases).toEqual([{ input: { nums: [1] }, expectedOutput: 1 }]);
+  });
+
+  it("sends the joiner its committed seat when the read after the Socket.io join fails", async () => {
+    const { roomCode, connect } = await setup();
+    const alice = await connect();
+    const sync = waitForEvent<RoomState>(alice, SocketEvents.ROOM_SYNC);
+    hooks.after = async () => {
+      hooks.failNextGet = true;
+    };
+
+    const aliceJoined = await join(alice, "Alice");
+
+    expect(hooks.failNextGet).toBe(false);
+    expect((await sync).users.map((user) => user.id)).toEqual([aliceJoined.userId]);
+    expect(aliceJoined.yjsToken).toBe((await store.get(roomCode))?.yjsToken);
   });
 });

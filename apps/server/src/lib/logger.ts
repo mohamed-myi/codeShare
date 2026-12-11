@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { LOG_SERVICES } from "@codeshare/shared";
 import pino from "pino";
+import { currentRequestId } from "./requestContext.js";
 
 const require = createRequire(import.meta.url);
 const REDACTED = "[REDACTED]";
@@ -22,6 +23,7 @@ const REDACTION_PATHS = [
   "token",
   "reconnectToken",
   "reconnect_token",
+  "previousReconnectToken",
   "yjsToken",
   "yjs_token",
   "sourceCode",
@@ -157,7 +159,8 @@ export function roomCodeLogFields(
 export function requestIdLogField(socket: {
   data: Record<string, unknown>;
 }): Record<string, string> {
-  const id = socket.data.requestId;
+  // socket.data holds the latest event's id, so it's only a fallback outside an event.
+  const id = currentRequestId() ?? socket.data.requestId;
   return typeof id === "string" ? { request_id: id } : {};
 }
 
