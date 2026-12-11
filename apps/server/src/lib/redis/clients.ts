@@ -7,8 +7,8 @@ export type RedisClientRole = "command" | "subscriber";
 export interface RedisClientOptions {
   url: string;
   connectTimeoutMs: number;
-  /** Upper bound for a command waiting to be written, and for close(). */
-  commandTimeoutMs: number;
+  /** Upper bound for a command waiting to be written, and for close(). Default 1s. */
+  commandTimeoutMs?: number;
   logger: Logger;
 }
 
@@ -24,6 +24,7 @@ export class RedisConnectError extends Error {
   override readonly name = "RedisConnectError";
 }
 
+const DEFAULT_COMMAND_TIMEOUT_MS = 1_000;
 const MAX_RECONNECT_DELAY_MS = 2_000;
 const STARTUP_CONNECT_ATTEMPTS = 3;
 const URL_CREDENTIALS = /\/\/[^/@\s]*@/g;
@@ -52,7 +53,7 @@ export function createRedisClient(role: RedisClientRole, options: RedisClientOpt
     url: options.url,
     // Fail fast while disconnected instead of queueing commands.
     disableOfflineQueue: true,
-    commandOptions: { timeout: options.commandTimeoutMs },
+    commandOptions: { timeout: options.commandTimeoutMs ?? DEFAULT_COMMAND_TIMEOUT_MS },
     socket: {
       connectTimeout: options.connectTimeoutMs,
       reconnectStrategy: reconnectDelayMs,
@@ -78,6 +79,7 @@ export async function connectRedisClients(options: RedisClientOptions): Promise<
   const command = createRedisClient("command", options);
   const subscriber = createRedisClient("subscriber", options);
   const startupTimeoutMs = options.connectTimeoutMs * STARTUP_CONNECT_ATTEMPTS;
+  const closeTimeoutMs = options.commandTimeoutMs ?? DEFAULT_COMMAND_TIMEOUT_MS;
 
   try {
     await withDeadline(Promise.all([command.connect(), subscriber.connect()]), startupTimeoutMs);
@@ -94,8 +96,8 @@ export async function connectRedisClients(options: RedisClientOptions): Promise<
     subscriber,
     close: async () => {
       await Promise.all([
-        closeClient(command, options.commandTimeoutMs),
-        closeClient(subscriber, options.commandTimeoutMs),
+        closeClient(command, closeTimeoutMs),
+        closeClient(subscriber, closeTimeoutMs),
       ]);
     },
   };

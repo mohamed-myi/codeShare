@@ -6,7 +6,7 @@ import {
 } from "@codeshare/db";
 import { type Hint, SocketEvents } from "@codeshare/shared";
 import type { Logger } from "pino";
-import type { Server, Socket } from "socket.io";
+import { Server, type Socket } from "socket.io";
 import type * as Y from "yjs";
 import { registerExecutionHandler } from "../handlers/executionHandler.js";
 import { registerHintHandler } from "../handlers/hintHandler.js";
@@ -121,6 +121,25 @@ interface SocketIOConfig {
   trustedProxyHops: number;
   accessService?: AccessService;
   accessRevalidationIntervalMs: number;
+}
+
+export const SOCKET_IO_PATH = "/ws/socket";
+
+/** Creates the unattached Socket.io server with production options. */
+export function createSocketIOServer(options: {
+  allowedOrigins: string[];
+  maxEventBytes: number;
+}): Server {
+  return new Server({
+    path: SOCKET_IO_PATH,
+    cors: { origin: options.allowedOrigins, credentials: true },
+    serveClient: false,
+    // Long-polling needs every request of a session on one instance; Cloud Run doesn't route that way.
+    transports: ["websocket"],
+    pingTimeout: 20000,
+    pingInterval: 25000,
+    maxHttpBufferSize: options.maxEventBytes,
+  });
 }
 
 /**

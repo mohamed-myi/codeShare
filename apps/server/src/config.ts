@@ -52,8 +52,13 @@ const envSchema = z.object({
   RATE_LIMIT_STATUS: z.coerce.number().int().positive().default(60),
   RATE_LIMIT_INTERVIEWER_MESSAGE: z.coerce.number().int().positive().default(30),
   RATE_LIMIT_INTERVIEWER_TOGGLE: z.coerce.number().int().positive().default(10),
-  RELIABILITY_STORE: z.enum(["memory", "redis"]).default("memory"),
+  STATE_STORE: z.enum(["memory", "redis"]).default("memory"),
   REDIS_URL: optionalSecretSchema,
+  // No glob characters: the prefix is also used in key patterns.
+  REDIS_KEY_PREFIX: z
+    .string()
+    .regex(/^[A-Za-z0-9:._-]{1,64}$/)
+    .default("codeshare:"),
   REDIS_CONNECT_TIMEOUT_MS: z.coerce.number().int().positive().default(1_000),
   STATIC_ASSET_DIR: optionalTrimmedStringSchema,
   TRUSTED_PROXY_IPS: csvStringSchema.default([]),
@@ -165,7 +170,7 @@ export function loadConfig(): Config {
     process.exit(1);
   }
 
-  if (config.RELIABILITY_STORE === "redis" && !config.REDIS_URL) {
+  if (config.STATE_STORE === "redis" && !config.REDIS_URL) {
     writeBootstrapLog({
       level: "error",
       event: "bootstrap_configuration_rejected",
