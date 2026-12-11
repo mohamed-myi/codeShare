@@ -44,6 +44,8 @@ interface PreparedLLMHintRequest {
   messages: HintMessage[];
 }
 
+type GeneratedHint = { ok: true; hint: string } | { ok: false; clientMessage: string };
+
 export interface HintHandlerDeps {
   roomLookup: RoomLookup;
   getDoc: (roomCode: string) => Y.Doc | undefined;
@@ -445,7 +447,32 @@ async function reserveLLMQuota(session: HintSession): Promise<boolean> {
 }
 
 async function streamLLMHint(session: HintSession, request: PreparedLLMHintRequest): Promise<void> {
-  session.room.startHintStream();
+  const claim = session.room.startHintStream();
+  const outcome = await generateLLMHint(session, request);
+  // A stream that lost its claim keeps its reserved counts and records nothing.
+  const isOwner = session.room.finishHintStream(claim, { refundUsage: !outcome.ok });
+  if (!isOwner) {
+    session.logger.warn({
+      event: "hint_stream_claim_lost",
+      ...handlerLogContext(session.roomCode, session.socket),
+      delivered: outcome.ok,
+    });
+  }
+
+  if (!outcome.ok) {
+    emitMessageEvent({ socket: session.socket }, SocketEvents.HINT_ERROR, outcome.clientMessage);
+    return;
+  }
+  if (isOwner) {
+    session.room.hintHistory.push(outcome.hint);
+  }
+  emitHintDelivered(session, outcome.hint, "llm");
+}
+
+async function generateLLMHint(
+  session: HintSession,
+  request: PreparedLLMHintRequest,
+): Promise<GeneratedHint> {
   let generatedHint = "";
   const maxAccumulateChars = session.deps.maxLLMHintChars * 2;
   const groqStart = Date.now();
@@ -471,11 +498,10 @@ async function streamLLMHint(session: HintSession, request: PreparedLLMHintReque
       "Groq LLM streaming completed",
     );
 
-    const fullHint = hintService.sanitizeLLMHint(generatedHint, session.deps.maxLLMHintChars);
-    session.room.hintsUsed += 1;
-    session.room.llmCallsUsed += 1;
-    session.room.hintHistory.push(fullHint);
-    emitHintDelivered(session, fullHint, "llm");
+    return {
+      ok: true,
+      hint: hintService.sanitizeLLMHint(generatedHint, session.deps.maxLLMHintChars),
+    };
   } catch (streamErr) {
     const durationMs = Date.now() - groqStart;
     const failure = classifyHintStreamFailure(streamErr);
@@ -491,9 +517,7 @@ async function streamLLMHint(session: HintSession, request: PreparedLLMHintReque
       },
       "LLM hint streaming failed",
     );
-    emitMessageEvent({ socket: session.socket }, SocketEvents.HINT_ERROR, failure.clientMessage);
-  } finally {
-    session.room.finishHintStream();
+    return { ok: false, clientMessage: failure.clientMessage };
   }
 }
 

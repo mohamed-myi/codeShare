@@ -784,6 +784,78 @@ describe("Hint handler - single user LLM streaming fallback", () => {
     expect(room.llmCallsUsed).toBe(1);
   });
 
+  it("refunds the reserved hint when the LLM stream fails", async () => {
+    async function* failingStream(): AsyncGenerator<string> {
+      yield "partial";
+      throw new Error("stream broke");
+    }
+    const { room, client } = await setup({
+      groqClient: createMockGroqClient(failingStream()),
+      enableLLMHintFallback: true,
+    });
+    room.problemId = VALID_UUID;
+    room.hintLimit = 2;
+    mockFindHintsByProblemId.mockResolvedValue([]);
+    mockFindProblemById.mockResolvedValue(mockProblem);
+
+    const errorP = waitForEvent<{ message: string }>(client, SocketEvents.HINT_ERROR);
+    client.emit(SocketEvents.HINT_REQUEST);
+    await errorP;
+
+    expect(room.hintsUsed).toBe(0);
+    expect(room.llmCallsUsed).toBe(0);
+    expect(room.hintStreaming).toBe(false);
+  });
+
+  it("a stale stream still counts toward the hint limit", async () => {
+    const { room, client } = await setup({
+      groqClient: createMockGroqClient(mockStream(["Hello"])),
+      enableLLMHintFallback: true,
+    });
+    room.problemId = VALID_UUID;
+    room.hintLimit = 1;
+    room.startHintStream();
+    room.hintStreamStartedAt = new Date(Date.now() - room.hintStreamStaleMs - 1_000);
+
+    const errorP = waitForEvent<{ message: string }>(client, SocketEvents.HINT_ERROR);
+    client.emit(SocketEvents.HINT_REQUEST);
+
+    expect((await errorP).message).toBe("No more hints available.");
+    expect(room.hintsUsed).toBe(1);
+  });
+
+  it("a late stream sends its hint but doesn't record it or clear the newer claim", async () => {
+    let releaseStream!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseStream = resolve;
+    });
+    async function* slowStream(): AsyncGenerator<string> {
+      await gate;
+      yield "Late hint";
+    }
+    const mockGroqClient = createMockGroqClient(slowStream());
+    const { room, client } = await setup({
+      groqClient: mockGroqClient,
+      enableLLMHintFallback: true,
+    });
+    room.problemId = VALID_UUID;
+    room.hintLimit = 3;
+    mockFindHintsByProblemId.mockResolvedValue([]);
+    mockFindProblemById.mockResolvedValue(mockProblem);
+
+    client.emit(SocketEvents.HINT_REQUEST);
+    await vi.waitFor(() => expect(mockGroqClient.streamCompletion).toHaveBeenCalled());
+    const newer = room.startHintStream();
+    const doneP = waitForEvent<HintDonePayload>(client, SocketEvents.HINT_DONE);
+    releaseStream();
+
+    expect((await doneP).fullHint).toBe("Late hint");
+    expect(room.hintStreamClaim).toBe(newer);
+    expect(room.hintStreaming).toBe(true);
+    expect(room.hintHistory).toEqual([]);
+    expect(room.hintsUsed).toBe(2);
+  });
+
   it("rejects llm hints for imported problems when imported fallback is disabled", async () => {
     const { room, client } = await setup({
       groqClient: createMockGroqClient(mockStream(["Hello"])),

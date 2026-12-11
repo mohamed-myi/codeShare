@@ -10,9 +10,14 @@ import type {
 } from "@codeshare/shared";
 import { ROOM_LIMITS, TIMEOUTS } from "@codeshare/shared";
 import { generateReconnectToken } from "../lib/reconnectToken.js";
-import { type SerializedRoom, serializedRoomSchema } from "./roomSchema.js";
+import {
+  restoreRoomState,
+  type SerializedRoom,
+  serializedRoomSchema,
+  serializeRoom,
+} from "./roomSerialization.js";
 
-export type { SerializedRoom } from "./roomSchema.js";
+export type { SerializedRoom } from "./roomSerialization.js";
 
 // Added to a provider timeout before a lock flag counts as stale.
 export const STALE_LOCK_MARGIN_MS = 15_000;
@@ -53,8 +58,11 @@ export class Room {
   submissionLimit: number;
   executionInProgress = false;
   executionStartedAt: Date | null = null;
+  // Token of the current owner. A late owner with an older token can't clear the flag.
+  executionClaim: string | null = null;
   hintStreaming = false;
   hintStreamStartedAt: Date | null = null;
+  hintStreamClaim: string | null = null;
   interviewerEnabled = false;
   // Kept on the room so toggling the interviewer or switching problems can't reset spend caps.
   interviewerInterventionsUsed = 0;
@@ -161,24 +169,57 @@ export class Room {
     }
   }
 
-  startExecution(): void {
+  /** Takes the execution flag and reserves 1 submission. Returns the claim token. */
+  startExecution(): string {
+    const claim = crypto.randomUUID();
     this.executionInProgress = true;
     this.executionStartedAt = new Date();
+    this.executionClaim = claim;
+    this.submissionsUsed += 1;
+    return claim;
   }
 
-  finishExecution(): void {
+  /** Restarts the stale clock. Returns false when another run took the flag. */
+  renewExecutionClaim(claim: string): boolean {
+    if (this.executionClaim !== claim) return false;
+    this.executionStartedAt = new Date();
+    return true;
+  }
+
+  /** Clears the flag only for its current owner. Returns false when the claim was lost. */
+  finishExecution(claim: string, options: { refundSubmission?: boolean } = {}): boolean {
+    if (this.executionClaim !== claim) return false;
     this.executionInProgress = false;
     this.executionStartedAt = null;
+    this.executionClaim = null;
+    if (options.refundSubmission) {
+      this.submissionsUsed = Math.max(0, this.submissionsUsed - 1);
+    }
+    return true;
   }
 
-  startHintStream(): void {
+  /** Takes the hint stream flag and reserves 1 hint and 1 LLM call. Returns the claim token. */
+  startHintStream(): string {
+    const claim = crypto.randomUUID();
     this.hintStreaming = true;
     this.hintStreamStartedAt = new Date();
+    this.hintStreamClaim = claim;
+    this.hintsUsed += 1;
+    this.llmCallsUsed += 1;
+    return claim;
   }
 
-  finishHintStream(): void {
+  /** Clears the flag only for its current owner. Returns false when the claim was lost. */
+  finishHintStream(claim: string, options: { refundUsage?: boolean } = {}): boolean {
+    if (this.hintStreamClaim !== claim) return false;
     this.hintStreaming = false;
     this.hintStreamStartedAt = null;
+    this.hintStreamClaim = null;
+    if (options.refundUsage) {
+      this.hintsUsed = Math.max(0, this.hintsUsed - 1);
+      this.llmCallsUsed = Math.max(0, this.llmCallsUsed - 1);
+    }
+    return true;
   }
 
   isExecutionActive(): boolean {
@@ -222,6 +263,10 @@ export class Room {
     this.hintHistory = [];
     this.pendingHintRequest = null;
     this.customTestCases = [];
+    // Only a stale stream can be here. Its late finish must not touch the new problem's counts.
+    this.hintStreaming = false;
+    this.hintStreamStartedAt = null;
+    this.hintStreamClaim = null;
     this.lastActivityAt = new Date();
   }
 
@@ -260,39 +305,7 @@ export class Room {
 
   /** Full state for the room store, internal fields included. Shares no objects with the room. */
   toJSON(): SerializedRoom {
-    return {
-      version: this.version,
-      roomCode: this.roomCode,
-      mode: this.mode,
-      users: this.users.map((user) => ({ ...user })),
-      problemId: this.problemId,
-      language: this.language,
-      hintsUsed: this.hintsUsed,
-      hintLimit: this.hintLimit,
-      pendingHintRequest: this.pendingHintRequest ? { ...this.pendingHintRequest } : null,
-      customTestCases: structuredClone(this.customTestCases),
-      hintHistory: [...this.hintHistory],
-      submissionsUsed: this.submissionsUsed,
-      submissionLimit: this.submissionLimit,
-      executionInProgress: this.executionInProgress,
-      executionStartedAt: this.executionStartedAt?.toISOString() ?? null,
-      hintStreaming: this.hintStreaming,
-      hintStreamStartedAt: this.hintStreamStartedAt?.toISOString() ?? null,
-      interviewerEnabled: this.interviewerEnabled,
-      interviewerInterventionsUsed: this.interviewerInterventionsUsed,
-      interviewerLastInterventionAt: this.interviewerLastInterventionAt,
-      interviewerScorecardsUsed: this.interviewerScorecardsUsed,
-      llmCallsUsed: this.llmCallsUsed,
-      importsUsed: this.importsUsed,
-      importLimit: this.importLimit,
-      customTestCaseLimit: this.customTestCaseLimit,
-      gracePeriodMs: this.gracePeriodMs,
-      executionStaleMs: this.executionStaleMs,
-      hintStreamStaleMs: this.hintStreamStaleMs,
-      yjsToken: this._yjsToken,
-      createdAt: this.createdAt.toISOString(),
-      lastActivityAt: this.lastActivityAt.toISOString(),
-    };
+    return serializeRoom(this);
   }
 
   /** Rebuilds a room from stored state. Throws a ZodError when the input is invalid. */
@@ -306,29 +319,8 @@ export class Room {
       executionStaleMs: data.executionStaleMs,
       hintStreamStaleMs: data.hintStreamStaleMs,
     });
-    room.version = data.version;
-    room.users = data.users;
-    room.problemId = data.problemId;
-    room.language = data.language;
-    room.hintsUsed = data.hintsUsed;
-    room.hintLimit = data.hintLimit;
-    room.pendingHintRequest = data.pendingHintRequest;
-    room.customTestCases = data.customTestCases;
-    room.hintHistory = data.hintHistory;
-    room.submissionsUsed = data.submissionsUsed;
-    room.executionInProgress = data.executionInProgress;
-    room.executionStartedAt = toDate(data.executionStartedAt);
-    room.hintStreaming = data.hintStreaming;
-    room.hintStreamStartedAt = toDate(data.hintStreamStartedAt);
-    room.interviewerEnabled = data.interviewerEnabled;
-    room.interviewerInterventionsUsed = data.interviewerInterventionsUsed;
-    room.interviewerLastInterventionAt = data.interviewerLastInterventionAt;
-    room.interviewerScorecardsUsed = data.interviewerScorecardsUsed;
-    room.llmCallsUsed = data.llmCallsUsed;
-    room.importsUsed = data.importsUsed;
+    restoreRoomState(room, data);
     room._yjsToken = data.yjsToken;
-    room.createdAt = new Date(data.createdAt);
-    room.lastActivityAt = new Date(data.lastActivityAt);
     return room;
   }
 }
@@ -336,8 +328,4 @@ export class Room {
 // A flag set without a start time never goes stale.
 function isStale(startedAt: Date | null, limitMs: number): boolean {
   return startedAt !== null && Date.now() - startedAt.getTime() > limitMs;
-}
-
-function toDate(value: string | null): Date | null {
-  return value === null ? null : new Date(value);
 }

@@ -138,6 +138,7 @@ describe("Room.fromJSON validation", () => {
     ["an unknown user role", (json) => ((json.users as Array<{ role: string }>)[0].role = "admin")],
     ["a date that is not ISO", (json) => (json.createdAt = "yesterday")],
     ["a lock time that is not ISO", (json) => (json.executionStartedAt = 12)],
+    ["a claim that is not a string", (json) => (json.hintStreamClaim = 7)],
     ["a room code in the wrong format", (json) => (json.roomCode = "not a code")],
     ["a bad pending hint request", (json) => (json.pendingHintRequest = { requestedBy: 1 })],
     ["custom test input that is not an object", (json) => (json.customTestCases = [{ input: 1 }])],

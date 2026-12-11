@@ -21,14 +21,16 @@ describe("Room lock flags", () => {
   });
 
   describe("execution", () => {
-    it("sets and clears the start time together with the flag", () => {
-      room.startExecution();
+    it("sets and clears the start time and claim together with the flag", () => {
+      const claim = room.startExecution();
       expect(room.executionInProgress).toBe(true);
       expect(room.executionStartedAt).toEqual(new Date());
+      expect(room.executionClaim).toBe(claim);
 
-      room.finishExecution();
+      expect(room.finishExecution(claim)).toBe(true);
       expect(room.executionInProgress).toBe(false);
       expect(room.executionStartedAt).toBeNull();
+      expect(room.executionClaim).toBeNull();
     });
 
     it("blocks canExecute while the flag is fresh", () => {
@@ -71,15 +73,89 @@ describe("Room lock flags", () => {
     });
   });
 
+  describe("execution claims", () => {
+    it("reserves a submission when the claim is taken", () => {
+      room.startExecution();
+
+      expect(room.submissionsUsed).toBe(1);
+    });
+
+    it("refunds the reserved submission when the owner asks for it", () => {
+      const claim = room.startExecution();
+
+      expect(room.finishExecution(claim, { refundSubmission: true })).toBe(true);
+      expect(room.submissionsUsed).toBe(0);
+    });
+
+    it("issues a new claim on a stale takeover and invalidates the old one", () => {
+      const first = room.startExecution();
+      vi.advanceTimersByTime(EXECUTION_STALE_MS + 1);
+
+      const second = room.startExecution();
+
+      expect(second).not.toBe(first);
+      expect(room.renewExecutionClaim(first)).toBe(false);
+      expect(room.renewExecutionClaim(second)).toBe(true);
+    });
+
+    it("a late finish with an old claim doesn't clear or refund the newer claim", () => {
+      const first = room.startExecution();
+      vi.advanceTimersByTime(EXECUTION_STALE_MS + 1);
+      const second = room.startExecution();
+
+      expect(room.finishExecution(first, { refundSubmission: true })).toBe(false);
+
+      expect(room.executionInProgress).toBe(true);
+      expect(room.executionClaim).toBe(second);
+      expect(room.isExecutionActive()).toBe(true);
+      expect(room.submissionsUsed).toBe(2);
+      expect(room.canExecute().allowed).toBe(false);
+    });
+
+    it("renewing the claim restarts the stale clock", () => {
+      const claim = room.startExecution();
+      vi.advanceTimersByTime(EXECUTION_STALE_MS - 1_000);
+
+      expect(room.renewExecutionClaim(claim)).toBe(true);
+      vi.advanceTimersByTime(2_000);
+
+      expect(room.isExecutionActive()).toBe(true);
+    });
+
+    it("keeps submissions within the limit across stale takeovers", () => {
+      const limited = new Room("abc-xyz", "collaboration", {
+        submissionLimit: 2,
+        executionStaleMs: EXECUTION_STALE_MS,
+      });
+      limited.problemId = "problem-1";
+
+      const first = limited.startExecution();
+      vi.advanceTimersByTime(EXECUTION_STALE_MS + 1);
+      expect(limited.canExecute().allowed).toBe(true);
+      const second = limited.startExecution();
+      vi.advanceTimersByTime(EXECUTION_STALE_MS + 1);
+
+      expect(limited.canExecute()).toEqual({
+        allowed: false,
+        reason: "Session execution limit reached (2/2).",
+      });
+      limited.finishExecution(first, { refundSubmission: true });
+      limited.finishExecution(second);
+      expect(limited.submissionsUsed).toBe(2);
+    });
+  });
+
   describe("hint streaming", () => {
-    it("sets and clears the start time together with the flag", () => {
-      room.startHintStream();
+    it("sets and clears the start time and claim together with the flag", () => {
+      const claim = room.startHintStream();
       expect(room.hintStreaming).toBe(true);
       expect(room.hintStreamStartedAt).toEqual(new Date());
+      expect(room.hintStreamClaim).toBe(claim);
 
-      room.finishHintStream();
+      expect(room.finishHintStream(claim)).toBe(true);
       expect(room.hintStreaming).toBe(false);
       expect(room.hintStreamStartedAt).toBeNull();
+      expect(room.hintStreamClaim).toBeNull();
     });
 
     it("blocks canSwitchProblem while the flag is fresh", () => {
@@ -112,12 +188,57 @@ describe("Room lock flags", () => {
     });
   });
 
+  describe("hint stream claims", () => {
+    it("reserves a hint and an LLM call when the claim is taken", () => {
+      room.startHintStream();
+
+      expect(room.hintsUsed).toBe(1);
+      expect(room.llmCallsUsed).toBe(1);
+    });
+
+    it("refunds the reserved hint and LLM call when the owner asks for it", () => {
+      const claim = room.startHintStream();
+
+      expect(room.finishHintStream(claim, { refundUsage: true })).toBe(true);
+      expect(room.hintsUsed).toBe(0);
+      expect(room.llmCallsUsed).toBe(0);
+    });
+
+    it("a late finish with an old claim doesn't clear or refund the newer claim", () => {
+      const first = room.startHintStream();
+      vi.advanceTimersByTime(HINT_STREAM_STALE_MS + 1);
+      const second = room.startHintStream();
+
+      expect(second).not.toBe(first);
+      expect(room.finishHintStream(first, { refundUsage: true })).toBe(false);
+
+      expect(room.hintStreamClaim).toBe(second);
+      expect(room.isHintStreamActive()).toBe(true);
+      expect(room.hintsUsed).toBe(2);
+      expect(room.llmCallsUsed).toBe(2);
+    });
+
+    it("switching problems drops a stale claim so its late refund can't lower the new count", () => {
+      const stale = room.startHintStream();
+      vi.advanceTimersByTime(HINT_STREAM_STALE_MS + 1);
+      expect(room.canSwitchProblem().allowed).toBe(true);
+
+      room.switchProblem("problem-2", 2);
+      room.hintsUsed = 1;
+
+      expect(room.hintStreaming).toBe(false);
+      expect(room.finishHintStream(stale, { refundUsage: true })).toBe(false);
+      expect(room.hintsUsed).toBe(1);
+    });
+  });
+
   it("keeps the public sync payload shape", () => {
     room.startExecution();
     const payload = room.toSyncPayload();
 
     expect(payload.executionInProgress).toBe(true);
     expect(payload).not.toHaveProperty("executionStartedAt");
+    expect(payload).not.toHaveProperty("executionClaim");
     expect(payload).not.toHaveProperty("hintStreamStartedAt");
     expect(payload).not.toHaveProperty("version");
   });
