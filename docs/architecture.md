@@ -144,8 +144,9 @@ The Redis room store (`apps/server/src/models/RedisRoomStore.ts`) keeps each roo
 
 - Add a field with a default for when it's absent. Every field added after schema version 1 needs one, because rooms written before the change don't have it.
 - Widen an enum or loosen a limit 1 release before any writer uses the new value. An older release rejects a value it doesn't accept with `RoomStateInvalidError` and keeps the room until its TTL ends.
-- Don't remove or rename a field in one step. An older release keeps the fields it doesn't know and writes them back unchanged, but it can't fill a field that was renamed.
-- Bump `ROOM_SCHEMA_VERSION` (`apps/server/src/models/roomSerialization.ts`) only for a change old code can't read. An older release rejects a room with a higher schema version with `RoomSchemaTooNewError` and never overwrites it.
+- Don't remove or rename a field in one step. An older release keeps the room and user fields it doesn't know and writes them back unchanged, but it can't fill a field that was renamed.
+- A new field inside a nested object (`pendingHintRequest` or a `customTestCases` item) needs a `ROOM_SCHEMA_VERSION` bump. An older release drops keys it doesn't know in those objects when it writes the room.
+- Bump `ROOM_SCHEMA_VERSION` (`apps/server/src/models/roomSerialization.ts`) only for a change old code can't read. An older release rejects a room with a higher schema version with `RoomSchemaTooNewError` and never overwrites it. It checks the schema version first, so it never deletes a value in a newer layout.
 
 The store deletes a stored value only for damage no release writes: a key that isn't a hash, a missing field, a bad version, or data that isn't JSON.
 

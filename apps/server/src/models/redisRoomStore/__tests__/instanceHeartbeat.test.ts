@@ -118,6 +118,34 @@ describe("InstanceHeartbeat timer", () => {
     await closed;
   });
 
+  it("says whether the first beat landed", async () => {
+    const landed = heartbeatWith(fakeClient(healthy));
+    const failed = heartbeatWith(fakeClient(failing));
+
+    expect(await landed.start()).toBe(true);
+    expect(await failed.start()).toBe(false);
+    await landed.close();
+    await failed.close();
+  });
+
+  it("is beating only while its last beat landed", async () => {
+    const client = fakeClient(healthy);
+    const heartbeat = heartbeatWith(client);
+    expect(heartbeat.isBeating()).toBe(false);
+
+    await heartbeat.start();
+    expect(heartbeat.isBeating()).toBe(true);
+    client.setReply(failing);
+    await vi.advanceTimersByTimeAsync(INTERVAL_MS);
+    expect(heartbeat.isBeating()).toBe(false);
+    client.setReply(healthy);
+    await vi.advanceTimersByTimeAsync(INTERVAL_MS);
+    expect(heartbeat.isBeating()).toBe(true);
+
+    await heartbeat.close();
+    expect(heartbeat.isBeating()).toBe(false);
+  });
+
   it("logs a failed beat and keeps going", async () => {
     const logs = createCapturingLogger();
     const heartbeat = heartbeatWith(fakeClient(failing), logs);
@@ -187,6 +215,19 @@ describe("InstanceHeartbeat liveness", () => {
 
     await vi.advanceTimersByTimeAsync(INTERVAL_MS);
     expect(await heartbeat.isInstanceAlive(OTHER_ID)).toBe("unknown");
+    await vi.advanceTimersByTimeAsync(TRUST_MS);
+    expect(await heartbeat.isInstanceAlive(OTHER_ID)).toBe("dead");
+    await heartbeat.close();
+  });
+
+  it("is unknown after its client reconnects, until a new trust window passes", async () => {
+    const client = fakeClient(existsReply(0));
+    const heartbeat = await trustedHeartbeat(client);
+
+    client.emit("ready");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await heartbeat.isInstanceAlive(OTHER_ID)).toBe("unknown");
+
     await vi.advanceTimersByTimeAsync(TRUST_MS);
     expect(await heartbeat.isInstanceAlive(OTHER_ID)).toBe("dead");
     await heartbeat.close();

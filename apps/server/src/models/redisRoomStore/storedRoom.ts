@@ -52,14 +52,13 @@ export function decodeRoomReply(code: string, reply: unknown): DecodedRoom | und
   };
   const damaged = (reason: DamagedRoomReason): DecodedRoom => ({ kind: "damaged", reason, raw });
   if (type !== "hash") return damaged("wrong_type");
+  // Checked first: a newer layout may lack fields or use values this release can't read.
+  const newer = newerSchemaVersion(schemaVersion);
+  if (newer !== undefined) return { kind: "too_new", schemaVersion: newer };
   if (version === null || schemaVersion === null || data === null) return damaged("missing_field");
   if (!versionSchema.safeParse(version).success) return damaged("invalid_version");
   if (!schemaVersionSchema.safeParse(schemaVersion).success) {
     return damaged("invalid_schema_version");
-  }
-  // Checked before parsing: a newer format may not parse here at all.
-  if (Number(schemaVersion) > ROOM_SCHEMA_VERSION) {
-    return { kind: "too_new", schemaVersion: Number(schemaVersion) };
   }
   let json: unknown;
   try {
@@ -73,6 +72,14 @@ export function decodeRoomReply(code: string, reply: unknown): DecodedRoom | und
     json,
     dataBytes: Buffer.byteLength(data),
   });
+}
+
+function newerSchemaVersion(schemaVersion: string | null): number | undefined {
+  if (schemaVersion === null || !schemaVersionSchema.safeParse(schemaVersion).success) {
+    return undefined;
+  }
+  const parsed = Number(schemaVersion);
+  return parsed > ROOM_SCHEMA_VERSION ? parsed : undefined;
 }
 
 function decodeRoomJson(input: {

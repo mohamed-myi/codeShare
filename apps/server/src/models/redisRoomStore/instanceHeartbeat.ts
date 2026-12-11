@@ -41,7 +41,11 @@ export class InstanceHeartbeat {
   private isClosed = false;
   /** Start of the current run of successful beats; undefined after a failure. */
   private beatingSince: number | undefined;
-  private readonly onReady = () => void this.tick();
+  private readonly onReady = () => {
+    // Peers may still be reconnecting, so this instance's own view starts over.
+    this.beatingSince = undefined;
+    void this.tick();
+  };
 
   constructor(options: InstanceHeartbeatOptions) {
     this.instanceId = instanceIdSchema.parse(options.instanceId);
@@ -50,13 +54,22 @@ export class InstanceHeartbeat {
     this.intervalMs = options.intervalMs ?? Math.floor(this.ttlMs / 3);
   }
 
-  /** Writes the first beat, then refreshes on a timer and on reconnect. Never rejects. */
-  async start(): Promise<void> {
-    if (this.timer || this.isClosed) return;
+  /**
+   * Writes the first beat, then refreshes on a timer and on reconnect. Never rejects.
+   * Resolves true when the first beat landed.
+   */
+  async start(): Promise<boolean> {
+    if (this.timer || this.isClosed) return this.isBeating();
     this.timer = setInterval(() => void this.tick(), this.intervalMs);
     this.timer.unref();
     this.options.client.on("ready", this.onReady);
     await this.tick();
+    return this.isBeating();
+  }
+
+  /** True while the last beat landed. Until then peers may read this instance as dead. */
+  isBeating(): boolean {
+    return !this.isClosed && this.beatingSince !== undefined;
   }
 
   /** Sets the key with a full TTL. */
