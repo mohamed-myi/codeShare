@@ -107,18 +107,19 @@ Each room can turn on an interviewer agent (`apps/server/src/services/interviewe
 - The agent watches the room's Yjs document on the server. Rules in `triggerEngine.ts` decide **when** it speaks: code written before an approach was given, many small edits in one place, a pause after a large change, a long idle period, a failed run, or a solved problem.
 - The model decides **what** it says, and it can choose to say nothing. A reply can point at a line, which the client highlights.
 - A cooldown and a per-room cap limit how often it speaks. Turning the interviewer off and on or switching problems doesn't reset them. A daily cap limits total LLM calls.
-- Ending the interview produces a scorecard. A room gets at most 3 scorecards (`INTERVIEWER_MAX_SCORECARDS_PER_ROOM`). Correctness is computed from the run and submit history. The model scores complexity, code quality, edge cases and communication. After the scorecard the session ends. A new session starts when the room switches to another problem.
+- Ending the interview produces a scorecard. A room gets at most 3 scorecards (`INTERVIEWER_MAX_SCORECARDS_PER_ROOM`). Correctness is computed from the run and submit history. The model scores complexity, code quality, edge cases and communication. After the scorecard the session ends. A new session starts when the room switches to another problem, and it keeps the transcript. Turning the interviewer off clears it.
 
 Each room has at most 1 runner across instances:
 
 - Handlers never call the agent. They send events on the room bus: `interviewer_start`, `interviewer_stop`, `interviewer_end`, `interviewer_user_message`, `execution_result` and `custom_test_added`. A runner that shuts down sends `interviewer_handover`.
 - Each instance has a supervisor (`InterviewerSupervisor.ts`). The instance that holds the room's lease runs the agent and handles the events. An instance with sockets in the room takes a free lease on a bus event or on its sweep, every 5 seconds.
 - The lease lasts 15 seconds and the runner renews it every 5 seconds. A runner that fails to renew stops and says nothing more.
-- The agent's state (transcript, phase, run history, edit signals, scorecard progress) is saved before every emit, with a check that the runner still holds the lease. A runner that lost its lease can't write or emit. Budgets stay on the room and change only through `store.update`. An intervention is spent before the LLM call, so a takeover never repeats a call. The worst case is 1 lost reply.
-- A new runner loads the saved state and continues without a second greeting. A scorecard that was in progress counts as failed, and its slot stays spent.
+- The agent's state (transcript, phase, run history, edit signals, scorecard step) is saved before every emit, with a check that the runner still holds the lease. A runner that lost its lease can't write or emit. Budgets stay on the room and change only through `store.update`. An intervention is spent before the LLM call, so a takeover never repeats a call. The worst case is 1 lost reply.
+- A new runner loads the saved state and continues without a second greeting. A scorecard is saved before it's sent, and marked sent only after. A new runner sends a saved scorecard that wasn't marked sent. A scorecard that was still being made counts as failed: the new runner tells the room, and its slot stays spent.
+- Every interviewer error clears the client's wait for a scorecard, so End works again.
 - Shutdown saves the state and frees the lease, so another instance takes over at once. When Redis is down, the interview pauses and each instance tells its own sockets once that the interviewer is unavailable.
 - Saved state that fails validation turns the interviewer off and tells the room.
-- With `STATE_STORE=memory`, the same code runs with an in-process bus and store.
+- The interviewer's store and bus follow the room store's kind. With memory rooms, the same code runs with an in-process bus and store.
 
 ## Metrics and status
 
@@ -158,7 +159,7 @@ The clients are shared by:
 - The room bus (`apps/server/src/lib/roomBus.ts`), a typed publish and subscribe channel for server-to-server room events. Each message is validated with Zod when it arrives, and invalid messages are dropped with a warning. With `memory`, the bus stays in the process.
 - The deadline scheduler (`apps/server/src/lib/deadlines`). It keeps timed room events, such as the end of a grace period, in a sorted set, so any instance can fire them. Delivery is at least once, so a handler re-checks the room state before it acts. `setupSocketIO` starts it with a handler for every deadline kind (`apps/server/src/handlers/roomDeadlines.ts`). It uses Redis exactly when the room store does, because an instance that claims a deadline must be able to read its room. The room runtime builds both from `STATE_STORE`. In memory mode, the scheduler uses one timer per deadline in the process.
 - The Yjs documents, described below.
-- The AI interviewer, described above. Its state is JSON at `interviewer:{code}` (at most 2 MiB, with the same TTL as the room's key, refreshed while it runs). Its lease is at `interviewer-lease:{code}`. Renew, release, save and end are Lua scripts that check the lease token. Both keys are deleted when the session ends or the room is destroyed.
+- The AI interviewer, described above. Its state is JSON at `interviewer:{code}` (at most 2 MiB, with the same TTL as the room's key, refreshed while it runs). Its lease is at `interviewer-lease:{code}`. Renew, release, save and end are Lua scripts that check the lease token. When the session ends, the lease is freed and the state stays for the next session's transcript. A runner that is turned off deletes both keys, and so does destroying the room.
 
 When Redis is down, the clients log a `redis_client_error` event and reconnect with backoff. Commands fail at once while the client is disconnected. Every Redis call goes through `withDeadline` (`apps/server/src/lib/redis/deadline.ts`), so a caller waits at most 1 second for a reply and then gets a `RedisDeadlineError`. The late command stays queued and may still run on Redis. New code that calls Redis should use the same wrapper with `RedisClients.commandTimeoutMs`. Socket.io still delivers to sockets on the same instance. A room bus publish logs the failure and resolves `false`. If a room bus unsubscribe fails during an outage, it's sent again when the subscriber reconnects.
 
