@@ -16,6 +16,11 @@ resource "google_secret_manager_secret_version" "database_url" {
   secret_data = local.database_url
 }
 
+resource "google_secret_manager_secret_version" "redis_url" {
+  secret      = google_secret_manager_secret.app["redis_url"].id
+  secret_data = local.redis_url
+}
+
 resource "google_secret_manager_secret_iam_member" "runtime_accessor" {
   for_each = google_secret_manager_secret.app
 

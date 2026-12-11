@@ -44,8 +44,8 @@ resource "google_sql_database_instance" "postgres" {
 
   lifecycle {
     precondition {
-      condition     = var.cloud_sql_edition != "ENTERPRISE_PLUS" || !startswith(var.cloud_sql_tier, "db-custom-")
-      error_message = "Cloud SQL ENTERPRISE_PLUS cannot use db-custom-* tiers. Use ENTERPRISE with db-custom-* tiers, or choose an Enterprise Plus tier."
+      condition     = var.cloud_sql_edition != "ENTERPRISE_PLUS" || !(startswith(var.cloud_sql_tier, "db-custom-") || contains(["db-f1-micro", "db-g1-small"], var.cloud_sql_tier))
+      error_message = "Cloud SQL ENTERPRISE_PLUS cannot use db-custom-* or shared-core tiers. Use ENTERPRISE with those tiers, or choose an Enterprise Plus tier."
     }
   }
 

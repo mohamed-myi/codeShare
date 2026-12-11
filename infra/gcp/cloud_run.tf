@@ -2,14 +2,15 @@ resource "google_cloud_run_v2_service" "app" {
   count               = var.enable_cloud_run_service ? 1 : 0
   name                = var.service_name
   location            = var.region
-  ingress             = "INGRESS_TRAFFIC_ALL"
+  ingress             = "INGRESS_TRAFFIC_ALL" # No load balancer. TRUSTED_PROXY_HOPS depends on this.
   deletion_protection = var.deletion_protection
   labels              = local.labels
 
   template {
     service_account                  = google_service_account.runtime.email
-    timeout                          = "3600s"
+    timeout                          = "3600s" # Longest allowed, so a WebSocket stays open up to 1 hour.
     max_instance_request_concurrency = var.cloud_run_concurrency
+    session_affinity                 = true # Best effort. Room state is shared in Redis, so a room works across instances.
 
     scaling {
       min_instance_count = var.min_instances
@@ -24,15 +25,19 @@ resource "google_cloud_run_v2_service" "app" {
           cpu    = var.container_cpu
           memory = var.container_memory
         }
+        # Request-based billing. Open WebSockets are active requests, so instances with connected users bill as active.
+        # An instance with no requests gets no CPU, so its heartbeat lapses and the next join there reconnects once.
+        cpu_idle          = true
         startup_cpu_boost = true
       }
 
+      # Ready needs the database, Redis and a first heartbeat. 12 x 10s stays under the 4 minute start limit.
       startup_probe {
         failure_threshold = 12
         period_seconds    = 10
         timeout_seconds   = 5
         http_get {
-          path = "/api/live"
+          path = "/api/ready"
           port = 8080
         }
       }
@@ -85,8 +90,12 @@ resource "google_cloud_run_v2_service" "app" {
         value = "1"
       }
       env {
-        name  = "REDIS_URL"
-        value = local.redis_url
+        name  = "PG_POOL_MAX"
+        value = tostring(var.pg_pool_max)
+      }
+      env {
+        name  = "APP_VERSION"
+        value = var.app_version
       }
       env {
         name  = "ENABLE_PRIVATE_ACCESS"
@@ -98,6 +107,15 @@ resource "google_cloud_run_v2_service" "app" {
         value_source {
           secret_key_ref {
             secret  = google_secret_manager_secret.app["database_url"].secret_id
+            version = "latest"
+          }
+        }
+      }
+      env {
+        name = "REDIS_URL"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.app["redis_url"].secret_id
             version = "latest"
           }
         }
@@ -137,10 +155,36 @@ resource "google_cloud_run_v2_service" "app" {
           }
         }
       }
+
+      dynamic "env" {
+        for_each = var.enable_openai_api_key_secret ? [1] : []
+        content {
+          name = "OPENAI_API_KEY"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.app["openai_api_key"].secret_id
+              version = var.openai_api_key_secret_version
+            }
+          }
+        }
+      }
+
+      dynamic "env" {
+        for_each = var.enable_metrics_auth_token_secret ? [1] : []
+        content {
+          name = "METRICS_AUTH_TOKEN"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.app["metrics_auth_token"].secret_id
+              version = var.metrics_auth_token_secret_version
+            }
+          }
+        }
+      }
     }
 
     vpc_access {
-      egress = "PRIVATE_RANGES_ONLY"
+      egress = "PRIVATE_RANGES_ONLY" # Cloud SQL and Redis go through the VPC; Judge0 and LLM APIs go out directly.
       network_interfaces {
         network    = google_compute_network.main.name
         subnetwork = google_compute_subnetwork.serverless.name
@@ -154,8 +198,17 @@ resource "google_cloud_run_v2_service" "app" {
     percent = 100
   }
 
+  lifecycle {
+    precondition {
+      # Old and new revisions overlap during a rollout.
+      condition     = 2 * var.max_instances * var.pg_pool_max + local.job_db_connections <= lookup(local.cloud_sql_default_max_connections, var.cloud_sql_tier, 100) - local.superuser_reserved_connections
+      error_message = "2 * max_instances * pg_pool_max plus the job connections must fit in the Cloud SQL tier's connections that aren't reserved for superusers."
+    }
+  }
+
   depends_on = [
     google_secret_manager_secret_version.database_url,
+    google_secret_manager_secret_version.redis_url,
     google_secret_manager_secret_iam_member.runtime_accessor,
     google_artifact_registry_repository_iam_member.cloud_run_reader,
     google_project_iam_member.cloud_run_network_user,
@@ -183,6 +236,10 @@ resource "google_cloud_run_v2_job" "migrate" {
         env {
           name  = "NODE_ENV"
           value = "production"
+        }
+        env {
+          name  = "PG_POOL_MAX"
+          value = "1"
         }
         env {
           name = "DATABASE_URL"
@@ -235,6 +292,10 @@ resource "google_cloud_run_v2_job" "seed" {
         env {
           name  = "NODE_ENV"
           value = "production"
+        }
+        env {
+          name  = "PG_POOL_MAX"
+          value = "1"
         }
         env {
           name = "DATABASE_URL"
