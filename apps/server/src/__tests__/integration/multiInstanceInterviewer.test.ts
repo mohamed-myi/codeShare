@@ -192,11 +192,11 @@ describeWithRedis("the AI interviewer on 2 instances with the Redis room store",
         // The room read fails in the auth middleware, which rejects the event before the handler.
         const messageRejected = rejectionOf(bob.client, SocketEvents.INTERVIEWER_USER_MESSAGE);
         bob.client.emit(SocketEvents.INTERVIEWER_USER_MESSAGE, { text: "A hash map." });
-        expect((await messageRejected).reason).toMatch(/unavailable/);
+        expect((await messageRejected).reason).toMatch(/room is unavailable/);
 
         const endRejected = rejectionOf(bob.client, SocketEvents.INTERVIEWER_END);
         bob.client.emit(SocketEvents.INTERVIEWER_END);
-        expect((await endRejected).reason).toMatch(/unavailable/);
+        expect((await endRejected).reason).toMatch(/room is unavailable/);
       } finally {
         second.setRedisReachable(true);
       }

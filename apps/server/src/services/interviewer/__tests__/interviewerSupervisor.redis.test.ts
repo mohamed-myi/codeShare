@@ -324,9 +324,9 @@ describeWithRedis("interviewer runner across 2 instances", (redis) => {
     await a.supervisor.send(roomCode, { type: "interviewer_end" });
     await vi.waitFor(() => expect(complete).toHaveBeenCalledTimes(1));
 
-    // A user joins on B; B's first sweep of the room comes after the cut.
-    b.local.add(roomCode);
+    // A user joins on B after the cut, so B never read the room while Redis was up.
     await shared.stop();
+    b.local.add(roomCode);
 
     await vi.waitFor(() => expect([noticesOn(a), noticesOn(b)]).toEqual([1, 1]));
     await waitForSweeps([a, b], { count: 3 });
