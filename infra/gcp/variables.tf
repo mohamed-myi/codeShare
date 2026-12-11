@@ -248,6 +248,29 @@ variable "cloud_run_concurrency" {
   }
 }
 
+# db-f1-micro: 25 connections - 3 for superusers = 22. 4 instances x 4 = 16, + 2 for the jobs = 18.
+variable "pg_pool_max" {
+  description = "PG_POOL_MAX: the most database connections each Cloud Run instance opens."
+  type        = number
+  default     = 4
+
+  validation {
+    condition     = var.pg_pool_max >= 1 && floor(var.pg_pool_max) == var.pg_pool_max
+    error_message = "pg_pool_max must be a whole number of 1 or more."
+  }
+}
+
+variable "app_version" {
+  description = "APP_VERSION reported on /api/status. The deploy workflow sets it to the commit SHA of each image; keep it equal to the commit of container_image."
+  type        = string
+  default     = "unknown"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9._-]{1,64}$", var.app_version))
+    error_message = "app_version must be 1 to 64 letters, digits, dots, dashes or underscores."
+  }
+}
+
 variable "allowed_origins" {
   description = "Additional cross-origin browser origins. Same-origin Cloud Run traffic is allowed by the app."
   type        = list(string)

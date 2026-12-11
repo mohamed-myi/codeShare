@@ -92,6 +92,14 @@ resource "google_cloud_run_v2_service" "app" {
         value = "1"
       }
       env {
+        name  = "PG_POOL_MAX"
+        value = tostring(var.pg_pool_max)
+      }
+      env {
+        name  = "APP_VERSION"
+        value = var.app_version
+      }
+      env {
         name  = "ENABLE_PRIVATE_ACCESS"
         value = tostring(var.enable_private_access)
       }
@@ -166,6 +174,13 @@ resource "google_cloud_run_v2_service" "app" {
     percent = 100
   }
 
+  lifecycle {
+    precondition {
+      condition     = var.max_instances * var.pg_pool_max + local.job_db_connections <= lookup(local.cloud_sql_default_max_connections, var.cloud_sql_tier, 100) - local.superuser_reserved_connections
+      error_message = "max_instances * pg_pool_max plus the job connections must fit in the Cloud SQL tier's connections that aren't reserved for superusers."
+    }
+  }
+
   depends_on = [
     google_secret_manager_secret_version.database_url,
     google_secret_manager_secret_version.redis_url,
@@ -196,6 +211,10 @@ resource "google_cloud_run_v2_job" "migrate" {
         env {
           name  = "NODE_ENV"
           value = "production"
+        }
+        env {
+          name  = "PG_POOL_MAX"
+          value = "1"
         }
         env {
           name = "DATABASE_URL"
@@ -248,6 +267,10 @@ resource "google_cloud_run_v2_job" "seed" {
         env {
           name  = "NODE_ENV"
           value = "production"
+        }
+        env {
+          name  = "PG_POOL_MAX"
+          value = "1"
         }
         env {
           name = "DATABASE_URL"
