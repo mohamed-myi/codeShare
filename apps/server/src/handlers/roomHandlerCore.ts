@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
-import type { EventRejectedPayload, UserJoinPayload } from "@codeshare/shared";
-import { SocketEvents, userJoinSchema } from "@codeshare/shared";
+import type { EventRejectedPayload, JoinRejectionCode, UserJoinPayload } from "@codeshare/shared";
+import { JOIN_REJECTION_CODES, SocketEvents, userJoinSchema } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server, Socket } from "socket.io";
 import type { DeadlineScheduler } from "../lib/deadlines/deadline.js";
@@ -131,7 +131,7 @@ async function joinRoom(
     return;
   }
   if (outcome.kind === "session_active") {
-    rejectJoin(context, roomCode, "session_active", SESSION_ACTIVE_MESSAGE);
+    rejectJoin(context, roomCode, JOIN_REJECTION_CODES.SESSION_ACTIVE, SESSION_ACTIVE_MESSAGE);
     return;
   }
   await finishJoin(context, roomCode, { outcome, presentedToken: request.reconnectToken });
@@ -287,14 +287,25 @@ function rejectJoin(
     },
     `Rejected user join: ${rejectionReason.replaceAll("_", " ")}`,
   );
-  emitJoinRejected(context.socket, clientReason);
+  emitJoinRejected(context.socket, clientReason, { code: clientCodeFor(rejectionReason) });
 }
 
-function emitJoinRejected(socket: Socket, clientReason: string, retryAfterSeconds?: number): void {
+/** The code a client acts on, for the refusals that have one. */
+function clientCodeFor(rejectionReason: string): JoinRejectionCode | undefined {
+  return rejectionReason === JOIN_REJECTION_CODES.SESSION_ACTIVE
+    ? JOIN_REJECTION_CODES.SESSION_ACTIVE
+    : undefined;
+}
+
+function emitJoinRejected(
+  socket: Socket,
+  clientReason: string,
+  extra: { retryAfterSeconds?: number; code?: JoinRejectionCode } = {},
+): void {
   const payload: EventRejectedPayload = {
     event: SocketEvents.USER_JOIN,
     reason: clientReason,
-    retryAfterSeconds,
+    ...extra,
   };
   socket.emit(SocketEvents.EVENT_REJECTED, payload);
 }
@@ -332,7 +343,7 @@ async function isJoinRateLimited(context: RoomHandlerContext, roomCode: string):
   emitJoinRejected(
     context.socket,
     `Too many join attempts. Try again in ${joinCheck.retryAfterSeconds}s.`,
-    joinCheck.retryAfterSeconds,
+    { retryAfterSeconds: joinCheck.retryAfterSeconds },
   );
   return true;
 }

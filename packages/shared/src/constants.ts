@@ -32,6 +32,14 @@ export const TIMEOUTS = {
   SLOW_CASE_THRESHOLD_MS: 500,
 } as const;
 
+/** Codes on a refused `user:join` that a client acts on. */
+export const JOIN_REJECTION_CODES = {
+  // The seat is held by a live socket, or by an instance whose heartbeat hasn't expired yet.
+  SESSION_ACTIVE: "session_active",
+} as const;
+
+export type JoinRejectionCode = (typeof JOIN_REJECTION_CODES)[keyof typeof JOIN_REJECTION_CODES];
+
 export const ROOM_CODE = {
   ALPHABET: "abcdefghijklmnopqrstuvwxyz234567",
   SEGMENT_LENGTH: 3,

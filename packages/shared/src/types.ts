@@ -1,4 +1,4 @@
-import type { SupportedLanguage } from "./constants.js";
+import type { JoinRejectionCode, SupportedLanguage } from "./constants.js";
 import type {
   Difficulty,
   ExecutionErrorType,
@@ -196,6 +196,7 @@ export interface EventRejectedPayload {
   event: string;
   reason: string;
   retryAfterSeconds?: number;
+  code?: JoinRejectionCode;
 }
 
 export interface YjsTokenRotatedPayload {

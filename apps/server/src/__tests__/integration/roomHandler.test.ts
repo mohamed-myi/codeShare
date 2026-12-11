@@ -1,10 +1,11 @@
 import type {
+  EventRejectedPayload,
   ProblemDetail,
   RoomState,
   UserJoinedPayload,
   YjsTokenRotatedPayload,
 } from "@codeshare/shared";
-import { SocketEvents } from "@codeshare/shared";
+import { JOIN_REJECTION_CODES, SocketEvents } from "@codeshare/shared";
 import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createLogger } from "../../lib/logger.js";
@@ -487,6 +488,36 @@ describe("Room handler", () => {
       expect(payload.displayName).toBe("Alice");
       expect((await room.read()).users).toHaveLength(1);
       expect((await room.read()).users[0]?.id).toBe(payload.userId);
+    });
+
+    it("keeps refusing a second tab's retries with the live tab's token and never moves the seat", async () => {
+      const { server, room } = await setup();
+      const alice = connectClient(server.port, room.roomCode);
+      await waitForEvent(alice, "connect");
+      const joinedPromise = waitForEvent<UserJoinedPayload>(alice, SocketEvents.USER_JOINED);
+      alice.emit(SocketEvents.USER_JOIN, { displayName: "Alice" });
+      const aliceJoined = await joinedPromise;
+      const secondTab = connectClient(server.port, room.roomCode);
+      await waitForEvent(secondTab, "connect");
+
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const refused = waitForEvent<EventRejectedPayload>(secondTab, SocketEvents.EVENT_REJECTED);
+        secondTab.emit(SocketEvents.USER_JOIN, {
+          displayName: "Alice",
+          reconnectToken: aliceJoined.reconnectToken,
+        });
+        expect(await refused).toEqual({
+          event: SocketEvents.USER_JOIN,
+          reason: "This session is already open in another tab.",
+          code: JOIN_REJECTION_CODES.SESSION_ACTIVE,
+        });
+        await vi.advanceTimersByTimeAsync(2_500);
+      }
+
+      expect(alice.connected).toBe(true);
+      expect((await room.read()).users).toEqual([
+        expect.objectContaining({ id: aliceJoined.userId, socketId: alice.id, connected: true }),
+      ]);
     });
 
     it("completes join hydration even when the active problem can no longer be loaded", async () => {
