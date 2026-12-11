@@ -208,6 +208,21 @@ describe("handlers when the room store fails", () => {
     expect(f.room().problemId).toBe(OLD_PROBLEM_ID);
   });
 
+  it("sends a failed claim renewal to the whole room so nobody stays locked", async () => {
+    const judge0 = createHeldJudge0();
+    const { f, client: alice } = await setup({
+      failures: { updateCalls: [2] },
+      deps: { judge0Client: judge0 },
+    });
+    const bob = await f.join("Bob");
+    const errors = [alice, bob].map((client) => waitForEvent(client, SocketEvents.EXECUTION_ERROR));
+
+    alice.emit(SocketEvents.CODE_RUN);
+
+    expect(await Promise.all(errors)).toEqual([RUN_UNAVAILABLE, RUN_UNAVAILABLE]);
+    expect(judge0.submit).not.toHaveBeenCalled();
+  });
+
   it("still sends the run result when the store rejects the finish", async () => {
     const judge0 = createHeldJudge0();
     const { f, client: alice } = await setup({

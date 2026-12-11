@@ -130,7 +130,8 @@ export function createHeldJudge0() {
   const releaseAll = (): void => {
     for (const release of held.splice(0)) release();
   };
-  return { submit, releaseAll };
+  const releaseFirst = (): void => held.shift()?.();
+  return { submit, releaseAll, releaseFirst };
 }
 
 export interface StoreFixtureOptions {

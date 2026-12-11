@@ -27,6 +27,7 @@ import { findAgent } from "../services/interviewer/agentRegistry.js";
 const MAX_STDERR_CHARS = 500;
 const EXECUTION_UNAVAILABLE = "Code execution is unavailable right now. Try again shortly.";
 const CLAIM_LOST = "Execution was cancelled because another run started.";
+const PROBLEM_CHANGED = "The problem changed during the run. Run it again.";
 const ROOM_NOT_FOUND = "Room not found.";
 
 type ExecutionType = "run" | "submit";
@@ -81,6 +82,19 @@ interface ParsedHarnessResult {
 
 interface ExecutionProgress {
   submissionReserved: boolean;
+}
+
+interface FinishOptions {
+  claim: string;
+  problemId: string;
+  submissionReserved: boolean;
+}
+
+/** What the final update found in the room. */
+interface FinishCheck {
+  isOwner: boolean;
+  problemChanged: boolean;
+  isOtherRunActive: boolean;
 }
 
 export interface ExecutionHandlerDeps {
@@ -447,7 +461,8 @@ async function renewClaimAtJudge0Slot(
       },
       "Failed to renew the execution claim",
     );
-    return errorOutcome(ExecutionErrorType.API_ERROR, EXECUTION_UNAVAILABLE, "socket");
+    // EXECUTION_STARTED already went to the room.
+    return errorOutcome(ExecutionErrorType.API_ERROR, EXECUTION_UNAVAILABLE);
   }
   if (renewed === true) {
     return null;
@@ -542,37 +557,62 @@ async function runClaimedExecution(
 }
 
 /** Mutator: clears the claim for its owner. A run that lost its claim changes nothing. */
-function finishClaim(room: Room, options: { claim: string; submissionReserved: boolean }): boolean {
+function finishClaim(room: Room, options: FinishOptions): FinishCheck {
   const isOwner = room.finishExecution(options.claim, {
     refundSubmission: !options.submissionReserved,
   });
   if (isOwner) {
     room.lastActivityAt = new Date();
   }
-  return isOwner;
+  return {
+    isOwner,
+    problemChanged: room.problemId !== options.problemId,
+    isOtherRunActive: room.isExecutionActive(),
+  };
 }
 
+/** Returns null when the room is gone or the store failed. */
 async function releaseClaim(
   session: ExecutionSession,
-  options: { claim: string; submissionReserved: boolean },
-): Promise<void> {
+  options: FinishOptions,
+): Promise<FinishCheck | null> {
   const logContext = {
     ...handlerLogContext(session.roomCode, session.socket),
     execution_type: session.executionType,
     submission_reserved: options.submissionReserved,
   };
   try {
-    const isOwner = await session.updateRoom((room) => finishClaim(room, options));
-    if (isOwner === false) {
-      session.logger.warn({ event: "execution_claim_lost", ...logContext });
+    const check = await session.updateRoom((room) => finishClaim(room, options));
+    if (check?.isOwner === false) {
+      session.logger.warn({
+        event: "execution_claim_lost",
+        ...logContext,
+        problem_changed: check.problemChanged,
+      });
     }
+    return check ?? null;
   } catch (err) {
     // The claim expires once it goes stale.
     session.logger.error(
       { event: "execution_finish_failed", err, ...logContext },
       "Failed to release the execution claim",
     );
+    return null;
   }
+}
+
+/** A run that lost its claim must not show its result as the room's current one. */
+function lostClaimOutcome(outcome: ExecutionOutcome, check: FinishCheck): ExecutionOutcome {
+  // A newer active run unlocks the room when it ends.
+  const scope: EmissionScope = check.isOtherRunActive ? "socket" : "room";
+  if (outcome.kind === "error") {
+    return { ...outcome, scope };
+  }
+  return errorOutcome(
+    ExecutionErrorType.API_ERROR,
+    check.problemChanged ? PROBLEM_CHANGED : CLAIM_LOST,
+    scope,
+  );
 }
 
 function deliverOutcome(session: ExecutionSession, outcome: ExecutionOutcome): void {
@@ -607,11 +647,15 @@ async function handleExecution(session: ExecutionSession): Promise<void> {
 
   const progress: ExecutionProgress = { submissionReserved: false };
   const outcome = await runClaimedExecution(session, claimed, progress);
-  await releaseClaim(session, {
+  const finished = await releaseClaim(session, {
     claim: claimed.claim,
+    problemId: claimed.problemId,
     submissionReserved: progress.submissionReserved,
   });
-  deliverOutcome(session, outcome);
+  deliverOutcome(
+    session,
+    finished?.isOwner === false ? lostClaimOutcome(outcome, finished) : outcome,
+  );
 }
 
 async function runJudge0Operation(

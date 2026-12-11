@@ -148,13 +148,13 @@ describe.each(STORES)("handlers on the room store: %s", (_name, makeStore) => {
     expect(f.room().submissionsUsed).toBe(1);
   });
 
-  it("writes nothing to the new problem when a stale run finishes after a switch", async () => {
+  it("writes nothing and sends the room an error when a stale run finishes after a switch", async () => {
     const judge0 = createHeldJudge0();
     mockGetById.mockResolvedValue(makeProblemDetail(NEW_PROBLEM_ID));
     const {
       f,
-      clients: [alice],
-    } = await setup(["Alice"], { judge0Client: judge0 });
+      clients: [alice, bob],
+    } = await setup(["Alice", "Bob"], { judge0Client: judge0 });
 
     alice.emit(SocketEvents.CODE_RUN);
     await vi.waitFor(() => expect(judge0.submit).toHaveBeenCalled());
@@ -165,14 +165,50 @@ describe.each(STORES)("handlers on the room store: %s", (_name, makeStore) => {
     alice.emit(SocketEvents.PROBLEM_SELECT, { problemId: NEW_PROBLEM_ID });
     expect((await loaded).problem.id).toBe(NEW_PROBLEM_ID);
     const afterSwitch = stateWithoutVersion(f.room());
+    const results = [alice, bob].map((client) => collect(client, SocketEvents.EXECUTION_RESULT));
+    const errors = [alice, bob].map((client) => waitForEvent(client, SocketEvents.EXECUTION_ERROR));
 
-    const result = waitForEvent<RunResult>(alice, SocketEvents.EXECUTION_RESULT);
     judge0.releaseAll();
-    await result;
 
+    const stale = {
+      errorType: ExecutionErrorType.API_ERROR,
+      message: "The problem changed during the run. Run it again.",
+    };
+    expect(await Promise.all(errors)).toEqual([stale, stale]);
+    expect(results.flat()).toEqual([]);
     expect(afterSwitch.problemId).toBe(NEW_PROBLEM_ID);
     expect(afterSwitch.executionClaim).toBeNull();
     expect(stateWithoutVersion(f.room())).toEqual(afterSwitch);
+  });
+
+  it("answers only the requester when a stale run finishes during a newer run", async () => {
+    const judge0 = createHeldJudge0();
+    const {
+      f,
+      clients: [alice, bob],
+    } = await setup(["Alice", "Bob"], { judge0Client: judge0 });
+
+    alice.emit(SocketEvents.CODE_RUN);
+    await vi.waitFor(() => expect(judge0.submit).toHaveBeenCalledTimes(1));
+    await f.setRoom((room) => {
+      room.executionStartedAt = new Date(Date.now() - room.executionStaleMs - 1_000);
+    });
+    bob.emit(SocketEvents.CODE_RUN);
+    await vi.waitFor(() => expect(judge0.submit).toHaveBeenCalledTimes(2));
+    const results = [alice, bob].map((client) => collect(client, SocketEvents.EXECUTION_RESULT));
+    const bobErrors = collect(bob, SocketEvents.EXECUTION_ERROR);
+    const aliceError = waitForEvent(alice, SocketEvents.EXECUTION_ERROR);
+
+    judge0.releaseFirst();
+
+    expect(await aliceError).toEqual({
+      errorType: ExecutionErrorType.API_ERROR,
+      message: "Execution was cancelled because another run started.",
+    });
+    expect(f.room().isExecutionActive()).toBe(true);
+    judge0.releaseAll();
+    await vi.waitFor(() => expect(results.map((list) => list.length)).toEqual([1, 1]));
+    expect(bobErrors).toEqual([]);
   });
 
   it("adds exactly 1 of 2 concurrent custom test cases at the cap minus 1", async () => {
