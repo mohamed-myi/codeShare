@@ -2,6 +2,8 @@ import { Writable } from "node:stream";
 import type {
   BoilerplateTemplate,
   ExecutionError,
+  ExecutionResultPayload,
+  ExecutionStartedPayload,
   Problem,
   RunResult,
   SubmitResult,
@@ -229,7 +231,7 @@ describe("Execution handler", () => {
       maxCodeBytes: opts?.maxCodeBytes,
     });
 
-    return { server, room, doc };
+    return { server, room, doc, store };
   }
 
   function connectClient(port: number, roomCode: string): ClientSocket {
@@ -277,6 +279,26 @@ describe("Execution handler", () => {
       expect(result.passed).toBe(1);
       expect(result.total).toBe(1);
       expect(result.cases[0].passed).toBe(true);
+    });
+
+    it("sends the start and the result with the store versions of the claim and its release", async () => {
+      const { server, room, store } = await setup();
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+      });
+      mockSubmit.mockImplementation(mockJudge0Success([makeOkHarnessResult(0, [0, 1])]));
+      const alice = connectClient(server.port, room.roomCode);
+      await waitForEvent(alice, "connect");
+      await joinUser(alice, "Alice");
+      const started = waitForEvent<ExecutionStartedPayload>(alice, SocketEvents.EXECUTION_STARTED);
+      const result = waitForEvent<ExecutionResultPayload>(alice, SocketEvents.EXECUTION_RESULT);
+
+      alice.emit(SocketEvents.CODE_RUN);
+
+      // The claim is the 3rd commit; renewals may land before the release.
+      expect((await started).stateVersion).toBe(3);
+      expect((await result).stateVersion).toBe((await store.get(room.roomCode))?.version);
+      expect((await result).stateVersion).toBeGreaterThan(3);
     });
 
     it("run includes visible + custom test cases", async () => {
@@ -1134,6 +1156,7 @@ describe("Execution handler", () => {
         errorType: ExecutionErrorType.API_ERROR,
         message: "Execution was cancelled because another run started.",
         isRunStillActive: true,
+        stateVersion: (await room.read()).version,
       });
       expect(onResult).not.toHaveBeenCalled();
       await vi.waitFor(() => expect(hasLog("execution_claim_lost")).toBe(true));
