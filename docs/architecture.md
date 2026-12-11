@@ -95,7 +95,7 @@ Each room can turn on an interviewer agent (`apps/server/src/services/interviewe
 - `GET /metrics` returns the registry in Prometheus text format.
 - `GET /api/live`, `/api/ready` and `/api/health` are for probes.
 
-Both the status endpoint and `/metrics` are public, also when private access is on.
+The status page and `GET /api/status` are public, also when private access is on. `GET /metrics` needs `METRICS_AUTH_TOKEN`: without it the route answers 404, and with it a request must send `Authorization: Bearer <token>` or it gets 401. The invite cookie doesn't apply to `/metrics`, and it keeps the status rate limit.
 
 ## Protection and limits
 
@@ -133,6 +133,7 @@ Migrations are plain SQL files in `packages/db/src/migrations`, applied in order
 - Socket event names come from `SocketEvents` in `@codeshare/shared`, never from string literals.
 - Handlers send events, services hold logic, and repositories talk to the database.
 - Logs are structured JSON with a stable `event` name. Secrets are redacted, and room codes are hashed outside development.
+- In production, server logs carry a Cloud Logging `severity` and put the text in `message`. Error and fatal logs that include an `err` also carry `stack_trace` and `serviceContext` (service `codeshare`, version `APP_VERSION`), so Error Reporting groups them.
 - The server reads all configuration through `apps/server/src/config.ts` and exits at startup if a value is invalid.
 
 ## Limits of the current design

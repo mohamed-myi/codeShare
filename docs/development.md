@@ -34,6 +34,7 @@ After the first run, `pnpm db:up` and `pnpm dev` are enough.
 | `ENABLE_PRIVATE_ACCESS` | No | Puts the app behind invite codes |
 | `ACCESS_SESSION_SECRET` | With private access | Signs invite sessions |
 | `ENABLE_PROBLEM_IMPORT` | No | Turns on LeetCode import |
+| `METRICS_AUTH_TOKEN` | No | Bearer token for `GET /metrics`, at least 32 characters. Without it, `/metrics` answers 404 |
 
 Never commit `.env`. Keys must not appear in code or logs.
 
