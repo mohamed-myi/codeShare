@@ -197,7 +197,7 @@ Every name starts with `REDIS_KEY_PREFIX`.
 
 ### When an instance stops
 
-- **SIGTERM.** The instance hands its users off as described above. Their clients reconnect to another instance and take their seats back at once. In the 2-process test, an instance with 3 users exits in under 100 ms.
+- **SIGTERM.** The instance hands its users off as described above. Their clients reconnect to another instance and take their seats back at once. The shutdown ends well inside its 10-second force timeout.
 - **Crash.** Users on other instances stay connected. A reconnect token takes a seat held by the dead instance only after its heartbeat key expires, up to 15 seconds after its last beat. Until then, the join is refused with "This session is already open in another tab." The idle sweep then releases the dead instance's users and starts their grace deadlines.
 - In both cases, a user who doesn't come back is removed when the grace period ends, and the other user is told once.
 
