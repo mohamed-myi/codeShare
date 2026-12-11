@@ -1,15 +1,19 @@
 resource "google_cloud_run_v2_service" "app" {
-  count               = var.enable_cloud_run_service ? 1 : 0
-  name                = var.service_name
-  location            = var.region
+  count    = var.enable_cloud_run_service ? 1 : 0
+  name     = var.service_name
+  location = var.region
+  # Public run.app traffic, no load balancer. TRUSTED_PROXY_HOPS depends on this.
   ingress             = "INGRESS_TRAFFIC_ALL"
   deletion_protection = var.deletion_protection
   labels              = local.labels
 
   template {
-    service_account                  = google_service_account.runtime.email
+    service_account = google_service_account.runtime.email
+    # Longest Cloud Run allows, so a WebSocket can stay open for 1 hour.
     timeout                          = "3600s"
     max_instance_request_concurrency = var.cloud_run_concurrency
+    # Best effort only. A room must still work with its users on different instances.
+    session_affinity = true
 
     scaling {
       min_instance_count = var.min_instances
@@ -24,15 +28,18 @@ resource "google_cloud_run_v2_service" "app" {
           cpu    = var.container_cpu
           memory = var.container_memory
         }
+        # Request-based billing. Open WebSockets are active requests, so instances with connected users bill as active.
+        cpu_idle          = true
         startup_cpu_boost = true
       }
 
+      # Ready checks the database, so a revision that can't reach it takes no traffic.
       startup_probe {
         failure_threshold = 12
         period_seconds    = 10
         timeout_seconds   = 5
         http_get {
-          path = "/api/live"
+          path = "/api/ready"
           port = 8080
         }
       }

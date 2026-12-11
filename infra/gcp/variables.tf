@@ -168,33 +168,58 @@ variable "redis_version" {
 }
 
 variable "min_instances" {
-  description = "Minimum Cloud Run instances."
+  description = "Minimum Cloud Run instances per revision."
   type        = number
-  default     = 1
+  default     = 2
+
+  validation {
+    condition     = var.min_instances >= 0 && floor(var.min_instances) == var.min_instances
+    error_message = "min_instances must be a whole number of 0 or more."
+  }
 }
 
 variable "max_instances" {
-  description = "Maximum Cloud Run instances."
+  description = "Maximum Cloud Run instances per revision. Each instance opens up to pg_pool_max database connections."
   type        = number
-  default     = 1
+  default     = 4
+
+  validation {
+    condition     = var.max_instances >= 1 && floor(var.max_instances) == var.max_instances && var.max_instances >= var.min_instances
+    error_message = "max_instances must be a whole number of 1 or more and not less than min_instances."
+  }
 }
 
 variable "container_cpu" {
-  description = "Cloud Run CPU limit."
+  description = "Cloud Run CPU limit in whole vCPUs."
   type        = string
   default     = "1"
+
+  validation {
+    condition     = contains(["1", "2", "4", "6", "8"], var.container_cpu)
+    error_message = "container_cpu must be one of 1, 2, 4, 6 or 8."
+  }
 }
 
 variable "container_memory" {
-  description = "Cloud Run memory limit."
+  description = "Cloud Run memory limit, for example 512Mi or 1Gi."
   type        = string
-  default     = "1Gi"
+  default     = "512Mi"
+
+  validation {
+    condition     = can(regex("^[1-9][0-9]*(Mi|Gi)$", var.container_memory))
+    error_message = "container_memory must be a whole number followed by Mi or Gi, for example 512Mi."
+  }
 }
 
 variable "cloud_run_concurrency" {
-  description = "Maximum concurrent requests per Cloud Run instance."
+  description = "Maximum concurrent requests per Cloud Run instance. Each open WebSocket counts as one request."
   type        = number
-  default     = 80
+  default     = 250
+
+  validation {
+    condition     = var.cloud_run_concurrency >= 1 && var.cloud_run_concurrency <= 1000 && floor(var.cloud_run_concurrency) == var.cloud_run_concurrency
+    error_message = "cloud_run_concurrency must be a whole number from 1 to 1000."
+  }
 }
 
 variable "allowed_origins" {
