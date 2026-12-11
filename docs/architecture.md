@@ -48,7 +48,7 @@ Code is never sent in a Socket.io event. The server keeps its own Yjs document f
 ## Rooms
 
 - A room has a 6-letter code (`abc-xyz`), a mode, and at most 2 users.
-- Collaboration mode has two peers with equal rights. Mock Interview mode has an interviewer and a candidate. Only the interviewer can pick or import a problem and reveal the solution, and hints are off.
+- Collaboration mode has two peers with equal rights. Mock Interview mode has an interviewer and a candidate. Only the interviewer can pick or import a problem, reveal the solution, and turn on or end the AI interviewer. Hints are off.
 - `RoomManager` holds all rooms in a `Map`. Room state includes the users, the selected problem, custom test cases, and the counters for runs, hints and imports.
 - A user who disconnects has 5 minutes to come back with a reconnect token. After that the slot is freed.
 - A room with no connected users is destroyed after 30 minutes without activity.
@@ -84,8 +84,8 @@ Each room can turn on an interviewer agent (`apps/server/src/services/interviewe
 
 - The agent watches the room's Yjs document on the server. Rules in `triggerEngine.ts` decide **when** it speaks: code written before an approach was given, many small edits in one place, a pause after a large change, a long idle period, a failed run, or a solved problem.
 - The model decides **what** it says, and it can choose to say nothing. A reply can point at a line, which the client highlights.
-- A cooldown and a per-session cap limit how often it speaks. A daily cap limits total LLM calls.
-- Ending the interview produces a scorecard. Correctness is computed from the run and submit history. The model scores complexity, code quality, edge cases and communication.
+- A cooldown and a per-room cap limit how often it speaks. Turning the interviewer off and on or switching problems doesn't reset them. A daily cap limits total LLM calls.
+- Ending the interview produces a scorecard. A room gets at most 3 scorecards (`INTERVIEWER_MAX_SCORECARDS_PER_ROOM`). Correctness is computed from the run and submit history. The model scores complexity, code quality, edge cases and communication.
 
 ## Metrics and status
 
@@ -103,8 +103,8 @@ Both the status endpoint and `/metrics` are public, also when private access is 
 |-------|--------------|
 | Input validation | Zod schemas check every HTTP body, socket payload and environment variable |
 | Origin check | WebSocket and Socket.io handshakes must come from an allowed origin or from the server's own origin |
-| IP rate limits | Limits on room creation, joins, connections, imports and logins |
-| Room limits | 20 executions, 3 imports and 10 custom test cases per room |
+| IP rate limits | Limits on room creation, joins, connections, imports, logins, interviewer messages, and interviewer toggles and ends |
+| Room limits | 20 executions, 3 imports, 10 custom test cases and 3 interviewer scorecards per room |
 | Daily quotas | Global caps on Judge0 runs, imports and LLM calls |
 | In-flight limits | A small queue caps concurrent calls to Judge0, the importer and the LLMs |
 | Circuit breakers | Calls to Judge0, Groq and OpenAI stop for a short time after repeated failures |
