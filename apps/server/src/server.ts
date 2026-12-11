@@ -16,18 +16,14 @@ import type { OperationLimiter } from "./lib/operationLimiter.js";
 import type { PendingWork } from "./lib/pendingWork.js";
 import type { RedisClients } from "./lib/redis/clients.js";
 import { attachRedisAdapter } from "./lib/redis/socketIoAdapter.js";
-import type { RoomBus } from "./lib/roomBus.js";
 import type { RoomDestroySource } from "./lib/roomClosures.js";
 import type { RoomTimers } from "./lib/roomTimers.js";
 import type { InstanceIdentity } from "./models/connectionOwner.js";
-import { roomKeyTtlMs } from "./models/createRoomStore.js";
 import type { RoomStore } from "./models/RoomStore.js";
 import type { LapseListener } from "./models/redisRoomStore/instanceHeartbeat.js";
 import type { AccessService } from "./services/AccessService.js";
-import { INTERVIEWER_LEASE_TTL_MS } from "./services/interviewer/createInterviewers.js";
+import type { InterviewerBackend } from "./services/interviewer/createInterviewers.js";
 import type { InterviewerSupervisor } from "./services/interviewer/InterviewerSupervisor.js";
-import type { InterviewerStore } from "./services/interviewer/interviewerStore.js";
-import { createRedisInterviewerStore } from "./services/interviewer/redisInterviewerStore.js";
 import { createScraperService } from "./services/ScraperService.js";
 import { createTestCaseGeneratorService } from "./services/TestCaseGeneratorService.js";
 import { reconnectLocalClients } from "./ws/reconnectLocalClients.js";
@@ -61,8 +57,8 @@ export interface ServerRuntimeDeps {
   onRoomDestroy: RoomDestroySource;
   /** Heartbeat lapses; each one makes local clients reconnect to take their seats back. */
   onHeartbeatLapse?: (listener: LapseListener) => () => void;
-  /** Carries interviewer events between instances. */
-  roomBus?: RoomBus;
+  /** Interviewer state, lease and events, of the room store's kind. In-process when omitted. */
+  interviewerBackend?: InterviewerBackend;
   ipRateLimiter?: RateLimitConsumer;
   operationLimiters?: {
     judge0?: OperationLimiter;
@@ -140,8 +136,7 @@ export async function setupUpgradeRouting(
   const { interviewers } = setupSocketIO(io, logger, {
     roomStore: runtimeDeps.roomStore,
     deadlines: runtimeDeps.deadlines,
-    roomBus: runtimeDeps.roomBus,
-    interviewerStore: runtimeDeps.redis && createInterviewerStore(config, runtimeDeps.redis),
+    interviewerBackend: runtimeDeps.interviewerBackend,
     roomDocs: docs,
     roomTimers: runtimeDeps.roomTimers,
     disconnectWork: runtimeDeps.disconnectWork,
@@ -237,18 +232,4 @@ export async function setupUpgradeRouting(
     localRooms,
     interviewers,
   };
-}
-
-function createInterviewerStore(
-  config: Config,
-  redis: NonNullable<ServerRuntimeDeps["redis"]>,
-): InterviewerStore {
-  return createRedisInterviewerStore({
-    client: redis.clients.command,
-    commandTimeoutMs: redis.clients.commandTimeoutMs,
-    keyPrefix: redis.keyPrefix,
-    leaseTtlMs: INTERVIEWER_LEASE_TTL_MS,
-    // Same backstop as a room's key; the runner refreshes it while it runs.
-    stateTtlMs: roomKeyTtlMs(config),
-  });
 }

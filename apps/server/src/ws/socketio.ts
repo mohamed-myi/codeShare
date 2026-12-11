@@ -26,7 +26,6 @@ import type { OperationLimiter } from "../lib/operationLimiter.js";
 import { PendingWork } from "../lib/pendingWork.js";
 import { globalCounters } from "../lib/rateLimitCounters.js";
 import type { RoomDestroySource } from "../lib/roomClosures.js";
-import type { RoomBus } from "../lib/roomBus.js";
 import { normalizeRoomCode } from "../lib/roomCode.js";
 import { RoomTimers } from "../lib/roomTimers.js";
 import { createAuthMiddleware } from "../middleware/authMiddleware.js";
@@ -35,9 +34,11 @@ import { MemoryRoomStore } from "../models/MemoryRoomStore.js";
 import type { RoomStore } from "../models/RoomStore.js";
 import type { AccessService } from "../services/AccessService.js";
 import type { AgentConfig } from "../services/interviewer/agentDeps.js";
-import { createInterviewers } from "../services/interviewer/createInterviewers.js";
+import {
+  createInterviewers,
+  type InterviewerBackend,
+} from "../services/interviewer/createInterviewers.js";
 import type { InterviewerSupervisor } from "../services/interviewer/InterviewerSupervisor.js";
-import type { InterviewerStore } from "../services/interviewer/interviewerStore.js";
 import type { GenerationContext } from "../services/TestCaseGeneratorService.js";
 import { emptyRoomDocs, type RoomDocs } from "./roomDocs.js";
 
@@ -128,10 +129,8 @@ export interface SocketIODeps {
   accessRevalidationIntervalMs?: number;
   importProblem?: (url: string) => Promise<{ id: string; sourceUrl: string | null }>;
   generateTestCases?: (ctx: GenerationContext) => Promise<void>;
-  /** Carries interviewer events between instances; in-process when omitted. */
-  roomBus?: RoomBus;
-  /** Interviewer state and lease; in-process when omitted. */
-  interviewerStore?: InterviewerStore;
+  /** Interviewer state, lease and events; in-process when omitted. */
+  interviewerBackend?: InterviewerBackend;
 }
 
 interface SocketIOConfig {
@@ -190,8 +189,7 @@ export function setupSocketIO(io: Server, logger: Logger, deps?: SocketIODeps): 
     logger,
     roomStore: resolved.roomStore,
     agent: interviewerAgentConfig(deps),
-    bus: deps?.roomBus,
-    store: deps?.interviewerStore,
+    backend: deps?.interviewerBackend,
   });
   const config: SocketIOConfig = { ...resolved, interviewers };
   activeIpRateLimiter = config.ipRateLimiter;
