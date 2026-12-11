@@ -2,8 +2,10 @@ import type { Hint, HintPendingPayload } from "@codeshare/shared";
 import { SocketEvents } from "@codeshare/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLogger } from "../../lib/logger.js";
+import { OperationLimiter } from "../../lib/operationLimiter.js";
 import { globalCounters } from "../../lib/rateLimitCounters.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
+import { roomManager } from "../../models/RoomManager.js";
 import { wrapStoreForPurity } from "../helpers/frozenStoreHelper.js";
 import {
   createGates,
@@ -238,6 +240,55 @@ describe.each(HINT_STORE_VARIANTS)("hint delivery on the store ($name)", ({ make
 
     expect(aliceUi.done[0]?.fullHint).toBe("Second try");
     expect(room.readRoom().llmCallsUsed).toBe(1);
+  });
+
+  it("a room destroyed mid-stream still answers both users", async () => {
+    const gated = gatedStream(["Think about complements."]);
+    const deps = llmDeps(gated.stream);
+    const room = await openRoom({ store: makeStore(), userNames: ["Alice", "Bob"], deps });
+
+    await approvedRequest(room);
+    await vi.waitFor(() => expect(deps.groqClient.streamCompletion).toHaveBeenCalled());
+    roomManager.destroyRoom(room.roomCode);
+    gated.release();
+    await bothAnswered(room.uis);
+
+    for (const ui of room.uis) {
+      expect(ui.errors).toEqual(["This room is no longer available."]);
+      expect(ui.done).toEqual([]);
+      expect(isLocked(ui)).toBe(false);
+    }
+  });
+
+  it("a full LLM limiter answers both users and takes no claim", async () => {
+    const llmLimiter = new OperationLimiter({ name: "llm", maxInFlight: 1, maxQueue: 0 });
+    let releaseSlot!: () => void;
+    const busySlot = llmLimiter.run(
+      () =>
+        new Promise<void>((resolve) => {
+          releaseSlot = resolve;
+        }),
+    );
+    const deps = llmDeps(async function* () {
+      yield "Unused";
+    });
+    const room = await openRoom({
+      store: makeStore(),
+      userNames: ["Alice", "Bob"],
+      deps: { ...deps, operationLimiters: { llm: llmLimiter } },
+    });
+
+    await approvedRequest(room);
+    await bothAnswered(room.uis);
+    releaseSlot();
+    await busySlot;
+
+    for (const ui of room.uis) {
+      expect(ui.errors).toEqual(["AI hint service is busy. Try again in 1s."]);
+    }
+    expect(deps.groqClient.streamCompletion).not.toHaveBeenCalled();
+    const saved = room.readRoom();
+    expect([saved.hintsUsed, saved.llmCallsUsed, saved.hintStreaming]).toEqual([0, 0, false]);
   });
 
   it("a second LLM request for a delivered hint index gets a clear error", async () => {
