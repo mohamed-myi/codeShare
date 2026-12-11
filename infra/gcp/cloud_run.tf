@@ -1,0 +1,266 @@
+resource "google_cloud_run_v2_service" "app" {
+  count               = var.enable_cloud_run_service ? 1 : 0
+  name                = var.service_name
+  location            = var.region
+  ingress             = "INGRESS_TRAFFIC_ALL"
+  deletion_protection = var.deletion_protection
+  labels              = local.labels
+
+  template {
+    service_account                  = google_service_account.runtime.email
+    timeout                          = "3600s"
+    max_instance_request_concurrency = var.cloud_run_concurrency
+
+    scaling {
+      min_instance_count = var.min_instances
+      max_instance_count = var.max_instances
+    }
+
+    containers {
+      image = var.container_image
+
+      resources {
+        limits = {
+          cpu    = var.container_cpu
+          memory = var.container_memory
+        }
+        startup_cpu_boost = true
+      }
+
+      startup_probe {
+        failure_threshold = 12
+        period_seconds    = 10
+        timeout_seconds   = 5
+        http_get {
+          path = "/api/live"
+          port = 8080
+        }
+      }
+
+      liveness_probe {
+        failure_threshold = 3
+        period_seconds    = 30
+        timeout_seconds   = 5
+        http_get {
+          path = "/api/live"
+          port = 8080
+        }
+      }
+
+      env {
+        name  = "NODE_ENV"
+        value = "production"
+      }
+      env {
+        name  = "LOG_LEVEL"
+        value = "info"
+      }
+      env {
+        name  = "STATIC_ASSET_DIR"
+        value = "/app/apps/client/dist"
+      }
+      env {
+        name  = "ALLOWED_ORIGINS"
+        value = join(",", var.allowed_origins)
+      }
+      env {
+        name  = "JUDGE0_API_URL"
+        value = var.judge0_api_url
+      }
+      env {
+        name  = "JUDGE0_DAILY_LIMIT"
+        value = tostring(var.judge0_daily_limit)
+      }
+      env {
+        name  = "RELIABILITY_STORE"
+        value = "redis"
+      }
+      env {
+        name  = "REDIS_URL"
+        value = local.redis_url
+      }
+      env {
+        name  = "ENABLE_PRIVATE_ACCESS"
+        value = tostring(var.enable_private_access)
+      }
+
+      env {
+        name = "DATABASE_URL"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.app["database_url"].secret_id
+            version = "latest"
+          }
+        }
+      }
+      env {
+        name = "JUDGE0_API_KEY"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.app["judge0_api_key"].secret_id
+            version = var.judge0_api_key_secret_version
+          }
+        }
+      }
+
+      dynamic "env" {
+        for_each = var.enable_groq_api_key_secret ? [1] : []
+        content {
+          name = "GROQ_API_KEY"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.app["groq_api_key"].secret_id
+              version = var.groq_api_key_secret_version
+            }
+          }
+        }
+      }
+
+      dynamic "env" {
+        for_each = var.enable_private_access ? [1] : []
+        content {
+          name = "ACCESS_SESSION_SECRET"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.app["access_session_secret"].secret_id
+              version = var.access_session_secret_version
+            }
+          }
+        }
+      }
+    }
+
+    vpc_access {
+      egress = "PRIVATE_RANGES_ONLY"
+      network_interfaces {
+        network    = google_compute_network.main.name
+        subnetwork = google_compute_subnetwork.serverless.name
+        tags       = [var.service_name]
+      }
+    }
+  }
+
+  traffic {
+    type    = "TRAFFIC_TARGET_ALLOCATION_TYPE_LATEST"
+    percent = 100
+  }
+
+  depends_on = [
+    google_secret_manager_secret_version.database_url,
+    google_secret_manager_secret_iam_member.runtime_accessor,
+    google_artifact_registry_repository_iam_member.cloud_run_reader,
+    google_project_iam_member.cloud_run_network_user,
+  ]
+}
+
+resource "google_cloud_run_v2_job" "migrate" {
+  count               = var.enable_cloud_run_service ? 1 : 0
+  name                = "${var.service_name}-migrate"
+  location            = var.region
+  deletion_protection = var.deletion_protection
+  labels              = local.labels
+
+  template {
+    template {
+      service_account = google_service_account.runtime.email
+      timeout         = "900s"
+      max_retries     = 0
+
+      containers {
+        image   = var.container_image
+        command = ["node"]
+        args    = ["packages/db/dist/migrations/migrate.js"]
+
+        env {
+          name  = "NODE_ENV"
+          value = "production"
+        }
+        env {
+          name = "DATABASE_URL"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.app["database_url"].secret_id
+              version = "latest"
+            }
+          }
+        }
+      }
+
+      vpc_access {
+        egress = "PRIVATE_RANGES_ONLY"
+        network_interfaces {
+          network    = google_compute_network.main.name
+          subnetwork = google_compute_subnetwork.serverless.name
+          tags       = [var.service_name]
+        }
+      }
+    }
+  }
+
+  depends_on = [
+    google_secret_manager_secret_version.database_url,
+    google_secret_manager_secret_iam_member.runtime_accessor,
+    google_artifact_registry_repository_iam_member.cloud_run_reader,
+    google_project_iam_member.cloud_run_network_user,
+  ]
+}
+
+resource "google_cloud_run_v2_job" "seed" {
+  count               = var.enable_cloud_run_service ? 1 : 0
+  name                = "${var.service_name}-seed"
+  location            = var.region
+  deletion_protection = var.deletion_protection
+  labels              = local.labels
+
+  template {
+    template {
+      service_account = google_service_account.runtime.email
+      timeout         = "900s"
+      max_retries     = 0
+
+      containers {
+        image   = var.container_image
+        command = ["node"]
+        args    = ["packages/db/dist/seeds/seed.js"]
+
+        env {
+          name  = "NODE_ENV"
+          value = "production"
+        }
+        env {
+          name = "DATABASE_URL"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.app["database_url"].secret_id
+              version = "latest"
+            }
+          }
+        }
+      }
+
+      vpc_access {
+        egress = "PRIVATE_RANGES_ONLY"
+        network_interfaces {
+          network    = google_compute_network.main.name
+          subnetwork = google_compute_subnetwork.serverless.name
+          tags       = [var.service_name]
+        }
+      }
+    }
+  }
+
+  depends_on = [
+    google_secret_manager_secret_version.database_url,
+    google_secret_manager_secret_iam_member.runtime_accessor,
+    google_artifact_registry_repository_iam_member.cloud_run_reader,
+    google_project_iam_member.cloud_run_network_user,
+  ]
+}
+
+resource "google_cloud_run_v2_service_iam_member" "public_invoker" {
+  count    = var.enable_cloud_run_service && var.allow_unauthenticated ? 1 : 0
+  location = google_cloud_run_v2_service.app[0].location
+  name     = google_cloud_run_v2_service.app[0].name
+  role     = "roles/run.invoker"
+  member   = "allUsers"
+}
