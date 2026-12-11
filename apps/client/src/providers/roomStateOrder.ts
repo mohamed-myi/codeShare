@@ -7,7 +7,7 @@ import type {
 import { roomStateOrderSchema, stateVersionSchema } from "@codeshare/shared";
 import { SYNC_FIELDS, type SyncField } from "../reducers/roomSyncFields.ts";
 
-/** Fields a problem switch resets, in sync field order. */
+/** Fields a problem switch resets or the server derives from the problem, in sync field order. */
 export const LOAD_FIELDS: readonly SyncField[] = [
   "problemId",
   "hintsUsed",
@@ -17,6 +17,7 @@ export const LOAD_FIELDS: readonly SyncField[] = [
   "customTestCases",
   "executionInProgress",
   "executionStaleInMs",
+  "isInterviewerSessionEnded",
 ];
 
 /** What of a full state or problem load to apply. */

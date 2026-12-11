@@ -152,6 +152,19 @@ describe("room socket bindings: single-field event order", () => {
     expect(state().interviewerEnabled).toBe(true);
   });
 
+  it("keeps a new session's phase when an older state from the ended problem arrives", () => {
+    const { handlers, state } = setupOrderedRoom();
+    const ended = { problemId: "p1", interviewerEnabled: true, isInterviewerSessionEnded: true };
+    handlers.onRoomSync(syncAt(7, ended));
+    expect(state().interviewerPhase).toBe("wrapped");
+    handlers.onProblemLoaded(problemLoadedAt(9, "p2"));
+    handlers.onInterviewerState({ ...INTERVIEWER_OFF, enabled: true, phase: "awaiting_approach" });
+
+    handlers.onRoomSync(syncAt(8, { ...ended, pendingHintRequest: PENDING_HINT }));
+
+    expect(state()).toMatchObject({ problemId: "p2", interviewerPhase: "awaiting_approach" });
+  });
+
   it("never lets a runner's state without a version turn the interviewer on or off", () => {
     const { handlers, state } = setupOrderedRoom();
     handlers.onRoomSync(syncAt(7, { interviewerEnabled: true }));
