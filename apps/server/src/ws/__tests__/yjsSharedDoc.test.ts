@@ -21,7 +21,7 @@ import {
 import { connectRedisClients, type RedisClients } from "../../lib/redis/clients.js";
 import { snapshotKey } from "../../lib/redis/yjsSnapshotStore.js";
 import type { DocLease } from "../roomDocs.js";
-import { encodeFrame, FrameKind, newInstanceId } from "../yjsFrames.js";
+import { decodeFrame, encodeFrame, FrameKind, newInstanceId } from "../yjsFrames.js";
 import { updateChannel } from "../yjsRedisRoom.js";
 import { RemoteOrigin } from "../yjsSharedDoc.js";
 
@@ -94,6 +94,36 @@ describeWithRedis("Shared Yjs document across instances", (redis) => {
     docB.getText("monaco").insert(textOf(docB).length, " and B");
 
     await vi.waitFor(() => expect(textOf(docA)).toBe("from A é😀 and B"));
+  });
+
+  it("never sends a received update back to the channel", async () => {
+    const [a, b] = [await start(), await start()];
+    const [docA, docB] = [await retain(a), await retain(b)];
+    const senders: string[] = [];
+    const mirror = new Y.Doc();
+    await inspector.subscriber.subscribe(
+      updateChannel(keyPrefix, TEST_ROOM),
+      (message: Buffer) => {
+        const frame = decodeFrame(message);
+        if (frame?.kind !== FrameKind.Update) return;
+        senders.push(frame.instanceId);
+        Y.applyUpdate(mirror, frame.body);
+      },
+      true,
+    );
+
+    docA.getText("monaco").insert(0, "1");
+    await vi.waitFor(() => expect(textOf(docB)).toBe("1"));
+    docB.getText("monaco").insert(1, "2");
+    await vi.waitFor(() => expect(textOf(docA)).toBe("12"));
+    docA.getText("monaco").insert(2, "3");
+
+    // An echo is sent before the sender's next edit, so it would show up by now.
+    await vi.waitFor(() => expect(textOf(mirror)).toBe("123"));
+    expect(senders).toHaveLength(3);
+    expect(senders[0]).toBe(senders[2]);
+    expect(senders[1]).not.toBe(senders[0]);
+    mirror.destroy();
   });
 
   it("converges when both instances edit at the same time", async () => {

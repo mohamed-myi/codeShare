@@ -26,6 +26,7 @@ import {
   type YjsTestInstance,
 } from "../../__tests__/helpers/yjsInstanceHelper.js";
 import { connectRedisClients, type RedisClients } from "../../lib/redis/clients.js";
+import { snapshotKey } from "../../lib/redis/yjsSnapshotStore.js";
 import { YJS_CLOSE_LOAD_BUFFER_FULL, YJS_CLOSE_TRY_AGAIN } from "../yjsConnection.js";
 import { encodeFrame, FrameKind, newInstanceId } from "../yjsFrames.js";
 import { awarenessChannel } from "../yjsRedisRoom.js";
@@ -204,5 +205,47 @@ describeWithRedis("Shared Yjs document at the WebSocket boundary", (redis) => {
     expect(logs.byEvent("yjs_message_rejected")).toEqual([
       expect.objectContaining({ reason: "load_buffer_full" }),
     ]);
+  });
+
+  it("shares one load between a socket, a reader and a lease that arrive together", async () => {
+    const load = holdLoad();
+    let loads = 0;
+    const afterSubscribe = async () => {
+      loads += 1;
+      await load.afterSubscribe();
+    };
+    const b = await start({ redis: { testHooks: { afterSubscribe } } });
+    const client = connect(b);
+    await load.entered.promise;
+    const reading = b.server.registry.loadDoc(TEST_ROOM);
+    const retaining = b.server.registry.retainDoc(TEST_ROOM);
+
+    load.release.resolve();
+    const [doc, lease] = await Promise.all([reading, retaining]);
+    await vi.waitFor(() => expect(client.provider.synced).toBe(true));
+
+    expect(loads).toBe(1);
+    expect(lease.doc).toBe(doc);
+    expect(b.server.registry.inspect()).toMatchObject({ docs: 1, connections: 1, leases: 1 });
+    lease.release();
+  });
+
+  it("saves the doc when the last local client leaves", async () => {
+    const tuning = { saveDebounceMs: 60_000, saveMaxDelayMs: 60_000 };
+    const b = await start({ redis: { idleUnloadMs: 60_000, tuning } });
+    const client = connect(b);
+    await vi.waitFor(() => expect(client.provider.synced).toBe(true));
+    client.doc.getText("monaco").insert(0, "saved on leave");
+    await vi.waitFor(() =>
+      expect(textOf(b.server.registry.findDoc(TEST_ROOM))).toBe("saved on leave"),
+    );
+    const key = snapshotKey(keyPrefix, TEST_ROOM);
+    expect(await inspector.command.exists(key)).toBe(0);
+
+    clients.splice(clients.indexOf(client), 1);
+    client.destroy();
+
+    await vi.waitFor(async () => expect(await inspector.command.exists(key)).toBe(1));
+    expect(b.server.registry.docCount()).toBe(1);
   });
 });
