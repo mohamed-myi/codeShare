@@ -25,7 +25,7 @@ function setup() {
   const socket = { id: "socket-1", connected: true, emit, io: { reconnection: vi.fn() } };
   const handlers = createRoomSocketHandlers({
     dispatch,
-    logger: { warn: vi.fn(), error: vi.fn() },
+    logger: { debug: vi.fn(), warn: vi.fn(), error: vi.fn() },
     roomCode: "abc-xyz",
     socket: socket as unknown as Socket,
     logSessionPersistFailure: vi.fn(),

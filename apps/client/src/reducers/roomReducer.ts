@@ -18,6 +18,7 @@ import type {
   UserJoinedPayload,
 } from "@codeshare/shared";
 import { HINT_LIMIT_BY_DIFFICULTY, SocketEvents } from "@codeshare/shared";
+import { type AppliedRoomSync, appliedRoomSyncAfter, isOlderRoomSync } from "./roomSyncOrder.ts";
 
 export type RoomAction =
   | { type: "USER_JOINED"; payload: UserJoinedPayload }
@@ -55,8 +56,10 @@ export type RoomAction =
 export interface ClientRoomState
   extends Omit<
     RoomState,
-    "executionStaleInMs" | "isInterviewerSessionEnded" | "isScorecardPending"
+    "executionStaleInMs" | "isInterviewerSessionEnded" | "isScorecardPending" | "stateVersion"
   > {
+  /** Version of the last full state applied, so an older one that arrives late is ignored. */
+  lastStateVersion: number | null;
   currentUserId: string | null;
   currentProblem: Problem | null;
   visibleTestCases: TestCase[];
@@ -102,6 +105,7 @@ export const initialRoomState: ClientRoomState = {
   interviewerEnabled: false,
   createdAt: "",
   lastActivityAt: "",
+  lastStateVersion: null,
   currentUserId: null,
   currentProblem: null,
   visibleTestCases: [],
@@ -130,6 +134,14 @@ const INTERVIEWER_REQUESTS = new Set<string>([
   SocketEvents.INTERVIEWER_END,
 ]);
 
+function appliedSyncOf(state: ClientRoomState): AppliedRoomSync {
+  return {
+    roomCode: state.roomCode,
+    createdAt: state.createdAt,
+    stateVersion: state.lastStateVersion,
+  };
+}
+
 /** A client that joins after End gets no interviewer state, only the room sync. */
 function interviewerFromSync(
   isSessionEnded: boolean,
@@ -148,16 +160,20 @@ function interviewerFromSync(
 export function roomReducer(state: ClientRoomState, action: RoomAction): ClientRoomState {
   switch (action.type) {
     case "ROOM_SYNC": {
+      const applied = appliedSyncOf(state);
+      if (isOlderRoomSync(applied, action.payload)) return state;
       const {
         executionStaleInMs: _staleInMs,
         isInterviewerSessionEnded,
         isScorecardPending,
+        stateVersion: _stateVersion,
         ...sync
       } = action.payload;
       // Covers a HINT_DONE or HINT_ERROR missed while disconnected.
       return {
         ...state,
         ...sync,
+        lastStateVersion: appliedRoomSyncAfter(applied, action.payload).stateVersion,
         isHintStreaming: sync.hintStreamActive,
         lastError: null,
         ...interviewerFromSync(isInterviewerSessionEnded ?? false, isScorecardPending),
@@ -173,8 +189,15 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       };
       const isOwnJoin = Boolean(action.payload.reconnectToken);
       const currentUserId = isOwnJoin ? action.payload.userId : state.currentUserId;
+      // A new seat orders full states afresh, from the sync that follows the join.
       const joined = isOwnJoin
-        ? { ...state, currentUserId, isRejoining: false, isReloadNeeded: false }
+        ? {
+            ...state,
+            currentUserId,
+            isRejoining: false,
+            isReloadNeeded: false,
+            lastStateVersion: null,
+          }
         : { ...state, currentUserId };
       const existingIndex = state.users.findIndex((u) => u.id === action.payload.userId);
       if (existingIndex >= 0) {

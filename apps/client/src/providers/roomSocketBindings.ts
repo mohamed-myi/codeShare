@@ -29,6 +29,12 @@ import type { Socket } from "socket.io-client";
 import type { BrowserLogInput } from "../lib/logger.ts";
 import { getJoinAckDelayMs } from "../lib/testControls.ts";
 import type { RoomAction } from "../reducers/roomReducer.ts";
+import {
+  type AppliedRoomSync,
+  appliedRoomSyncAfter,
+  isOlderRoomSync,
+  stateVersionOf,
+} from "../reducers/roomSyncOrder.ts";
 import { createExecutionLockTimer } from "./executionLockTimer.ts";
 import { createJoinRetry } from "./joinRetry.ts";
 import { parseServerPayload } from "./parseServerPayload.ts";
@@ -43,6 +49,7 @@ type MarkedSocket = Socket & {
 };
 
 interface RoomLogger {
+  debug: (entry: BrowserLogInput) => Promise<void> | void;
   warn: (entry: BrowserLogInput) => Promise<void> | void;
   error: (entry: BrowserLogInput) => Promise<void> | void;
 }
@@ -206,6 +213,8 @@ export function createRoomSocketHandlers({
   const lockTimer = createExecutionLockTimer(() => dispatch({ type: "EXECUTION_LOCK_EXPIRED" }));
   const checkFor = (socketEvent: string) => ({ logger, roomCode, socket, socketEvent });
   let lastJoin: JoinSent | null = null;
+  // Also checked here, so a dropped sync can't change the run lock timer.
+  let appliedSync: AppliedRoomSync | null = null;
   const sendJoin = () => {
     lastJoin = emitJoin({ socket, roomCode, logger, logSessionPersistFailure }) ?? lastJoin;
   };
@@ -236,6 +245,8 @@ export function createRoomSocketHandlers({
     },
     onUserJoined: (payload) => {
       joinRetry.stop();
+      // Only this user's own join carries a token.
+      if (payload.reconnectToken) appliedSync = null;
       storeSessionValue(payload.reconnectToken, "reconnectToken", logSessionPersistFailure);
       storeSessionValue(payload.yjsToken, "yjsToken", logSessionPersistFailure);
       if (joinAckDelayMs <= 0) {
@@ -253,6 +264,19 @@ export function createRoomSocketHandlers({
       dispatch({ type: "USER_LEFT", payload });
     },
     onRoomSync: (payload) => {
+      if (isOlderRoomSync(appliedSync, payload)) {
+        void logger.debug({
+          event: CLIENT_LOG_EVENTS.CLIENT_ROOM_SYNC_STALE_IGNORED,
+          roomCode,
+          socketId: socket.id,
+          context: {
+            state_version: stateVersionOf(payload),
+            applied_state_version: appliedSync?.stateVersion,
+          },
+        });
+        return;
+      }
+      appliedSync = appliedRoomSyncAfter(appliedSync, payload);
       dispatch({ type: "ROOM_SYNC", payload });
       lockTimer.arm(payload.executionInProgress ? payload.executionStaleInMs : undefined);
     },

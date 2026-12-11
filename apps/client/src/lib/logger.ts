@@ -3,9 +3,11 @@ import {
   type ClientLogPayload,
   clientLogPayloadSchema,
   LOG_SERVICES,
+  type LogLevel,
 } from "@codeshare/shared";
 
 interface BrowserConsole {
+  debug: (payload: ClientLogPayload) => void;
   info: (payload: ClientLogPayload) => void;
   warn: (payload: ClientLogPayload) => void;
   error: (payload: ClientLogPayload) => void;
@@ -33,6 +35,7 @@ export interface BrowserLogInput {
 }
 
 const DEFAULT_CONSOLE: BrowserConsole = {
+  debug: (payload) => console.debug(payload),
   info: (payload) => console.info(payload),
   warn: (payload) => console.warn(payload),
   error: (payload) => console.error(payload),
@@ -43,7 +46,7 @@ export function createBrowserLogger(options: BrowserLoggerOptions = {}) {
   const consoleApi = options.consoleApi ?? DEFAULT_CONSOLE;
   const resolveRoute = () => options.getRoute?.() ?? options.route;
 
-  async function write(level: "info" | "warn" | "error", input: BrowserLogInput): Promise<void> {
+  async function write(level: LogLevel, input: BrowserLogInput): Promise<void> {
     const payload = clientLogPayloadSchema.parse({
       level,
       event: input.event,
@@ -88,6 +91,10 @@ export function createBrowserLogger(options: BrowserLoggerOptions = {}) {
   }
 
   return {
+    // Development only, so production consoles stay quiet.
+    debug: async (input: BrowserLogInput) => {
+      if (environment === "development") await write("debug", input);
+    },
     info: (input: BrowserLogInput) => write("info", input),
     warn: (input: BrowserLogInput) => write("warn", input),
     error: (input: BrowserLogInput) => write("error", input),

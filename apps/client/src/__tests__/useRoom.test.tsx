@@ -47,6 +47,7 @@ vi.mock("../hooks/useSocket.ts", () => ({
 }));
 
 const mockBrowserLogger = vi.hoisted(() => ({
+  debug: vi.fn(),
   info: vi.fn(),
   warn: vi.fn(),
   error: vi.fn(),

@@ -4,6 +4,7 @@ import { createBrowserLogger } from "../lib/logger.ts";
 describe("createBrowserLogger", () => {
   it("logs structured browser errors and forwards them to the dev sink", async () => {
     const consoleApi = {
+      debug: vi.fn(),
       info: vi.fn(),
       warn: vi.fn(),
       error: vi.fn(),
@@ -42,6 +43,7 @@ describe("createBrowserLogger", () => {
 
   it("falls back to console only when the dev sink fails", async () => {
     const consoleApi = {
+      debug: vi.fn(),
       info: vi.fn(),
       warn: vi.fn(),
       error: vi.fn(),
@@ -68,6 +70,7 @@ describe("createBrowserLogger", () => {
 
   it("does not emit ingest-failure fallback logs for transient fetch failures", async () => {
     const consoleApi = {
+      debug: vi.fn(),
       info: vi.fn(),
       warn: vi.fn(),
       error: vi.fn(),
@@ -93,6 +96,7 @@ describe("createBrowserLogger", () => {
 
   it("resolves the route at write time when getRoute is provided", async () => {
     const consoleApi = {
+      debug: vi.fn(),
       info: vi.fn(),
       warn: vi.fn(),
       error: vi.fn(),
@@ -127,6 +131,7 @@ describe("createBrowserLogger", () => {
 
   it("uses the current route for ingest-failure fallback logs", async () => {
     const consoleApi = {
+      debug: vi.fn(),
       info: vi.fn(),
       warn: vi.fn(),
       error: vi.fn(),
@@ -154,5 +159,27 @@ describe("createBrowserLogger", () => {
         route: "/room/abc-xyz/session/solve",
       }),
     );
+  });
+  it.each([
+    ["production", 0],
+    ["test", 0],
+    ["development", 1],
+  ])("writes debug entries only in development (%s)", async (environment, writes) => {
+    const consoleApi = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const transport = { send: vi.fn().mockResolvedValue(undefined) };
+    const logger = createBrowserLogger({
+      environment,
+      route: "/room/abc-xyz/session",
+      transport,
+      consoleApi,
+    });
+
+    await logger.debug({ event: "client_room_sync_stale_ignored", roomCode: "abc-xyz" });
+
+    expect(consoleApi.debug).toHaveBeenCalledTimes(writes);
+    expect(transport.send).toHaveBeenCalledTimes(writes);
+    expect(consoleApi.info).not.toHaveBeenCalled();
+    expect(consoleApi.warn).not.toHaveBeenCalled();
+    expect(consoleApi.error).not.toHaveBeenCalled();
   });
 });
