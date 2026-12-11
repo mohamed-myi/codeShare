@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createGracefulShutdown,
   registerProcessErrorHandlers,
+  SHUTDOWN_BUDGET_MS,
+  SHUTDOWN_STEP_BOUNDS_MS,
   type ShutdownDeps,
 } from "../gracefulShutdown.js";
 import { PendingWork } from "../pendingWork.js";
@@ -285,19 +287,41 @@ describe("createGracefulShutdown", () => {
     expect(deps.logger.info).toHaveBeenCalledWith({ event: "graceful_shutdown_complete" });
   });
 
-  it("bounds a hung release and finishes before the force timer", async () => {
+  it("fits every step's bound inside an 8-second budget, before Cloud Run's 10-second kill", () => {
+    const total = Object.values(SHUTDOWN_STEP_BOUNDS_MS).reduce((sum, bound) => sum + bound, 0);
+
+    expect(SHUTDOWN_BUDGET_MS).toBe(8_000);
+    expect(total).toBeLessThan(SHUTDOWN_BUDGET_MS);
+  });
+
+  it("force-exits at the budget by default", () => {
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation(() => undefined as never);
+    const deps = createMockDeps({ forceTimeoutMs: undefined });
+
+    void createGracefulShutdown(deps).shutdown();
+    vi.advanceTimersByTime(SHUTDOWN_BUDGET_MS - 1);
+    expect(exitSpy).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+
+    expect(exitSpy).toHaveBeenCalledWith(1);
+    exitSpy.mockRestore();
+  });
+
+  it("bounds a hung release by its own step bound and finishes before the force timer", async () => {
     const exitSpy = vi.spyOn(process, "exit").mockImplementation(() => undefined as never);
     const deps = createMockDeps({
       releaseUsers: vi.fn(() => new Promise<void>(() => undefined)),
       stopDeadlines: vi.fn(async () => {}),
       closeRedis: vi.fn(async () => {}),
-      forceTimeoutMs: 10_000,
+      forceTimeoutMs: undefined,
     });
 
     const done = createGracefulShutdown(deps).shutdown();
-    await vi.advanceTimersByTimeAsync(2_500);
+    await vi.advanceTimersByTimeAsync(SHUTDOWN_STEP_BOUNDS_MS.releaseUsers - 1);
+    expect(deps.stopDeadlines).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
     await done;
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(SHUTDOWN_BUDGET_MS);
 
     expect(deps.stopDeadlines).toHaveBeenCalledTimes(1);
     expect(deps.closeRedis).toHaveBeenCalledTimes(1);
@@ -355,11 +379,11 @@ describe("createGracefulShutdown", () => {
     const deps = createMockDeps({
       drainDisconnects: vi.fn(() => new Promise<void>(() => undefined)),
       closeRedis: vi.fn(async () => {}),
-      forceTimeoutMs: 10_000,
+      forceTimeoutMs: undefined,
     });
 
     const done = createGracefulShutdown(deps).shutdown();
-    await vi.advanceTimersByTimeAsync(2_500);
+    await vi.advanceTimersByTimeAsync(SHUTDOWN_STEP_BOUNDS_MS.drainDisconnects);
     await done;
     await vi.advanceTimersByTimeAsync(10_000);
 

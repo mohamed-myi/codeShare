@@ -30,12 +30,29 @@ export interface GracefulShutdownResult {
   isShuttingDown: () => boolean;
 }
 
-// Each step gets a share of the force timeout, so 1 hung step can't use it all.
-const STEP_TIMEOUT_SHARE = 4;
+/** Cloud Run sends SIGKILL 10s after SIGTERM, so the whole shutdown ends sooner. */
+export const SHUTDOWN_BUDGET_MS = 8_000;
+
+/** Each step's bound, in run order. Their sum stays under the budget. */
+export const SHUTDOWN_STEP_BOUNDS_MS = {
+  stopBackgroundTasks: 200,
+  releaseUsers: 1_500,
+  stopDeadlines: 500,
+  destroyAllDocs: 1_200,
+  "wss.close": 200,
+  "io.close": 200,
+  drainDisconnects: 1_000,
+  "httpServer.close": 300,
+  resetRooms: 500,
+  closePool: 500,
+  closeReliabilityStore: 300,
+  closeRedis: 500,
+} as const;
+
+type ShutdownStep = keyof typeof SHUTDOWN_STEP_BOUNDS_MS;
 
 export function createGracefulShutdown(deps: ShutdownDeps): GracefulShutdownResult {
-  const forceTimeoutMs = deps.forceTimeoutMs ?? 10_000;
-  const stepTimeoutMs = forceTimeoutMs / STEP_TIMEOUT_SHARE;
+  const forceTimeoutMs = deps.forceTimeoutMs ?? SHUTDOWN_BUDGET_MS;
   let shuttingDown = false;
   let shutdownPromise: Promise<void> | null = null;
 
@@ -122,12 +139,16 @@ export function createGracefulShutdown(deps: ShutdownDeps): GracefulShutdownResu
     );
   }
 
-  async function safeStep(name: string, fn: () => Promise<void>, shouldRun = true): Promise<void> {
+  async function safeStep(
+    name: ShutdownStep,
+    fn: () => Promise<void>,
+    shouldRun = true,
+  ): Promise<void> {
     if (!shouldRun) {
       return;
     }
     try {
-      await withStepTimeout(fn(), stepTimeoutMs);
+      await withStepTimeout(fn(), SHUTDOWN_STEP_BOUNDS_MS[name]);
     } catch (error) {
       deps.logger.error(
         { event: "graceful_shutdown_step_failed", step: name, err: error },
