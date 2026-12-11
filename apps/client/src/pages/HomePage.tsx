@@ -2,7 +2,7 @@ import type { RoomMode } from "@codeshare/shared";
 import { CLIENT_LOG_EVENTS } from "@codeshare/shared";
 import { Loader2 } from "lucide-react";
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Select } from "../components/Select.tsx";
 import { checkRoom, createRoom } from "../lib/api.js";
 import { getBrowserLogger } from "../lib/logger.ts";
@@ -247,6 +247,14 @@ export function HomePage() {
             </div>
           </section>
         </div>
+        <footer className="mt-8 flex justify-center">
+          <Link
+            to="/status"
+            className="text-xs text-[var(--color-text-tertiary)] transition-colors hover:text-[var(--color-text-secondary)]"
+          >
+            System status
+          </Link>
+        </footer>
       </div>
     </main>
   );

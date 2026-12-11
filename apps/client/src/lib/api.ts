@@ -3,8 +3,9 @@ import type {
   ProblemListItem,
   RoomInfoResponse,
   RoomMode,
+  StatusResponse,
 } from "@codeshare/shared";
-import { CLIENT_LOG_EVENTS } from "@codeshare/shared";
+import { CLIENT_LOG_EVENTS, statusResponseSchema } from "@codeshare/shared";
 import { getBrowserLogger } from "./logger.ts";
 
 const BASE = "/api";
@@ -48,6 +49,13 @@ export async function fetchProblems(filters?: {
     "Failed to fetch problems",
   );
   return data.problems;
+}
+
+export async function fetchStatus(): Promise<StatusResponse> {
+  const url = "/api/status";
+  const res = await fetch(url);
+  const data = await parseJsonResponse<unknown>(url, res, "Failed to fetch status");
+  return statusResponseSchema.parse(data);
 }
 
 export async function createRoom(

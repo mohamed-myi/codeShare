@@ -28,20 +28,34 @@ const SolverPage = lazy(async () => {
   return { default: module.SolverPage };
 });
 
+const StatusPage = lazy(async () => {
+  const module = await import("./pages/StatusPage.tsx");
+  return { default: module.StatusPage };
+});
+
 export function App() {
   return (
-    <AccessGate>
-      <Suspense fallback={<RouteFallback />}>
-        <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/room/:roomCode" element={<JoinPage />} />
-          <Route path="/room/:roomCode/session" element={<RoomSessionPage />}>
-            <Route index element={<ProblemsPage />} />
-            <Route path="solve" element={<SolverPage />} />
-          </Route>
-        </Routes>
-      </Suspense>
-    </AccessGate>
+    <Suspense fallback={<RouteFallback />}>
+      <Routes>
+        {/* Public: the status page must stay reachable without an invite. */}
+        <Route path="/status" element={<StatusPage />} />
+        <Route
+          path="*"
+          element={
+            <AccessGate>
+              <Routes>
+                <Route path="/" element={<HomePage />} />
+                <Route path="/room/:roomCode" element={<JoinPage />} />
+                <Route path="/room/:roomCode/session" element={<RoomSessionPage />}>
+                  <Route index element={<ProblemsPage />} />
+                  <Route path="solve" element={<SolverPage />} />
+                </Route>
+              </Routes>
+            </AccessGate>
+          }
+        />
+      </Routes>
+    </Suspense>
   );
 }
 
