@@ -58,15 +58,12 @@ describeWithRedis("the AI interviewer on 2 instances with the Redis room store",
   });
 
   /** An instance whose interviewer asks its own model, so each call shows where it ran. */
-  async function startWith(
-    complete: Complete,
-    interviewerLeaseTtlMs = LEASE_TTL_MS,
-  ): Promise<TestInstance> {
+  async function startWith(complete: Complete): Promise<TestInstance> {
     const instance = await startInstance({
       url: redis.url,
       keyPrefix,
       heartbeatTtlMs: HEARTBEAT_TTL_MS,
-      interviewerLeaseTtlMs,
+      interviewerLeaseTtlMs: LEASE_TTL_MS,
       deps: { openaiComplete: complete, enableInterviewer: true },
     });
     started.push(instance);
@@ -183,19 +180,12 @@ describeWithRedis("the AI interviewer on 2 instances with the Redis room store",
   );
 
   it(
-    "rejects a message and End when Redis fails before this instance swept the room",
+    "rejects an interviewer message and End in the auth middleware on an instance that lost Redis",
     async () => {
       const first = await startWith(vi.fn<Complete>().mockResolvedValue(askResponse));
-      // Its first sweep comes after TTL / 3 = 10s, so it hasn't read the room yet.
-      const second = await startWith(vi.fn<Complete>().mockResolvedValue(askResponse), 30_000);
+      const second = await startWith(vi.fn<Complete>().mockResolvedValue(askResponse));
       const roomCode = await interviewOn(first);
       const bob = await second.join(roomCode, "Bob");
-      expect(second.interviewers?.footprint(roomCode)).toEqual({
-        runner: false,
-        lock: false,
-        watch: false,
-        notice: false,
-      });
 
       second.setRedisReachable(false);
       try {

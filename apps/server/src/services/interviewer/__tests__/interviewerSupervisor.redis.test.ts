@@ -15,6 +15,7 @@ import {
   trackProcessFailures,
 } from "../../../__tests__/helpers/redisTestHelper.js";
 import type { AgentConfig } from "../agentDeps.js";
+import { INTERVIEWER_UNAVAILABLE } from "../outageNotices.js";
 import { interviewerLeaseKey, interviewerStateKey } from "../redisInterviewerStore.js";
 import { askResponse, scorecardResponse } from "./interviewerFixtures.js";
 import {
@@ -88,6 +89,17 @@ describeWithRedis("interviewer runner across 2 instances", (redis) => {
     return payloadsOf(instance.emitted, SocketEvents.INTERVIEWER_ERROR).length;
   }
 
+  function errorMessages(emitted: RedisInstance["emitted"]): string[] {
+    return payloadsOf<{ message: string }>(emitted, SocketEvents.INTERVIEWER_ERROR).map(
+      ({ message }) => message,
+    );
+  }
+
+  function noticesOn(instance: RedisInstance): number {
+    return errorMessages(instance.emitted).filter((message) => message === INTERVIEWER_UNAVAILABLE)
+      .length;
+  }
+
   function messageIdsOf(instance: RedisInstance): string[] {
     return payloadsOf<InterviewerMessage>(instance.emitted, SocketEvents.INTERVIEWER_MESSAGE).map(
       (message) => message.id,
@@ -139,6 +151,18 @@ describeWithRedis("interviewer runner across 2 instances", (redis) => {
     expect(agent.complete).not.toHaveBeenCalled();
   });
 
+  it("takes over on its own event when it sends before its first sweep of the room", async () => {
+    // No sweep runs during the test, so only B's own event can start a runner.
+    const b = await open({ sweepIntervalMs: 60_000 });
+    const roomCode = await createInterviewRoom(b.roomStore);
+    b.local.add(roomCode);
+
+    await b.supervisor.send(roomCode, START);
+
+    await vi.waitFor(() => expect(greetingsIn(b.emitted)).toHaveLength(1));
+    expect(b.supervisor.isRunning(roomCode)).toBe(true);
+  });
+
   it("reacts once to a run result published by the instance that isn't running it", async () => {
     const { a, b, roomCode } = await startOnA();
 
@@ -185,10 +209,12 @@ describeWithRedis("interviewer runner across 2 instances", (redis) => {
   it("drops what a runner says after it lost the lease", async () => {
     const { complete, resolveAll } = createDeferredCompletion();
     agent = fakeAgentConfig({ complete });
-    // A never renews, like a process paused longer than the lease.
-    const { a, b, roomCode } = await startOnA({ renewIntervalMs: 60_000 });
+    // A never renews, and its lease lasts until the test ends it.
+    const { a, b, roomCode } = await startOnA({ leaseTtlMs: 30_000, renewIntervalMs: 60_000 });
     await a.supervisor.send(roomCode, { type: "interviewer_user_message", text: "Hash map." });
     await vi.waitFor(() => expect(complete).toHaveBeenCalledTimes(1));
+    // Like a process paused past its lease.
+    await b.clients.command.pExpire(interviewerLeaseKey(keyPrefix, roomCode), 1);
 
     await vi.waitFor(() => expect(b.supervisor.isRunning(roomCode)).toBe(true), {
       timeout: LEASE_TTL_MS * 5,
@@ -283,6 +309,39 @@ describeWithRedis("interviewer runner across 2 instances", (redis) => {
     expect(greetingsIn(allEmitted(a, b))).toHaveLength(1);
     expect(agent.complete).toHaveBeenCalledTimes(1);
     expect((await holder.roomStore.get(roomCode))?.interviewerInterventionsUsed).toBe(1);
+  });
+
+  it("tells a room it hasn't swept about an outage once, then ends the scorecard after it", async () => {
+    const { complete } = createDeferredCompletion();
+    agent = fakeAgentConfig({ complete });
+    const shared = await proxy();
+    const a = await open({ url: shared.url });
+    const b = await open({ url: shared.url });
+    const roomCode = await createInterviewRoom(a.roomStore);
+    a.local.add(roomCode);
+    await a.supervisor.send(roomCode, START);
+    await vi.waitFor(() => expect(greetingsIn(a.emitted)).toHaveLength(1));
+    await a.supervisor.send(roomCode, { type: "interviewer_end" });
+    await vi.waitFor(() => expect(complete).toHaveBeenCalledTimes(1));
+
+    // A user joins on B; B's first sweep of the room comes after the cut.
+    b.local.add(roomCode);
+    await shared.stop();
+
+    await vi.waitFor(() => expect([noticesOn(a), noticesOn(b)]).toEqual([1, 1]));
+    await waitForSweeps([a, b], { count: 3 });
+    expect([noticesOn(a), noticesOn(b)]).toEqual([1, 1]);
+    await shared.restore();
+
+    const isScorecardFailure = (message: string) => message.startsWith("Scorecard generation");
+    await vi.waitFor(
+      () => expect(errorMessages(allEmitted(a, b)).filter(isScorecardFailure)).toHaveLength(1),
+      { timeout: 3_000 },
+    );
+    // Through the runner that reported it; the other instance may still be reconnecting.
+    const holder = holderOf(roomCode, a, b);
+    expect((await holder.roomStore.get(roomCode))?.pendingScorecard()).toBeNull();
+    expect(payloadsOf(allEmitted(a, b), SocketEvents.SCORECARD_READY)).toEqual([]);
   });
 
   it("sends a scorecard whose save landed after its deadline, once", async () => {
