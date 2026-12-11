@@ -98,6 +98,51 @@ describe("interviewer reducer actions", () => {
     expect(state.scorecard).toBeNull();
   });
 
+  it("SCORECARD_READY sent twice keeps 1 scorecard", () => {
+    let state = roomReducer(initialRoomState, { type: "SCORECARD_PENDING" });
+    state = roomReducer(state, { type: "SCORECARD_READY", payload: scorecard });
+    const once = state;
+
+    state = roomReducer(state, { type: "SCORECARD_READY", payload: { ...scorecard } });
+
+    expect(state).toEqual(once);
+  });
+
+  it("SCORECARD_READY sent again doesn't reopen a dismissed scorecard", () => {
+    let state = roomReducer(initialRoomState, { type: "SCORECARD_READY", payload: scorecard });
+    state = roomReducer(state, { type: "SCORECARD_DISMISS" });
+
+    state = roomReducer(state, { type: "SCORECARD_READY", payload: { ...scorecard } });
+    expect(state.scorecard).toBeNull();
+
+    const next = { ...scorecard, generatedAt: "2026-02-01T00:00:00.000Z" };
+    state = roomReducer(state, { type: "SCORECARD_READY", payload: next });
+    expect(state.scorecard?.generatedAt).toBe(next.generatedAt);
+  });
+
+  it("INTERVIEWER_ERROR clears a pending scorecard", () => {
+    let state = roomReducer(initialRoomState, { type: "SCORECARD_PENDING" });
+
+    state = roomReducer(state, {
+      type: "INTERVIEWER_ERROR",
+      payload: { message: "Scorecard generation failed." },
+    });
+
+    expect(state.scorecardPending).toBe(false);
+  });
+
+  it("INTERVIEWER_STATE clears a pending scorecard unless the session is wrapped", () => {
+    const pending = roomReducer(initialRoomState, { type: "SCORECARD_PENDING" });
+    const stateIn = (phase: "wrapped" | "coding", enabled = true) =>
+      roomReducer(pending, {
+        type: "INTERVIEWER_STATE",
+        payload: { enabled, phase, interventionsUsed: 0, interventionLimit: 12, transcript: [] },
+      });
+
+    expect(stateIn("wrapped").scorecardPending).toBe(true);
+    expect(stateIn("coding").scorecardPending).toBe(false);
+  });
+
   it("INTERVIEWER_ERROR stores the error without touching the transcript", () => {
     const state = roomReducer(initialRoomState, {
       type: "INTERVIEWER_ERROR",

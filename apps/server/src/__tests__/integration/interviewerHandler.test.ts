@@ -7,8 +7,8 @@ import { IpRateLimiter, type RateLimitConsumer } from "../../lib/ipRateLimiter.j
 import { createLogger } from "../../lib/logger.js";
 import { metricsRegistry } from "../../lib/metrics/registry.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
-import { destroyAllAgents } from "../../services/interviewer/agentRegistry.js";
-import { emptyRoomDocs } from "../../ws/roomDocs.js";
+import type { InterviewerSupervisor } from "../../services/interviewer/InterviewerSupervisor.js";
+import { INTERVIEWER_ENDED } from "../../services/interviewer/interviewerRoom.js";
 import { type SocketIODeps, setupSocketIO } from "../../ws/socketio.js";
 import { createDeferredCompletion } from "../helpers/deferredCompletion.js";
 import { wrapStoreForPurity } from "../helpers/frozenStoreHelper.js";
@@ -82,6 +82,15 @@ function collectEvents<T>(client: ClientSocket, event: string): T[] {
   return received;
 }
 
+/** Joins and waits for the join's own ROOM_SYNC too, so a later sync wait sees only new ones. */
+async function joinAs(client: ClientSocket, displayName: string): Promise<RoomState> {
+  const joinedP = waitForEvent(client, SocketEvents.USER_JOINED);
+  const hydratedP = waitForEvent<RoomState>(client, SocketEvents.ROOM_SYNC);
+  client.emit(SocketEvents.USER_JOIN, { displayName });
+  const [, hydrated] = await Promise.all([joinedP, hydratedP]);
+  return hydrated;
+}
+
 async function waitForCount<T>(received: T[], count: number, timeoutMs = 3000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (received.length < count) {
@@ -94,6 +103,7 @@ async function waitForCount<T>(received: T[], count: number, timeoutMs = 3000): 
 
 describe("interviewer handler", () => {
   let cleanup: (() => Promise<void>) | undefined;
+  let interviewers: InterviewerSupervisor | undefined;
   const clients: ClientSocket[] = [];
   const logger = createLogger("silent");
 
@@ -102,7 +112,8 @@ describe("interviewer handler", () => {
   });
 
   afterEach(async () => {
-    destroyAllAgents();
+    await interviewers?.close();
+    interviewers = undefined;
     for (const c of clients) c.disconnect();
     clients.length = 0;
     if (cleanup) {
@@ -126,21 +137,19 @@ describe("interviewer handler", () => {
     const server = await createTestServer();
     cleanup = server.cleanup;
 
-    setupSocketIO(server.io, logger, {
+    ({ interviewers } = setupSocketIO(server.io, logger, {
       roomStore: store,
       openaiComplete: vi.fn().mockResolvedValue(askResponse),
       enableInterviewer: true,
       interviewerEvaluationIntervalMs: 60_000,
       ...options?.deps,
-    });
+    }));
 
     const client = createTestClient(server.port, room.roomCode, options?.clientOptions);
     clients.push(client);
     await waitForEvent(client, "connect");
 
-    const joinP = waitForEvent(client, SocketEvents.USER_JOINED);
-    client.emit(SocketEvents.USER_JOIN, { displayName: options?.displayName ?? "Alice" });
-    await joinP;
+    await joinAs(client, options?.displayName ?? "Alice");
 
     return { room, client, server };
   }
@@ -154,9 +163,7 @@ describe("interviewer handler", () => {
     const peer = createTestClient(port, roomCode, clientOptions);
     clients.push(peer);
     await waitForEvent(peer, "connect");
-    const joinP = waitForEvent(peer, SocketEvents.USER_JOINED);
-    peer.emit(SocketEvents.USER_JOIN, { displayName });
-    await joinP;
+    await joinAs(peer, displayName);
     return peer;
   }
 
@@ -321,11 +328,8 @@ describe("interviewer handler", () => {
     server.io.on("connection", (socket) => {
       socket.data.roomCode = room.roomCode;
       registerInterviewerHandler(server.io, socket, logger, {
-        store,
-        retainDoc: emptyRoomDocs.retainDoc,
-        openaiComplete: vi.fn().mockResolvedValue(askResponse),
-        findProblem: mockFindProblemById,
-        reserveLLMCall: vi.fn().mockResolvedValue(true),
+        roomStore: store,
+        interviewers: { send: vi.fn().mockResolvedValue(true) },
         enableInterviewer: true,
         ipRateLimiter: new IpRateLimiter(),
         messagesPerHourPerIp: 30,
@@ -438,6 +442,75 @@ describe("interviewer handler", () => {
     expect(pending).toHaveLength(1);
     expect(complete).toHaveBeenCalledTimes(1);
     expect((await room.read()).interviewerScorecardsUsed).toBe(1);
+  });
+
+  it("tells a late client the session ended and answers its message and End", async () => {
+    const { client, room, server } = await setup({
+      deps: { openaiComplete: vi.fn().mockResolvedValue(scorecardResponse) },
+    });
+    await enableAndWaitForIntro(client);
+    client.emit(SocketEvents.INTERVIEWER_END);
+    await vi.waitFor(async () => expect((await room.read()).interviewerSessionId).toBeNull());
+
+    const late = createTestClient(server.port, room.roomCode);
+    clients.push(late);
+    await waitForEvent(late, "connect");
+    const hydrated = await joinAs(late, "Bob");
+    const errors = collectEvents<{ message: string }>(late, SocketEvents.INTERVIEWER_ERROR);
+    late.emit(SocketEvents.INTERVIEWER_USER_MESSAGE, { text: "Still there?" });
+    late.emit(SocketEvents.INTERVIEWER_END);
+
+    expect(hydrated.isInterviewerSessionEnded).toBe(true);
+    await waitForCount(errors, 2);
+    expect(errors.map((error) => error.message)).toEqual([INTERVIEWER_ENDED, INTERVIEWER_ENDED]);
+  });
+
+  async function joinLate(port: number, roomCode: string) {
+    const late = createTestClient(port, roomCode);
+    clients.push(late);
+    await waitForEvent(late, "connect");
+    const syncs = collectEvents<RoomState>(late, SocketEvents.ROOM_SYNC);
+    const hydrated = await joinAs(late, "Bob");
+    return { late, hydrated, syncs };
+  }
+
+  it("tells a client that joins during the scorecard it's pending, then sends the outcome", async () => {
+    const { complete, resolveAll } = createDeferredCompletion();
+    const { client, room, server } = await setup({ deps: { openaiComplete: complete } });
+    await enableAndWaitForIntro(client);
+    client.emit(SocketEvents.INTERVIEWER_END);
+    await vi.waitFor(() => expect(complete).toHaveBeenCalledTimes(1));
+
+    const { late, hydrated, syncs } = await joinLate(server.port, room.roomCode);
+    const pending = collectEvents(late, SocketEvents.SCORECARD_PENDING);
+    late.emit(SocketEvents.INTERVIEWER_USER_MESSAGE, { text: "Done yet?" });
+    late.emit(SocketEvents.INTERVIEWER_END);
+    await waitForCount(pending, 2);
+    const readyP = waitForEvent(late, SocketEvents.SCORECARD_READY);
+    resolveAll(scorecardResponse);
+    await readyP;
+
+    expect(hydrated.isScorecardPending).toBe(true);
+    expect(pending).toEqual([{ requestedBy: "session_end" }, { requestedBy: "session_end" }]);
+    await vi.waitFor(() =>
+      expect(syncs.at(-1)).toMatchObject({
+        isInterviewerSessionEnded: true,
+        isScorecardPending: false,
+      }),
+    );
+  });
+
+  it("shows no pending scorecard to a client that joins after it failed", async () => {
+    const complete = vi.fn().mockRejectedValue(new Error("model down"));
+    const { client, room, server } = await setup({ deps: { openaiComplete: complete } });
+    await enableAndWaitForIntro(client);
+    const errorP = waitForEvent(client, SocketEvents.INTERVIEWER_ERROR);
+    client.emit(SocketEvents.INTERVIEWER_END);
+    await errorP;
+
+    const { hydrated } = await joinLate(server.port, room.roomCode);
+
+    expect(hydrated.isScorecardPending).toBe(false);
   });
 
   it("keeps the room counters when 2 sockets toggle at the same time", async () => {

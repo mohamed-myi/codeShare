@@ -51,8 +51,12 @@ export type RoomAction =
   | { type: "SCORECARD_READY"; payload: Scorecard }
   | { type: "SCORECARD_DISMISS" };
 
-// The stale time only arms a timer in the socket bindings.
-export interface ClientRoomState extends Omit<RoomState, "executionStaleInMs"> {
+// The stale time only arms a timer in the socket bindings; the interviewer flags set its phase.
+export interface ClientRoomState
+  extends Omit<
+    RoomState,
+    "executionStaleInMs" | "isInterviewerSessionEnded" | "isScorecardPending"
+  > {
   currentUserId: string | null;
   currentProblem: Problem | null;
   visibleTestCases: TestCase[];
@@ -74,6 +78,8 @@ export interface ClientRoomState extends Omit<RoomState, "executionStaleInMs"> {
   interviewerUnread: number;
   interviewerError: string | null;
   scorecard: Scorecard | null;
+  /** The last scorecard received, so one sent again after a server takeover isn't shown twice. */
+  lastScorecardAt: string | null;
   scorecardPending: boolean;
 }
 
@@ -113,20 +119,42 @@ export const initialRoomState: ClientRoomState = {
   interviewerUnread: 0,
   interviewerError: null,
   scorecard: null,
+  lastScorecardAt: null,
   scorecardPending: false,
   solution: null,
 };
 
+/** A client that joins after End gets no interviewer state, only the room sync. */
+function interviewerFromSync(
+  isSessionEnded: boolean,
+  isScorecardPending: boolean | undefined,
+): Partial<ClientRoomState> {
+  if (isSessionEnded) {
+    return { interviewerPhase: "wrapped", scorecardPending: false };
+  }
+  if (isScorecardPending) {
+    return { interviewerPhase: "wrapped", scorecardPending: true };
+  }
+  // An older server leaves the flag out.
+  return isScorecardPending === false ? { scorecardPending: false } : {};
+}
+
 export function roomReducer(state: ClientRoomState, action: RoomAction): ClientRoomState {
   switch (action.type) {
     case "ROOM_SYNC": {
-      const { executionStaleInMs: _staleInMs, ...sync } = action.payload;
+      const {
+        executionStaleInMs: _staleInMs,
+        isInterviewerSessionEnded,
+        isScorecardPending,
+        ...sync
+      } = action.payload;
       // Covers a HINT_DONE or HINT_ERROR missed while disconnected.
       return {
         ...state,
         ...sync,
         isHintStreaming: sync.hintStreamActive,
         lastError: null,
+        ...interviewerFromSync(isInterviewerSessionEnded ?? false, isScorecardPending),
       };
     }
 
@@ -304,6 +332,8 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
         interviewerPhase: action.payload.phase,
         interviewerTranscript: action.payload.transcript,
         interviewerError: null,
+        // Only a wrapped session has a scorecard on the way.
+        scorecardPending: action.payload.phase === "wrapped" && state.scorecardPending,
         ...(action.payload.enabled ? {} : { interviewerUnread: 0 }),
       };
 
@@ -321,8 +351,9 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       };
     }
 
+    // An error during a scorecard means it isn't coming, so End works again.
     case "INTERVIEWER_ERROR":
-      return { ...state, interviewerError: action.payload.message };
+      return { ...state, interviewerError: action.payload.message, scorecardPending: false };
 
     case "INTERVIEWER_MARK_READ":
       return state.interviewerUnread === 0 ? state : { ...state, interviewerUnread: 0 };
@@ -331,7 +362,15 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       return { ...state, scorecardPending: true };
 
     case "SCORECARD_READY":
-      return { ...state, scorecard: action.payload, scorecardPending: false };
+      if (action.payload.generatedAt === state.lastScorecardAt) {
+        return state.scorecardPending ? { ...state, scorecardPending: false } : state;
+      }
+      return {
+        ...state,
+        scorecard: action.payload,
+        lastScorecardAt: action.payload.generatedAt,
+        scorecardPending: false,
+      };
 
     case "SCORECARD_DISMISS":
       return { ...state, scorecard: null };

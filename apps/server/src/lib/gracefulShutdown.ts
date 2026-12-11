@@ -17,6 +17,8 @@ export interface ShutdownDeps {
   releaseUsers?: () => Promise<void>;
   /** Runs before the servers close, so running handlers can still emit and use Redis. */
   stopDeadlines?: () => Promise<void>;
+  /** Saves interviewer state and frees its leases while Redis is open, so others take over. */
+  stopInterviewers?: () => Promise<void>;
   /** Waits for the disconnect cleanup that closing Socket.io starts, before the stores close. */
   drainDisconnects?: () => Promise<void>;
   closeReliabilityStore?: () => Promise<void>;
@@ -38,6 +40,8 @@ export const SHUTDOWN_STEP_BOUNDS_MS = {
   stopBackgroundTasks: 200,
   releaseUsers: 1_500,
   stopDeadlines: 500,
+  // Runners stop in parallel; a lease not released in time expires after its 15s TTL.
+  stopInterviewers: 1_000,
   destroyAllDocs: 1_200,
   "wss.close": 200,
   "io.close": 200,
@@ -90,6 +94,11 @@ export function createGracefulShutdown(deps: ShutdownDeps): GracefulShutdownResu
       "stopDeadlines",
       () => deps.stopDeadlines?.() ?? Promise.resolve(),
       Boolean(deps.stopDeadlines),
+    );
+    await safeStep(
+      "stopInterviewers",
+      () => deps.stopInterviewers?.() ?? Promise.resolve(),
+      Boolean(deps.stopInterviewers),
     );
     await closeServers();
     await closeStores();

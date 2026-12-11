@@ -2,6 +2,7 @@ import {
   HINT_LIMIT_BY_DIFFICULTY,
   type ProblemLoadedPayload,
   type RoomState,
+  type Scorecard,
 } from "@codeshare/shared";
 import { describe, expect, it } from "vitest";
 import { initialRoomState, roomReducer } from "../reducers/roomReducer.ts";
@@ -29,6 +30,27 @@ function roomSync(overrides: Partial<RoomState> = {}): RoomState {
     ...overrides,
   };
 }
+
+const scorecard: Scorecard = {
+  correctness: {
+    score: 4,
+    passed: 10,
+    total: 10,
+    runAttempts: 2,
+    submitAttempts: 1,
+    customTestsAdded: 0,
+  },
+  complexity: { score: 3, evidence: [] },
+  codeQuality: { score: 3, evidence: [] },
+  edgeCases: { score: 2, evidence: [] },
+  communication: { score: 3, evidence: [] },
+  summary: "Nice work.",
+  strengths: [],
+  improvements: [],
+  problemTitle: "Two Sum",
+  durationMs: 600_000,
+  generatedAt: "2024-01-01T00:10:00.000Z",
+};
 
 function problemLoadedPayload(): ProblemLoadedPayload {
   return {
@@ -223,6 +245,85 @@ describe("roomReducer", () => {
     });
 
     expect(next.pendingHintRequest).toEqual(pendingHintRequest);
+  });
+
+  it("ROOM_SYNC shows an interview that ended before the join as complete", () => {
+    const next = roomReducer(initialRoomState, {
+      type: "ROOM_SYNC",
+      payload: roomSync({ interviewerEnabled: true, isInterviewerSessionEnded: true }),
+    });
+
+    expect(next.interviewerPhase).toBe("wrapped");
+  });
+
+  it("ROOM_SYNC keeps the interviewer's phase while no session ended", () => {
+    const coding = { ...initialRoomState, interviewerPhase: "coding" as const };
+
+    const next = roomReducer(coding, {
+      type: "ROOM_SYNC",
+      payload: roomSync({ interviewerEnabled: true, isInterviewerSessionEnded: false }),
+    });
+
+    expect(next.interviewerPhase).toBe("coding");
+  });
+
+  it("ROOM_SYNC from an older server without the ended flag treats the session as open", () => {
+    const coding = { ...initialRoomState, interviewerPhase: "coding" as const };
+    const sync = roomSync({ interviewerEnabled: true });
+
+    const next = roomReducer(coding, { type: "ROOM_SYNC", payload: sync });
+
+    expect("isInterviewerSessionEnded" in sync).toBe(false);
+    expect(next.interviewerPhase).toBe("coding");
+    expect(next.scorecardPending).toBe(false);
+  });
+
+  describe("a scorecard pending before the join", () => {
+    const pendingSync = roomSync({ interviewerEnabled: true, isScorecardPending: true });
+    const joined = roomReducer(initialRoomState, { type: "ROOM_SYNC", payload: pendingSync });
+
+    it("ROOM_SYNC shows the scorecard as pending and hides End", () => {
+      expect(joined.scorecardPending).toBe(true);
+      expect(joined.interviewerPhase).toBe("wrapped");
+    });
+
+    it("SCORECARD_READY clears it", () => {
+      const next = roomReducer(joined, { type: "SCORECARD_READY", payload: scorecard });
+
+      expect(next.scorecardPending).toBe(false);
+    });
+
+    it("an interviewer error clears it", () => {
+      const next = roomReducer(joined, {
+        type: "INTERVIEWER_ERROR",
+        payload: { message: "Scorecard generation failed." },
+      });
+
+      expect(next.scorecardPending).toBe(false);
+    });
+
+    it("a sync with the session ended clears it", () => {
+      const next = roomReducer(joined, {
+        type: "ROOM_SYNC",
+        payload: roomSync({
+          interviewerEnabled: true,
+          isInterviewerSessionEnded: true,
+          isScorecardPending: false,
+        }),
+      });
+
+      expect(next.scorecardPending).toBe(false);
+      expect(next.interviewerPhase).toBe("wrapped");
+    });
+
+    it("a sync without the field keeps it", () => {
+      const next = roomReducer(joined, {
+        type: "ROOM_SYNC",
+        payload: roomSync({ interviewerEnabled: true }),
+      });
+
+      expect(next.scorecardPending).toBe(true);
+    });
   });
 
   it("handles HINT_ERROR", () => {

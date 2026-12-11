@@ -135,13 +135,14 @@ describe("InstanceHeartbeat clock", () => {
     expect(onLapse).toHaveBeenCalledExactlyOnceWith(TTL_MS);
   });
 
-  it("binds users only while the key outlives a room write that starts now", async () => {
+  it("binds users only while the key outlives a room write that starts now and its last attempt", async () => {
     const writeMs = 500;
     heartbeat = heartbeatWith(fakeClient(healthy), undefined, { clock, bindWriteMs: writeMs });
     expect(heartbeat.canBindUsers()).toBe(false);
     await heartbeat.beat();
 
-    now = TTL_MS - DEADLINE_MS - writeMs - 1;
+    // The last attempt can start at the end of the budget, then read and write: 1 deadline each.
+    now = TTL_MS - 2 * DEADLINE_MS - writeMs - 1;
     expect(heartbeat.canBindUsers()).toBe(true);
     now += 1;
     expect(heartbeat.canBindUsers()).toBe(false);

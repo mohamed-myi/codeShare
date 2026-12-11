@@ -27,6 +27,16 @@ export const STALE_LOCK_MARGIN_MS = 15_000;
 const DEFAULT_EXECUTION_STALE_MS = TIMEOUTS.JUDGE0_REQUEST_MS + STALE_LOCK_MARGIN_MS;
 // 15s is the default Groq request timeout.
 const DEFAULT_HINT_STREAM_STALE_MS = 15_000 + STALE_LOCK_MARGIN_MS;
+// 20s is the default OpenAI request timeout.
+export const SCORECARD_STALE_MS = 20_000 + STALE_LOCK_MARGIN_MS;
+
+/** A scorecard being made, from the reservation of its slot until the room hears the outcome. */
+export interface PendingScorecard {
+  // Per attempt, since a takeover keeps the session id.
+  id: string;
+  trigger: "solved" | "session_end";
+  startedAt: number;
+}
 
 export type HintBlockReason =
   | "problem_changed"
@@ -105,6 +115,12 @@ export class Room {
   interviewerInterventionsUsed = 0;
   interviewerLastInterventionAt: number | null = null;
   interviewerScorecardsUsed = 0;
+  // The running interviewer session. Null when it is off or its last session ended.
+  interviewerSessionId: string | null = null;
+  // The problem of the last session that ended: a new session starts only on another problem,
+  // and takes that session's transcript.
+  interviewerEndedProblemId: string | null = null;
+  interviewerPendingScorecard: PendingScorecard | null = null;
   llmCallsUsed = 0;
   importsUsed = 0;
   importLimit: number;
@@ -370,6 +386,21 @@ export class Room {
     return this.users.length >= this.maxUsers;
   }
 
+  /** Stale-aware, so a flag left by a lost runner doesn't keep joining clients waiting. */
+  pendingScorecard(now = Date.now()): PendingScorecard | null {
+    const pending = this.interviewerPendingScorecard;
+    return pending && now - pending.startedAt <= SCORECARD_STALE_MS ? pending : null;
+  }
+
+  /** The interviewer is on, and its session ended on the current problem or with none picked. */
+  isInterviewerSessionEnded(): boolean {
+    return (
+      this.interviewerEnabled &&
+      this.interviewerSessionId === null &&
+      (this.problemId === null || this.problemId === this.interviewerEndedProblemId)
+    );
+  }
+
   connectedUserCount(): number {
     return this.users.filter((u) => u.connected).length;
   }
@@ -412,6 +443,8 @@ export class Room {
       ...executionStaleInField(this.executionStaleAtMs()),
       isEditorResetPending: this.isEditorResetPending,
       interviewerEnabled: this.interviewerEnabled,
+      isInterviewerSessionEnded: this.isInterviewerSessionEnded(),
+      isScorecardPending: this.pendingScorecard() !== null,
       createdAt: this.createdAt.toISOString(),
       lastActivityAt: this.lastActivityAt.toISOString(),
     };

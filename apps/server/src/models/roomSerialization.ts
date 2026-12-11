@@ -68,6 +68,16 @@ export const serializedRoomSchema = z.looseObject({
   interviewerInterventionsUsed: countSchema,
   interviewerLastInterventionAt: countSchema.nullable(),
   interviewerScorecardsUsed: countSchema,
+  interviewerSessionId: z.string().min(1).nullable().default(null),
+  interviewerEndedProblemId: z.string().min(1).nullable().default(null),
+  interviewerPendingScorecard: z
+    .object({
+      id: z.string().min(1).max(64),
+      trigger: z.enum(["solved", "session_end"]),
+      startedAt: countSchema,
+    })
+    .nullable()
+    .default(null),
   llmCallsUsed: countSchema,
   importsUsed: countSchema,
   importLimit: countSchema,
@@ -134,6 +144,11 @@ export function serializeRoom(
     interviewerInterventionsUsed: room.interviewerInterventionsUsed,
     interviewerLastInterventionAt: room.interviewerLastInterventionAt,
     interviewerScorecardsUsed: room.interviewerScorecardsUsed,
+    interviewerSessionId: room.interviewerSessionId,
+    interviewerEndedProblemId: room.interviewerEndedProblemId,
+    interviewerPendingScorecard: room.interviewerPendingScorecard && {
+      ...room.interviewerPendingScorecard,
+    },
     llmCallsUsed: room.llmCallsUsed,
     importsUsed: room.importsUsed,
     importLimit: room.importLimit,
@@ -171,6 +186,9 @@ export function restoreRoomState(room: Room, data: SerializedRoom): void {
   room.interviewerInterventionsUsed = data.interviewerInterventionsUsed;
   room.interviewerLastInterventionAt = data.interviewerLastInterventionAt;
   room.interviewerScorecardsUsed = data.interviewerScorecardsUsed;
+  room.interviewerSessionId = data.interviewerSessionId;
+  room.interviewerEndedProblemId = data.interviewerEndedProblemId;
+  room.interviewerPendingScorecard = data.interviewerPendingScorecard;
   room.llmCallsUsed = data.llmCallsUsed;
   room.importsUsed = data.importsUsed;
   room.createdAt = new Date(data.createdAt);

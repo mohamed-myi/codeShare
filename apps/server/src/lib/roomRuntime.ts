@@ -10,11 +10,15 @@ import {
   createRoomStore,
   type RoomStoreConfig,
   type RoomStoreRedis,
+  roomKeyTtlMs,
 } from "../models/createRoomStore.js";
 import { observeRoomStore } from "../models/observedRoomStore.js";
 import type { ManagedRoomStore } from "../models/RoomStore.js";
 import type { InstanceHeartbeat } from "../models/redisRoomStore/instanceHeartbeat.js";
-import { destroyAgent } from "../services/interviewer/agentRegistry.js";
+import {
+  createInterviewerBackend,
+  type InterviewerBackend,
+} from "../services/interviewer/createInterviewers.js";
 import { createDeadlineScheduler } from "./deadlines/createDeadlineScheduler.js";
 import type { DeadlineScheduler } from "./deadlines/deadline.js";
 import { roomCodeLogFields } from "./logger.js";
@@ -35,6 +39,8 @@ export interface RoomRuntimeOptions {
   heartbeatTtlMs?: number;
   /** Time one store write may take. Tests shorten it along with the heartbeat TTL. */
   updateBudgetMs?: number;
+  /** How long a crashed instance keeps a room's interviewer. Default 15s. */
+  interviewerLeaseTtlMs?: number;
 }
 
 /** This instance's view of rooms: the store plus the local state each room keeps here. */
@@ -45,6 +51,8 @@ export interface RoomRuntime {
   timers: RoomTimers;
   /** In Redis exactly when the rooms are, so any instance that claims one can read its room. */
   deadlines: DeadlineScheduler;
+  /** The interviewer's state, lease and events, in Redis exactly when the rooms are. */
+  interviewerBackend: InterviewerBackend;
   instance: InstanceIdentity;
   /** Started before sockets are accepted. Undefined in memory mode, which has 1 instance. */
   heartbeat: InstanceHeartbeat | undefined;
@@ -69,7 +77,6 @@ export function createRoomRuntime(options: RoomRuntimeOptions): RoomRuntime {
   const closures = new RoomClosures({ bus, instanceId, logger });
   const timers = new RoomTimers();
   closures.onRoomDestroy((roomCode) => timers.clearRoom(roomCode));
-  closures.onRoomDestroy(destroyAgent);
 
   const store = observeRoomStore(
     createRoomStore(options.config, {
@@ -98,7 +105,35 @@ export function createRoomRuntime(options: RoomRuntimeOptions): RoomRuntime {
     heartbeat ? releaseInstanceRooms({ store, instanceId, logger, onUsersReleased }) : 0;
   // Peers release any user still bound here once the heartbeat key is gone.
   const shutDown = async () => (heartbeat ? heartbeat.close() : destroyAllRooms(store));
-  return { store, closures, timers, deadlines, instance, heartbeat, releaseUsers, shutDown };
+  return {
+    store,
+    closures,
+    timers,
+    deadlines,
+    interviewerBackend: interviewerBackendFor(options),
+    instance,
+    heartbeat,
+    releaseUsers,
+    shutDown,
+  };
+}
+
+function interviewerBackendFor(options: RoomRuntimeOptions): InterviewerBackend {
+  const { config, redis } = options;
+  return createInterviewerBackend(
+    { roomStoreKind: config.STATE_STORE },
+    {
+      logger: options.logger,
+      bus: options.bus,
+      leaseTtlMs: options.interviewerLeaseTtlMs,
+      redis: redis && {
+        client: redis.command,
+        commandTimeoutMs: redis.commandTimeoutMs,
+        keyPrefix: config.REDIS_KEY_PREFIX,
+        stateTtlMs: roomKeyTtlMs(config),
+      },
+    },
+  );
 }
 
 function heartbeatInstance(heartbeat: InstanceHeartbeat): InstanceIdentity {

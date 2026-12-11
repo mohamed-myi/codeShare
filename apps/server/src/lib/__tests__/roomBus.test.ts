@@ -9,6 +9,7 @@ import { describeWithRedis } from "../../__tests__/helpers/redisTestHelper.js";
 import {
   customTestEvent,
   executionEvent,
+  interviewerEvents,
   OTHER_ROOM,
   ROOM,
   recorder,
@@ -60,6 +61,20 @@ function defineRoomBusContract(makeHarness: (logger: Logger) => Promise<BusHarne
     const second = received.next();
     await expect(bus.publish(ROOM, customTestEvent)).resolves.toBe(true);
     await expect(second).resolves.toEqual(customTestEvent);
+  });
+
+  it("delivers the interviewer events and rejects a blank interviewer message", async () => {
+    const bus = await harness.createBus();
+    const received = recorder();
+    await bus.subscribe(ROOM, received.handler);
+    const blank = { type: "interviewer_user_message", text: "  " } as unknown as RoomEvent;
+
+    for (const event of interviewerEvents) {
+      const next = received.next();
+      await expect(bus.publish(ROOM, event)).resolves.toBe(true);
+      await expect(next).resolves.toEqual(event);
+    }
+    await expect(bus.publish(ROOM, blank)).resolves.toBe(false);
   });
 
   it("stops delivering to a handler after it unsubscribes", async () => {

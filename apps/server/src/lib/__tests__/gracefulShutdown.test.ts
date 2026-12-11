@@ -208,6 +208,64 @@ describe("createGracefulShutdown", () => {
     expect(deps.stopDeadlines).toHaveBeenCalledTimes(1);
   });
 
+  it("stops the interviewers after users and deadlines, before the servers and Redis close", async () => {
+    const callOrder: string[] = [];
+    const record = (step: string) => async () => {
+      callOrder.push(step);
+    };
+    const deps = createMockDeps({
+      releaseUsers: vi.fn(record("releaseUsers")),
+      stopDeadlines: vi.fn(record("stopDeadlines")),
+      stopInterviewers: vi.fn(record("stopInterviewers")),
+      httpServer: {
+        close: vi.fn((cb: () => void) => {
+          callOrder.push("httpServer.close");
+          cb();
+        }),
+      } as unknown as ShutdownDeps["httpServer"],
+      resetRooms: vi.fn(record("resetRooms")),
+      closeRedis: vi.fn(record("closeRedis")),
+    });
+
+    const { shutdown } = createGracefulShutdown(deps);
+    await shutdown();
+
+    expect(callOrder).toEqual([
+      "releaseUsers",
+      "stopDeadlines",
+      "stopInterviewers",
+      "httpServer.close",
+      "resetRooms",
+      "closeRedis",
+    ]);
+  });
+
+  it("bounds a hung interviewer stop by its own step bound and still closes Redis", async () => {
+    const deps = createMockDeps({
+      stopInterviewers: vi.fn(() => new Promise<void>(() => undefined)),
+      destroyAllDocs: vi.fn(async () => {}),
+      closeRedis: vi.fn(async () => {}),
+      forceTimeoutMs: 10_000,
+    });
+
+    const done = createGracefulShutdown(deps).shutdown();
+    await vi.advanceTimersByTimeAsync(SHUTDOWN_STEP_BOUNDS_MS.stopInterviewers - 1);
+    expect(deps.destroyAllDocs).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await vi.advanceTimersByTimeAsync(
+      SHUTDOWN_BUDGET_MS - SHUTDOWN_STEP_BOUNDS_MS.stopInterviewers,
+    );
+    await done;
+
+    expect(deps.destroyAllDocs).toHaveBeenCalledTimes(1);
+
+    expect(deps.logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ event: "graceful_shutdown_step_failed", step: "stopInterviewers" }),
+      expect.any(String),
+    );
+    expect(deps.closeRedis).toHaveBeenCalledTimes(1);
+  });
+
   it("logs a failed deadline stop and still completes", async () => {
     const deps = createMockDeps({
       stopDeadlines: vi.fn().mockRejectedValue(new Error("stop failed")),
@@ -259,6 +317,7 @@ describe("createGracefulShutdown", () => {
       stopBackgroundTasks: vi.fn(record("stopBackgroundTasks")),
       releaseUsers: vi.fn(async () => record("releaseUsers")()),
       stopDeadlines: vi.fn(async () => record("stopDeadlines")()),
+      stopInterviewers: vi.fn(async () => record("stopInterviewers")()),
       destroyAllDocs: vi.fn(record("destroyAllDocs")),
       drainDisconnects: vi.fn(async () => record("drainDisconnects")()),
       resetRooms: vi.fn(record("resetRooms")),
@@ -273,6 +332,7 @@ describe("createGracefulShutdown", () => {
       "stopBackgroundTasks",
       "releaseUsers",
       "stopDeadlines",
+      "stopInterviewers",
       "httpServer.close",
       "destroyAllDocs",
       "wss.close",
@@ -290,6 +350,7 @@ describe("createGracefulShutdown", () => {
   it("fits every step's bound inside an 8-second budget, before Cloud Run's 10-second kill", () => {
     const total = Object.values(SHUTDOWN_STEP_BOUNDS_MS).reduce((sum, bound) => sum + bound, 0);
 
+    expect(Object.keys(SHUTDOWN_STEP_BOUNDS_MS)).toContain("stopInterviewers");
     expect(SHUTDOWN_BUDGET_MS).toBe(8_000);
     expect(total).toBeLessThan(SHUTDOWN_BUDGET_MS);
   });

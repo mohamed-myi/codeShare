@@ -92,6 +92,13 @@ export interface RoomState {
   /** A problem switch couldn't reset the editor, so it still holds the old problem's code. */
   isEditorResetPending: boolean;
   interviewerEnabled: boolean;
+  /**
+   * The interviewer is on, and its session ended on the room's current problem.
+   * Absent from older servers; clients then treat it as false.
+   */
+  isInterviewerSessionEnded?: boolean;
+  /** A scorecard is being made. Absent from older servers; clients then keep what they had. */
+  isScorecardPending?: boolean;
   createdAt: string;
   lastActivityAt: string;
 }

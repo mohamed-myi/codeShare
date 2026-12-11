@@ -22,6 +22,8 @@ import type { InstanceIdentity } from "./models/connectionOwner.js";
 import type { RoomStore } from "./models/RoomStore.js";
 import type { LapseListener } from "./models/redisRoomStore/instanceHeartbeat.js";
 import type { AccessService } from "./services/AccessService.js";
+import type { InterviewerBackend } from "./services/interviewer/createInterviewers.js";
+import type { InterviewerSupervisor } from "./services/interviewer/InterviewerSupervisor.js";
 import { createScraperService } from "./services/ScraperService.js";
 import { createTestCaseGeneratorService } from "./services/TestCaseGeneratorService.js";
 import { reconnectLocalClients } from "./ws/reconnectLocalClients.js";
@@ -40,6 +42,7 @@ export interface ServerResources {
   openaiClient?: OpenAIClient;
   /** Rooms this instance holds sockets or editor connections for. */
   localRooms: LocalRooms;
+  interviewers?: InterviewerSupervisor;
 }
 
 export interface ServerRuntimeDeps {
@@ -52,8 +55,12 @@ export interface ServerRuntimeDeps {
   instance: InstanceIdentity;
   /** Destroyed rooms; each one closes its sockets and frees its doc here. */
   onRoomDestroy: RoomDestroySource;
-  /** Heartbeat lapses; each one makes local clients reconnect to take their seats back. */
+  /** Rooms this instance removed; each one deletes the interviewer's shared keys. */
+  onRoomRemovedHere: RoomDestroySource;
+  /** Heartbeat lapses; local clients reconnect and interviewer runners re-check leases. */
   onHeartbeatLapse?: (listener: LapseListener) => () => void;
+  /** Interviewer state, lease and events, of the room store's kind. In-process when omitted. */
+  interviewerBackend?: InterviewerBackend;
   ipRateLimiter?: RateLimitConsumer;
   operationLimiters?: {
     judge0?: OperationLimiter;
@@ -128,13 +135,16 @@ export async function setupUpgradeRouting(
         })
       : undefined;
 
-  setupSocketIO(io, logger, {
+  const { interviewers } = setupSocketIO(io, logger, {
     roomStore: runtimeDeps.roomStore,
     deadlines: runtimeDeps.deadlines,
+    interviewerBackend: runtimeDeps.interviewerBackend,
     roomDocs: docs,
     roomTimers: runtimeDeps.roomTimers,
     disconnectWork: runtimeDeps.disconnectWork,
     onRoomDestroy: runtimeDeps.onRoomDestroy,
+    onRoomRemovedHere: runtimeDeps.onRoomRemovedHere,
+    onHeartbeatLapse: runtimeDeps.onHeartbeatLapse,
     instance: runtimeDeps.instance,
     judge0Client,
     dailyLimit: config.JUDGE0_DAILY_LIMIT,
@@ -212,5 +222,14 @@ export async function setupUpgradeRouting(
     "WebSocket upgrade routing configured",
   );
 
-  return { io, wss, yjsDocs: registry, judge0Client, groqClient, openaiClient, localRooms };
+  return {
+    io,
+    wss,
+    yjsDocs: registry,
+    judge0Client,
+    groqClient,
+    openaiClient,
+    localRooms,
+    interviewers,
+  };
 }

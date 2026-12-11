@@ -23,35 +23,27 @@ export interface RoomClosuresOptions {
 export class RoomClosures {
   private readonly options: RoomClosuresOptions;
   private readonly listeners = new Set<RoomDestroyListener>();
+  private readonly removedListeners = new Set<RoomDestroyListener>();
   private stopListening: Unsubscribe | undefined;
 
   constructor(options: RoomClosuresOptions) {
     this.options = options;
   }
 
-  readonly onRoomDestroy: RoomDestroySource = (listener) => {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
-  };
+  readonly onRoomDestroy: RoomDestroySource = (listener) => subscribe(this.listeners, listener);
+
+  /** Only on the instance that removed the room, for shared state that is deleted once. */
+  readonly onRoomRemovedHere: RoomDestroySource = (listener) =>
+    subscribe(this.removedListeners, listener);
 
   /** Runs every local cleanup for the room. A failing cleanup doesn't stop the others. */
   cleanUp(roomCode: string): void {
-    for (const listener of [...this.listeners]) {
-      try {
-        listener(roomCode);
-      } catch (err) {
-        this.options.logger.error(
-          { event: "room_cleanup_failed", err, ...roomCodeLogFields(roomCode) },
-          "A local cleanup for a destroyed room failed",
-        );
-      }
-    }
+    this.runEach(this.listeners, roomCode);
   }
 
   /** Called after this instance removed a room. Resolves once the notice is sent or failed. */
   async announce(roomCode: string): Promise<void> {
+    this.runEach(this.removedListeners, roomCode);
     this.cleanUp(roomCode);
     await this.options.bus.publishNotice({
       type: "room_destroyed",
@@ -70,6 +62,7 @@ export class RoomClosures {
     const stop = this.stopListening;
     this.stopListening = undefined;
     this.listeners.clear();
+    this.removedListeners.clear();
     await stop?.();
   }
 
@@ -77,4 +70,24 @@ export class RoomClosures {
     if (notice.from === this.options.instanceId) return;
     this.cleanUp(notice.roomCode);
   }
+
+  private runEach(listeners: Set<RoomDestroyListener>, roomCode: string): void {
+    for (const listener of [...listeners]) {
+      try {
+        listener(roomCode);
+      } catch (err) {
+        this.options.logger.error(
+          { event: "room_cleanup_failed", err, ...roomCodeLogFields(roomCode) },
+          "A local cleanup for a destroyed room failed",
+        );
+      }
+    }
+  }
+}
+
+function subscribe(listeners: Set<RoomDestroyListener>, listener: RoomDestroyListener) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 }

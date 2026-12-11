@@ -33,7 +33,7 @@ import {
 } from "../models/executionClaims.js";
 import type { RoomStore } from "../models/RoomStore.js";
 import { executionService, type HarnessCase } from "../services/ExecutionService.js";
-import { findAgent } from "../services/interviewer/agentRegistry.js";
+import type { InterviewerEvents } from "./interviewerHandler.js";
 
 const MAX_STDERR_CHARS = 500;
 const EXECUTION_UNAVAILABLE = "Code execution is unavailable right now. Try again shortly.";
@@ -107,6 +107,7 @@ export interface ExecutionHandlerDeps {
   findByProblemId: (problemId: string) => Promise<TestCase[]>;
   findBoilerplate: (problemId: string, language: string) => Promise<BoilerplateTemplate | null>;
   findProblem: (problemId: string) => Promise<Problem | null>;
+  interviewers?: InterviewerEvents;
 }
 
 function sanitizeStderr(stderr: string | null): string {
@@ -637,7 +638,12 @@ function deliverOutcome(session: ExecutionSession, outcome: ExecutionOutcome): v
 
   session.io.to(session.roomCode).emit(SocketEvents.EXECUTION_RESULT, outcome.result);
   appMetrics.executionsCompleted.inc();
-  findAgent(session.roomCode)?.handleExecutionResult(outcome.result);
+  if (session.room.interviewerEnabled) {
+    void session.deps.interviewers?.send(session.roomCode, {
+      type: "execution_result",
+      result: outcome.result,
+    });
+  }
 }
 
 async function handleExecution(session: ExecutionSession): Promise<void> {

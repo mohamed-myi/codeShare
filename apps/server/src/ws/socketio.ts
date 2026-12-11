@@ -32,7 +32,14 @@ import { createAuthMiddleware } from "../middleware/authMiddleware.js";
 import { type InstanceIdentity, soloInstance } from "../models/connectionOwner.js";
 import { MemoryRoomStore } from "../models/MemoryRoomStore.js";
 import type { RoomStore } from "../models/RoomStore.js";
+import type { LapseListener } from "../models/redisRoomStore/instanceHeartbeat.js";
 import type { AccessService } from "../services/AccessService.js";
+import type { AgentConfig } from "../services/interviewer/agentDeps.js";
+import {
+  createInterviewers,
+  type InterviewerBackend,
+} from "../services/interviewer/createInterviewers.js";
+import type { InterviewerSupervisor } from "../services/interviewer/InterviewerSupervisor.js";
 import type { GenerationContext } from "../services/TestCaseGeneratorService.js";
 import { emptyRoomDocs, type RoomDocs } from "./roomDocs.js";
 
@@ -60,8 +67,12 @@ export interface SocketIODeps {
   roomTimers?: RoomTimers;
   // Disconnect cleanup that shutdown waits for; defaults to a fresh set.
   disconnectWork?: PendingWork;
-  /** Room destroys this instance sees. Each one cancels the room's deadlines. */
+  /** Room destroys this instance sees. Each one cancels the room's deadlines and runner here. */
   onRoomDestroy?: RoomDestroySource;
+  /** Rooms this instance removed. Each one deletes the interviewer's shared keys. */
+  onRoomRemovedHere?: RoomDestroySource;
+  /** This instance's heartbeat lapses. Each one makes interviewer runners re-check leases. */
+  onHeartbeatLapse?: (listener: LapseListener) => () => void;
   // Defaults to a server with no peers.
   instance?: InstanceIdentity;
   judge0Client?: Judge0Client;
@@ -123,6 +134,8 @@ export interface SocketIODeps {
   accessRevalidationIntervalMs?: number;
   importProblem?: (url: string) => Promise<{ id: string; sourceUrl: string | null }>;
   generateTestCases?: (ctx: GenerationContext) => Promise<void>;
+  /** Interviewer state, lease and events; in-process when omitted. */
+  interviewerBackend?: InterviewerBackend;
 }
 
 interface SocketIOConfig {
@@ -143,6 +156,12 @@ interface SocketIOConfig {
   trustedProxyHops: number;
   accessService?: AccessService;
   accessRevalidationIntervalMs: number;
+  interviewers?: InterviewerSupervisor;
+}
+
+export interface SocketIOResources {
+  /** Undefined when the interviewer can't run on this server. */
+  interviewers?: InterviewerSupervisor;
 }
 
 export const SOCKET_IO_PATH = "/ws/socket";
@@ -168,8 +187,21 @@ export function createSocketIOServer(options: {
  * Configures the Socket.io server: connection middleware and event handlers.
  * The Server instance must already be created (attached or noServer mode).
  */
-export function setupSocketIO(io: Server, logger: Logger, deps?: SocketIODeps): void {
-  const config = resolveSocketIOConfig(logger, deps);
+export function setupSocketIO(io: Server, logger: Logger, deps?: SocketIODeps): SocketIOResources {
+  const resolved = resolveSocketIOConfig(logger, deps);
+  const interviewers = createInterviewers({
+    io,
+    logger,
+    roomStore: resolved.roomStore,
+    agent: interviewerAgentConfig(deps),
+    backend: deps?.interviewerBackend,
+    rooms: {
+      onRoomDestroy: deps?.onRoomDestroy,
+      onRoomRemovedHere: deps?.onRoomRemovedHere,
+      onHeartbeatLapse: deps?.onHeartbeatLapse,
+    },
+  });
+  const config: SocketIOConfig = { ...resolved, interviewers };
   activeIpRateLimiter = config.ipRateLimiter;
   startRoomDeadlines({
     io,
@@ -202,6 +234,7 @@ export function setupSocketIO(io: Server, logger: Logger, deps?: SocketIODeps): 
     socket.use(authMiddleware(socket));
     registerSocketHandlers(io, socket, logger, deps, config);
   });
+  return { interviewers };
 }
 
 export async function resetSocketIORateLimits(): Promise<void> {
@@ -454,8 +487,13 @@ function registerSocketHandlers(
     });
   }
 
-  registerTestcaseHandler(io, socket, logger, config.roomStore, (problemId, language) =>
-    boilerplateRepository.findByProblemAndLanguage(problemId, language),
+  registerTestcaseHandler(
+    io,
+    socket,
+    logger,
+    config.roomStore,
+    (problemId, language) => boilerplateRepository.findByProblemAndLanguage(problemId, language),
+    config.interviewers,
   );
   registerHintHandler(io, socket, logger, {
     store: config.roomStore,
@@ -488,16 +526,9 @@ function registerSocketHandlers(
   });
 
   registerInterviewerHandler(io, socket, logger, {
-    store: config.roomStore,
-    retainDoc: (deps?.roomDocs ?? emptyRoomDocs).retainDoc,
-    openaiComplete: deps?.openaiComplete,
-    findProblem: (problemId) => problemRepository.findById(problemId),
-    reserveLLMCall: () => globalCounters.reserveLLMCall(deps?.interviewerDailyLimit ?? 300),
-    llmLimiter: deps?.operationLimiters?.llm,
+    roomStore: config.roomStore,
+    interviewers: config.interviewers,
     enableInterviewer: deps?.enableInterviewer ?? false,
-    triggerConfig: deps?.interviewerTriggerConfig,
-    evaluationIntervalMs: deps?.interviewerEvaluationIntervalMs,
-    maxScorecards: deps?.interviewerMaxScorecardsPerRoom,
     ipRateLimiter: config.ipRateLimiter,
     messagesPerHourPerIp: config.interviewerMessagesPerHour,
     togglesPerHourPerIp: config.interviewerTogglesPerHour,
@@ -521,5 +552,20 @@ function registerSocketHandlers(
     findProblem: (problemId) => problemRepository.findById(problemId),
     maxCodeBytes: deps.maxCodeBytes ?? 65_536,
     operationLimiter: deps.operationLimiters?.judge0,
+    interviewers: config.interviewers,
   });
+}
+
+function interviewerAgentConfig(deps?: SocketIODeps): AgentConfig | undefined {
+  if (!deps?.enableInterviewer || !deps.openaiComplete) return undefined;
+  return {
+    retainDoc: (deps.roomDocs ?? emptyRoomDocs).retainDoc,
+    findProblem: (problemId) => problemRepository.findById(problemId),
+    complete: deps.openaiComplete,
+    reserveLLMCall: () => globalCounters.reserveLLMCall(deps.interviewerDailyLimit ?? 300),
+    llmLimiter: deps.operationLimiters?.llm,
+    triggerConfig: deps.interviewerTriggerConfig,
+    evaluationIntervalMs: deps.interviewerEvaluationIntervalMs,
+    maxScorecards: deps.interviewerMaxScorecardsPerRoom,
+  };
 }

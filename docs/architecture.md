@@ -64,7 +64,7 @@ The room lifecycle code reads rooms through `RoomStore` (`apps/server/src/models
 
 With `STATE_STORE=redis`, every instance reads and writes the same rooms, so a restart doesn't end a room:
 
-- Each process has an instance id and a heartbeat key in Redis. The heartbeat starts before the server accepts sockets. `/api/ready` needs a beat that landed less than the key's TTL minus a command deadline ago, so 1 failed beat changes nothing. A joined user records the instance that holds their socket only if the last beat is younger than the TTL minus a command deadline and the store's update budget. The join checks this right before its write, after it reads the other instances. The heartbeat measures time with a monotonic clock, so a wall clock step can't hide a lapse.
+- Each process has an instance id and a heartbeat key in Redis. The heartbeat starts before the server accepts sockets. `/api/ready` needs a beat that landed less than the key's TTL minus a command deadline ago, so 1 failed beat changes nothing. A joined user records the instance that holds their socket only if the last beat is younger than the TTL minus the store's update budget and 2 command deadlines, since the last attempt can start at the end of the budget and then read and write. The join checks this right before its write, after it reads the other instances. The heartbeat measures time with a monotonic clock, so a wall clock step can't hide a lapse.
 - A reconnect token takes the seat of a user still marked connected only when that user's instance is dead, which means its heartbeat key expired. It never does so when the heartbeat can't be read.
 - The idle sweep marks the users of dead instances disconnected, tells the rest of the room and starts a grace deadline for each one. Any instance removes them when it ends. Normal idle rules then remove the room. The sweep reads each owner's heartbeat after it reads the room, and reuses only an "alive" result within one sweep. It releases only the seats its read saw, held by the same socket and instance, so a user who took the seat back after a lapse keeps it.
 - The idle sweep also ends any grace period that is past its end with no deadline, such as after a failed schedule, in both store modes. It runs the grace deadline's handler, so only 1 instance removes the user.
@@ -107,7 +107,21 @@ Each room can turn on an interviewer agent (`apps/server/src/services/interviewe
 - The agent watches the room's Yjs document on the server. Rules in `triggerEngine.ts` decide **when** it speaks: code written before an approach was given, many small edits in one place, a pause after a large change, a long idle period, a failed run, or a solved problem.
 - The model decides **what** it says, and it can choose to say nothing. A reply can point at a line, which the client highlights.
 - A cooldown and a per-room cap limit how often it speaks. Turning the interviewer off and on or switching problems doesn't reset them. A daily cap limits total LLM calls.
-- Ending the interview produces a scorecard. A room gets at most 3 scorecards (`INTERVIEWER_MAX_SCORECARDS_PER_ROOM`). Correctness is computed from the run and submit history. The model scores complexity, code quality, edge cases and communication.
+- Ending the interview produces a scorecard. A room gets at most 3 scorecards (`INTERVIEWER_MAX_SCORECARDS_PER_ROOM`). Correctness is computed from the run and submit history. The model scores complexity, code quality, edge cases and communication. After the scorecard the session ends. A problem switch while the scorecard is made waits for it. A new session starts when the room switches to another problem, and it keeps the transcript. Turning the interviewer off clears it. The room sync tells a joining client that a scorecard is being made or that the session ended. A message or End sent then gets the pending state or an error. The pending flag is cleared before the room hears the outcome, and it counts as stale after the OpenAI timeout plus a margin. Each attempt puts its own id in the flag, and only the write that clears it sends the error.
+
+Each room has at most 1 runner across instances:
+
+- Handlers never call the agent. They send events on the room bus: `interviewer_start`, `interviewer_stop`, `interviewer_end`, `interviewer_user_message`, `execution_result` and `custom_test_added`. A runner that shuts down sends `interviewer_handover`.
+- Each instance has a supervisor (`InterviewerSupervisor.ts`). The instance that holds the room's lease runs the agent and handles the events. An instance with sockets in the room takes a free lease on a bus event or on its sweep, every 5 seconds.
+- The lease lasts 15 seconds and the runner renews it every 5 seconds. A runner that fails to renew stops and says nothing more.
+- The agent's state (transcript, phase, run history, edit signals, scorecard step) is saved before every emit, with a check that the runner still holds the lease. A runner that lost its lease can't write or emit. Budgets stay on the room and change only through `store.update`. An intervention is spent before the LLM call, so a takeover never repeats a call. The worst case is 1 lost reply.
+- A new runner loads the saved state and continues without a second greeting. A scorecard is saved before it's sent, and marked sent only after. A new runner sends a saved scorecard that wasn't marked sent. A scorecard that was still being made counts as failed: the new runner tells the room, and its slot stays spent. The new runner also clears a pending flag left by a runner that stopped during its reservation.
+- Every interviewer error clears the client's wait for a scorecard, so End works again.
+- Shutdown saves the state and frees the lease before Redis closes, so another instance takes over at once. A crashed instance's lease expires, and an instance with sockets in the room takes over on its next sweep. When Redis is down, the interview pauses and each instance tells its own sockets once that the interviewer is unavailable.
+- When this instance's heartbeat lapses, each runner here renews its lease at once and holds its next event until Redis answers. A runner whose lease was taken stops before it calls the model.
+- When a room is destroyed, the instance that removed it deletes the interviewer's state and lease. Every instance stops its own runner when the destroy notice arrives or when it finds the room gone.
+- Saved state that fails validation turns the interviewer off and tells the room.
+- The room runtime (`apps/server/src/lib/roomRuntime.ts`) builds the interviewer's store, lease and bus from `STATE_STORE`, like the room store and the deadline scheduler. With memory rooms, the same code runs with an in-process bus and store.
 
 ## Metrics and status
 
@@ -147,6 +161,7 @@ The clients are shared by:
 - The room bus (`apps/server/src/lib/roomBus.ts`), a typed publish and subscribe channel for server-to-server room events. Each message is validated with Zod when it arrives, and invalid messages are dropped with a warning. With `memory`, the bus stays in the process.
 - The deadline scheduler (`apps/server/src/lib/deadlines`). It keeps timed room events, such as the end of a grace period, in a sorted set, so any instance can fire them. Delivery is at least once, so a handler re-checks the room state before it acts. `setupSocketIO` starts it with a handler for every deadline kind (`apps/server/src/handlers/roomDeadlines.ts`). It uses Redis exactly when the room store does, because an instance that claims a deadline must be able to read its room. The room runtime builds both from `STATE_STORE`. In memory mode, the scheduler uses one timer per deadline in the process.
 - The Yjs documents, described below.
+- The AI interviewer, described above. Its state is JSON at `interviewer:{code}` (at most 2 MiB, with the same TTL as the room's key, refreshed while it runs). Its lease is at `interviewer-lease:{code}`. Renew, release, save and end are Lua scripts that check the lease token. When the session ends, the lease is freed and the state stays for the next session's transcript. A runner that is turned off deletes both keys. The instance that destroys the room deletes them once.
 
 When Redis is down, the clients log a `redis_client_error` event and reconnect with backoff. Commands fail at once while the client is disconnected. Every Redis call goes through `withDeadline` (`apps/server/src/lib/redis/deadline.ts`), so a caller waits at most 1 second for a reply and then gets a `RedisDeadlineError`. The late command stays queued and may still run on Redis. New code that calls Redis should use the same wrapper with `RedisClients.commandTimeoutMs`. Socket.io still delivers to sockets on the same instance. A room bus publish logs the failure and resolves `false`. If a room bus unsubscribe fails during an outage, it's sent again when the subscriber reconnects.
 
@@ -192,6 +207,8 @@ Every name starts with `REDIS_KEY_PREFIX`.
 | `deadlines:room:{code}` | A room's deadlines, so a destroy can cancel them | No TTL. Removed with the room |
 | `ydoc:{code}` | The room's Yjs snapshot and its version | Same as a room |
 | `switch:{code}` | The lease for a problem switch's boilerplate write | 12 Redis command timeouts, 12 seconds by default |
+| `interviewer:{code}` | The AI interviewer's state: transcript, phase, run history and scorecard step | Same as a room, refreshed on each save |
+| `interviewer-lease:{code}` | The instance that runs the room's interviewer | 15 seconds, renewed every 5 seconds. Freed on a graceful shutdown and when a session ends |
 | Rate limit and quota counters | Counts for 1 window | The rest of the window |
 | Channels `socket.io`, `room:{code}`, `room-notices`, `ydoc:{code}:u`, `ydoc:{code}:a` | Socket.io adapter, room bus, Yjs updates and cursors | Publish and subscribe only |
 
@@ -200,6 +217,7 @@ Every name starts with `REDIS_KEY_PREFIX`.
 - **SIGTERM.** The instance hands its users off as described above. Their clients reconnect to another instance and take their seats back at once. The shutdown ends inside its 8-second budget, and a force timer exits the process when the budget runs out.
 - **Crash.** Users on other instances stay connected. A reconnect token takes a seat held by the dead instance only after its heartbeat key expires, up to 15 seconds after its last beat. Until then, the join is refused with the code `session_active` (`JOIN_REJECTION_CODES` in `@codeshare/shared`). The browser client shows "Reconnecting to the room..." and sends the join again with the same token every 2 to 3 seconds, for up to 30 seconds (`apps/client/src/providers/joinRetry.ts`). The seat comes back at the first retry after the key expires: 10 to 18 seconds after the crash with the defaults. Refused retries for a token that matches a connected user don't count toward the join limit, up to 30 per token every 5 minutes. Every other join attempt counts. The idle sweep then releases the dead instance's users who didn't come back and starts their grace deadlines.
 - In both cases, a user who doesn't come back is removed when the grace period ends, and the other user is told once.
+- **The AI interviewer.** Each room's interviewer runs on 1 instance: the one that holds its lease. That runner saves the state before each message it sends. On SIGTERM it saves, frees the lease and tells the other instances, so one with sockets in the room takes over at once. After a crash, the lease expires within 15 seconds, and the next sweep, every 5 seconds, takes it over. The new runner loads the transcript and the used budget and doesn't greet again. Users see a short pause. A reply that was being made is lost, and a scorecard that was being made fails with an error, so End works again.
 
 ### Rolling deploys
 
@@ -234,8 +252,9 @@ Migrations are plain SQL files in `packages/db/src/migrations`, applied in order
 
 ## Limits of the current design
 
-- **One server instance with `STATE_STORE=memory`.** Rooms and Yjs documents are in the process. With `redis`, rooms, documents and deadlines are shared, but interviewer agents and release retry timers still run in one process.
+- **One server instance with `STATE_STORE=memory`.** Rooms, Yjs documents and interviewer state are in the process. With `redis`, rooms, documents, deadlines and the interviewer are shared, but release retry timers still run in one process.
 - **A crash pauses its users.** They get their seats back at the first retry after the dead instance's heartbeat key expires, 10 to 18 seconds after the crash. A second tab with the same token gets the same retries, is refused while the first tab is live, and then shows the refusal with a Reload button.
+- **The room bus isn't durable.** An interviewer event sent while no instance watches the room is lost. The next sweep starts a runner, but that event isn't replayed.
 - **No persistence for sessions.** With `memory`, a restart or deploy ends active rooms. Nothing about a finished session is stored.
 - **No accounts.** Users are anonymous, and limits are per IP address or per room.
 - **Python only**, and each room holds 2 users.
