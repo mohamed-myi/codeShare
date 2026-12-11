@@ -5,7 +5,7 @@ import { storedState } from "./interviewerFixtures.js";
 
 export interface InterviewerStoreContractOptions {
   makeStore: () => Promise<InterviewerStore>;
-  /** Moves past the lease TTL, so an unrenewed lease is gone. */
+  /** Runs the lease TTL out, by clock or by expiring the key, so an unrenewed lease is gone. */
   passLeaseTtl: () => Promise<void>;
   /** Writes stored text as another release or a fault would. */
   writeRawState: (roomCode: string, raw: string) => Promise<void>;

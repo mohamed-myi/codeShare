@@ -3,6 +3,7 @@ import {
   type ProblemLoadedPayload,
   type RoomState,
   type Scorecard,
+  SocketEvents,
 } from "@codeshare/shared";
 import { describe, expect, it } from "vitest";
 import { initialRoomState, roomReducer } from "../reducers/roomReducer.ts";
@@ -513,6 +514,33 @@ describe("roomReducer", () => {
       payload: { event: "code:run", reason: "No problem selected." },
     });
     expect(next.lastError).toBe("No problem selected.");
+  });
+
+  it.each([
+    SocketEvents.INTERVIEWER_USER_MESSAGE,
+    SocketEvents.INTERVIEWER_END,
+  ])("shows a rejected %s in the interviewer panel and unlocks a pending scorecard", (event) => {
+    const waiting = { ...initialRoomState, interviewerPhase: "wrapped" as const };
+    const pending = roomReducer(waiting, { type: "SCORECARD_PENDING" });
+    const reason = "The room is unavailable right now. Try again shortly.";
+
+    const next = roomReducer(pending, { type: "EVENT_REJECTED", payload: { event, reason } });
+
+    expect(next.scorecardPending).toBe(false);
+    expect(next.interviewerError).toBe(reason);
+    expect(next.lastError).toBe(reason);
+  });
+
+  it("keeps a pending scorecard when a request outside the interviewer is rejected", () => {
+    const pending = roomReducer(initialRoomState, { type: "SCORECARD_PENDING" });
+
+    const next = roomReducer(pending, {
+      type: "EVENT_REJECTED",
+      payload: { event: SocketEvents.CODE_RUN, reason: "No problem selected." },
+    });
+
+    expect(next.scorecardPending).toBe(true);
+    expect(next.interviewerError).toBeNull();
   });
 
   it("marks the room closed and shows why", () => {

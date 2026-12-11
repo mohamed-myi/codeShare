@@ -118,7 +118,7 @@ export class InterviewerSupervisor {
     return {
       runner: this.runners.has(roomCode),
       lock: this.locks.has(roomCode),
-      watch: this.watches.roomCodes().includes(roomCode),
+      watch: this.watches.isWatching(roomCode),
       notice: this.notices.knows(roomCode),
     };
   }

@@ -3,6 +3,7 @@ import {
   type InterviewerStatePayload,
   SocketEvents,
 } from "@codeshare/shared";
+import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   interviewerLeaseKey,
@@ -80,6 +81,12 @@ describeWithRedis("the AI interviewer on 2 instances with the Redis room store",
     alice.client.emit(SocketEvents.INTERVIEWER_TOGGLE, { enabled: true });
     await intro;
     return roomCode;
+  }
+
+  function rejectionOf(client: ClientSocket, event: string) {
+    return waitForEvent<{ event: string; reason: string }>(client, SocketEvents.EVENT_REJECTED, {
+      accept: (rejection) => rejection.event === event,
+    });
   }
 
   async function interviewerKeyCount(instance: TestInstance, roomCode: string): Promise<number> {
@@ -168,6 +175,31 @@ describeWithRedis("the AI interviewer on 2 instances with the Redis room store",
           }),
         WAIT,
       );
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "rejects an interviewer message and End in the auth middleware on an instance that lost Redis",
+    async () => {
+      const first = await startWith(vi.fn<Complete>().mockResolvedValue(askResponse));
+      const second = await startWith(vi.fn<Complete>().mockResolvedValue(askResponse));
+      const roomCode = await interviewOn(first);
+      const bob = await second.join(roomCode, "Bob");
+
+      second.setRedisReachable(false);
+      try {
+        // The room read fails in the auth middleware, which rejects the event before the handler.
+        const messageRejected = rejectionOf(bob.client, SocketEvents.INTERVIEWER_USER_MESSAGE);
+        bob.client.emit(SocketEvents.INTERVIEWER_USER_MESSAGE, { text: "A hash map." });
+        expect((await messageRejected).reason).toMatch(/room is unavailable/);
+
+        const endRejected = rejectionOf(bob.client, SocketEvents.INTERVIEWER_END);
+        bob.client.emit(SocketEvents.INTERVIEWER_END);
+        expect((await endRejected).reason).toMatch(/room is unavailable/);
+      } finally {
+        second.setRedisReachable(true);
+      }
     },
     TEST_TIMEOUT_MS,
   );
