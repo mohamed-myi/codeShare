@@ -118,6 +118,19 @@ function registerUpdateTests(getStore: () => RoomStore, createRoom: CreateRoom):
     });
     expect((await getStore().get(code))?.version).toBe(before + 1);
   });
+
+  it("the mutator's sync carries the version it commits, rising on every update", async () => {
+    const code = await createRoom();
+    let previous = (await getStore().get(code))?.version ?? -1;
+
+    for (let step = 0; step < 3; step++) {
+      const sent = await getStore().update(code, (room) => room.toSyncPayload().stateVersion);
+      const stored = (await getStore().get(code))?.version;
+      expect(sent).toBe(stored);
+      expect(stored).toBe(previous + 1);
+      previous = stored ?? -1;
+    }
+  });
 }
 
 function registerDestroyIfTests(getStore: () => RoomStore, createRoom: CreateRoom): void {

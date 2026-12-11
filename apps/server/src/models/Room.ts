@@ -447,6 +447,7 @@ export class Room {
       isScorecardPending: this.pendingScorecard() !== null,
       createdAt: this.createdAt.toISOString(),
       lastActivityAt: this.lastActivityAt.toISOString(),
+      stateVersion: this.version,
     };
   }
 

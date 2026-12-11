@@ -46,9 +46,8 @@ export class MemoryRoomStore implements ManagedRoomStore {
     const encoded = this.rooms.get(key);
     if (encoded === undefined) return undefined;
     const draft = decodeRoom(encoded);
-    const version = draft.version;
+    draft.version += 1;
     const value = mutate(draft);
-    draft.version = version + 1;
     this.rooms.set(key, encodeRoom(draft));
     return value;
   }

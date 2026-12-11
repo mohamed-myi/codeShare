@@ -43,8 +43,9 @@ describeWithRedis("RedisRoomStore", (redis) => {
       await deleteKeysUnder(clients, keyPrefix);
     });
 
+    // Called from a mutator, whose room already has the version its write would commit.
     function writeAsRival(room: Room, change: (rival: Room) => void): void {
-      writeRivalVersion({ clients, keyPrefix, room, change });
+      writeRivalVersion({ clients, keyPrefix, room, storedVersion: room.version - 1, change });
     }
 
     function increment(room: Room): void {

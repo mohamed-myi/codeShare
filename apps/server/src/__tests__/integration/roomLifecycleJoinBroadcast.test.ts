@@ -165,4 +165,36 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle join broadcasts: $name",
     expect((await sync).users.map((user) => user.id)).toEqual([aliceJoined.userId]);
     expect(aliceJoined.yjsToken).toBe((await store.get(roomCode))?.yjsToken);
   });
+
+  it("sends the joiner the store version of the state its sync was read from", async () => {
+    const { roomCode, connect } = await setup();
+    const alice = await connect();
+    const sync = waitForEvent<RoomState>(alice, SocketEvents.ROOM_SYNC);
+    // Another instance changes the room right after the seat commits.
+    hooks.after = (code) =>
+      store
+        .update(code, (room) => {
+          room.hintsUsed += 1;
+        })
+        .then(() => undefined);
+
+    await join(alice, "Alice");
+
+    expect((await sync).stateVersion).toBe(2);
+    expect((await store.get(roomCode))?.version).toBe(2);
+  });
+
+  it("sends the committed seat's version when the read after the Socket.io join fails", async () => {
+    const { roomCode, connect } = await setup();
+    const alice = await connect();
+    const sync = waitForEvent<RoomState>(alice, SocketEvents.ROOM_SYNC);
+    hooks.after = async () => {
+      hooks.failNextGet = true;
+    };
+
+    await join(alice, "Alice");
+
+    expect((await sync).stateVersion).toBe(1);
+    expect((await store.get(roomCode))?.version).toBe(1);
+  });
 });

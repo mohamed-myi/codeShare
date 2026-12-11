@@ -68,11 +68,13 @@ export function writeRivalVersion(options: {
   clients: RedisClients;
   keyPrefix: string;
   room: Room;
+  // The version the store read. An update's mutator already sees 1 more.
+  storedVersion: number;
   change: (rival: Room) => void;
 }): void {
   const rival = Room.fromJSON(options.room.toJSON());
   options.change(rival);
-  rival.version = options.room.version + 1;
+  rival.version = options.storedVersion + 1;
   void options.clients.command
     .sendCommand([
       "HSET",

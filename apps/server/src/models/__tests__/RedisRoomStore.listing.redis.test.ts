@@ -70,6 +70,7 @@ describeWithRedis("RedisRoomStore destroyIf, touchMany and listCodes", (redis) =
             clients,
             keyPrefix,
             room,
+            storedVersion: room.version,
             change: (rival) => rival.addUser("Alice", "peer", "socket-1"),
           });
         }
@@ -86,7 +87,13 @@ describeWithRedis("RedisRoomStore destroyIf, touchMany and listCodes", (redis) =
       const { roomCode } = await limited.create("collaboration");
 
       const destroyIf = limited.destroyIf(roomCode, (room) => {
-        writeRivalVersion({ clients, keyPrefix, room, change: () => undefined });
+        writeRivalVersion({
+          clients,
+          keyPrefix,
+          room,
+          storedVersion: room.version,
+          change: () => undefined,
+        });
         return true;
       });
 

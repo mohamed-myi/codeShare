@@ -242,6 +242,12 @@ describe("Room", () => {
       expect(payload.createdAt).toBeDefined();
       expect(payload.lastActivityAt).toBeDefined();
     });
+
+    it("carries the room's store version, so clients can drop an older state", () => {
+      expect(room.toSyncPayload().stateVersion).toBe(0);
+      room.version = 7;
+      expect(room.toSyncPayload().stateVersion).toBe(7);
+    });
   });
 
   describe("connectedUserCount", () => {
