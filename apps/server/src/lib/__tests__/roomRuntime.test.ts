@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestConfig } from "../../__tests__/helpers/configHelper.js";
 import { createCapturingLogger } from "../../__tests__/helpers/logCaptureHelper.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
+import { MemoryInterviewerStore } from "../../services/interviewer/interviewerStore.js";
 import { MemoryDeadlineScheduler } from "../deadlines/memoryDeadlineScheduler.js";
 import { RedisDeadlineScheduler } from "../deadlines/redisDeadlineScheduler.js";
 import { appMetrics } from "../metrics/appMetrics.js";
@@ -57,6 +58,27 @@ describe("createRoomRuntime", () => {
 
     expect(runtime.deadlines).toBeInstanceOf(MemoryDeadlineScheduler);
     expect(shared.deadlines).toBeInstanceOf(RedisDeadlineScheduler);
+  });
+
+  it("keeps the interviewer's state, lease and events where the rooms are", () => {
+    const redis = {
+      command: { sendCommand: vi.fn(), on: vi.fn(), off: vi.fn() },
+      commandTimeoutMs: 100,
+    };
+    const shared = createRoomRuntime({
+      config: createTestConfig({ STATE_STORE: "redis" }),
+      logger: createCapturingLogger().logger,
+      bus,
+      instanceId: INSTANCE_ID,
+      redis,
+      interviewerLeaseTtlMs: 600,
+    });
+
+    expect(runtime.interviewerBackend.store).toBeInstanceOf(MemoryInterviewerStore);
+    expect(runtime.interviewerBackend.bus).toBe(bus);
+    expect(shared.interviewerBackend.store).not.toBeInstanceOf(MemoryInterviewerStore);
+    expect(shared.interviewerBackend.bus).toBe(bus);
+    expect(shared.interviewerBackend.leaseTtlMs).toBe(600);
   });
 
   it("uses the configured room cap", async () => {

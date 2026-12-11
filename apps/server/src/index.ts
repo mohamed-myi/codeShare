@@ -24,7 +24,6 @@ import { createReliabilityStore } from "./lib/reliabilityStore.js";
 import { createRoomBus } from "./lib/roomBus.js";
 import { createRoomRuntime } from "./lib/roomRuntime.js";
 import { startRoomUpkeep } from "./lib/roomUpkeep.js";
-import { roomKeyTtlMs } from "./models/createRoomStore.js";
 import { registerCors } from "./plugins/cors.js";
 import { registerPrivateAccessProtection } from "./plugins/privateAccess.js";
 import { registerRateLimit } from "./plugins/rateLimit.js";
@@ -40,7 +39,6 @@ import { statusRoutes } from "./routes/status.js";
 import { testRoutes } from "./routes/test.js";
 import { setupUpgradeRouting } from "./server.js";
 import { createAccessService } from "./services/AccessService.js";
-import { createInterviewerBackend } from "./services/interviewer/createInterviewers.js";
 
 async function connectStateStoreRedis(
   config: Config,
@@ -96,20 +94,6 @@ if (rooms.heartbeat && !(await rooms.heartbeat.start())) {
 }
 // Started by setupSocketIO with a handler for every deadline kind.
 const deadlineScheduler = rooms.deadlines;
-// The interviewer's state and events follow the room store's kind.
-const interviewerBackend = createInterviewerBackend(
-  { roomStoreKind: config.STATE_STORE },
-  {
-    logger,
-    redis: redisClients && {
-      client: redisClients.command,
-      commandTimeoutMs: redisClients.commandTimeoutMs,
-      keyPrefix,
-      stateTtlMs: roomKeyTtlMs(config),
-      bus: roomBus,
-    },
-  },
-);
 
 const ipRateLimiter = new IpRateLimiter(reliabilityStore);
 const operationLimiters = {
@@ -276,7 +260,7 @@ resources = await setupUpgradeRouting(httpServer, config, logger, accessService,
   instance: rooms.instance,
   onRoomDestroy: rooms.closures.onRoomDestroy,
   onHeartbeatLapse: rooms.heartbeat?.onLapse.bind(rooms.heartbeat),
-  interviewerBackend,
+  interviewerBackend: rooms.interviewerBackend,
   ipRateLimiter,
   operationLimiters,
   redis: redisClients ? { clients: redisClients, keyPrefix } : undefined,

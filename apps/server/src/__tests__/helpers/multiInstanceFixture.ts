@@ -31,10 +31,18 @@ export interface InstanceOptions {
   keyPrefix: string;
   heartbeatTtlMs: number;
   commandTimeoutMs?: number;
+  /** How long a crashed instance keeps a room's interviewer. */
+  interviewerLeaseTtlMs?: number;
   config?: Partial<Config>;
   deps?: Omit<
     SocketIODeps,
-    "roomStore" | "roomTimers" | "instance" | "roomDocs" | "deadlines" | "onRoomDestroy"
+    | "roomStore"
+    | "roomTimers"
+    | "instance"
+    | "roomDocs"
+    | "deadlines"
+    | "onRoomDestroy"
+    | "interviewerBackend"
   >;
 }
 
@@ -105,6 +113,7 @@ export async function startInstance(options: InstanceOptions): Promise<TestInsta
     heartbeatTtlMs: options.heartbeatTtlMs,
     // Leaves a 400ms binding window (TTL - 2 deadlines - budget), over the 300ms beat interval.
     updateBudgetMs: 100,
+    interviewerLeaseTtlMs: options.interviewerLeaseTtlMs,
   });
   await runtime.closures.listen();
   await runtime.heartbeat?.start();
@@ -128,6 +137,7 @@ export async function startInstance(options: InstanceOptions): Promise<TestInsta
     onRoomDestroy: runtime.closures.onRoomDestroy,
     instance: runtime.instance,
     roomDocs: yjs.docs,
+    interviewerBackend: runtime.interviewerBackend,
   });
   const localRooms = new LocalRooms({
     socketRooms: () => server.io.of("/").adapter.rooms,

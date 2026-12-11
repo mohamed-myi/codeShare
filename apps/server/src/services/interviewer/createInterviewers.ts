@@ -9,13 +9,14 @@ import { InterviewerSupervisor } from "./InterviewerSupervisor.js";
 import { type InterviewerStore, MemoryInterviewerStore } from "./interviewerStore.js";
 import { createRedisInterviewerStore } from "./redisInterviewerStore.js";
 
-/** Renewed every 5s, so 2 missed renewals still keep it. */
+/** Runners renew and instances sweep at a third of it, so 2 missed renewals keep it. */
 export const INTERVIEWER_LEASE_TTL_MS = 15_000;
 
 /** Where the interviewer keeps its state and lease, and how its events reach the runner. */
 export interface InterviewerBackend {
   bus: Pick<RoomBus, "publish" | "subscribe">;
   store: InterviewerStore;
+  leaseTtlMs: number;
 }
 
 export interface InterviewerBackendConfig {
@@ -25,6 +26,10 @@ export interface InterviewerBackendConfig {
 
 export interface InterviewerBackendDeps {
   logger: Logger;
+  /** The room bus, of the same kind as the room store. */
+  bus: Pick<RoomBus, "publish" | "subscribe">;
+  /** Default INTERVIEWER_LEASE_TTL_MS. Tests shorten it so a takeover is quick. */
+  leaseTtlMs?: number;
   /** Required for a Redis room store. */
   redis?: {
     client: RedisCommandClient;
@@ -32,7 +37,6 @@ export interface InterviewerBackendDeps {
     keyPrefix: string;
     /** Same backstop as a room's key; the runner refreshes it while it runs. */
     stateTtlMs: number;
-    bus: RoomBus;
   };
 }
 
@@ -40,20 +44,15 @@ export function createInterviewerBackend(
   config: InterviewerBackendConfig,
   deps: InterviewerBackendDeps,
 ): InterviewerBackend {
+  const { bus } = deps;
+  const leaseTtlMs = deps.leaseTtlMs ?? INTERVIEWER_LEASE_TTL_MS;
   if (config.roomStoreKind === "memory") {
-    return {
-      bus: createRoomBus({ kind: "memory", keyPrefix: "", logger: deps.logger }),
-      store: new MemoryInterviewerStore({ leaseTtlMs: INTERVIEWER_LEASE_TTL_MS }),
-    };
+    return { bus, store: new MemoryInterviewerStore({ leaseTtlMs }), leaseTtlMs };
   }
   if (!deps.redis) {
-    throw new Error("A Redis room store needs Redis clients and a room bus for the interviewer");
+    throw new Error("A Redis room store needs Redis clients for the interviewer");
   }
-  const { bus, ...redis } = deps.redis;
-  return {
-    bus,
-    store: createRedisInterviewerStore({ ...redis, leaseTtlMs: INTERVIEWER_LEASE_TTL_MS }),
-  };
+  return { bus, store: createRedisInterviewerStore({ ...deps.redis, leaseTtlMs }), leaseTtlMs };
 }
 
 export interface CreateInterviewersOptions {
@@ -72,10 +71,12 @@ export function createInterviewers(
 ): InterviewerSupervisor | undefined {
   const { io, logger, agent } = options;
   if (!agent) return undefined;
-  const backend =
-    options.backend ?? createInterviewerBackend({ roomStoreKind: "memory" }, { logger });
+  const backend = options.backend ?? memoryBackend(logger);
   const supervisor = new InterviewerSupervisor({
-    ...backend,
+    bus: backend.bus,
+    store: backend.store,
+    renewIntervalMs: backend.leaseTtlMs / 3,
+    sweepIntervalMs: backend.leaseTtlMs / 3,
     roomStore: options.roomStore,
     io,
     logger,
@@ -85,4 +86,9 @@ export function createInterviewers(
   });
   supervisor.start();
   return supervisor;
+}
+
+function memoryBackend(logger: Logger): InterviewerBackend {
+  const bus = createRoomBus({ kind: "memory", keyPrefix: "", logger });
+  return createInterviewerBackend({ roomStoreKind: "memory" }, { logger, bus });
 }
