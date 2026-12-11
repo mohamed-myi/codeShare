@@ -12,7 +12,7 @@
     }
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node scripts/copy-migration-assets.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run src",
     "lint": "biome check src/",
