@@ -55,6 +55,8 @@ function RoomSessionLayout() {
   );
 }
 
+const ROOM_CLOSED_FALLBACK = "This room has closed.";
+
 function RoomBanners() {
   const { state } = useRoom();
   const { connected, connectionError } = useSocket();
@@ -70,7 +72,7 @@ function RoomBanners() {
         role="status"
       >
         <DoorClosed size={12} />
-        {state.lastError}
+        {state.lastError ?? ROOM_CLOSED_FALLBACK}
         <Link to="/" className="ui-ghost-button text-xs">
           Back to home
         </Link>
