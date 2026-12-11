@@ -187,6 +187,74 @@ export interface YjsTokenRotatedPayload {
   yjsToken: string;
 }
 
+// --- AI Interviewer ---
+
+export type InterviewerRole = "interviewer" | "user";
+
+export type InterviewerTrigger =
+  | "session_start"
+  | "approach_reply"
+  | "premature_coding"
+  | "milestone"
+  | "idle_stall"
+  | "churn"
+  | "execution_failed"
+  | "user_message"
+  | "solved";
+
+export interface InterviewerMessage {
+  id: string;
+  role: InterviewerRole;
+  text: string;
+  timestamp: string;
+  lineRef?: number;
+  trigger?: InterviewerTrigger;
+}
+
+export interface InterviewerStatePayload {
+  enabled: boolean;
+  phase: "awaiting_approach" | "coding" | "wrapped";
+  interventionsUsed: number;
+  interventionLimit: number;
+  transcript: InterviewerMessage[];
+}
+
+export interface InterviewerTogglePayload {
+  enabled: boolean;
+}
+
+export interface InterviewerUserMessagePayload {
+  text: string;
+}
+
+export interface ScorecardDimension {
+  score: number;
+  evidence: string[];
+}
+
+export interface ScorecardCorrectness {
+  score: number;
+  passed: number;
+  total: number;
+  runAttempts: number;
+  submitAttempts: number;
+  customTestsAdded: number;
+}
+
+export interface Scorecard {
+  correctness: ScorecardCorrectness;
+  complexity: ScorecardDimension;
+  codeQuality: ScorecardDimension;
+  edgeCases: ScorecardDimension;
+  communication: ScorecardDimension;
+  summary: string;
+  strengths: string[];
+  improvements: string[];
+  problemTitle: string;
+  durationMs: number;
+  generatedAt: string;
+}
+
 // --- Status Page ---
 
 export type CircuitStateName = "closed" | "open" | "half_open";

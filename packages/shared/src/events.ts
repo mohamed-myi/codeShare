@@ -37,6 +37,16 @@ export const SocketEvents = {
   SOLUTION_REVEAL: "solution:reveal", // C -> S
   SOLUTION_REVEALED: "solution:revealed", // S -> A
 
+  // AI interviewer agent
+  INTERVIEWER_TOGGLE: "interviewer:toggle", // C -> S
+  INTERVIEWER_STATE: "interviewer:state", // S -> A
+  INTERVIEWER_USER_MESSAGE: "interviewer:user:message", // C -> S
+  INTERVIEWER_MESSAGE: "interviewer:message", // S -> A
+  INTERVIEWER_END: "interviewer:end", // C -> S
+  INTERVIEWER_ERROR: "interviewer:error", // S -> C
+  SCORECARD_PENDING: "scorecard:pending", // S -> A
+  SCORECARD_READY: "scorecard:ready", // S -> A
+
   // Test cases
   TESTCASE_ADD: "testcase:add", // C -> S
   TESTCASE_ADDED: "testcase:added", // S -> A

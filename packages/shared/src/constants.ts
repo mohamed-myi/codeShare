@@ -39,6 +39,13 @@ export const ROOM_CODE = {
   MAX_RETRIES: 5,
 } as const;
 
+export const INTERVIEWER_LIMITS = {
+  MAX_INTERVENTIONS_PER_SESSION: 12,
+  COOLDOWN_MS: 60 * 1000,
+  MAX_USER_MESSAGE_CHARS: 1000,
+  MAX_TRANSCRIPT_MESSAGES: 200,
+} as const;
+
 export const DEFAULT_TIME_LIMIT_MS = 5000;
 
 export const SUPPORTED_LANGUAGES = ["python"] as const;

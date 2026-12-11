@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ROOM_CODE } from "./constants.js";
+import { INTERVIEWER_LIMITS, ROOM_CODE } from "./constants.js";
 import { normalizeLeetCodeUrl } from "./leetcodeUrl.js";
 
 const roomCodePattern = new RegExp(
@@ -43,6 +43,57 @@ export const testcaseAddSchema = z.object({
 
 export const hintChunkSchema = z.object({
   text: z.string(),
+});
+
+// --- AI Interviewer Schemas ---
+
+export const interviewerTogglePayloadSchema = z.object({
+  enabled: z.boolean(),
+});
+
+export const interviewerUserMessageSchema = z.object({
+  text: z.string().trim().min(1).max(INTERVIEWER_LIMITS.MAX_USER_MESSAGE_CHARS),
+});
+
+// LLM structured output for one intervention decision. json_schema mode emits
+// null (not undefined) for absent optional fields, so lineRef must be nullish.
+export const interventionResponseSchema = z.object({
+  action: z.enum(["ask", "nudge", "praise", "none"]),
+  message: z.string(),
+  lineRef: z.number().int().positive().nullish(),
+});
+
+const scoreSchema = z.number().int().min(1).max(4);
+
+const scorecardDimensionSchema = z.object({
+  score: scoreSchema,
+  evidence: z.array(z.string()),
+});
+
+// The LLM-scored portion of the scorecard; correctness is computed
+// deterministically from execution history and never trusted to the model.
+export const scorecardLLMSchema = z.object({
+  complexity: scorecardDimensionSchema,
+  codeQuality: scorecardDimensionSchema,
+  edgeCases: scorecardDimensionSchema,
+  communication: scorecardDimensionSchema,
+  summary: z.string(),
+  strengths: z.array(z.string()),
+  improvements: z.array(z.string()),
+});
+
+export const scorecardSchema = scorecardLLMSchema.extend({
+  correctness: z.object({
+    score: scoreSchema,
+    passed: z.number().int().min(0),
+    total: z.number().int().min(0),
+    runAttempts: z.number().int().min(0),
+    submitAttempts: z.number().int().min(0),
+    customTestsAdded: z.number().int().min(0),
+  }),
+  problemTitle: z.string(),
+  durationMs: z.number().min(0),
+  generatedAt: z.string(),
 });
 
 // --- Status Page Schemas ---
