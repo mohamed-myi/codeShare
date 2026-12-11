@@ -92,10 +92,6 @@ resource "google_cloud_run_v2_service" "app" {
         value = "1"
       }
       env {
-        name  = "REDIS_URL"
-        value = local.redis_url
-      }
-      env {
         name  = "ENABLE_PRIVATE_ACCESS"
         value = tostring(var.enable_private_access)
       }
@@ -105,6 +101,15 @@ resource "google_cloud_run_v2_service" "app" {
         value_source {
           secret_key_ref {
             secret  = google_secret_manager_secret.app["database_url"].secret_id
+            version = "latest"
+          }
+        }
+      }
+      env {
+        name = "REDIS_URL"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.app["redis_url"].secret_id
             version = "latest"
           }
         }
@@ -163,6 +168,7 @@ resource "google_cloud_run_v2_service" "app" {
 
   depends_on = [
     google_secret_manager_secret_version.database_url,
+    google_secret_manager_secret_version.redis_url,
     google_secret_manager_secret_iam_member.runtime_accessor,
     google_artifact_registry_repository_iam_member.cloud_run_reader,
     google_project_iam_member.cloud_run_network_user,

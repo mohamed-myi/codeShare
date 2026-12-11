@@ -34,7 +34,7 @@ output "cloud_run_service_agent" {
 }
 
 output "secret_ids" {
-  description = "Secret Manager secret IDs. Add non-Terraform-managed versions before enabling Cloud Run."
+  description = "Secret Manager secret IDs. Terraform writes database_url and redis_url; add versions for the others before enabling them."
   value       = local.secret_ids
 }
 

@@ -160,15 +160,31 @@ variable "cloud_sql_disk_size_gb" {
 }
 
 variable "redis_tier" {
-  description = "Memorystore Redis tier."
+  description = "Memorystore Redis tier. BASIC has no replica, so a node failure loses the data; STANDARD_HA adds a replica."
   type        = string
-  default     = "STANDARD_HA"
+  default     = "BASIC"
+
+  validation {
+    condition     = contains(["BASIC", "STANDARD_HA"], var.redis_tier)
+    error_message = "redis_tier must be BASIC or STANDARD_HA."
+  }
 }
 
 variable "redis_memory_size_gb" {
   description = "Memorystore Redis memory size in GB."
   type        = number
   default     = 1
+
+  validation {
+    condition     = var.redis_memory_size_gb >= 1 && var.redis_memory_size_gb <= 300 && floor(var.redis_memory_size_gb) == var.redis_memory_size_gb
+    error_message = "redis_memory_size_gb must be a whole number from 1 to 300."
+  }
+}
+
+variable "redis_auth_enabled" {
+  description = "Require the Memorystore AUTH string. Terraform writes it into the REDIS_URL secret."
+  type        = bool
+  default     = true
 }
 
 variable "redis_version" {

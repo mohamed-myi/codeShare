@@ -5,6 +5,7 @@ resource "google_redis_instance" "cache" {
   region             = var.region
   authorized_network = google_compute_network.main.id
   connect_mode       = "PRIVATE_SERVICE_ACCESS"
+  auth_enabled       = var.redis_auth_enabled
   redis_version      = var.redis_version
   labels             = local.labels
 
