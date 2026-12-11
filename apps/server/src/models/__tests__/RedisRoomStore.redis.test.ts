@@ -25,9 +25,21 @@ describeWithRedis("RedisRoomStore", (redis) => {
     await clients.close();
   });
 
+  let contractPrefix = "";
   registerRoomStoreContract("RedisRoomStore", {
-    makeStore: () => makeRedisRoomStore(clients, { keyPrefix: redis.uniqueKeyPrefix() }),
+    makeStore: () => {
+      contractPrefix = redis.uniqueKeyPrefix();
+      return makeRedisRoomStore(clients, { keyPrefix: contractPrefix });
+    },
     isolatesSnapshots: true,
+    writeRival: (room, change) =>
+      writeRivalVersion({
+        clients,
+        keyPrefix: contractPrefix,
+        room,
+        storedVersion: room.version - 1,
+        change,
+      }),
   });
 
   describe("update with compare-and-set", () => {

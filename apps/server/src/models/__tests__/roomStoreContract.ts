@@ -1,5 +1,6 @@
 import type { RoomMode } from "@codeshare/shared";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { Room } from "../Room.js";
 import type { RoomStore } from "../RoomStore.js";
 import { RoomStateInvalidError } from "../roomStoreErrors.js";
 
@@ -7,6 +8,8 @@ export interface RoomStoreContractOptions {
   makeStore: () => RoomStore;
   // False only for stores that hand out live objects.
   isolatesSnapshots: boolean;
+  // Called from a mutator: writes the next version from outside the store. Shared stores only.
+  writeRival?: (room: Room, change: (rival: Room) => void) => void;
 }
 
 const MISSING_CODE = "zzz-zzz";
@@ -37,6 +40,8 @@ export function registerRoomStoreContract(name: string, options: RoomStoreContra
     registerBasicTests(() => store, createRoom);
     registerUpdateTests(() => store, createRoom);
     registerDestroyIfTests(() => store, createRoom);
+    registerVersionTests(() => store, createRoom);
+    if (options.writeRival) registerConflictTests(() => store, createRoom, options.writeRival);
     if (options.isolatesSnapshots) {
       registerIsolationTests(() => store, createRoom);
     }
@@ -119,7 +124,7 @@ function registerUpdateTests(getStore: () => RoomStore, createRoom: CreateRoom):
     expect((await getStore().get(code))?.version).toBe(before + 1);
   });
 
-  it("the mutator's sync carries the version it commits, rising on every update", async () => {
+  it("the mutator's sync carries the version it commits, rising on every update even with no change", async () => {
     const code = await createRoom();
     let previous = (await getStore().get(code))?.version ?? -1;
 
@@ -130,6 +135,46 @@ function registerUpdateTests(getStore: () => RoomStore, createRoom: CreateRoom):
       expect(stored).toBe(previous + 1);
       previous = stored ?? -1;
     }
+  });
+}
+
+function registerVersionTests(getStore: () => RoomStore, createRoom: CreateRoom): void {
+  it("a throwing mutator leaves the version, and the next update commits 1 more", async () => {
+    const code = await createRoom();
+    await getStore().update(code, () => undefined);
+
+    const failed = getStore().update(code, () => {
+      throw new Error("mutator failed");
+    });
+
+    await expect(failed).rejects.toThrow("mutator failed");
+    expect((await getStore().get(code))?.version).toBe(1);
+    const sent = await getStore().update(code, (room) => room.toSyncPayload().stateVersion);
+    expect(sent).toBe(2);
+    expect((await getStore().get(code))?.version).toBe(2);
+  });
+}
+
+function registerConflictTests(
+  getStore: () => RoomStore,
+  createRoom: CreateRoom,
+  writeRival: NonNullable<RoomStoreContractOptions["writeRival"]>,
+): void {
+  it("re-runs a mutator after a conflict on the new read version + 1", async () => {
+    const code = await createRoom();
+    const seen: number[] = [];
+
+    const sent = await getStore().update(code, (room) => {
+      seen.push(room.version);
+      if (seen.length === 1) writeRival(room, (rival) => (rival.problemId = "rival-change"));
+      room.hintsUsed += 1;
+      return room.toSyncPayload().stateVersion;
+    });
+
+    expect(seen).toEqual([1, 2]);
+    expect(sent).toBe(2);
+    const stored = await getStore().get(code);
+    expect(stored).toMatchObject({ version: 2, problemId: "rival-change", hintsUsed: 1 });
   });
 }
 
