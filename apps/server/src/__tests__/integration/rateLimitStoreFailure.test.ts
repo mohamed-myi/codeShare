@@ -84,7 +84,10 @@ describe("HTTP rate limits when the limiter store fails", () => {
     mockPool.query.mockReset();
   });
 
-  it.each(["/api/status", "/metrics"])("serves %s without a limit and logs a warning", async (url) => {
+  it.each([
+    "/api/status",
+    "/metrics",
+  ])("serves %s without a limit and logs a warning", async (url) => {
     const response = await app.inject({ method: "GET", url });
 
     expect(response.statusCode).toBe(200);
@@ -102,7 +105,11 @@ describe("HTTP rate limits when the limiter store fails", () => {
     expect(logEvents()).not.toContain("rate_limit_store_failed_open");
   });
 
-  it.each(["/api/live", "/api/ready", "/api/health"])("leaves the %s probe unaffected", async (url) => {
+  it.each([
+    "/api/live",
+    "/api/ready",
+    "/api/health",
+  ])("leaves the %s probe unaffected", async (url) => {
     const response = await app.inject({ method: "GET", url });
 
     expect(response.statusCode).toBe(200);

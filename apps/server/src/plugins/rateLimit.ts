@@ -18,7 +18,10 @@ export async function registerRateLimit(
   const { config } = options;
   await app.register(rateLimit, {
     global: false,
-    store: createHttpRateLimitStore(options.limiter ?? new IpRateLimiter()),
+    store: createHttpRateLimitStore({
+      limiter: options.limiter ?? new IpRateLimiter(),
+      logger: app.log,
+    }),
     addHeadersOnExceeding: { "x-ratelimit-remaining": false, "x-ratelimit-reset": false },
     keyGenerator(request) {
       return clientIpFromRequest(request, config);
