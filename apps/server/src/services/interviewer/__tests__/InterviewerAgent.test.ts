@@ -339,9 +339,16 @@ describe("room-level budget", () => {
 describe("scorecard cap", () => {
   const problemIds = [problem.id, "00000000-0000-4000-8000-000000000002"];
 
-  async function switchProblem(agent: InterviewerAgent, room: Room): Promise<void> {
-    room.problemId = problemIds.find((id) => id !== room.problemId) ?? null;
-    await agent.tick();
+  // A scorecard ends the session, so the next problem gets a new agent, like a new runner.
+  async function switchProblem(
+    agent: InterviewerAgent,
+    harness: ReturnType<typeof createHarness>,
+  ): Promise<InterviewerAgent> {
+    agent.destroy();
+    harness.room.problemId = problemIds.find((id) => id !== harness.room.problemId) ?? null;
+    const next = new InterviewerAgent(harness.deps);
+    await next.tick();
+    return next;
   }
 
   it("allows 3 scorecards per room by default, across problem switches and new agents", async () => {
@@ -349,15 +356,15 @@ describe("scorecard cap", () => {
     const harness = createHarness({ complete });
     await harness.agent.tick();
     await harness.agent.endInterview();
-    await switchProblem(harness.agent, harness.room);
-    await harness.agent.endInterview();
-    harness.agent.destroy();
+    const second = await switchProblem(harness.agent, harness);
+    await second.endInterview();
+    second.destroy();
 
-    const next = new InterviewerAgent(harness.deps);
-    await next.tick();
-    await next.endInterview();
-    await switchProblem(next, harness.room);
-    await next.endInterview();
+    const third = new InterviewerAgent(harness.deps);
+    await third.tick();
+    await third.endInterview();
+    const fourth = await switchProblem(third, harness);
+    await fourth.endInterview();
 
     expect(complete).toHaveBeenCalledTimes(3);
     expect(harness.messagesOf(SocketEvents.SCORECARD_READY)).toHaveLength(3);
@@ -366,7 +373,7 @@ describe("scorecard cap", () => {
     expect(harness.messagesOf(SocketEvents.INTERVIEWER_ERROR).at(-1)?.payload).toMatchObject({
       message: expect.stringContaining("limit"),
     });
-    expect(next.getStatePayload().phase).not.toBe("wrapped");
+    expect(fourth.getStatePayload().phase).not.toBe("wrapped");
   });
 
   it("rejects a solved scorecard past the cap without leaving the room pending", async () => {
@@ -374,17 +381,17 @@ describe("scorecard cap", () => {
     const harness = createHarness({ complete, maxScorecards: 1 });
     await harness.agent.tick();
     await harness.agent.endInterview();
-    await switchProblem(harness.agent, harness.room);
+    const next = await switchProblem(harness.agent, harness);
 
     const submit: SubmitResult = { type: "submit", passed: 10, total: 10, firstFailure: null };
-    harness.agent.handleExecutionResult(submit);
+    next.handleExecutionResult(submit);
     await vi.waitFor(() => {
       expect(harness.messagesOf(SocketEvents.INTERVIEWER_ERROR)).toHaveLength(1);
     });
 
     expect(complete).toHaveBeenCalledTimes(1);
     expect(harness.messagesOf(SocketEvents.SCORECARD_PENDING)).toHaveLength(1);
-    expect(harness.agent.getStatePayload().phase).not.toBe("wrapped");
+    expect(next.getStatePayload().phase).not.toBe("wrapped");
   });
 
   it("gives the scorecard slot back when the room's code can't load", async () => {

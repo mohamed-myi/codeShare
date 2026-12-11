@@ -2,13 +2,16 @@ import { SocketEvents } from "@codeshare/shared";
 import type { Server } from "socket.io";
 import { describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
+import { createDeferredCompletion } from "../../../__tests__/helpers/deferredCompletion.js";
 import { createLogger } from "../../../lib/logger.js";
 import { Room } from "../../../models/Room.js";
 import type { AgentDeps } from "../agentDeps.js";
+import { armedSession } from "../agentSession.js";
 import { InterviewerAgent } from "../InterviewerAgent.js";
 import type { AgentSnapshot, ScorecardStep } from "../interviewerState.js";
 import {
   generatedScorecard,
+  OTHER_PROBLEM_ID,
   PROBLEM_ID,
   problem,
   scorecardResponse,
@@ -63,7 +66,7 @@ function createHarness(options: { restored?: AgentSnapshot; savesFrom?: Step } =
   const agent = new InterviewerAgent(deps);
   const emitted = (event: string) =>
     log.flatMap((entry) => ("emit" in entry && entry.emit === event ? [entry.payload] : []));
-  return { agent, log, complete, emitted };
+  return { agent, room, log, complete, emitted };
 }
 
 /** The log without emits other than the scorecard's and the error's. */
@@ -160,5 +163,61 @@ describe("scorecard delivery", () => {
       { emit: SocketEvents.INTERVIEWER_ERROR, payload: undefined },
       { save: "none" },
     ]);
+  });
+});
+
+describe("problem switches during a scorecard", () => {
+  function greetingsOf(harness: ReturnType<typeof createHarness>): unknown[] {
+    return harness
+      .emitted(SocketEvents.INTERVIEWER_MESSAGE)
+      .filter((message) => (message as { trigger?: string }).trigger === "session_start");
+  }
+
+  async function endWithPendingScorecard() {
+    const llm = createDeferredCompletion();
+    const harness = createHarness();
+    harness.complete.mockImplementation(llm.complete);
+    await harness.agent.start();
+    const ending = harness.agent.endInterview();
+    await vi.waitFor(() => expect(llm.complete).toHaveBeenCalledTimes(1));
+    return { harness, ending, resolve: () => llm.resolveAll(scorecardResponse) };
+  }
+
+  it("ignores a switch until the scorecard ends the session", async () => {
+    const { harness, ending, resolve } = await endWithPendingScorecard();
+
+    harness.room.problemId = OTHER_PROBLEM_ID;
+    await harness.agent.tick();
+    resolve();
+    await ending;
+
+    expect(greetingsOf(harness)).toHaveLength(1);
+    expect(harness.emitted(SocketEvents.SCORECARD_READY)).toHaveLength(1);
+    expect(harness.log.filter((entry) => "ended" in entry)).toEqual([{ ended: PROBLEM_ID }]);
+    expect(harness.agent.session.armedProblemId).toBe(PROBLEM_ID);
+  });
+
+  it("writes nothing onto a session that replaced the one it started with", async () => {
+    const { harness, ending, resolve } = await endWithPendingScorecard();
+
+    const next = armedSession(harness.agent.session, OTHER_PROBLEM_ID, 1_000_000);
+    harness.agent.session = next;
+    resolve();
+    await ending;
+
+    expect(harness.emitted(SocketEvents.SCORECARD_READY)).toEqual([]);
+    expect(harness.log.some((entry) => "ended" in entry)).toBe(false);
+    expect(next.scorecard).toEqual({ step: "none" });
+  });
+
+  it("reopens a resumed pending scorecard, so a switched problem still gets its greeting", async () => {
+    const harness = createHarness({ restored: restoredAt({ step: "pending" }) });
+    harness.room.problemId = OTHER_PROBLEM_ID;
+
+    await harness.agent.start();
+
+    expect(harness.emitted(SocketEvents.INTERVIEWER_ERROR)).toHaveLength(1);
+    expect(greetingsOf(harness)).toHaveLength(1);
+    expect(harness.agent.session.armedProblemId).toBe(OTHER_PROBLEM_ID);
   });
 });

@@ -5,9 +5,22 @@ import { appMetrics } from "../../lib/metrics/appMetrics.js";
 import type { Emission } from "./agentDeps.js";
 import type { InterviewerAgent } from "./InterviewerAgent.js";
 import { reserveScorecardOn, returnScorecardOn } from "./interviewerRoom.js";
+import type { AgentSnapshot } from "./interviewerState.js";
 import { generateScorecard } from "./ScorecardService.js";
 
 type ScorecardTrigger = "solved" | "session_end";
+
+/** The session a scorecard started with; every step writes onto it, never a newer one. */
+interface Wrap {
+  session: AgentSnapshot;
+  problem: Problem;
+  trigger: ScorecardTrigger;
+}
+
+interface Delivery {
+  session: AgentSnapshot;
+  problemId: string;
+}
 
 const DEFAULT_MAX_SCORECARDS = 3;
 const SCORECARD_FAILED = "Scorecard generation failed. You can try End Interview again.";
@@ -30,28 +43,29 @@ export class ScorecardFlow {
   /** Announces the state. After a takeover it first finishes the scorecard the old runner left. */
   async resume(): Promise<void> {
     const { agent } = this;
-    const { scorecard, armedProblemId } = agent.session;
+    const { session } = agent;
+    const { scorecard, armedProblemId } = session;
     if (scorecard.step === "none" || !armedProblemId) {
       await agent.announce();
     } else if (scorecard.step === "pending") {
       // The old runner's attempt is lost; its slot stays spent.
-      await this.fail();
+      await this.fail(session);
     } else if (scorecard.step === "generated") {
-      await this.send(scorecard.scorecard, armedProblemId);
+      await this.send({ session, problemId: armedProblemId }, scorecard.scorecard);
     } else {
       await agent.deps.durability.endSession(armedProblemId);
     }
   }
 
   async wrapUp(trigger: ScorecardTrigger): Promise<void> {
-    const problem = this.agent.problem;
+    const { problem, session } = this.agent;
     if (!problem || this.isWrapping) {
       return;
     }
     this.isWrapping = true;
     try {
       if (await this.reserve(trigger)) {
-        await this.deliver(problem, trigger);
+        await this.deliver({ session, problem, trigger });
       }
     } catch (error) {
       this.agent.deps.logger.error(
@@ -85,10 +99,15 @@ export class ScorecardFlow {
     return false;
   }
 
-  private async deliver(problem: Problem, trigger: ScorecardTrigger): Promise<void> {
+  private async deliver(wrap: Wrap): Promise<void> {
     const { agent } = this;
-    agent.session.phase = "wrapped";
-    agent.session.scorecard = { step: "pending" };
+    const { session, trigger } = wrap;
+    if (!this.owns(session)) {
+      await agent.deps.rooms.update(returnScorecardOn);
+      return;
+    }
+    session.phase = "wrapped";
+    session.scorecard = { step: "pending" };
     agent.touch();
     const pending: Emission = [SocketEvents.SCORECARD_PENDING, { requestedBy: trigger }];
     const isAnnounced =
@@ -104,15 +123,16 @@ export class ScorecardFlow {
     if (!isAnnounced) {
       return;
     }
-    await this.generateAndSend(problem, trigger);
+    await this.generateAndSend(wrap);
   }
 
-  private async generateAndSend(problem: Problem, trigger: ScorecardTrigger): Promise<void> {
+  private async generateAndSend(wrap: Wrap): Promise<void> {
     const { logger } = this.agent.deps;
+    const { session, problem, trigger } = wrap;
     const llmStart = Date.now();
     let scorecard: Scorecard;
     try {
-      scorecard = await this.generate(problem);
+      scorecard = await this.generate(wrap);
     } catch (error) {
       logger.error(
         {
@@ -123,7 +143,7 @@ export class ScorecardFlow {
         },
         "Scorecard generation failed",
       );
-      await this.fail();
+      await this.fail(session);
       return;
     }
     appMetrics.llmLatencyMs.record(Date.now() - llmStart);
@@ -134,31 +154,34 @@ export class ScorecardFlow {
       trigger,
       duration_ms: Date.now() - llmStart,
     });
-    await this.send(scorecard, problem.id);
+    await this.send({ session, problemId: problem.id }, scorecard);
   }
 
   /** Saves each step only after the room saw the one before, so a takeover redoes the rest. */
-  private async send(scorecard: Scorecard, problemId: string): Promise<void> {
+  private async send(delivery: Delivery, scorecard: Scorecard): Promise<void> {
     const { agent } = this;
-    agent.session.scorecard = { step: "generated", scorecard };
+    const { session, problemId } = delivery;
+    if (!this.owns(session)) return;
+    session.scorecard = { step: "generated", scorecard };
     agent.touch();
     if (!(await agent.commit([[SocketEvents.SCORECARD_READY, scorecard]]))) {
       return;
     }
-    agent.session.scorecard = { step: "announced" };
+    if (!this.owns(session)) return;
+    session.scorecard = { step: "announced" };
     agent.touch();
     if (await agent.flush()) {
       await agent.deps.durability.endSession(problemId);
     }
   }
 
-  private async generate(problem: Problem): Promise<Scorecard> {
+  private async generate(wrap: Wrap): Promise<Scorecard> {
     const { agent } = this;
+    const { session, problem } = wrap;
     const code = await this.codeForScorecard();
     if (!(await agent.deps.reserveLLMCall())) {
       throw new Error("Daily LLM quota exhausted before scorecard generation.");
     }
-    const { session } = agent;
     return agent.runLLM(() =>
       generateScorecard(
         { complete: agent.deps.complete },
@@ -187,16 +210,29 @@ export class ScorecardFlow {
   }
 
   /** Re-opens the session for a retry; the step stays pending until the room was told. */
-  private async fail(): Promise<void> {
+  private async fail(session: AgentSnapshot): Promise<void> {
     const { agent } = this;
-    agent.session.phase = "coding";
+    if (!this.owns(session)) return;
+    session.phase = "coding";
     agent.touch();
     if (!(await agent.commit([errorEmission(SCORECARD_FAILED), agent.stateEmission()]))) {
       return;
     }
-    agent.session.scorecard = { step: "none" };
+    if (!this.owns(session)) return;
+    session.scorecard = { step: "none" };
     agent.touch();
     await agent.flush();
+  }
+
+  /** False once another session replaced the one this scorecard started with. */
+  private owns(session: AgentSnapshot): boolean {
+    if (this.agent.session === session) return true;
+    this.agent.deps.logger.warn({
+      event: "interviewer_scorecard_abandoned",
+      ...this.logFields(),
+      reason: "session_replaced",
+    });
+    return false;
   }
 
   private logFields(): Record<string, string> {

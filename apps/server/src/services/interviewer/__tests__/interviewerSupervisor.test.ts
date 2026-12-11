@@ -1,6 +1,7 @@
 import type { InterviewerMessage, InterviewerStatePayload } from "@codeshare/shared";
 import { SocketEvents } from "@codeshare/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createDeferredCompletion } from "../../../__tests__/helpers/deferredCompletion.js";
 import { disableInterviewerOn } from "../interviewerRoom.js";
 import { askResponse, OTHER_PROBLEM_ID, scorecardResponse } from "./interviewerFixtures.js";
 import { type MemoryCluster, openMemoryCluster, storedStepOf } from "./memorySupervisorFixture.js";
@@ -117,6 +118,28 @@ describe("InterviewerSupervisor with memory stores", () => {
     await vi.waitFor(() => expect(greetingsIn(instance.emitted)).toHaveLength(2));
     expect(transcriptIdsOf(instance.emitted)).toEqual(messageIdsOf(instance.emitted));
     expect(messageIdsOf(instance.emitted)).toHaveLength(4);
+  });
+
+  it("greets a problem picked while the scorecard generates once, and keeps the transcript", async () => {
+    const evaluationIntervalMs = 20;
+    const llm = createDeferredCompletion();
+    const instance = cluster.launch({ agent: { complete: llm.complete, evaluationIntervalMs } });
+    await enableInterviewer(instance, roomCode);
+    await vi.waitFor(() => expect(greetingsIn(instance.emitted)).toHaveLength(1));
+    await instance.supervisor.send(roomCode, { type: "interviewer_end" });
+    await vi.waitFor(() => expect(llm.complete).toHaveBeenCalledTimes(1));
+
+    await cluster.roomStore.update(roomCode, (room) => {
+      room.problemId = OTHER_PROBLEM_ID;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 3 * evaluationIntervalMs));
+    llm.resolveAll(scorecardResponse);
+
+    await vi.waitFor(() => expect(greetingsIn(instance.emitted)).toHaveLength(2));
+    await waitForSweeps([instance]);
+    expect(greetingsIn(instance.emitted)).toHaveLength(2);
+    expect(payloadsOf(instance.emitted, SocketEvents.SCORECARD_READY)).toHaveLength(1);
+    expect(transcriptIdsOf(instance.emitted)).toEqual(messageIdsOf(instance.emitted));
   });
 
   it("starts with an empty transcript after End and turning the interviewer off and on", async () => {
