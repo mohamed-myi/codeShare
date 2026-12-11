@@ -33,7 +33,7 @@ import { destroyAllAgents } from "./services/interviewer/agentRegistry.js";
 import { destroyAllSharedDocs, getSharedDocCount } from "./ws/yjsDocRegistry.js";
 
 const config = loadConfig();
-const logger = createLogger(config.LOG_LEVEL);
+const logger = createLogger(config.LOG_LEVEL, { appVersion: config.APP_VERSION });
 const reliabilityStore = await createReliabilityStore({
   kind: config.RELIABILITY_STORE,
   redisUrl: config.REDIS_URL,
