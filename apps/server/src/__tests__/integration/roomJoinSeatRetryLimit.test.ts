@@ -25,6 +25,7 @@ describe("join limit for retries on a seat another tab or instance holds", () =>
   let store: MemoryRoomStore;
   let room: RoomHandle;
   let others: InstanceLiveness;
+  let beating: boolean;
   let port = 0;
   let cleanup: (() => Promise<void>) | undefined;
   const clients: ClientSocket[] = [];
@@ -33,6 +34,7 @@ describe("join limit for retries on a seat another tab or instance holds", () =>
     store = new MemoryRoomStore();
     room = await createRoomHandle(store, "collaboration");
     others = "alive";
+    beating = true;
   });
 
   afterEach(async () => {
@@ -45,8 +47,8 @@ describe("join limit for retries on a seat another tab or instance holds", () =>
   async function startServer({ joinAttemptsPerHour, ipRateLimiter }: ServerOptions = {}) {
     const instance: InstanceIdentity = {
       id: SELF,
-      isBeating: () => true,
-      canBindUsers: () => true,
+      isBeating: () => beating,
+      canBindUsers: () => beating,
       liveness: vi.fn(async () => others),
     };
     const server = await createTestServer();
@@ -178,5 +180,25 @@ describe("join limit for retries on a seat another tab or instance holds", () =>
 
     expect(await refusalCode(await connect(), token)).toBe(JOIN_REJECTION_CODES.SESSION_ACTIVE);
     expect(joinAttempts).toHaveLength(1);
+  });
+
+  it("decides the binding again after the limit check, right before the re-seat", async () => {
+    await startServer({
+      ipRateLimiter: {
+        consume: async (bucket: string) => {
+          // This instance's key ages past the binding margin during the limit check.
+          if (bucket === "join-attempt") beating = false;
+          return { allowed: true, retryAfterSeconds: 0 };
+        },
+      },
+    });
+    const token = await seatAliceOnOther();
+    others = "dead";
+
+    expect((await join("Alice", token)).kind).toBe("joined");
+    expect((await room.read()).users[0]).toMatchObject({
+      connected: true,
+      connectedInstanceId: null,
+    });
   });
 });

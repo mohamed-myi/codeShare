@@ -182,7 +182,12 @@ async function joinWithinLimit(
   if (await isJoinRateLimited(context, roomCode)) {
     return { kind: "rate_limited" };
   }
-  const counted: JoinRequest = { ...request, hasPassedLimit: true };
+  // Sampled again, since the limit check took time.
+  const counted: JoinRequest = {
+    ...request,
+    hasPassedLimit: true,
+    isBeating: context.deps.instance.canBindUsers(),
+  };
   const second = await context.store.update(roomCode, (room) => applyJoin(room, counted));
   if (second?.kind === "limit_required") {
     throw new Error("Join asked for the limit after passing it");
