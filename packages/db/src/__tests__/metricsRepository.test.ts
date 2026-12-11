@@ -27,14 +27,54 @@ describe("metricsRepository", () => {
     mockQuery.mockResolvedValue({ rows: [] });
   });
 
-  it("insertBucket upserts by bucket timestamp", async () => {
-    await metricsRepository.insertBucket(bucket);
+  it("insertBucket upserts by bucket timestamp and instance id", async () => {
+    await metricsRepository.insertBucket(bucket, "instance-a");
 
     expect(mockQuery).toHaveBeenCalledWith(
       expect.stringContaining("INSERT INTO metrics_snapshots"),
-      [bucket.bucketTs, JSON.stringify(bucket)],
+      [bucket.bucketTs, "instance-a", JSON.stringify(bucket)],
     );
-    expect(mockQuery.mock.calls[0][0]).toContain("ON CONFLICT (bucket_ts)");
+    expect(mockQuery.mock.calls[0][0]).toContain("ON CONFLICT (bucket_ts, instance_id)");
+  });
+
+  it("two instances can write the same bucket and loadSince combines them", async () => {
+    const table = new Map<string, unknown>();
+    mockQuery.mockImplementation(async (sql: string, params: unknown[]) => {
+      if (sql.includes("INSERT INTO metrics_snapshots")) {
+        const [bucketTs, instanceId, data] = params;
+        table.set(`${bucketTs}|${instanceId}`, JSON.parse(String(data)));
+        return { rows: [] };
+      }
+      return { rows: [...table.values()].map((data) => ({ data })) };
+    });
+    const otherInstanceBucket = {
+      ...bucket,
+      activeRooms: 1,
+      socketConnections: 2,
+      executionsCompleted: 4,
+      executionLatencyP50: 900,
+      executionLatencyP95: 1500,
+      heapUsedMB: 40,
+      eventLoopLagMs: 3.4,
+    };
+
+    await metricsRepository.insertBucket(bucket, "instance-a");
+    await metricsRepository.insertBucket(otherInstanceBucket, "instance-b");
+    const result = await metricsRepository.loadSince(new Date("2026-07-16T12:00:00.000Z"));
+
+    expect(table.size).toBe(2);
+    expect(result).toEqual([
+      {
+        bucketTs: bucket.bucketTs,
+        activeRooms: 4,
+        socketConnections: 7,
+        executionsCompleted: 6,
+        executionLatencyP50: 900,
+        executionLatencyP95: 2100,
+        heapUsedMB: 101.5,
+        eventLoopLagMs: 3.4,
+      },
+    ]);
   });
 
   it("loadSince returns buckets ordered oldest first", async () => {

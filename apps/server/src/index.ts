@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { accessRepository, metricsRepository, pool } from "@codeshare/db";
 import type { StatusDependency } from "@codeshare/shared";
 import type { FastifyBaseLogger } from "fastify";
@@ -84,6 +85,7 @@ const roomSweepTimer = setInterval(() => {
 roomSweepTimer.unref();
 
 const serverStartedAt = new Date();
+const instanceId = randomUUID();
 const disposeProcessGauges = registerProcessGauges({
   getActiveRooms: () => roomManager.getCapacitySnapshot().activeRooms,
   getSocketConnections: () => resources?.io.engine.clientsCount ?? 0,
@@ -94,7 +96,7 @@ const metricsSampler = createMetricsSampler({
   registry: metricsRegistry,
   intervalMs: config.METRICS_FLUSH_INTERVAL_MS,
   persist: async (bucket) => {
-    await metricsRepository.insertBucket(bucket);
+    await metricsRepository.insertBucket(bucket, instanceId);
     await metricsRepository.pruneOlderThan(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000));
   },
   onPersistError: (error) => {
@@ -158,6 +160,7 @@ await app.register(healthRoutes, {
 await app.register(statusRoutes, {
   deps: {
     sampler: metricsSampler,
+    loadHistory: (since) => metricsRepository.loadSince(since),
     version: config.APP_VERSION,
     startedAt: serverStartedAt,
     getDependencyStates: collectDependencyStates,
@@ -187,6 +190,7 @@ logger.info({
   event: "server_listening",
   address,
   port: config.PORT,
+  instance_id: instanceId,
 });
 
 const httpServer = app.server;

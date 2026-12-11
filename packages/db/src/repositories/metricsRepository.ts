@@ -1,5 +1,6 @@
 import type { StatusHistoryBucket } from "@codeshare/shared";
 import { statusResponseSchema } from "@codeshare/shared";
+import { combineBuckets } from "../lib/combineBuckets.js";
 import { pool } from "../pool.js";
 
 // Reuse the shared history-bucket shape for row validation so malformed or
@@ -11,14 +12,16 @@ interface MetricsSnapshotRow {
 }
 
 export const metricsRepository = {
-  async insertBucket(bucket: StatusHistoryBucket): Promise<void> {
+  async insertBucket(bucket: StatusHistoryBucket, instanceId: string): Promise<void> {
     await pool.query(
-      `INSERT INTO metrics_snapshots (bucket_ts, data)
-       VALUES ($1, $2)
-       ON CONFLICT (bucket_ts) DO UPDATE SET data = EXCLUDED.data`,
-      [bucket.bucketTs, JSON.stringify(bucket)],
+      `INSERT INTO metrics_snapshots (bucket_ts, instance_id, data)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (bucket_ts, instance_id) DO UPDATE SET data = EXCLUDED.data`,
+      [bucket.bucketTs, instanceId, JSON.stringify(bucket)],
     );
   },
+
+  /** Load buckets since a time, with all instances combined into one bucket per timestamp. */
 
   async loadSince(since: Date): Promise<StatusHistoryBucket[]> {
     const { rows } = await pool.query<MetricsSnapshotRow>(
@@ -35,7 +38,7 @@ export const metricsRepository = {
         buckets.push(parsed.data);
       }
     }
-    return buckets;
+    return combineBuckets(buckets);
   },
 
   async pruneOlderThan(cutoff: Date): Promise<void> {

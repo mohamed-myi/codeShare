@@ -1,11 +1,20 @@
-import type { StatusDependency, StatusResponse, StatusSnapshot } from "@codeshare/shared";
-import type { FastifyInstance } from "fastify";
+import type {
+  StatusDependency,
+  StatusHistoryBucket,
+  StatusResponse,
+  StatusSnapshot,
+} from "@codeshare/shared";
+import type { FastifyBaseLogger, FastifyInstance } from "fastify";
 import { renderPrometheus } from "../lib/metrics/prometheus.js";
 import { metricsRegistry } from "../lib/metrics/registry.js";
 import type { MetricsSampler } from "../lib/metrics/sampler.js";
 
+const HISTORY_WINDOW_MS = 24 * 60 * 60 * 1000;
+
 export interface StatusRouteDeps {
   sampler: MetricsSampler;
+  /** Stored history since a time, combined across server instances. */
+  loadHistory: (since: Date) => Promise<StatusHistoryBucket[]>;
   version: string;
   startedAt: Date;
   getDependencyStates: () => StatusDependency[];
@@ -44,6 +53,21 @@ function buildCurrentSnapshot(): StatusSnapshot {
   };
 }
 
+async function loadHistoryOrFallback(
+  deps: StatusRouteDeps,
+  log: FastifyBaseLogger,
+): Promise<StatusHistoryBucket[]> {
+  try {
+    return await deps.loadHistory(new Date(Date.now() - HISTORY_WINDOW_MS));
+  } catch (error) {
+    log.warn(
+      { event: "status_history_load_failed", err: error },
+      "Serving this instance's in-memory metrics history",
+    );
+    return deps.sampler.getHistory();
+  }
+}
+
 export async function statusRoutes(
   app: FastifyInstance,
   options: { deps: StatusRouteDeps },
@@ -53,7 +77,7 @@ export async function statusRoutes(
     ? { config: { rateLimit: { max: deps.rateLimitPerMinute, timeWindow: "1 minute" } } }
     : {};
 
-  app.get("/api/status", routeConfig, async (_request, reply): Promise<StatusResponse> => {
+  app.get("/api/status", routeConfig, async (request, reply): Promise<StatusResponse> => {
     const dependencies = deps.getDependencyStates();
     const anyUnavailable = dependencies.some((dependency) => !dependency.available);
 
@@ -64,6 +88,7 @@ export async function statusRoutes(
       uptimeSeconds: Math.max(1, Math.round((Date.now() - deps.startedAt.getTime()) / 1000)),
       version: deps.version,
       startedAt: deps.startedAt.toISOString(),
+      // Live values are per instance.
       current: buildCurrentSnapshot(),
       dependencies,
       counters: {
@@ -73,7 +98,7 @@ export async function statusRoutes(
         scorecardsGeneratedToday: readDailyCounter("scorecards_generated_total"),
         rateLimitRejectionsToday: readDailyCounter("rate_limit_rejections_total"),
       },
-      history: deps.sampler.getHistory(),
+      history: await loadHistoryOrFallback(deps, request.log),
     };
   });
 

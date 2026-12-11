@@ -1,12 +1,25 @@
-import type { StatusResponse } from "@codeshare/shared";
+import type { StatusHistoryBucket, StatusResponse } from "@codeshare/shared";
 import { statusResponseSchema } from "@codeshare/shared";
 import type { FastifyInstance } from "fastify";
 import Fastify from "fastify";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { appMetrics, registerProcessGauges } from "../../lib/metrics/appMetrics.js";
 import { metricsRegistry } from "../../lib/metrics/registry.js";
 import { createMetricsSampler, type MetricsSampler } from "../../lib/metrics/sampler.js";
 import { type StatusRouteDeps, statusRoutes } from "../../routes/status.js";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const samplerBucket: StatusHistoryBucket = {
+  bucketTs: "2026-07-17T11:59:00.000Z",
+  activeRooms: 2,
+  socketConnections: 3,
+  executionsCompleted: 1,
+  executionLatencyP50: 700,
+  executionLatencyP95: 900,
+  heapUsedMB: 50,
+  eventLoopLagMs: 1,
+};
 
 describe("status routes", () => {
   let app: FastifyInstance;
@@ -17,6 +30,7 @@ describe("status routes", () => {
     const instance = Fastify();
     const deps: StatusRouteDeps = {
       sampler,
+      loadHistory: async () => [],
       version: "test-sha",
       startedAt: new Date("2026-07-17T00:00:00.000Z"),
       getDependencyStates: () => [
@@ -77,21 +91,32 @@ describe("status routes", () => {
     expect(res.json<StatusResponse>().status).toBe("ok");
   });
 
-  it("includes sampler history buckets", async () => {
-    sampler.seedHistory([
-      {
-        bucketTs: "2026-07-17T11:59:00.000Z",
-        activeRooms: 2,
-        socketConnections: 3,
-        executionsCompleted: 1,
-        executionLatencyP50: 700,
-        executionLatencyP95: 900,
-        heapUsedMB: 50,
-        eventLoopLagMs: 1,
-      },
-    ]);
+  it("serves the last 24 hours of stored history combined across instances", async () => {
+    const combinedBucket: StatusHistoryBucket = {
+      ...samplerBucket,
+      activeRooms: 5,
+      socketConnections: 8,
+      executionsCompleted: 3,
+    };
+    const loadHistory = vi.fn().mockResolvedValue([combinedBucket]);
+    sampler.seedHistory([samplerBucket]);
+    await app.close();
+    app = buildApp({ loadHistory });
 
     const res = await app.inject({ method: "GET", url: "/api/status" });
+
+    expect(res.json<StatusResponse>().history).toEqual([combinedBucket]);
+    const since: Date = loadHistory.mock.calls[0]?.[0];
+    expect(Math.abs(Date.now() - DAY_MS - since.getTime())).toBeLessThan(5_000);
+  });
+
+  it("falls back to sampler history buckets when stored history fails to load", async () => {
+    sampler.seedHistory([samplerBucket]);
+    await app.close();
+    app = buildApp({ loadHistory: () => Promise.reject(new Error("database unavailable")) });
+
+    const res = await app.inject({ method: "GET", url: "/api/status" });
+    expect(res.statusCode).toBe(200);
     expect(res.json<StatusResponse>().history).toHaveLength(1);
   });
 
