@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { DeadlineKey } from "../deadline.js";
+import { type DeadlineKey, deadlineKindSchema } from "../deadline.js";
 import {
+  DEADLINE_KIND_PATTERN,
   deadlinesKey,
   decodeDeadlineMember,
   encodeDeadlineMember,
@@ -14,6 +15,13 @@ describe("deadline member encoding", () => {
     const member = encodeDeadlineMember(KEY);
 
     expect(decodeDeadlineMember(member)).toEqual({ ok: true, key: KEY });
+  });
+
+  it.each(deadlineKindSchema.options)("decodes every known kind, %s", (kind) => {
+    const key: DeadlineKey = { ...KEY, kind };
+
+    expect(DEADLINE_KIND_PATTERN.test(kind)).toBe(true);
+    expect(decodeDeadlineMember(encodeDeadlineMember(key))).toEqual({ ok: true, key });
   });
 
   it("gives the same member for the same key", () => {

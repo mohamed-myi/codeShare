@@ -6,11 +6,8 @@ import {
   type JoinView,
   releaseDroppedJoin,
 } from "../models/roomLifecycle.js";
-import {
-  cancelGraceTimer,
-  scheduleGraceExpiry,
-  scheduleReleaseRetry,
-} from "./roomDisconnectHandler.js";
+import { scheduleReleaseRetry } from "./releaseRetries.js";
+import { armGraceExpiry, cancelGraceExpiry } from "./roomDisconnectHandler.js";
 import type { RoomHandlerContext } from "./roomHandlerCore.js";
 
 // Recovery from sockets that closed without a clean release.
@@ -94,16 +91,17 @@ async function runUndo(context: RoomHandlerContext, undo: JoinUndo): Promise<voi
     retryUndo(context, undo, { err, ...fields });
     return;
   }
-  if (result?.kind === "removed") {
-    cancelGraceTimer(roomCode, drop.userId);
-  }
-  if (result?.kind === "released") {
-    scheduleGraceExpiry(context, { roomCode, userId: drop.userId });
-  }
   context.logger.info(
     { event: "room_join_dropped", ...fields, result: result?.kind },
     "Undid a join whose socket closed mid-join",
   );
+  if (result?.kind === "removed") {
+    await cancelGraceExpiry(context, roomCode, drop.userId);
+  }
+  if (result?.kind === "released") {
+    const grace = { roomCode, userId: drop.userId, dueAt: result.graceEndsAtMs, attempt: 0 };
+    await armGraceExpiry(context, grace);
+  }
 }
 
 function retryUndo(

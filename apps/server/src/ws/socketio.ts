@@ -12,9 +12,12 @@ import { registerExecutionHandler } from "../handlers/executionHandler.js";
 import { registerHintHandler } from "../handlers/hintHandler.js";
 import { registerInterviewerHandler } from "../handlers/interviewerHandler.js";
 import { registerProblemHandler } from "../handlers/problemHandler.js";
+import { startRoomDeadlines } from "../handlers/roomDeadlines.js";
 import { registerRoomHandler } from "../handlers/roomHandler.js";
 import { registerSolutionHandler } from "../handlers/solutionHandler.js";
 import { registerTestcaseHandler } from "../handlers/testcaseHandler.js";
+import type { DeadlineScheduler } from "../lib/deadlines/deadline.js";
+import { MemoryDeadlineScheduler } from "../lib/deadlines/memoryDeadlineScheduler.js";
 import { checkRateLimit, IpRateLimiter, type RateLimitConsumer } from "../lib/ipRateLimiter.js";
 import { roomCodeLogFields } from "../lib/logger.js";
 import { extractClientIp, isOriginAllowed } from "../lib/networkSecurity.js";
@@ -46,6 +49,8 @@ interface Judge0Client {
 
 export interface SocketIODeps {
   roomStore?: RoomStore;
+  // Not started yet. setupSocketIO starts it with the room deadline handlers.
+  deadlines?: DeadlineScheduler;
   roomDocs?: RoomDocs;
   judge0Client?: Judge0Client;
   dailyLimit?: number;
@@ -111,6 +116,7 @@ export interface SocketIODeps {
 interface SocketIOConfig {
   // Read by the room handler and the auth middleware. Other handlers still use roomManager.
   roomStore: RoomStore;
+  deadlines: DeadlineScheduler;
   ipRateLimiter: RateLimitConsumer;
   wsConnectionsPerMinute: number;
   joinAttemptsPerHour: number;
@@ -148,8 +154,9 @@ export function createSocketIOServer(options: {
  * The Server instance must already be created (attached or noServer mode).
  */
 export function setupSocketIO(io: Server, logger: Logger, deps?: SocketIODeps): void {
-  const config = resolveSocketIOConfig(deps);
+  const config = resolveSocketIOConfig(logger, deps);
   activeIpRateLimiter = config.ipRateLimiter;
+  startRoomDeadlines({ io, store: config.roomStore, logger, deadlines: config.deadlines });
 
   io.use(createHandshakeMiddleware(logger, config));
 
@@ -177,9 +184,10 @@ export async function resetSocketIORateLimits(): Promise<void> {
   await activeIpRateLimiter?.clear?.();
 }
 
-function resolveSocketIOConfig(deps?: SocketIODeps): SocketIOConfig {
+function resolveSocketIOConfig(logger: Logger, deps?: SocketIODeps): SocketIOConfig {
   return {
     roomStore: deps?.roomStore ?? new MemoryRoomStore(),
+    deadlines: deps?.deadlines ?? new MemoryDeadlineScheduler({ logger }),
     ipRateLimiter: deps?.ipRateLimiter ?? new IpRateLimiter(),
     wsConnectionsPerMinute: deps?.rateLimits?.wsConnectionsPerMinute ?? 20,
     joinAttemptsPerHour: deps?.rateLimits?.joinAttemptsPerHour ?? 30,
@@ -395,6 +403,7 @@ function registerSocketHandlers(
   registerRoomHandler(io, socket, logger, config.roomStore, {
     ipRateLimiter: config.ipRateLimiter,
     joinAttemptsPerHour: config.joinAttemptsPerHour,
+    deadlines: config.deadlines,
   });
 
   if (deps?.roomDocs) {
@@ -406,6 +415,7 @@ function registerSocketHandlers(
       importProblem: deps.importProblem,
       generateTestCases: deps.generateTestCases,
       importLimiter: deps.operationLimiters?.imports,
+      deadlines: config.deadlines,
     });
     registerEditorResetHandler(io, socket, logger, {
       roomStore: config.roomStore,
@@ -419,6 +429,7 @@ function registerSocketHandlers(
   );
   registerHintHandler(io, socket, logger, {
     store: config.roomStore,
+    deadlines: config.deadlines,
     loadDoc: (deps?.roomDocs ?? emptyRoomDocs).loadDoc,
     groqClient: deps?.groqClient,
     enableLLMHintFallback: deps?.enableLLMHintFallback ?? true,

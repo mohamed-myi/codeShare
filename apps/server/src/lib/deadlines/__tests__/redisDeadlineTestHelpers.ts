@@ -9,7 +9,7 @@ import {
   CONTRACT_HANDLER_TIMEOUT_MS,
   CONTRACT_MAX_CONCURRENT_HANDLERS,
   type DeadlineSchedulerHarness,
-} from "./deadlineSchedulerContract.js";
+} from "./deadlineSchedulerHarness.js";
 
 type Logger = RedisDeadlineSchedulerOptions["logger"];
 

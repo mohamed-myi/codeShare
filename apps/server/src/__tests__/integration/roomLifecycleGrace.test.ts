@@ -8,6 +8,7 @@ import { SocketEvents } from "@codeshare/shared";
 import type { Server } from "socket.io";
 import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryDeadlineScheduler } from "../../lib/deadlines/memoryDeadlineScheduler.js";
 import { createLogger } from "../../lib/logger.js";
 import { roomManager } from "../../models/RoomManager.js";
 import type { RoomStore } from "../../models/RoomStore.js";
@@ -26,6 +27,7 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle grace period: $name", ({
   let store: RoomStore;
   let cleanup: (() => Promise<void>) | undefined;
   let serverIo: Server | undefined;
+  let deadlines: MemoryDeadlineScheduler | undefined;
   const clients: ClientSocket[] = [];
 
   beforeEach(() => {
@@ -44,6 +46,8 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle grace period: $name", ({
     roomManager.resetDefaults();
     await cleanup?.();
     cleanup = undefined;
+    await deadlines?.stop();
+    deadlines = undefined;
     vi.useRealTimers();
   });
 
@@ -52,7 +56,9 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle grace period: $name", ({
     const server = await createTestServer({ pingInterval: 60_000, pingTimeout: 60_000 });
     cleanup = server.cleanup;
     serverIo = server.io;
-    setupSocketIO(server.io, logger, { roomStore: store });
+    // Built after the fake timers, so its clock is the fake one.
+    deadlines = new MemoryDeadlineScheduler({ logger });
+    setupSocketIO(server.io, logger, { roomStore: store, deadlines });
     return { roomCode, port: server.port };
   }
 
@@ -83,8 +89,8 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle grace period: $name", ({
     });
   }
 
-  function graceTimerCount(roomCode: string): number {
-    return roomManager.getRoom(roomCode)?.gracePeriodTimers.size ?? 0;
+  function graceTimerCount(): number {
+    return deadlines?.pendingCount() ?? 0;
   }
 
   it("sends user:left once and removes the user with 1 Yjs token rotation after the grace period", async () => {
@@ -100,7 +106,7 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle grace period: $name", ({
     );
 
     await disconnectAndWait(roomCode, alice, aliceJoined.userId);
-    expect(graceTimerCount(roomCode)).toBe(1);
+    expect(graceTimerCount()).toBe(1);
     await vi.advanceTimersByTimeAsync(GRACE_MS + 50);
 
     await vi.waitFor(() => expect(rotations).toHaveLength(1));
@@ -109,7 +115,7 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle grace period: $name", ({
     expect(room?.users.map((user) => user.displayName)).toEqual(["Bob"]);
     expect(room?.yjsToken).toBe(rotations[0]);
     expect(room?.yjsToken).not.toBe(aliceJoined.yjsToken);
-    expect(graceTimerCount(roomCode)).toBe(0);
+    expect(graceTimerCount()).toBe(0);
   });
 
   it("gives the interviewer role to the next joiner after the interviewer's grace period ends", async () => {
@@ -166,7 +172,7 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle grace period: $name", ({
     await vi.advanceTimersByTimeAsync(GRACE_MS + 50);
 
     expect(result.kind === "joined" && result.payload.userId).toBe(aliceJoined.userId);
-    expect(graceTimerCount(roomCode)).toBe(0);
+    expect(graceTimerCount()).toBe(0);
     const user = (await store.get(roomCode))?.users[0];
     expect(user?.connected).toBe(true);
     expect(user?.socketId).toBe(returning.id);
@@ -203,7 +209,7 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle grace period: $name", ({
     if (result.kind === "joined") {
       expect(result.payload.userId).toBe(aliceJoined.userId);
       expect(room?.users.find((user) => user.id === aliceJoined.userId)?.connected).toBe(true);
-      expect(graceTimerCount(roomCode)).toBe(0);
+      expect(graceTimerCount()).toBe(0);
     } else {
       expect(result).toEqual({ kind: "rejected", reason: "Room not found." });
       expect(room).toBeUndefined();
@@ -224,7 +230,7 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle grace period: $name", ({
 
     await vi.advanceTimersByTimeAsync(GRACE_MS - 4_000 + 50);
     expect((await store.get(roomCode))?.users).toHaveLength(1);
-    expect(graceTimerCount(roomCode)).toBe(1);
+    expect(graceTimerCount()).toBe(1);
 
     await vi.advanceTimersByTimeAsync(4_000);
     await vi.waitFor(async () => expect(await store.get(roomCode)).toBeUndefined());

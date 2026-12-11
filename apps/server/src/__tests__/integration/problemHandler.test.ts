@@ -4,6 +4,7 @@ import { ROOM_LIMITS, SocketEvents } from "@codeshare/shared";
 import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
+import { MemoryDeadlineScheduler } from "../../lib/deadlines/memoryDeadlineScheduler.js";
 import { createLogger } from "../../lib/logger.js";
 import { globalCounters } from "../../lib/rateLimitCounters.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
@@ -425,6 +426,37 @@ describe("Problem handler", () => {
       expect(room.hintsUsed).toBe(0);
       expect(room.hintLimit).toBe(1); // easy difficulty -> 1
       expect(room.customTestCases).toEqual([]);
+    });
+
+    it("cancels the consent timeout of the hint request the switch cleared", async () => {
+      mockGetById.mockResolvedValue(mockProblemDetail);
+      const deadlines = new MemoryDeadlineScheduler({ logger });
+      const { server, room } = await setupWithOptions({ deadlines });
+      const alice = connectClient(server.port, room.roomCode);
+      await waitForEvent(alice, "connect");
+      await joinUser(alice, "Alice");
+      const requestId = "00000000-0000-4000-8000-0000000000aa";
+      const dueAt = Date.now() + 60_000;
+      room.pendingHintRequest = {
+        requestId,
+        requestedBy: room.users[0].id,
+        requestedAt: new Date().toISOString(),
+        expiresAt: new Date(dueAt).toISOString(),
+      };
+      await deadlines.schedule({
+        kind: "hint_consent_timeout",
+        roomCode: room.roomCode,
+        subject: requestId,
+        dueAt,
+      });
+
+      const loaded = waitForEvent(alice, SocketEvents.PROBLEM_LOADED);
+      alice.emit(SocketEvents.PROBLEM_SELECT, { problemId: VALID_UUID });
+      await loaded;
+
+      expect(room.pendingHintRequest).toBeNull();
+      await vi.waitFor(() => expect(deadlines.pendingCount()).toBe(0));
+      await deadlines.stop();
     });
   });
 

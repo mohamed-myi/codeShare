@@ -2,10 +2,13 @@ import type { EventRejectedPayload, UserJoinedPayload } from "@codeshare/shared"
 import { SocketEvents } from "@codeshare/shared";
 import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { DeadlineScheduler } from "../../lib/deadlines/deadline.js";
+import { MemoryDeadlineScheduler } from "../../lib/deadlines/memoryDeadlineScheduler.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
 import { roomManager } from "../../models/RoomManager.js";
 import type { RoomStore } from "../../models/RoomStore.js";
 import { setupSocketIO } from "../../ws/socketio.js";
+import { type RecordingScheduler, recordingScheduler } from "../helpers/roomDeadlineHarness.js";
 import {
   type CapturedLogs,
   captureLogs,
@@ -46,6 +49,10 @@ describe("room lifecycle when the room store fails", () => {
   let store: RoomStore;
   let logs: CapturedLogs;
   let cleanup: (() => Promise<void>) | undefined;
+  let deadlines: MemoryDeadlineScheduler | undefined;
+  let recorded: RecordingScheduler | undefined;
+  // The next schedule calls that reject, like a scheduler outage.
+  let scheduleFailures = 0;
   const clients: ClientSocket[] = [];
 
   beforeEach(() => {
@@ -54,6 +61,7 @@ describe("room lifecycle when the room store fails", () => {
       toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"],
     });
     roomManager.configureDefaults({ gracePeriodMs: GRACE_MS });
+    scheduleFailures = 0;
     outage = { get: false, update: false };
     store = storeWithOutage(outage);
     logs = captureLogs();
@@ -66,6 +74,8 @@ describe("room lifecycle when the room store fails", () => {
     roomManager.resetDefaults();
     await cleanup?.();
     cleanup = undefined;
+    await deadlines?.stop();
+    deadlines = undefined;
     vi.useRealTimers();
   });
 
@@ -73,7 +83,9 @@ describe("room lifecycle when the room store fails", () => {
     const { roomCode } = await store.create("collaboration");
     const server = await createTestServer({ pingInterval: 60_000, pingTimeout: 60_000 });
     cleanup = server.cleanup;
-    setupSocketIO(server.io, logs.logger, { roomStore: store });
+    deadlines = new MemoryDeadlineScheduler({ logger: logs.logger });
+    recorded = recordingScheduler(withFailingSchedules(deadlines));
+    setupSocketIO(server.io, logs.logger, { roomStore: store, deadlines: recorded });
     const connect = async () => {
       const client = createTestClient(server.port, roomCode);
       clients.push(client);
@@ -81,6 +93,31 @@ describe("room lifecycle when the room store fails", () => {
       return client;
     };
     return { roomCode, client: await connect(), connect, io: server.io };
+  }
+
+  function withFailingSchedules(inner: DeadlineScheduler): DeadlineScheduler {
+    return {
+      schedule: (deadline) => {
+        if (scheduleFailures === 0) return inner.schedule(deadline);
+        scheduleFailures -= 1;
+        return Promise.reject(new Error("scheduler unavailable"));
+      },
+      cancel: (key) => inner.cancel(key),
+      cancelRoom: (roomCode) => inner.cancelRoom(roomCode),
+      start: (handler) => inner.start(handler),
+      stop: () => inner.stop(),
+    };
+  }
+
+  /** Due times of every grace schedule call for the user, failed ones included. */
+  function graceDueAts(userId: string): number[] {
+    return (recorded?.scheduled ?? [])
+      .filter((deadline) => deadline.kind === "grace_expiry" && deadline.subject === userId)
+      .map((deadline) => deadline.dueAt);
+  }
+
+  function disconnectedAt(roomCode: string, userId: string): number | null | undefined {
+    return roomManager.getRoom(roomCode)?.users.find((user) => user.id === userId)?.disconnectedAt;
   }
 
   async function join(client: ClientSocket, reconnectToken?: string): Promise<UserJoinedPayload> {
@@ -160,7 +197,7 @@ describe("room lifecycle when the room store fails", () => {
     outage.update = true;
 
     await vi.advanceTimersByTimeAsync(GRACE_MS + 50);
-    await vi.waitFor(() => expect(loggedEvents()).toContain("room_grace_expiry_failed"));
+    await vi.waitFor(() => expect(loggedEvents()).toContain("deadline_handler_failed"));
     outage.update = false;
     await vi.advanceTimersByTimeAsync(GRACE_MS + 50);
 
@@ -183,8 +220,39 @@ describe("room lifecycle when the room store fails", () => {
     await vi.waitFor(() => expect(leftCount()).toBe(1));
     const room = roomManager.getRoom(roomCode);
     expect(room?.users.find((user) => user.displayName === "Alice")?.connected).toBe(false);
-    expect([...(room?.gracePeriodTimers.keys() ?? [])]).toHaveLength(1);
+    expect(deadlines?.pendingCount()).toBe(1);
     expect(loggedEvents()).not.toContain("room_disconnect_retries_exhausted");
+  });
+
+  it("ends the grace period a grace period after the disconnect, though the write was retried", async () => {
+    const { roomCode, client: alice, connect } = await setup();
+    const aliceJoined = await join(alice);
+    await join(await connect());
+    outage.update = true;
+
+    alice.disconnect();
+    await vi.waitFor(() => expect(loggedEvents()).toContain("room_disconnect_failed"));
+    outage.update = false;
+    await vi.advanceTimersByTimeAsync(600);
+
+    await vi.waitFor(() => expect(graceDueAts(aliceJoined.userId)).toHaveLength(1));
+    const leftAt = disconnectedAt(roomCode, aliceJoined.userId) ?? Number.NaN;
+    expect(graceDueAts(aliceJoined.userId)).toEqual([leftAt + GRACE_MS]);
+  });
+
+  it("keeps the grace end when starting the grace period is retried", async () => {
+    const { roomCode, client: alice, connect } = await setup();
+    const aliceJoined = await join(alice);
+    await join(await connect());
+    scheduleFailures = 1;
+
+    alice.disconnect();
+    await vi.waitFor(() => expect(loggedEvents()).toContain("room_grace_schedule_failed"));
+    await vi.advanceTimersByTimeAsync(600);
+
+    await vi.waitFor(() => expect(deadlines?.pendingCount()).toBe(1));
+    const dueAt = (disconnectedAt(roomCode, aliceJoined.userId) ?? Number.NaN) + GRACE_MS;
+    expect(graceDueAts(aliceJoined.userId)).toEqual([dueAt, dueAt]);
   });
 
   it("gives the seat back to its owner after every disconnect retry failed", async () => {

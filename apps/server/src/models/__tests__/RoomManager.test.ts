@@ -89,17 +89,6 @@ describe("RoomManager", () => {
       expect(roomManager.getRoom(room.roomCode)).toBeUndefined();
     });
 
-    it("clears active grace period timers on the destroyed room", () => {
-      const room = roomManager.createRoom("collaboration");
-      const user = room.addUser("Alice", "peer", "s1");
-      const onExpire = vi.fn();
-      room.startGracePeriod(user.id, onExpire);
-
-      roomManager.destroyRoom(room.roomCode);
-      vi.advanceTimersByTime(5 * 60 * 1000);
-      expect(onExpire).not.toHaveBeenCalled();
-    });
-
     it("is a no-op for nonexistent room code", () => {
       expect(() => roomManager.destroyRoom("zzzz-zzzz")).not.toThrow();
     });

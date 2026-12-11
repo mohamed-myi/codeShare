@@ -116,7 +116,6 @@ export class Room {
   #unknownFields: UnknownRoomFields | undefined;
   createdAt: Date;
   lastActivityAt: Date;
-  gracePeriodTimers = new Map<string, NodeJS.Timeout>();
 
   constructor(roomCode: string, mode: RoomMode, options: RoomOptions = {}) {
     this.roomCode = roomCode;
@@ -161,7 +160,6 @@ export class Room {
 
   removeUser(userId: string): void {
     this.users = this.users.filter((u) => u.id !== userId);
-    this.gracePeriodTimers.delete(userId);
   }
 
   reconnectUser(userId: string, socketId: string): RoomUserInternal | null {
@@ -172,7 +170,6 @@ export class Room {
     user.disconnectedAt = null;
     user.connectedInstanceId = null;
     user.reconnectToken = generateReconnectToken();
-    this.cancelGracePeriod(userId);
     this.lastActivityAt = new Date();
     return user;
   }
@@ -203,22 +200,6 @@ export class Room {
         }
       }) ?? null
     );
-  }
-
-  startGracePeriod(userId: string, onExpire: () => void, delayMs = this.gracePeriodMs): void {
-    const timer = setTimeout(() => {
-      this.gracePeriodTimers.delete(userId);
-      onExpire();
-    }, delayMs);
-    this.gracePeriodTimers.set(userId, timer);
-  }
-
-  cancelGracePeriod(userId: string): void {
-    const timer = this.gracePeriodTimers.get(userId);
-    if (timer) {
-      clearTimeout(timer);
-      this.gracePeriodTimers.delete(userId);
-    }
   }
 
   /** Takes the execution flag and reserves 1 submission. Returns the claim token. */

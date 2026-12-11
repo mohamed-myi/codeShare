@@ -1,12 +1,8 @@
 import { roomCodeSchema } from "@codeshare/shared";
 import { z } from "zod";
 
-/** Add a kind here when a new room event needs a deadline. */
-export const deadlineKindSchema = z.enum([
-  "grace_expiry",
-  "hint_consent_timeout",
-  "room_idle_check",
-]);
+/** Add a kind here when a new room event needs a deadline, and a handler for it. */
+export const deadlineKindSchema = z.enum(["grace_expiry", "hint_consent_timeout"]);
 export type DeadlineKind = z.infer<typeof deadlineKindSchema>;
 
 export interface Deadline {
@@ -54,7 +50,7 @@ export const deadlineSchema = deadlineKeySchema.extend({
  *   capped backoff and never dropped; repeated failures log at error level.
  * - A handler that runs longer than the handler timeout loses its slot. Its deadline is
  *   retried (in Redis, after the visibility timeout) while the first run may still be going.
- *   Handlers must be safe when 2 runs of one deadline overlap.
+ *   Handlers must be safe when runs of one deadline overlap.
  *
  * Rules for callers:
  * - Start the scheduler only in a release where every kind has a handler.

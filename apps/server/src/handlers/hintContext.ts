@@ -3,6 +3,7 @@ import { SocketEvents } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server, Socket } from "socket.io";
 import type * as Y from "yjs";
+import type { DeadlineScheduler } from "../lib/deadlines/deadline.js";
 import { dependencyErrorLogFields } from "../lib/dependencyError.js";
 import { type EmissionScope, emitMessageEvent } from "../lib/errorEmitter.js";
 import { handlerLogContext } from "../lib/handlerContext.js";
@@ -15,6 +16,7 @@ import type { HintMessage } from "../services/HintService.js";
 
 export interface HintHandlerDeps {
   store: RoomStore;
+  deadlines: DeadlineScheduler;
   loadDoc: (roomCode: string) => Promise<Y.Doc>;
   groqClient?: {
     streamCompletion(messages: HintMessage[]): AsyncGenerator<string>;

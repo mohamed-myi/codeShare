@@ -8,6 +8,7 @@ import { createJudge0Client } from "./clients/Judge0Client.js";
 import { createOpenAIClient, type OpenAIClient } from "./clients/OpenAIClient.js";
 import type { Config } from "./config.js";
 import type { CircuitState } from "./lib/circuitBreaker.js";
+import type { DeadlineScheduler } from "./lib/deadlines/deadline.js";
 import type { RateLimitConsumer } from "./lib/ipRateLimiter.js";
 import { roomCodeLogFields } from "./lib/logger.js";
 import type { OperationLimiter } from "./lib/operationLimiter.js";
@@ -36,6 +37,8 @@ export interface ServerResources {
 
 export interface ServerRuntimeDeps {
   roomStore: RoomStore;
+  /** Not started yet. Started with the room deadline handlers. */
+  deadlines: DeadlineScheduler;
   ipRateLimiter?: RateLimitConsumer;
   operationLimiters?: {
     judge0?: OperationLimiter;
@@ -116,6 +119,7 @@ export async function setupUpgradeRouting(
 
   setupSocketIO(io, logger, {
     roomStore: runtimeDeps.roomStore,
+    deadlines: runtimeDeps.deadlines,
     roomDocs: docs,
     judge0Client,
     dailyLimit: config.JUDGE0_DAILY_LIMIT,
