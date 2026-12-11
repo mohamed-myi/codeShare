@@ -12,6 +12,8 @@ import { createTestClient, createTestServer, waitForEvent } from "./socketTestHe
 export const CONSENT_MS = 300;
 export const RETRY_MS = 20;
 export const WAIT = { timeout: 5_000, interval: 10 };
+// Above WAIT, so a slow step fails on its assertion instead of the test timeout.
+export const SUITE = { timeout: 15_000 };
 
 export interface RecordedRun {
   deadline: Deadline;

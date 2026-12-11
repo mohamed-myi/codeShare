@@ -6,6 +6,7 @@ import {
   type DeadlineSetup,
   type DeadlineSetupKind,
   type SeatedClient,
+  SUITE,
   WAIT,
 } from "./roomDeadlineHarness.js";
 import { countEvents } from "./roomLifecycleTestHelper.js";
@@ -19,7 +20,7 @@ function sleep(ms: number): Promise<void> {
 
 /** Hint consent timeout tests that every setup must pass. */
 export function registerHintDeadlineTests(kind: DeadlineSetupKind): void {
-  describe(`hint consent deadlines: ${kind.name}`, () => {
+  describe(`hint consent deadlines: ${kind.name}`, SUITE, () => {
     let setup: DeadlineSetup;
 
     beforeEach(async () => {

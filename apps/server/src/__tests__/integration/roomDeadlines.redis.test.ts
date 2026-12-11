@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registerGraceDeadlineTests } from "../helpers/graceDeadlineContract.js";
 import { registerHintDeadlineTests } from "../helpers/hintDeadlineContract.js";
 import { describeWithRedis } from "../helpers/redisTestHelper.js";
-import { type DeadlineSetup, WAIT } from "../helpers/roomDeadlineHarness.js";
+import { type DeadlineSetup, SUITE, WAIT } from "../helpers/roomDeadlineHarness.js";
 import { redisDeadlineSetup } from "../helpers/roomDeadlineSetups.js";
 import { countEvents } from "../helpers/roomLifecycleTestHelper.js";
 
@@ -15,7 +15,7 @@ describeWithRedis("room deadlines on Redis", (redis) => {
   registerGraceDeadlineTests(kind);
   registerHintDeadlineTests(kind);
 
-  describe("when an instance dies", () => {
+  describe("when an instance dies", SUITE, () => {
     let setup: DeadlineSetup;
 
     beforeEach(async () => {
@@ -26,9 +26,7 @@ describeWithRedis("room deadlines on Redis", (redis) => {
       await setup.close();
     });
 
-    it("removes a user who disconnected from it on the other instance, telling the room once", {
-      timeout: 20_000,
-    }, async () => {
+    it("removes a user who disconnected from it on the other instance, telling the room once", async () => {
       const [first, second] = await setup.start(2);
       const roomCode = await setup.createRoom({ graceMs: GRACE_MS });
       const alice = await setup.join(first, roomCode, "Alice");

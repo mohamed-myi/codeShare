@@ -5,6 +5,7 @@ import {
   type DeadlineSetup,
   type DeadlineSetupKind,
   type RecordedRun,
+  SUITE,
   WAIT,
 } from "./roomDeadlineHarness.js";
 import { countEvents } from "./roomLifecycleTestHelper.js";
@@ -24,7 +25,7 @@ function graceKey(roomCode: string, userId: string): DeadlineKey {
 
 /** Grace period tests that every setup must pass. */
 export function registerGraceDeadlineTests(kind: DeadlineSetupKind): void {
-  describe(`grace period deadlines: ${kind.name}`, () => {
+  describe(`grace period deadlines: ${kind.name}`, SUITE, () => {
     let setup: DeadlineSetup;
 
     beforeEach(async () => {
