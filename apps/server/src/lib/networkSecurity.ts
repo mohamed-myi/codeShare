@@ -148,3 +148,48 @@ function validIp(candidate: string | undefined): string | null {
   const normalized = normalizeIp(candidate);
   return isIP(normalized) === 0 ? null : normalized;
 }
+
+/**
+ * Rate-limit key for a client IP. IPv6 is masked to its /64,
+ * because one host normally controls a whole /64.
+ */
+export function rateLimitKey(clientIp: string): string {
+  const normalized = normalizeIp(clientIp);
+  const version = isIP(normalized);
+  if (version === 0) {
+    return clientIp;
+  }
+  if (version === 4) {
+    return normalized;
+  }
+
+  const prefix = expandIpv6(normalized.split("%")[0]).slice(0, 4);
+  return `${prefix.map((group) => group.toString(16)).join(":")}::/64`;
+}
+
+function expandIpv6(address: string): number[] {
+  const [head, tail] = address.split("::");
+  const headGroups = ipv6Groups(head);
+  if (tail === undefined) {
+    return headGroups;
+  }
+
+  const tailGroups = ipv6Groups(tail);
+  const zeros = new Array<number>(8 - headGroups.length - tailGroups.length).fill(0);
+  return [...headGroups, ...zeros, ...tailGroups];
+}
+
+function ipv6Groups(part: string): number[] {
+  if (part === "") {
+    return [];
+  }
+
+  return part.split(":").flatMap((group) => {
+    if (!group.includes(".")) {
+      return [Number.parseInt(group, 16)];
+    }
+    // An embedded IPv4 suffix fills the last 2 groups.
+    const [a, b, c, d] = group.split(".").map(Number);
+    return [a * 256 + b, c * 256 + d];
+  });
+}

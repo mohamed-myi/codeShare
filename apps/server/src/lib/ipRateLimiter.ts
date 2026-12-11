@@ -1,4 +1,5 @@
 import { appMetrics } from "./metrics/appMetrics.js";
+import { rateLimitKey } from "./networkSecurity.js";
 import {
   MemoryReliabilityStore,
   type RateLimitCheckResult,
@@ -6,7 +7,7 @@ import {
 } from "./reliabilityStore.js";
 
 /**
- * Fixed-window limiter keyed by bucket + client identifier.
+ * Fixed-window limiter keyed by bucket + client IP (IPv6 by /64).
  * Backed by memory in dev/test and Redis/Valkey in production.
  */
 export class IpRateLimiter {
@@ -21,7 +22,7 @@ export class IpRateLimiter {
   ): Promise<RateLimitCheckResult> {
     const result = await this.store.consumeFixedWindow({
       bucket,
-      key,
+      key: rateLimitKey(key),
       limit,
       windowMs,
       now,
