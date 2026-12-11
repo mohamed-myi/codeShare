@@ -10,6 +10,7 @@ import type { Logger } from "pino";
 import { z } from "zod";
 import { roomCodeLogFields } from "./logger.js";
 import { type RedisClients, redisErrorLogFields } from "./redis/clients.js";
+import { createRedisRoomBusTransport } from "./redis/roomBusTransport.js";
 
 /** Server-to-server events about one room. */
 export type RoomEvent =
@@ -29,6 +30,8 @@ export interface RoomBusTransport {
   publish(channel: string, message: string): Promise<void>;
   subscribe(channel: string, listener: (message: string) => void): Promise<void>;
   unsubscribe(channel: string, listener: (message: string) => void): Promise<void>;
+  /** Stops background work; the bus has already closed its rooms. */
+  close(): void;
 }
 
 export type CreateRoomBusOptions =
@@ -50,7 +53,7 @@ export function roomBusChannel(keyPrefix: string, roomCode: string): string {
 export function createRoomBus(options: CreateRoomBusOptions): RoomBus {
   const transport =
     options.kind === "redis"
-      ? createRedisRoomBusTransport(options.clients)
+      ? createRedisRoomBusTransport({ clients: options.clients, logger: options.logger })
       : createMemoryRoomBusTransport(options.hub ?? new EventEmitter());
   return new RoomBus({ transport, keyPrefix: options.keyPrefix, logger: options.logger });
 }
@@ -68,17 +71,7 @@ export function createMemoryRoomBusTransport(hub: EventEmitter): RoomBusTranspor
     unsubscribe: async (channel, listener) => {
       hub.off(channel, listener);
     },
-  };
-}
-
-/** One Redis channel per room, on the shared subscriber connection. */
-export function createRedisRoomBusTransport(clients: RedisClients): RoomBusTransport {
-  return {
-    publish: async (channel, message) => {
-      await clients.command.publish(channel, message);
-    },
-    subscribe: (channel, listener) => clients.subscriber.subscribe(channel, listener),
-    unsubscribe: (channel, listener) => clients.subscriber.unsubscribe(channel, listener),
+    close: () => undefined,
   };
 }
 
@@ -98,8 +91,11 @@ export class RoomBus {
     this.logger = options.logger;
   }
 
-  /** Never rejects: invalid input and transport failures are logged and dropped. */
-  async publish(roomCode: string, event: RoomEvent): Promise<void> {
+  /**
+   * Resolves true once the event is sent, so a caller can tell users when it wasn't.
+   * Never rejects: invalid input and transport failures are logged and resolve false.
+   */
+  async publish(roomCode: string, event: RoomEvent): Promise<boolean> {
     const room = roomCodeSchema.safeParse(roomCode);
     const parsed = roomEventSchema.safeParse(event);
     if (!room.success || !parsed.success) {
@@ -110,10 +106,11 @@ export class RoomBus {
         },
         "Room bus event rejected before publish",
       );
-      return;
+      return false;
     }
     try {
       await this.transport.publish(this.channel(room.data), JSON.stringify(parsed.data));
+      return true;
     } catch (error) {
       this.logger.warn(
         {
@@ -124,10 +121,11 @@ export class RoomBus {
         },
         "Room bus publish failed",
       );
+      return false;
     }
   }
 
-  /** Resolves once events for the room can be received; rejects if the transport fails. */
+  /** Resolves once events for the room can be received; rejects if the transport fails or is late. */
   async subscribe(roomCode: string, handler: RoomEventHandler): Promise<Unsubscribe> {
     const room = roomCodeSchema.safeParse(roomCode);
     if (!room.success) throw new Error("Invalid room code");
@@ -153,6 +151,7 @@ export class RoomBus {
     const rooms = [...this.rooms.entries()];
     this.rooms.clear();
     await Promise.all(rooms.map(([code, subscription]) => this.closeRoom(code, subscription)));
+    this.transport.close();
   }
 
   private openRoom(code: string): RoomSubscription {

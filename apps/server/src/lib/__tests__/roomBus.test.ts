@@ -1,34 +1,20 @@
 import { EventEmitter } from "node:events";
-import type { ExecutionResult } from "@codeshare/shared";
 import type { Logger } from "pino";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   type CapturedLogs,
   createCapturingLogger,
 } from "../../__tests__/helpers/logCaptureHelper.js";
+import { describeWithRedis } from "../../__tests__/helpers/redisTestHelper.js";
 import {
-  describeWithRedis,
-  startRedisProxy,
-  trackProcessFailures,
-} from "../../__tests__/helpers/redisTestHelper.js";
+  customTestEvent,
+  executionEvent,
+  OTHER_ROOM,
+  ROOM,
+  recorder,
+} from "../../__tests__/helpers/roomBusFixtures.js";
 import { connectRedisClients, type RedisClients } from "../redis/clients.js";
 import { createRoomBus, type RoomBus, type RoomEvent, roomBusChannel } from "../roomBus.js";
-
-const ROOM = "abc-xyz";
-const OTHER_ROOM = "def-uvw";
-
-const runResult: ExecutionResult = {
-  type: "run",
-  passed: 1,
-  total: 1,
-  cases: [{ index: 0, passed: true, elapsedMs: 2 }],
-  userStdout: "",
-};
-const executionEvent: RoomEvent = { type: "execution_result", result: runResult };
-const customTestEvent: RoomEvent = {
-  type: "custom_test_added",
-  testCase: { input: { nums: [1, 2] }, expectedOutput: 3 },
-};
 
 interface BusHarness {
   createBus(): Promise<RoomBus>;
@@ -37,24 +23,6 @@ interface BusHarness {
   /** Transport-level subscriptions for the room (Redis: PUBSUB NUMSUB). */
   subscriptionCount(roomCode: string): Promise<number>;
   cleanup(): Promise<void>;
-}
-
-function recorder() {
-  const events: RoomEvent[] = [];
-  let waiter: ((event: RoomEvent) => void) | undefined;
-  return {
-    events,
-    handler: (event: RoomEvent) => {
-      events.push(event);
-      waiter?.(event);
-      waiter = undefined;
-    },
-    /** Register before publishing. */
-    next: () =>
-      new Promise<RoomEvent>((resolve) => {
-        waiter = resolve;
-      }),
-  };
 }
 
 function defineRoomBusContract(makeHarness: (logger: Logger) => Promise<BusHarness>): void {
@@ -76,11 +44,11 @@ function defineRoomBusContract(makeHarness: (logger: Logger) => Promise<BusHarne
     await bus.subscribe(ROOM, received.handler);
 
     const first = received.next();
-    await bus.publish(ROOM, executionEvent);
+    await expect(bus.publish(ROOM, executionEvent)).resolves.toBe(true);
     await expect(first).resolves.toEqual(executionEvent);
 
     const second = received.next();
-    await bus.publish(ROOM, customTestEvent);
+    await expect(bus.publish(ROOM, customTestEvent)).resolves.toBe(true);
     await expect(second).resolves.toEqual(customTestEvent);
   });
 
@@ -178,8 +146,27 @@ function defineRoomBusContract(makeHarness: (logger: Logger) => Promise<BusHarne
     await expect(bus.subscribe("not a room", recorder().handler)).rejects.toThrow(
       "Invalid room code",
     );
-    await bus.publish("not a room", executionEvent);
-    expect(logs.byEvent("room_bus_publish_rejected")).toHaveLength(1);
+    await expect(bus.publish("not a room", executionEvent)).resolves.toBe(false);
+    expect(logs.byEvent("room_bus_publish_rejected")).toEqual([
+      expect.objectContaining({ reason: "invalid_room" }),
+    ]);
+  });
+
+  it("doesn't send an invalid event", async () => {
+    const bus = await harness.createBus();
+    const received = recorder();
+    await bus.subscribe(ROOM, received.handler);
+    const invalid = { type: "execution_result", result: {} } as unknown as RoomEvent;
+
+    await expect(bus.publish(ROOM, invalid)).resolves.toBe(false);
+    const valid = received.next();
+    await bus.publish(ROOM, customTestEvent);
+
+    await expect(valid).resolves.toEqual(customTestEvent);
+    expect(received.events).toEqual([customTestEvent]);
+    expect(logs.byEvent("room_bus_publish_rejected")).toEqual([
+      expect.objectContaining({ reason: "invalid_event" }),
+    ]);
   });
 }
 
@@ -236,36 +223,5 @@ describeWithRedis("Redis RoomBus", (redis) => {
         for (const client of clients) await client.close();
       },
     };
-  });
-
-  it("logs instead of rejecting when Redis is down", async () => {
-    const logs = createCapturingLogger();
-    const unhandled = trackProcessFailures();
-    const proxy = await startRedisProxy(redis.url);
-    const clients = await connect(proxy.url, logs.logger);
-    const bus = createRoomBus({
-      kind: "redis",
-      clients,
-      keyPrefix: redis.uniqueKeyPrefix(),
-      logger: logs.logger,
-    });
-    try {
-      const lostConnection = new Promise<void>((resolve) => {
-        clients.command.once("error", () => resolve());
-      });
-      await proxy.stop();
-      await lostConnection;
-
-      await expect(bus.publish(ROOM, executionEvent)).resolves.toBeUndefined();
-      await expect(bus.subscribe(ROOM, recorder().handler)).rejects.toThrow();
-      await unhandled.settle();
-
-      expect(unhandled.failures).toEqual([]);
-      expect(logs.byEvent("room_bus_publish_failed")).toHaveLength(1);
-    } finally {
-      await bus.close();
-      await clients.close();
-      unhandled.dispose();
-    }
   });
 });

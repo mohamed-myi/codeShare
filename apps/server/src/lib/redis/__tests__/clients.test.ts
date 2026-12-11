@@ -160,10 +160,12 @@ describeWithRedis("Redis clients during an outage", (redis) => {
     const lostConnection = nextEvent(slow.subscriber, "error");
     await proxy.stop();
     await lostConnection;
-    const queued = slow.subscriber.subscribe("queued-channel", () => undefined).then(
-      () => "subscribed",
-      () => "rejected",
-    );
+    const queued = slow.subscriber
+      .subscribe("queued-channel", () => undefined)
+      .then(
+        () => "subscribed",
+        () => "rejected",
+      );
     const started = Date.now();
 
     await slow.close();
