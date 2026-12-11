@@ -18,6 +18,7 @@ const mockRoomState = vi.hoisted(() => ({
     submissionsUsed: 0,
     submissionLimit: 20,
     executionInProgress: false,
+    isEditorResetPending: false,
     createdAt: "",
     lastActivityAt: "",
     currentUserId: null as string | null,
@@ -125,6 +126,7 @@ afterEach(() => {
   mockRoomState.state.importStatus = null;
   mockRoomState.state.lastError = null;
   mockRoomState.state.executionInProgress = false;
+  mockRoomState.state.isEditorResetPending = false;
   mockConnected.value = true;
   mockHints.requestHint.mockReset();
   mockHints.approveHint.mockReset();
@@ -204,6 +206,58 @@ describe("SolverPage", () => {
 
     expect(screen.getByText("Run").closest("button")?.disabled).toBe(true);
     expect(screen.getByText("Submit").closest("button")?.disabled).toBe(true);
+  });
+
+  describe("pending editor reset", () => {
+    function joinAs(role: string, mode: "collaboration" | "interview" = "collaboration") {
+      mockRoomState.state.mode = mode;
+      mockRoomState.state.problemId = "p1";
+      mockRoomState.state.currentUserId = "u1";
+      mockRoomState.state.users = [{ id: "u1", displayName: "Alice", role, connected: true }];
+    }
+
+    it("shows a notice with a Reset editor button that sends the reset", () => {
+      joinAs("peer");
+      mockRoomState.state.isEditorResetPending = true;
+
+      render(<SolverPage />);
+      fireEvent.click(screen.getByRole("button", { name: "Reset editor" }));
+
+      expect(screen.getByTestId("editor-reset-notice")).toHaveTextContent(/previous problem/);
+      expect(mockSocket.emit).toHaveBeenCalledWith(SocketEvents.EDITOR_RESET);
+    });
+
+    it("disables Run and Submit until the editor is reset", () => {
+      joinAs("peer");
+      mockRoomState.state.isEditorResetPending = true;
+
+      render(<SolverPage />);
+
+      expect(screen.getByText("Run").closest("button")?.disabled).toBe(true);
+      expect(screen.getByText("Submit").closest("button")?.disabled).toBe(true);
+    });
+
+    it("shows a candidate the notice without the button, since only the interviewer resets", () => {
+      joinAs("candidate", "interview");
+      mockRoomState.state.isEditorResetPending = true;
+
+      render(<SolverPage />);
+
+      expect(screen.getByTestId("editor-reset-notice")).toHaveTextContent(/interviewer/);
+      expect(screen.queryByRole("button", { name: "Reset editor" })).toBeNull();
+    });
+
+    it("drops the notice and enables Run once the room state says it's reset", () => {
+      joinAs("peer");
+      mockRoomState.state.isEditorResetPending = true;
+      const { rerender } = render(<SolverPage />);
+
+      mockRoomState.state.isEditorResetPending = false;
+      rerender(<SolverPage />);
+
+      expect(screen.queryByTestId("editor-reset-notice")).toBeNull();
+      expect(screen.getByText("Run").closest("button")?.disabled).toBe(false);
+    });
   });
 
   it("shows pending hint request when problem selected", () => {
