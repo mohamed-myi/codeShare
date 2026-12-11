@@ -212,6 +212,22 @@ describe("loadConfig", () => {
     expect(config.IMPORTS_DAILY_LIMIT).toBe(8);
   });
 
+  it("defaults the interviewer room and IP limits", () => {
+    setEnv();
+
+    const config = loadConfig();
+
+    expect(config.INTERVIEWER_MAX_SCORECARDS_PER_ROOM).toBe(3);
+  });
+
+  it("parses custom interviewer limits", () => {
+    setEnv({ INTERVIEWER_MAX_SCORECARDS_PER_ROOM: "5" });
+
+    const config = loadConfig();
+
+    expect(config.INTERVIEWER_MAX_SCORECARDS_PER_ROOM).toBe(5);
+  });
+
   it("allows production origins to be empty for same-origin Cloud Run deployments", () => {
     setEnv({
       NODE_ENV: "production",

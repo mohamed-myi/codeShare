@@ -34,6 +34,7 @@ export interface InterviewerHandlerDeps {
   enableInterviewer: boolean;
   triggerConfig?: Partial<TriggerConfig>;
   evaluationIntervalMs?: number;
+  maxScorecards?: number;
 }
 
 interface InterviewerSession {
@@ -90,6 +91,7 @@ function enableAgent(session: InterviewerSession): void {
     llmLimiter: session.deps.llmLimiter,
     triggerConfig: session.deps.triggerConfig,
     evaluationIntervalMs: session.deps.evaluationIntervalMs,
+    maxScorecards: session.deps.maxScorecards,
   });
 
   session.logger.info({
@@ -111,7 +113,7 @@ function disableAgent(session: InterviewerSession): void {
   session.io.to(session.roomCode).emit(SocketEvents.INTERVIEWER_STATE, {
     enabled: false,
     phase: "awaiting_approach",
-    interventionsUsed: 0,
+    interventionsUsed: session.room.interviewerInterventionsUsed,
     interventionLimit: 0,
     transcript: [],
   });

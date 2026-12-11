@@ -30,8 +30,10 @@ import {
 
 const EDIT_BUFFER_LIMIT = 300;
 const DEFAULT_EVALUATION_INTERVAL_MS = 5_000;
+const DEFAULT_MAX_SCORECARDS = 3;
 
 type Phase = InterviewerStatePayload["phase"];
+type ScorecardTrigger = "solved" | "session_end";
 
 export interface InterviewerAgentDeps {
   io: Server;
@@ -44,6 +46,7 @@ export interface InterviewerAgentDeps {
   llmLimiter?: OperationLimiter;
   triggerConfig?: Partial<TriggerConfig>;
   evaluationIntervalMs?: number;
+  maxScorecards?: number;
   now?: () => number;
 }
 
@@ -64,8 +67,6 @@ export class InterviewerAgent {
   private lastEditAt: number | null = null;
   private charsSinceLastAnalysis = 0;
   private codingStartedAt: number | null = null;
-  private lastInterventionAt: number | null = null;
-  private interventionsUsed = 0;
   private sessionStartedAt: number | null = null;
   private armedProblemId: string | null = null;
   private problem: Problem | null = null;
@@ -116,7 +117,7 @@ export class InterviewerAgent {
     return {
       enabled: this.deps.room.interviewerEnabled,
       phase: this.phase,
-      interventionsUsed: this.interventionsUsed,
+      interventionsUsed: this.deps.room.interviewerInterventionsUsed,
       interventionLimit: this.triggerConfig.maxInterventions,
       transcript: this.transcript.slice(-INTERVIEWER_LIMITS.MAX_TRANSCRIPT_MESSAGES),
     };
@@ -147,8 +148,8 @@ export class InterviewerAgent {
         lastEditAt: this.lastEditAt,
         charsSinceLastAnalysis: this.charsSinceLastAnalysis,
         codingStartedAt: this.codingStartedAt,
-        lastInterventionAt: this.lastInterventionAt,
-        interventionsUsed: this.interventionsUsed,
+        lastInterventionAt: this.deps.room.interviewerLastInterventionAt,
+        interventionsUsed: this.deps.room.interviewerInterventionsUsed,
       },
       this.triggerConfig,
     );
@@ -257,8 +258,6 @@ export class InterviewerAgent {
     this.phase = "awaiting_approach";
     this.sessionStartedAt = this.now();
     this.codingStartedAt = this.now();
-    this.lastInterventionAt = null;
-    this.interventionsUsed = 0;
     this.edits = [];
     this.lastEditAt = null;
     this.charsSinceLastAnalysis = 0;
@@ -342,16 +341,17 @@ export class InterviewerAgent {
     trigger: InterviewerTrigger,
     options?: { bypassCooldown?: boolean },
   ): Promise<void> {
+    const room = this.deps.room;
     if (this.llmBusy || !this.problem || this.phase === "wrapped") {
       return;
     }
-    if (this.interventionsUsed >= this.triggerConfig.maxInterventions) {
+    if (room.interviewerInterventionsUsed >= this.triggerConfig.maxInterventions) {
       return;
     }
     if (
       !options?.bypassCooldown &&
-      this.lastInterventionAt !== null &&
-      this.now() - this.lastInterventionAt < this.triggerConfig.cooldownMs
+      room.interviewerLastInterventionAt !== null &&
+      this.now() - room.interviewerLastInterventionAt < this.triggerConfig.cooldownMs
     ) {
       return;
     }
@@ -359,8 +359,8 @@ export class InterviewerAgent {
     this.llmBusy = true;
     // Every LLM attempt consumes budget and starts the cooldown, even if the
     // model chooses silence: the spend happened either way.
-    this.interventionsUsed += 1;
-    this.lastInterventionAt = this.now();
+    room.interviewerInterventionsUsed += 1;
+    room.interviewerLastInterventionAt = this.now();
     if (trigger === "milestone") {
       this.charsSinceLastAnalysis = 0;
     }
@@ -444,8 +444,8 @@ export class InterviewerAgent {
     }
   }
 
-  private async wrapUp(trigger: "solved" | "session_end"): Promise<void> {
-    if (!this.problem) {
+  private async wrapUp(trigger: ScorecardTrigger): Promise<void> {
+    if (!this.problem || !this.reserveScorecard(trigger)) {
       return;
     }
     this.phase = "wrapped";
@@ -507,6 +507,29 @@ export class InterviewerAgent {
     }
   }
 
+  /** Counts a scorecard attempt against the room cap, or emits an error at the cap. */
+  private reserveScorecard(trigger: ScorecardTrigger): boolean {
+    const room = this.deps.room;
+    const limit = this.deps.maxScorecards ?? DEFAULT_MAX_SCORECARDS;
+    if (room.interviewerScorecardsUsed < limit) {
+      room.interviewerScorecardsUsed += 1;
+      return true;
+    }
+
+    this.deps.logger.warn({
+      event: "interviewer_scorecard_rejected",
+      ...roomCodeLogFields(room.roomCode),
+      trigger,
+      reason: "room_scorecard_limit_reached",
+      scorecards_used: room.interviewerScorecardsUsed,
+      scorecard_limit: limit,
+    });
+    this.deps.io.to(room.roomCode).emit(SocketEvents.INTERVIEWER_ERROR, {
+      message: `Scorecard limit for this room reached (${limit}/${limit}).`,
+    });
+    return false;
+  }
+
   private async runLLM<T>(operation: () => Promise<T>): Promise<T> {
     if (!this.deps.llmLimiter) {
       return operation();
@@ -551,7 +574,7 @@ export class InterviewerAgent {
       ...roomCodeLogFields(this.deps.room.roomCode),
       trigger,
       line_ref: lineRef,
-      interventions_used: this.interventionsUsed,
+      interventions_used: this.deps.room.interviewerInterventionsUsed,
     });
   }
 

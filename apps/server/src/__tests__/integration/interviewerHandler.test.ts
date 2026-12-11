@@ -198,6 +198,32 @@ describe("interviewer handler", () => {
     expect(room.interviewerEnabled).toBe(false);
   });
 
+  it("keeps the intervention budget when the interviewer is toggled off and on", async () => {
+    const openaiComplete = vi.fn().mockResolvedValue(askResponse);
+    const { room, client } = await setup({
+      deps: { openaiComplete, interviewerTriggerConfig: { maxInterventions: 1 } },
+    });
+
+    const messages = collectEvents<InterviewerMessage>(client, SocketEvents.INTERVIEWER_MESSAGE);
+    const states = collectEvents<InterviewerStatePayload>(client, SocketEvents.INTERVIEWER_STATE);
+    client.emit(SocketEvents.INTERVIEWER_TOGGLE, { enabled: true });
+    await waitForCount(messages, 1); // intro
+    client.emit(SocketEvents.INTERVIEWER_USER_MESSAGE, { text: "I'll sort first." });
+    await waitForCount(messages, 3); // echo + reply
+
+    client.emit(SocketEvents.INTERVIEWER_TOGGLE, { enabled: false });
+    client.emit(SocketEvents.INTERVIEWER_TOGGLE, { enabled: true });
+    await waitForCount(messages, 4); // second intro
+    client.emit(SocketEvents.INTERVIEWER_USER_MESSAGE, { text: "Still sorting." });
+    await waitForCount(messages, 5); // echo only
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    expect(openaiComplete).toHaveBeenCalledTimes(1);
+    expect(messages).toHaveLength(5);
+    expect(room.interviewerInterventionsUsed).toBe(1);
+    expect(states.filter((state) => state.enabled).at(-1)?.interventionsUsed).toBe(1);
+  });
+
   it("disables the interviewer and clears state", async () => {
     const { room, client } = await setup();
 

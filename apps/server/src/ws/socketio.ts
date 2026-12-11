@@ -67,6 +67,7 @@ export interface SocketIODeps {
     milestonePauseMs?: number;
   };
   interviewerEvaluationIntervalMs?: number;
+  interviewerMaxScorecardsPerRoom?: number;
   findStoredHint?: (problemId: string, hintsUsed: number) => Promise<Hint | null>;
   rateLimits?: {
     wsConnectionsPerMinute?: number;
@@ -390,6 +391,7 @@ function registerSocketHandlers(
     enableInterviewer: deps?.enableInterviewer ?? false,
     triggerConfig: deps?.interviewerTriggerConfig,
     evaluationIntervalMs: deps?.interviewerEvaluationIntervalMs,
+    maxScorecards: deps?.interviewerMaxScorecardsPerRoom,
   });
 
   if (!deps?.judge0Client || !deps.getDoc) {

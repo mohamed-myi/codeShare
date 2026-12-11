@@ -139,6 +139,7 @@ export function setupUpgradeRouting(
       idleStallMs: config.INTERVIEWER_IDLE_STALL_MS,
       milestonePauseMs: config.INTERVIEWER_MILESTONE_PAUSE_MS,
     },
+    interviewerMaxScorecardsPerRoom: config.INTERVIEWER_MAX_SCORECARDS_PER_ROOM,
     importProblem: (url) => scraperService.importFromUrl(url),
     generateTestCases: testCaseGenerator
       ? (ctx) => {

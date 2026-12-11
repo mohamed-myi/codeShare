@@ -114,6 +114,7 @@ const envSchema = z.object({
   INTERVIEWER_DAILY_LLM_LIMIT: z.coerce.number().int().positive().default(300),
   INTERVIEWER_IDLE_STALL_MS: z.coerce.number().int().positive().default(90_000),
   INTERVIEWER_MILESTONE_PAUSE_MS: z.coerce.number().int().positive().default(8_000),
+  INTERVIEWER_MAX_SCORECARDS_PER_ROOM: z.coerce.number().int().positive().default(3),
   METRICS_FLUSH_INTERVAL_MS: z.coerce.number().int().positive().default(60_000),
   APP_VERSION: z.string().default("dev"),
   ENABLE_LLM_TEST_GENERATION: booleanFromStringSchema.default(false),
