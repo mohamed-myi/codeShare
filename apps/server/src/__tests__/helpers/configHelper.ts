@@ -25,6 +25,7 @@ export function createTestConfig(overrides?: Partial<Config>): Config {
     RELIABILITY_STORE: "memory",
     REDIS_URL: undefined,
     REDIS_CONNECT_TIMEOUT_MS: 1_000,
+    STATIC_ASSET_DIR: undefined,
     TRUSTED_PROXY_IPS: [],
     ENABLE_PRIVATE_ACCESS: false,
     ACCESS_SESSION_SECRET: undefined,

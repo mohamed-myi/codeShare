@@ -8,6 +8,12 @@ const optionalSecretSchema = z
   .optional()
   .transform((value) => (value && value.length > 0 ? value : undefined));
 
+const optionalTrimmedStringSchema = z
+  .string()
+  .trim()
+  .optional()
+  .transform((value) => (value && value.length > 0 ? value : undefined));
+
 const csvStringSchema = z.string().transform((value) =>
   value
     .split(",")
@@ -40,6 +46,7 @@ const envSchema = z.object({
   RELIABILITY_STORE: z.enum(["memory", "redis"]).default("memory"),
   REDIS_URL: optionalSecretSchema,
   REDIS_CONNECT_TIMEOUT_MS: z.coerce.number().int().positive().default(1_000),
+  STATIC_ASSET_DIR: optionalTrimmedStringSchema,
   TRUSTED_PROXY_IPS: csvStringSchema.default([]),
   ENABLE_PRIVATE_ACCESS: booleanFromStringSchema.default(false),
   ACCESS_SESSION_SECRET: optionalSecretSchema,

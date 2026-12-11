@@ -26,6 +26,7 @@ function setEnv(overrides: Record<string, string | undefined> = {}) {
     RELIABILITY_STORE: "memory",
     REDIS_URL: undefined,
     REDIS_CONNECT_TIMEOUT_MS: "1000",
+    STATIC_ASSET_DIR: undefined,
     TRUSTED_PROXY_IPS: "127.0.0.1,::1",
     ENABLE_PRIVATE_ACCESS: "false",
     ACCESS_SESSION_SECRET: undefined,
@@ -99,6 +100,7 @@ describe("loadConfig", () => {
     expect(config.RELIABILITY_STORE).toBe("memory");
     expect(config.REDIS_URL).toBeUndefined();
     expect(config.REDIS_CONNECT_TIMEOUT_MS).toBe(1_000);
+    expect(config.STATIC_ASSET_DIR).toBeUndefined();
     expect(config.ROOM_IDLE_TTL_MS).toBe(1_800_000);
     expect(config.ROOM_SWEEP_INTERVAL_MS).toBe(60_000);
     expect(config.JUDGE0_MAX_IN_FLIGHT).toBe(4);
@@ -171,6 +173,7 @@ describe("loadConfig", () => {
       ACCESS_SESSION_SECRET: "private-access-secret",
       ACCESS_SESSION_TTL_DAYS: "14",
       ACCESS_COOKIE_NAME: "codeshare_private",
+      STATIC_ASSET_DIR: "/srv/codeshare/client",
       TRUSTED_PROXY_IPS: "10.0.0.1,10.0.0.2",
       GROQ_API_URL: "http://127.0.0.1:4100/openai/v1/chat/completions",
       LEETCODE_GRAPHQL_URL: "http://127.0.0.1:4100/graphql",
@@ -196,6 +199,7 @@ describe("loadConfig", () => {
     expect(config.ACCESS_SESSION_SECRET).toBe("private-access-secret");
     expect(config.ACCESS_SESSION_TTL_DAYS).toBe(14);
     expect(config.ACCESS_COOKIE_NAME).toBe("codeshare_private");
+    expect(config.STATIC_ASSET_DIR).toBe("/srv/codeshare/client");
     expect(config.TRUSTED_PROXY_IPS).toEqual(["10.0.0.1", "10.0.0.2"]);
     expect(config.GROQ_API_URL).toBe("http://127.0.0.1:4100/openai/v1/chat/completions");
     expect(config.LEETCODE_GRAPHQL_URL).toBe("http://127.0.0.1:4100/graphql");

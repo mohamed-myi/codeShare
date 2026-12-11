@@ -135,6 +135,20 @@ describe("private access routes", () => {
     expect(response.json()).toEqual({ error: "Access required." });
   });
 
+  // A 404 (route not registered in this fixture) proves the access hook let
+  // the request through; gated paths short-circuit with 401 before routing.
+  it("leaves static/SPA paths public so the client can render its own gate", async () => {
+    const app = await buildApp();
+
+    const asset = await app.inject({ method: "GET", url: "/assets/app.js" });
+    const spaRoute = await app.inject({ method: "GET", url: "/status" });
+    const metrics = await app.inject({ method: "GET", url: "/metrics" });
+
+    expect(asset.statusCode).toBe(404);
+    expect(spaRoute.statusCode).toBe(404);
+    expect(metrics.statusCode).toBe(404);
+  });
+
   it("sets a session cookie for a valid invite and allows protected requests", async () => {
     const app = await buildApp();
 

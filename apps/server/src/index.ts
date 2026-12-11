@@ -14,6 +14,7 @@ import { registerPrivateAccessProtection } from "./plugins/privateAccess.js";
 import { registerRateLimit } from "./plugins/rateLimit.js";
 import { registerRequestLogging } from "./plugins/requestLogging.js";
 import { registerSecurityHeaders } from "./plugins/securityHeaders.js";
+import { registerStaticAssets, resolveDefaultStaticAssetDir } from "./plugins/staticAssets.js";
 import { accessRoutes } from "./routes/access.js";
 import { devLogRoutes } from "./routes/devLogs.js";
 import { healthRoutes } from "./routes/health.js";
@@ -112,6 +113,9 @@ if (config.NODE_ENV === "test") {
   });
   await app.register(testRoutes);
 }
+await registerStaticAssets(app, {
+  staticAssetDir: config.STATIC_ASSET_DIR ?? resolveDefaultStaticAssetDir(),
+});
 
 const address = await app.listen({ port: config.PORT, host: "0.0.0.0" });
 logger.info({

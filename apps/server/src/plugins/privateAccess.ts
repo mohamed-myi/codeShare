@@ -36,7 +36,16 @@ export function registerPrivateAccessProtection(
 }
 
 function isPublicAccessPath(url: string): boolean {
-  const pathname = url.split("?")[0];
+  const pathname = url.split("?")[0] ?? "";
+
+  // Static assets and SPA routes stay public: the client boots and shows its
+  // own invite gate, while every data API and WebSocket remains protected.
+  // Without this, same-origin deployments would 401 the JS bundle itself and
+  // the invite form could never load.
+  if (!pathname.startsWith("/api/") && !pathname.startsWith("/ws/")) {
+    return true;
+  }
+
   return (
     pathname.startsWith("/api/access/") ||
     pathname === "/api/health" ||
