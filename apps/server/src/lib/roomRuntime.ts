@@ -18,6 +18,7 @@ import { createDeadlineScheduler } from "./deadlines/createDeadlineScheduler.js"
 import type { DeadlineScheduler } from "./deadlines/deadline.js";
 import { roomCodeLogFields } from "./logger.js";
 import { appMetrics } from "./metrics/appMetrics.js";
+import type { OnUsersReleased } from "./releasedUsers.js";
 import type { RoomBus } from "./roomBus.js";
 import { RoomClosures } from "./roomClosures.js";
 import { RoomTimers } from "./roomTimers.js";
@@ -44,7 +45,12 @@ export interface RoomRuntime {
   instance: InstanceIdentity;
   /** Started before sockets are accepted. Undefined in memory mode, which has 1 instance. */
   heartbeat: InstanceHeartbeat | undefined;
-  /** Memory mode destroys every room. A shared store keeps them, minus this instance's users. */
+  /**
+   * Marks this instance's users disconnected in a shared store, before deadlines stop.
+   * Returns how many. Memory mode releases none: its rooms end with the process.
+   */
+  releaseUsers(onUsersReleased: OnUsersReleased): Promise<number>;
+  /** Memory mode destroys every room. A shared store keeps them and drops this heartbeat. */
   shutDown(): Promise<void>;
 }
 
@@ -80,15 +86,11 @@ export function createRoomRuntime(options: RoomRuntimeOptions): RoomRuntime {
     { logger, redisClients: options.redis },
   );
   const instance = heartbeat ? heartbeatInstance(heartbeat) : soloInstance(instanceId);
-  const shutDown = async () => {
-    if (!heartbeat) return destroyAllRooms(store);
-    try {
-      await releaseInstanceRooms({ store, instanceId, logger });
-    } finally {
-      await heartbeat.close();
-    }
-  };
-  return { store, closures, timers, deadlines, instance, heartbeat, shutDown };
+  const releaseUsers = async (onUsersReleased: OnUsersReleased) =>
+    heartbeat ? releaseInstanceRooms({ store, instanceId, logger, onUsersReleased }) : 0;
+  // Peers release any user still bound here once the heartbeat key is gone.
+  const shutDown = async () => (heartbeat ? heartbeat.close() : destroyAllRooms(store));
+  return { store, closures, timers, deadlines, instance, heartbeat, releaseUsers, shutDown };
 }
 
 function heartbeatInstance(heartbeat: InstanceHeartbeat): InstanceIdentity {
@@ -113,11 +115,12 @@ export interface ReleaseInstanceRoomsOptions {
   store: Pick<ManagedRoomStore, "listCodes" | "get" | "update">;
   instanceId: string;
   logger: Logger;
+  onUsersReleased: OnUsersReleased;
 }
 
 /** Marks this instance's users disconnected in every room. Returns how many were released. */
 export async function releaseInstanceRooms(options: ReleaseInstanceRoomsOptions): Promise<number> {
-  const { store, instanceId, logger } = options;
+  const { store, instanceId, logger, onUsersReleased } = options;
   const nowMs = Date.now();
   let released = 0;
   for await (const roomCode of store.listCodes()) {
@@ -127,10 +130,12 @@ export async function releaseInstanceRooms(options: ReleaseInstanceRoomsOptions)
         (user) => user.connected && user.connectedInstanceId === instanceId,
       );
       if (!holdsUser) continue;
-      const ids = await store.update(roomCode, (room) =>
+      const users = await store.update(roomCode, (room) =>
         releaseInstanceUsers(room, { instanceIds: [instanceId], nowMs }),
       );
-      released += ids?.length ?? 0;
+      if (!users || users.length === 0) continue;
+      released += users.length;
+      await onUsersReleased(roomCode, users);
     } catch (err) {
       logger.error(
         { event: "instance_room_release_failed", err, ...roomCodeLogFields(roomCode) },

@@ -95,9 +95,13 @@ describe("createRoomRuntime", () => {
   it("destroys every room on shutdown in memory mode", async () => {
     await runtime.store.create("collaboration");
     await runtime.store.create("interview");
+    const onUsersReleased = vi.fn(async () => {});
 
+    // No other instance can take a seat back, so nothing is released first.
+    expect(await runtime.releaseUsers(onUsersReleased)).toBe(0);
     await runtime.shutDown();
 
+    expect(onUsersReleased).not.toHaveBeenCalled();
     expect(await runtime.store.count()).toBe(0);
   });
 });
@@ -118,15 +122,20 @@ describe("releaseInstanceRooms", () => {
       room.bindUserInstance(room.addUser("Cam", "peer", "socket-3").id, OTHER_ID);
     });
     const update = vi.spyOn(store, "update");
+    const onUsersReleased = vi.fn(async () => {});
 
     const released = await releaseInstanceRooms({
       store,
       instanceId: INSTANCE_ID,
       logger: createCapturingLogger().logger,
+      onUsersReleased,
     });
 
     const room = await store.get(roomCode);
     expect(released).toBe(1);
+    expect(onUsersReleased).toHaveBeenCalledExactlyOnceWith(roomCode, [
+      { userId: room?.users[0]?.id, graceEndsAtMs: Date.now() + (room?.gracePeriodMs ?? 0) },
+    ]);
     expect(room?.users.map((user) => user.connected)).toEqual([false, true]);
     expect(room?.users[0]?.disconnectedAt).toBe(Date.now());
     expect((await store.get(otherCode))?.users[0]?.connected).toBe(true);

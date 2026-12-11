@@ -4,6 +4,7 @@ import { captureLogs } from "../../__tests__/helpers/roomLifecycleTestHelper.js"
 import type { InstanceIdentity, InstanceLiveness } from "../../models/connectionOwner.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
 import type { ManagedRoomStore } from "../../models/RoomStore.js";
+import type { ReleasedUser } from "../../models/roomLifecycle.js";
 import { deadInstanceRepair } from "../deadInstanceRepair.js";
 import { sweepIdleRooms } from "../idleRoomSweep.js";
 
@@ -12,6 +13,8 @@ const DEAD = "instance-dead";
 const ALIVE = "instance-alive";
 const NOW = new Date("2099-01-01T00:00:00Z");
 const IDLE_TTL_MS = 5 * 60 * 1000;
+// The default grace period of a new room.
+const GRACE_MS = 5 * 60 * 1000;
 
 function identity(liveness: Record<string, InstanceLiveness>) {
   return {
@@ -48,7 +51,7 @@ describe("dead instance repair in the sweep", () => {
   }
 
   function sweeper(instance: InstanceIdentity) {
-    const released: Array<{ roomCode: string; userIds: readonly string[] }> = [];
+    const released: Array<{ roomCode: string; users: readonly ReleasedUser[] }> = [];
     const logs = captureLogs();
     const sweep = () =>
       sweepIdleRooms({
@@ -59,7 +62,9 @@ describe("dead instance repair in the sweep", () => {
           store,
           instance,
           logger: logs.logger,
-          onUsersReleased: (roomCode, userIds) => released.push({ roomCode, userIds }),
+          onUsersReleased: async (roomCode, users) => {
+            released.push({ roomCode, users });
+          },
         }),
       });
     return { sweep, released, logs };
@@ -73,7 +78,12 @@ describe("dead instance repair in the sweep", () => {
     await sweep();
 
     const room = await store.get(roomCode);
-    expect(released).toEqual([{ roomCode, userIds: [room?.users[0]?.id] }]);
+    expect(released).toEqual([
+      {
+        roomCode,
+        users: [{ userId: room?.users[0]?.id, graceEndsAtMs: NOW.getTime() + GRACE_MS }],
+      },
+    ]);
     expect(room?.users[0]).toMatchObject({
       connected: false,
       socketId: null,
@@ -145,7 +155,7 @@ describe("dead instance repair in the sweep", () => {
         store: broken,
         instance: failing,
         logger: logs.logger,
-        onUsersReleased: () => {},
+        onUsersReleased: async () => {},
       }),
     });
 

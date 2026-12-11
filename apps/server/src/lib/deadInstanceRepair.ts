@@ -8,13 +8,14 @@ import {
 import type { Room } from "../models/Room.js";
 import type { RoomStore } from "../models/RoomStore.js";
 import { roomCodeLogFields } from "./logger.js";
+import type { OnUsersReleased } from "./releasedUsers.js";
 
 export interface DeadInstanceRepairOptions {
   store: Pick<RoomStore, "get" | "update">;
   instance: InstanceIdentity;
   logger: Logger;
-  /** Tells the room who left. Runs only after the write commits. */
-  onUsersReleased: (roomCode: string, userIds: readonly string[]) => void;
+  /** Tells the room who left and starts their grace periods. Runs only after the write commits. */
+  onUsersReleased: OnUsersReleased;
 }
 
 /** Repairs one room. Never rejects: a failure is logged and the next sweep tries again. */
@@ -74,7 +75,7 @@ async function repairRoom(options: DeadInstanceRepairOptions, run: RepairRun): P
     },
     "Released users of a dead instance",
   );
-  options.onUsersReleased(run.roomCode, released);
+  await options.onUsersReleased(run.roomCode, released);
 }
 
 async function findDeadOwners(

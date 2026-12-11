@@ -221,7 +221,9 @@ describe("releaseInstanceUsers", () => {
 
     const released = releaseInstanceUsers(room, { instanceIds: [OTHER], nowMs: 9_000 });
 
-    expect(released).toEqual([room.users[0]?.id]);
+    expect(released).toEqual([
+      { userId: room.users[0]?.id, graceEndsAtMs: 9_000 + room.gracePeriodMs },
+    ]);
     expect(room.users[0]).toMatchObject({
       connected: false,
       socketId: null,

@@ -18,6 +18,7 @@ import {
   type RedisClients,
   redisErrorLogFields,
 } from "./lib/redis/clients.js";
+import { announceReleasedUsers } from "./lib/releasedUsers.js";
 import { createReliabilityStore } from "./lib/reliabilityStore.js";
 import { createRoomBus } from "./lib/roomBus.js";
 import { createRoomRuntime } from "./lib/roomRuntime.js";
@@ -276,6 +277,11 @@ shutdownState = createGracefulShutdown({
     disposeProcessGauges();
     destroyAllAgents();
     rooms.timers.clearAll();
+  },
+  releaseUsers: async () => {
+    await rooms.releaseUsers(
+      announceReleasedUsers({ getIo: () => resources?.io, deadlines: rooms.deadlines, logger }),
+    );
   },
   stopDeadlines: () => deadlineScheduler.stop(),
   closeReliabilityStore: () => reliabilityStore.close(),

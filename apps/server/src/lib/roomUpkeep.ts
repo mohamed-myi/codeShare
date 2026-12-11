@@ -1,16 +1,16 @@
-import { SocketEvents } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server } from "socket.io";
 import type { Config } from "../config.js";
 import { deadInstanceRepair } from "./deadInstanceRepair.js";
 import { startIdleRoomSweep } from "./idleRoomSweep.js";
+import { announceReleasedUsers } from "./releasedUsers.js";
 import type { RoomRuntime } from "./roomRuntime.js";
 import { startRoomTouch } from "./roomTouch.js";
 
 const TOUCH_INTERVAL_MS = 60_000;
 
 export interface RoomUpkeepOptions {
-  rooms: Pick<RoomRuntime, "store" | "closures" | "instance" | "heartbeat">;
+  rooms: Pick<RoomRuntime, "store" | "closures" | "instance" | "heartbeat" | "deadlines">;
   config: Pick<Config, "ROOM_IDLE_TTL_MS" | "ROOM_SWEEP_INTERVAL_MS">;
   logger: Logger;
   /** Undefined until the server listens. */
@@ -34,7 +34,11 @@ export function startRoomUpkeep(options: RoomUpkeepOptions): () => void {
           store: rooms.store,
           instance: rooms.instance,
           logger,
-          onUsersReleased: (roomCode, userIds) => emitUsersLeft(options.getIo(), roomCode, userIds),
+          onUsersReleased: announceReleasedUsers({
+            getIo: options.getIo,
+            deadlines: rooms.deadlines,
+            logger,
+          }),
         })
       : undefined,
   });
@@ -49,10 +53,4 @@ export function startRoomUpkeep(options: RoomUpkeepOptions): () => void {
     stopSweep();
     stopTouch();
   };
-}
-
-function emitUsersLeft(io: Server | undefined, roomCode: string, userIds: readonly string[]): void {
-  for (const userId of userIds) {
-    io?.to(roomCode).emit(SocketEvents.USER_LEFT, { userId });
-  }
 }

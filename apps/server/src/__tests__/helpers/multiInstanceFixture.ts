@@ -4,10 +4,13 @@ import { SocketEvents } from "@codeshare/shared";
 import type { Server } from "socket.io";
 import type { Socket as ClientSocket } from "socket.io-client";
 import type { Config } from "../../config.js";
+import { deadInstanceRepair } from "../../lib/deadInstanceRepair.js";
+import { sweepIdleRooms } from "../../lib/idleRoomSweep.js";
 import { LocalRooms } from "../../lib/localRooms.js";
 import { createLogger } from "../../lib/logger.js";
 import type { RedisClients } from "../../lib/redis/clients.js";
 import { attachRedisAdapter } from "../../lib/redis/socketIoAdapter.js";
+import { announceReleasedUsers, type OnUsersReleased } from "../../lib/releasedUsers.js";
 import { createRoomBus, type RoomBus } from "../../lib/roomBus.js";
 import { createRoomRuntime, type RoomRuntime } from "../../lib/roomRuntime.js";
 import { closeRoomSockets } from "../../ws/roomClosedSockets.js";
@@ -27,7 +30,10 @@ export interface InstanceOptions {
   heartbeatTtlMs: number;
   commandTimeoutMs?: number;
   config?: Partial<Config>;
-  deps?: Omit<SocketIODeps, "roomStore" | "roomTimers" | "instance" | "roomDocs">;
+  deps?: Omit<
+    SocketIODeps,
+    "roomStore" | "roomTimers" | "instance" | "roomDocs" | "deadlines" | "onRoomDestroy"
+  >;
 }
 
 /** One server process in a test: its own Redis clients, runtime, bus, Socket.io and Yjs servers. */
@@ -40,6 +46,10 @@ export interface TestInstance {
   yjsUrl: string;
   /** Rooms this instance holds sockets or editor connections for. */
   localRooms: LocalRooms;
+  /** What production runs after a release: USER_LEFT plus a grace deadline per user. */
+  announce: OnUsersReleased;
+  /** One idle sweep with dead-instance repair, as the upkeep timer runs it. */
+  sweep(): Promise<number>;
   /** Connects a client to this instance and sends a join. */
   join(roomCode: string, displayName: string, reconnectToken?: string): Promise<JoinedClient>;
   /** Stops without any clean step, like a killed process: no writes, no heartbeat delete. */
@@ -100,6 +110,8 @@ export async function startInstance(options: InstanceOptions): Promise<TestInsta
     ...options.deps,
     roomStore: runtime.store,
     roomTimers: runtime.timers,
+    deadlines: runtime.deadlines,
+    onRoomDestroy: runtime.closures.onRoomDestroy,
     instance: runtime.instance,
     roomDocs: yjs.docs,
   });
@@ -108,6 +120,11 @@ export async function startInstance(options: InstanceOptions): Promise<TestInsta
     editorRooms: () => yjs.registry.roomsWithConnections(),
   });
   const parts: InstanceParts = { runtime, redis, bus, clients: [], server, yjs, yjsHttp };
+  const announce = announceReleasedUsers({
+    getIo: () => server.io,
+    deadlines: runtime.deadlines,
+    logger,
+  });
   return {
     runtime,
     io: server.io,
@@ -115,10 +132,26 @@ export async function startInstance(options: InstanceOptions): Promise<TestInsta
     yjs,
     yjsUrl,
     localRooms,
+    announce,
+    sweep: () => sweepOnce(runtime, announce),
     join: (roomCode, displayName, token) => joinOn(parts, { roomCode, displayName, token }),
     crash: () => crash(parts),
     close: () => close(parts),
   };
+}
+
+function sweepOnce(runtime: RoomRuntime, onUsersReleased: OnUsersReleased): Promise<number> {
+  return sweepIdleRooms({
+    store: runtime.store,
+    idleRoomTtlMs: 60_000,
+    logger,
+    startRepair: deadInstanceRepair({
+      store: runtime.store,
+      instance: runtime.instance,
+      logger,
+      onUsersReleased,
+    }),
+  });
 }
 
 async function listenForEditors(yjs: ReturnType<typeof setupYjsServer>) {
@@ -155,6 +188,7 @@ async function crash(parts: InstanceParts): Promise<void> {
   await closeEditors(parts);
   await parts.server.cleanup();
   parts.runtime.timers.clearAll();
+  await parts.runtime.deadlines.stop();
 }
 
 async function close(parts: InstanceParts): Promise<void> {
@@ -162,6 +196,7 @@ async function close(parts: InstanceParts): Promise<void> {
   await closeEditors(parts);
   await parts.server.cleanup();
   parts.runtime.timers.clearAll();
+  await parts.runtime.deadlines.stop();
   await parts.runtime.heartbeat?.close();
   await parts.runtime.closures.close();
   await parts.bus.close();

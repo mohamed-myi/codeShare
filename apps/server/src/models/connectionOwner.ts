@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ReleasedUser } from "./roomLifecycle.js";
 
 /** Id of one server process. Also part of a Redis key, so no glob or separator characters. */
 export const instanceIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
@@ -52,17 +53,18 @@ interface InstanceHeldRoom {
     ConnectionOwner & { id: string; socketId: string | null; disconnectedAt: number | null }
   >;
   lastActivityAt: Date;
+  gracePeriodMs: number;
 }
 
 /**
- * Marks every connected user held by these instances disconnected. Returns their ids.
+ * Marks every connected user held by these instances disconnected. Returns them with their grace ends.
  * Pure and safe to rerun: a released user is no longer held by any instance.
  */
 export function releaseInstanceUsers(
   room: InstanceHeldRoom,
   request: { instanceIds: readonly string[]; nowMs: number },
-): string[] {
-  const released: string[] = [];
+): ReleasedUser[] {
+  const released: ReleasedUser[] = [];
   for (const user of room.users) {
     const owner = user.connectedInstanceId;
     if (!user.connected || owner === null || !request.instanceIds.includes(owner)) continue;
@@ -70,7 +72,7 @@ export function releaseInstanceUsers(
     user.socketId = null;
     user.connectedInstanceId = null;
     user.disconnectedAt = request.nowMs;
-    released.push(user.id);
+    released.push({ userId: user.id, graceEndsAtMs: request.nowMs + room.gracePeriodMs });
   }
   // Gives the released users the idle time to come back before the room can go.
   if (released.length > 0) room.lastActivityAt = new Date(request.nowMs);

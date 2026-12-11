@@ -1,8 +1,7 @@
 import type { UserJoinedPayload } from "@codeshare/shared";
 import { SocketEvents } from "@codeshare/shared";
+import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { deadInstanceRepair } from "../../lib/deadInstanceRepair.js";
-import { sweepIdleRooms } from "../../lib/idleRoomSweep.js";
 import { createLogger } from "../../lib/logger.js";
 import { startRoomTouch } from "../../lib/roomTouch.js";
 import { instanceKey } from "../../models/redisRoomStore/instanceHeartbeat.js";
@@ -23,6 +22,8 @@ import {
 import { connectYjsClient } from "../helpers/yjsInstanceHelper.js";
 
 const HEARTBEAT_TTL_MS = 900;
+// Sent after the events under test; Redis keeps each publisher's order, so it arrives last.
+const BARRIER = "test:barrier";
 const SESSION_ACTIVE = "This session is already open in another tab.";
 const silent = createLogger("silent");
 
@@ -157,6 +158,7 @@ describeWithRedis("rooms shared by 2 instances", (redis) => {
     await a.join(roomCode, "Alice");
     await b.join(roomCode, "Bob");
 
+    expect(await a.runtime.releaseUsers(a.announce)).toBe(1);
     await a.runtime.shutDown();
 
     const room = await b.runtime.store.get(roomCode);
@@ -165,23 +167,24 @@ describeWithRedis("rooms shared by 2 instances", (redis) => {
     expect(await b.redis.command.exists(instanceKey(keyPrefix, a.runtime.instance.id))).toBe(0);
   });
 
-  it("keeps the room when its sockets close before the instance shuts down", async () => {
+  it("keeps the room and tells the other user once when the instance shuts down", async () => {
     const [a, b] = await instances(2);
     const { roomCode } = await a.runtime.store.create("collaboration");
     await a.join(roomCode, "Alice");
     const bob = await b.join(roomCode, "Bob");
     const rejected = collectEvents(bob.client, SocketEvents.EVENT_REJECTED);
+    const left = collectEvents(bob.client, SocketEvents.USER_LEFT);
 
-    // The graceful shutdown closes Socket.io before it releases rooms.
+    // The graceful shutdown releases users, then closes Socket.io, then drops the heartbeat.
+    await a.runtime.releaseUsers(a.announce);
     a.io.local.disconnectSockets(true);
-    await vi.waitFor(async () =>
-      expect((await b.runtime.store.get(roomCode))?.users[0]?.connected).toBe(false),
-    );
     await a.runtime.shutDown();
+    await barrier(bob.client, roomCode, [a, b]);
 
     const room = await b.runtime.store.get(roomCode);
     expect(room?.users.map((user) => user.connected)).toEqual([false, true]);
     expect(await b.redis.command.exists(instanceKey(keyPrefix, a.runtime.instance.id))).toBe(0);
+    expect(left).toEqual([{ userId: room?.users[0]?.id }]);
     expect(rejected).toEqual([]);
     expect(bob.client.connected).toBe(true);
   });
@@ -192,8 +195,12 @@ describeWithRedis("rooms shared by 2 instances", (redis) => {
     const token = joinedToken(await a.join(roomCode, "Alice"));
 
     await a.crash();
+    // Holds the key past any slow step, so "alive" doesn't race the TTL.
+    const aKey = instanceKey(keyPrefix, a.runtime.instance.id);
+    await b.redis.command.set(aKey, "1", { PX: 60_000 });
     const early = await b.join(roomCode, "Alice", token);
     expect(early.result).toEqual({ kind: "rejected", reason: SESSION_ACTIVE });
+    await b.redis.command.del(aKey);
 
     await vi.waitFor(
       async () => expect(await b.runtime.instance.liveness(a.runtime.instance.id)).toBe("dead"),
@@ -223,10 +230,12 @@ describeWithRedis("rooms shared by 2 instances", (redis) => {
       { timeout: 5_000, interval: 100 },
     );
 
-    await Promise.all([sweepOn(b), sweepOn(c)]);
-    await Promise.all([sweepOn(b), sweepOn(c)]);
+    await Promise.all([b.sweep(), c.sweep()]);
+    await Promise.all([b.sweep(), c.sweep()]);
 
     await vi.waitFor(() => expect(left).toHaveLength(1));
+    await barrier(bob.client, roomCode, [b, c]);
+    expect(left).toHaveLength(1);
     const room = await b.runtime.store.get(roomCode);
     expect(room?.users.map((user) => user.connected)).toEqual([false, true]);
     expect(left[0]).toEqual({ userId: room?.users[0]?.id });
@@ -264,22 +273,20 @@ describeWithRedis("rooms shared by 2 instances", (redis) => {
     }
   });
 
-  function sweepOn(instance: TestInstance) {
-    const { store } = instance.runtime;
-    return sweepIdleRooms({
-      store,
-      idleRoomTtlMs: 60_000,
-      logger: silent,
-      startRepair: deadInstanceRepair({
-        store,
-        instance: instance.runtime.instance,
-        logger: silent,
-        onUsersReleased: (roomCode, userIds) => {
-          for (const userId of userIds)
-            instance.io.to(roomCode).emit(SocketEvents.USER_LEFT, { userId });
-        },
-      }),
+  /** Resolves once a marker from each instance reaches the client, after their earlier events. */
+  async function barrier(client: ClientSocket, roomCode: string, from: readonly TestInstance[]) {
+    let seen = 0;
+    const done = new Promise<void>((resolve) => {
+      const onMarker = () => {
+        seen += 1;
+        if (seen < from.length) return;
+        client.off(BARRIER, onMarker);
+        resolve();
+      };
+      client.on(BARRIER, onMarker);
     });
+    for (const instance of from) instance.io.to(roomCode).emit(BARRIER);
+    await done;
   }
 });
 
