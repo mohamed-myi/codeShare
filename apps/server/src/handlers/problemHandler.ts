@@ -11,7 +11,7 @@ import type * as Y from "yjs";
 import { dependencyErrorLogFields } from "../lib/dependencyError.js";
 import { emitMessageEvent } from "../lib/errorEmitter.js";
 import { handlerLogContext } from "../lib/handlerContext.js";
-import type { RateLimitConsumer } from "../lib/ipRateLimiter.js";
+import { checkRateLimit, type RateLimitConsumer } from "../lib/ipRateLimiter.js";
 import { getClientIp } from "../lib/ipUtils.js";
 import { isOperationLimitExceededError, type OperationLimiter } from "../lib/operationLimiter.js";
 import { globalCounters } from "../lib/rateLimitCounters.js";
@@ -218,12 +218,22 @@ async function validateProblemImport(
   }
 
   const clientIp = getClientIp(session.socket);
-  const importCheck = await session.deps.ipRateLimiter.consume(
-    "problem-import",
-    clientIp,
-    session.deps.importsPerHour,
-    60 * 60 * 1000,
-  );
+  const importCheck = await checkRateLimit({
+    limiter: session.deps.ipRateLimiter,
+    bucket: "problem-import",
+    key: clientIp,
+    limit: session.deps.importsPerHour,
+    windowMs: 60 * 60 * 1000,
+    logger: session.logger,
+    logContext: handlerLogContext(session.roomCode, session.socket),
+  });
+  if (!importCheck) {
+    emitImportStatusToSender(session.socket, {
+      status: "failed",
+      message: "Problem import is unavailable right now. Try again shortly.",
+    });
+    return null;
+  }
   if (!importCheck.allowed) {
     logProblemImportRejection(session, {
       reason: "rate_limited",

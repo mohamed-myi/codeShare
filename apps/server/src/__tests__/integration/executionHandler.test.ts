@@ -885,7 +885,9 @@ describe("Execution handler", () => {
       const errPayload = await error;
 
       expect(errPayload.errorType).toBe(ExecutionErrorType.IP_LIMIT);
-      expect(errPayload.message).toBe("Code execution is unavailable right now. Try again shortly.");
+      expect(errPayload.message).toBe(
+        "Code execution is unavailable right now. Try again shortly.",
+      );
       expect(room.executionInProgress).toBe(false);
       expect(mockSubmit).not.toHaveBeenCalled();
     });
