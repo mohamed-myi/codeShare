@@ -18,17 +18,16 @@ export interface Emitted {
   payload: unknown;
 }
 
-/** Socket.io stand-in that records every room emit of one instance. */
-export function recordingIo(): { io: Pick<Server, "to">; emitted: Emitted[] } {
+/** Socket.io stand-in that records every room emit of one instance, local or not. */
+export function recordingIo(): { io: Pick<Server, "to" | "local">; emitted: Emitted[] } {
   const emitted: Emitted[] = [];
-  const io = {
-    to: (room: string) => ({
-      emit: (event: string, payload: unknown) => {
-        emitted.push({ room, event, payload });
-        return true;
-      },
-    }),
-  } as unknown as Pick<Server, "to">;
+  const to = (room: string) => ({
+    emit: (event: string, payload: unknown) => {
+      emitted.push({ room, event, payload });
+      return true;
+    },
+  });
+  const io = { to, local: { to } } as unknown as Pick<Server, "to" | "local">;
   return { io, emitted };
 }
 

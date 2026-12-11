@@ -19,7 +19,7 @@ import { type Emitted, startInstance, type TestInstance } from "./supervisorHarn
 export const LEASE_TTL_MS = 400;
 export const RENEW_INTERVAL_MS = 100;
 export const SWEEP_INTERVAL_MS = 50;
-export const COMMAND_TIMEOUT_MS = 200;
+export const COMMAND_TIMEOUT_MS = 1_000;
 
 export interface RedisInstance extends TestInstance {
   clients: RedisClients;

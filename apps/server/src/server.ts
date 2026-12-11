@@ -20,6 +20,7 @@ import type { RoomBus } from "./lib/roomBus.js";
 import type { RoomDestroySource } from "./lib/roomClosures.js";
 import type { RoomTimers } from "./lib/roomTimers.js";
 import type { InstanceIdentity } from "./models/connectionOwner.js";
+import { roomKeyTtlMs } from "./models/createRoomStore.js";
 import type { RoomStore } from "./models/RoomStore.js";
 import type { LapseListener } from "./models/redisRoomStore/instanceHeartbeat.js";
 import type { AccessService } from "./services/AccessService.js";
@@ -248,6 +249,6 @@ function createInterviewerStore(
     keyPrefix: redis.keyPrefix,
     leaseTtlMs: INTERVIEWER_LEASE_TTL_MS,
     // Same backstop as a room's key; the runner refreshes it while it runs.
-    stateTtlMs: 2 * config.ROOM_IDLE_TTL_MS + config.ROOM_SWEEP_INTERVAL_MS,
+    stateTtlMs: roomKeyTtlMs(config),
   });
 }

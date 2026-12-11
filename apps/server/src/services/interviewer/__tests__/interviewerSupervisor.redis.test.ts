@@ -78,6 +78,10 @@ describeWithRedis("interviewer runner across 2 instances", (redis) => {
     return { a, b, roomCode };
   }
 
+  function errorsOn(instance: RedisInstance): number {
+    return payloadsOf(instance.emitted, SocketEvents.INTERVIEWER_ERROR).length;
+  }
+
   function messageIdsOf(instance: RedisInstance): string[] {
     return payloadsOf<InterviewerMessage>(instance.emitted, SocketEvents.INTERVIEWER_MESSAGE).map(
       (message) => message.id,
@@ -240,7 +244,7 @@ describeWithRedis("interviewer runner across 2 instances", (redis) => {
     expect(a.supervisor.isRunning(roomCode)).toBe(false);
   });
 
-  it("pauses during a Redis outage with 1 error and resumes after it", async () => {
+  it("pauses during a Redis outage, tells each instance's sockets once and resumes", async () => {
     const shared = await proxy();
     const { a, b, roomCode } = await startOnA({ url: shared.url }, { url: shared.url });
     await a.supervisor.send(roomCode, { type: "interviewer_user_message", text: "Hash map." });
@@ -250,7 +254,7 @@ describeWithRedis("interviewer runner across 2 instances", (redis) => {
     await shared.stop();
     await vi.waitFor(() => expect(a.supervisor.isRunning(roomCode)).toBe(false));
     await sleep(LEASE_TTL_MS * 2);
-    expect(payloadsOf(allEmitted(a, b), SocketEvents.INTERVIEWER_ERROR)).toHaveLength(1);
+    expect([errorsOn(a), errorsOn(b)]).toEqual([1, 1]);
     await shared.restore();
 
     await vi.waitFor(() => expect(() => holderOf(roomCode, a, b)).not.toThrow(), {
@@ -258,7 +262,7 @@ describeWithRedis("interviewer runner across 2 instances", (redis) => {
     });
     const holder = holderOf(roomCode, a, b);
     await vi.waitFor(() => expect(transcriptOf(holder)).toEqual(transcript));
-    expect(payloadsOf(allEmitted(a, b), SocketEvents.INTERVIEWER_ERROR)).toHaveLength(1);
+    expect([errorsOn(a), errorsOn(b)]).toEqual([1, 1]);
     expect(greetingsIn(allEmitted(a, b))).toHaveLength(1);
     expect(agent.complete).toHaveBeenCalledTimes(1);
     expect((await holder.roomStore.get(roomCode))?.interviewerInterventionsUsed).toBe(1);

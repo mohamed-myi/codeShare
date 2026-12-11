@@ -17,10 +17,9 @@ import {
 } from "./interviewerRoom.js";
 import { InterviewerStateInvalidError } from "./interviewerState.js";
 import type { InterviewerStore } from "./interviewerStore.js";
+import { OutageNotices } from "./outageNotices.js";
 import { RoomWatches } from "./roomWatches.js";
 
-export const INTERVIEWER_UNAVAILABLE =
-  "The AI interviewer is unavailable right now. Try again shortly.";
 const INTERVIEWER_RESET = "The AI interviewer stopped after an error. Turn it on again to restart.";
 
 const DEFAULT_RENEW_INTERVAL_MS = 5_000;
@@ -30,7 +29,7 @@ export interface InterviewerSupervisorOptions {
   bus: Pick<RoomBus, "publish" | "subscribe">;
   roomStore: Pick<RoomStore, "get" | "update">;
   store: InterviewerStore;
-  io: Pick<Server, "to">;
+  io: Pick<Server, "to" | "local">;
   logger: Logger;
   agent: AgentConfig;
   /** Rooms with sockets on this instance; other entries are ignored. */
@@ -55,15 +54,14 @@ export class InterviewerSupervisor {
   private readonly runners = new Map<string, InterviewerRunner>();
   private readonly watches: RoomWatches;
   private readonly locks = new Map<string, Promise<unknown>>();
-  // Rooms already told about an outage, and rooms whose takeover failure was logged.
-  private readonly toldUnavailable = new Set<string>();
-  private readonly failing = new Set<string>();
+  private readonly notices: OutageNotices;
   private sweepTimer: NodeJS.Timeout | null = null;
   private isSweeping = false;
   private isClosed = false;
 
   constructor(options: InterviewerSupervisorOptions) {
     this.options = options;
+    this.notices = new OutageNotices({ io: options.io, logger: options.logger });
     this.watches = new RoomWatches(options.bus, (roomCode, event) =>
       this.onBusEvent(roomCode, event),
     );
@@ -97,8 +95,7 @@ export class InterviewerSupervisor {
     });
     await this.options.bus.publish(roomCode, { type: "interviewer_stop" });
     await this.watches.unwatch(roomCode);
-    this.toldUnavailable.delete(roomCode);
-    this.failing.delete(roomCode);
+    this.notices.forget(roomCode);
   }
 
   /** Saves every runner's state and frees its lease, so other instances take over at once. */
@@ -130,6 +127,7 @@ export class InterviewerSupervisor {
         .roomCodes()
         .filter((code) => !local.has(code) && !this.runners.has(code));
       await Promise.all(gone.map((code) => this.watches.unwatch(code)));
+      this.notices.forgetExcept(new Set([...local, ...this.runners.keys()]));
     } finally {
       this.isSweeping = false;
     }
@@ -160,22 +158,18 @@ export class InterviewerSupervisor {
     let mayHoldLease = false;
     try {
       const sessionId = await this.activeSession(roomCode);
+      this.notices.recovered(roomCode, sessionId !== null);
       if (!sessionId) return null;
       await this.watches.watch(roomCode);
       mayHoldLease = true;
       if (!(await this.options.store.acquireLease(roomCode, token))) return null;
-      const runner = await this.launch(roomCode, sessionId, token);
-      this.toldUnavailable.delete(roomCode);
-      this.failing.delete(roomCode);
-      return runner;
+      return await this.launch(roomCode, sessionId, token);
     } catch (error) {
       // A late acquire may still land; the release by token frees it once Redis answers.
-      if (mayHoldLease)
+      if (mayHoldLease) {
         void this.options.store.releaseLease(roomCode, token).catch(() => undefined);
-      if (!this.failing.has(roomCode)) {
-        this.failing.add(roomCode);
-        this.warn("interviewer_takeover_failed", roomCode, error);
       }
+      this.notices.failed(roomCode, error);
       return null;
     }
   }
@@ -243,7 +237,7 @@ export class InterviewerSupervisor {
     if (this.runners.get(roomCode) === runner) this.runners.delete(roomCode);
     if (this.isClosed) return;
     if (reason === "unavailable") {
-      this.tellUnavailable(roomCode);
+      this.notices.runnerUnavailable(roomCode);
     } else if (reason === "invalid_state") {
       void this.exclusive(roomCode, () => this.reset(roomCode, runner.token, "too_large"));
     } else if (reason === "stopped" || reason === "session_ended") {
@@ -273,14 +267,6 @@ export class InterviewerSupervisor {
     } catch (error) {
       this.warn("interviewer_reset_failed", roomCode, error);
     }
-  }
-
-  private tellUnavailable(roomCode: string): void {
-    if (this.toldUnavailable.has(roomCode)) return;
-    this.toldUnavailable.add(roomCode);
-    this.options.io
-      .to(roomCode)
-      .emit(SocketEvents.INTERVIEWER_ERROR, { message: INTERVIEWER_UNAVAILABLE });
   }
 
   /** Runs tasks for 1 room one at a time, so 1 instance starts at most 1 runner per room. */

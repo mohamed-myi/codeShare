@@ -14,12 +14,12 @@ import type { RateLimitCheckResult } from "../lib/reliabilityStore.js";
 import type { RoomEvent } from "../lib/roomBus.js";
 import { createStoreHandlerSession, type StoreHandlerSession } from "../lib/sessionFactory.js";
 import type { RoomStore } from "../models/RoomStore.js";
-import { INTERVIEWER_UNAVAILABLE } from "../services/interviewer/InterviewerSupervisor.js";
 import {
   disabledStatePayload,
   disableInterviewerOn,
   enableInterviewerOn,
 } from "../services/interviewer/interviewerRoom.js";
+import { INTERVIEWER_UNAVAILABLE } from "../services/interviewer/outageNotices.js";
 
 /** Sends interviewer events to whichever instance runs the room's interviewer. */
 export interface InterviewerEvents {
