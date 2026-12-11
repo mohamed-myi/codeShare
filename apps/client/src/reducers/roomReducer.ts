@@ -124,6 +124,12 @@ export const initialRoomState: ClientRoomState = {
   solution: null,
 };
 
+const INTERVIEWER_REQUESTS = new Set<string>([
+  SocketEvents.INTERVIEWER_TOGGLE,
+  SocketEvents.INTERVIEWER_USER_MESSAGE,
+  SocketEvents.INTERVIEWER_END,
+]);
+
 /** A client that joins after End gets no interviewer state, only the room sync. */
 function interviewerFromSync(
   isSessionEnded: boolean,
@@ -298,11 +304,17 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
     }
 
     case "EVENT_REJECTED": {
-      const isJoin = action.payload.event === SocketEvents.USER_JOIN;
+      const { event, reason } = action.payload;
+      const isJoin = event === SocketEvents.USER_JOIN;
+      // Like an interviewer error: the panel shows it, and End works again.
+      const interviewer = INTERVIEWER_REQUESTS.has(event)
+        ? { interviewerError: reason, scorecardPending: false }
+        : {};
       return {
         ...state,
-        lastError: action.payload.reason,
+        lastError: reason,
         isRejoining: isJoin ? false : state.isRejoining,
+        ...interviewer,
       };
     }
 
