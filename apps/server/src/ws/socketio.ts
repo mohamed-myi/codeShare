@@ -177,7 +177,15 @@ function createHandshakeMiddleware(logger: Logger, config: SocketIOConfig) {
     }
 
     const origin = socket.handshake.headers.origin;
-    if (config.allowedOrigins !== undefined && !isOriginAllowed(origin, config.allowedOrigins)) {
+    if (
+      config.allowedOrigins !== undefined &&
+      !isOriginAllowed({
+        origin,
+        allowedOrigins: config.allowedOrigins,
+        host: socket.handshake.headers.host,
+        forwardedProto: socket.handshake.headers["x-forwarded-proto"],
+      })
+    ) {
       logger.warn(
         {
           event: "socket_handshake_rejected",

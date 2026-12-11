@@ -119,17 +119,6 @@ export function loadConfig(): Config {
 
   const config = result.data;
 
-  if (config.NODE_ENV === "production" && config.ALLOWED_ORIGINS.length === 0) {
-    writeBootstrapLog({
-      level: "error",
-      event: "bootstrap_configuration_rejected",
-      environment: config.NODE_ENV,
-      invalid_fields: ["ALLOWED_ORIGINS"],
-      reason: "production_origins_empty",
-    });
-    process.exit(1);
-  }
-
   if (config.ENABLE_PRIVATE_ACCESS && !config.ACCESS_SESSION_SECRET) {
     writeBootstrapLog({
       level: "error",

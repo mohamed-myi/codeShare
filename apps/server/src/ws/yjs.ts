@@ -82,7 +82,15 @@ export function setupYjsServer(
       }
     }
 
-    if (allowedOrigins !== undefined && !isOriginAllowed(origin, allowedOrigins)) {
+    if (
+      allowedOrigins !== undefined &&
+      !isOriginAllowed({
+        origin,
+        allowedOrigins,
+        host: req.headers.host,
+        forwardedProto: req.headers["x-forwarded-proto"],
+      })
+    ) {
       logger.warn(
         {
           event: "yjs_connection_rejected",

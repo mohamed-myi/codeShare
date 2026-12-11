@@ -208,32 +208,17 @@ describe("loadConfig", () => {
     expect(config.IMPORTS_DAILY_LIMIT).toBe(8);
   });
 
-  it("emits a structured configuration rejection when production origins are empty", () => {
+  it("allows production origins to be empty for same-origin Cloud Run deployments", () => {
     setEnv({
       NODE_ENV: "production",
       ALLOWED_ORIGINS: " , ",
       JUDGE0_API_KEY: "super-secret-key",
     });
 
-    const stderrWrites: string[] = [];
-    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(((
-      chunk: string | Uint8Array,
-    ) => {
-      stderrWrites.push(String(chunk));
-      return true;
-    }) as typeof process.stderr.write);
-    const exitSpy = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
-      throw new Error(`process.exit:${code}`);
-    }) as never);
+    const config = loadConfig();
 
-    expect(() => loadConfig()).toThrow("process.exit:1");
-    expect(exitSpy).toHaveBeenCalledWith(1);
-
-    const logEntry = JSON.parse(stderrWrites.join("").trim()) as Record<string, unknown>;
-    expect(stderrSpy).toHaveBeenCalled();
-    expect(logEntry.event).toBe("bootstrap_configuration_rejected");
-    expect(logEntry.invalid_fields).toEqual(["ALLOWED_ORIGINS"]);
-    expect(JSON.stringify(logEntry)).not.toContain("super-secret-key");
+    expect(config.NODE_ENV).toBe("production");
+    expect(config.ALLOWED_ORIGINS).toEqual([]);
   });
 
   it("rejects private access when the session secret is missing", () => {
