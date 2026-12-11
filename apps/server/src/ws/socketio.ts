@@ -22,7 +22,9 @@ import type { OperationLimiter } from "../lib/operationLimiter.js";
 import { globalCounters } from "../lib/rateLimitCounters.js";
 import { normalizeRoomCode } from "../lib/roomCode.js";
 import { createAuthMiddleware } from "../middleware/authMiddleware.js";
+import { MemoryRoomStore } from "../models/MemoryRoomStore.js";
 import { roomManager } from "../models/RoomManager.js";
+import type { RoomStore } from "../models/RoomStore.js";
 import type { AccessService } from "../services/AccessService.js";
 import type { GenerationContext } from "../services/TestCaseGeneratorService.js";
 
@@ -42,6 +44,7 @@ interface Judge0Client {
 }
 
 export interface SocketIODeps {
+  roomStore?: RoomStore;
   getDoc?: (roomCode: string) => Y.Doc | undefined;
   judge0Client?: Judge0Client;
   dailyLimit?: number;
@@ -105,6 +108,8 @@ export interface SocketIODeps {
 }
 
 interface SocketIOConfig {
+  // Not read by handlers yet. They move onto it in later pull requests.
+  roomStore: RoomStore;
   ipRateLimiter: RateLimitConsumer;
   wsConnectionsPerMinute: number;
   joinAttemptsPerHour: number;
@@ -154,6 +159,7 @@ export async function resetSocketIORateLimits(): Promise<void> {
 
 function resolveSocketIOConfig(deps?: SocketIODeps): SocketIOConfig {
   return {
+    roomStore: deps?.roomStore ?? new MemoryRoomStore(),
     ipRateLimiter: deps?.ipRateLimiter ?? new IpRateLimiter(),
     wsConnectionsPerMinute: deps?.rateLimits?.wsConnectionsPerMinute ?? 20,
     joinAttemptsPerHour: deps?.rateLimits?.joinAttemptsPerHour ?? 30,

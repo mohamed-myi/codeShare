@@ -11,6 +11,7 @@ import type { CircuitState } from "./lib/circuitBreaker.js";
 import type { RateLimitConsumer } from "./lib/ipRateLimiter.js";
 import { roomCodeLogFields } from "./lib/logger.js";
 import type { OperationLimiter } from "./lib/operationLimiter.js";
+import { MemoryRoomStore } from "./models/MemoryRoomStore.js";
 import { STALE_LOCK_MARGIN_MS } from "./models/Room.js";
 import { roomManager } from "./models/RoomManager.js";
 import type { AccessService } from "./services/AccessService.js";
@@ -103,6 +104,7 @@ export function setupUpgradeRouting(
       : undefined;
 
   setupSocketIO(io, logger, {
+    roomStore: new MemoryRoomStore(),
     getDoc,
     judge0Client,
     dailyLimit: config.JUDGE0_DAILY_LIMIT,
