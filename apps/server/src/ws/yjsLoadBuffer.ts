@@ -16,7 +16,7 @@ export class LoadBuffer {
     this.limits = limits;
   }
 
-  /** Returns false, and keeps nothing more, once a limit would be passed. */
+  /** Returns false, without keeping the message, when it would pass a limit. */
   push(message: RawData): boolean {
     const bytes = toUint8Array(message);
     if (

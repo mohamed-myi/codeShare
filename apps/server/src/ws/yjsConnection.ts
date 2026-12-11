@@ -64,7 +64,7 @@ export function setupWSConnection(options: WSConnectionOptions): void {
       void handleIncomingMessage(options, doc, toUint8Array(message));
       return;
     }
-    if (buffer.push(message)) return;
+    if (conn.readyState !== conn.OPEN || buffer.push(message)) return;
     logger.warn(
       { event: "yjs_message_rejected", ...logFields, reason: "load_buffer_full" },
       "Rejected Yjs messages sent while the document was loading",
