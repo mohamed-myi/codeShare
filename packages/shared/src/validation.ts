@@ -45,6 +45,63 @@ export const hintChunkSchema = z.object({
   text: z.string(),
 });
 
+// --- Status Page Schemas ---
+
+const circuitStateSchema = z.enum(["closed", "open", "half_open"]);
+
+const statusLatencySummarySchema = z.object({
+  p50: z.number(),
+  p95: z.number(),
+  p99: z.number(),
+  count: z.number().int().min(0),
+});
+
+const statusSnapshotSchema = z.object({
+  timestamp: z.string(),
+  activeRooms: z.number().int().min(0),
+  socketConnections: z.number().int().min(0),
+  yjsConnections: z.number().int().min(0),
+  executionsToday: z.number().int().min(0),
+  executionLatency: statusLatencySummarySchema.nullable(),
+  heapUsedMB: z.number().min(0),
+  rssMB: z.number().min(0),
+  eventLoopLagMs: z.number().min(0),
+});
+
+const statusHistoryBucketSchema = z.object({
+  bucketTs: z.string(),
+  activeRooms: z.number().int().min(0),
+  socketConnections: z.number().int().min(0),
+  executionsCompleted: z.number().int().min(0),
+  executionLatencyP50: z.number().nullable(),
+  executionLatencyP95: z.number().nullable(),
+  heapUsedMB: z.number().min(0),
+  eventLoopLagMs: z.number().min(0),
+});
+
+export const statusResponseSchema = z.object({
+  status: z.enum(["ok", "degraded"]),
+  uptimeSeconds: z.number().min(0),
+  version: z.string(),
+  startedAt: z.string(),
+  current: statusSnapshotSchema,
+  dependencies: z.array(
+    z.object({
+      name: z.string(),
+      circuitState: circuitStateSchema,
+      available: z.boolean(),
+    }),
+  ),
+  counters: z.object({
+    roomsCreatedToday: z.number().int().min(0),
+    hintsDeliveredToday: z.number().int().min(0),
+    interviewerInterventionsToday: z.number().int().min(0),
+    scorecardsGeneratedToday: z.number().int().min(0),
+    rateLimitRejectionsToday: z.number().int().min(0),
+  }),
+  history: z.array(statusHistoryBucketSchema),
+});
+
 // --- Room Schemas ---
 
 export const roomCreateSchema = z.object({

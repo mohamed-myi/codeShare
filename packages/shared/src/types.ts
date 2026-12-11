@@ -187,6 +187,65 @@ export interface YjsTokenRotatedPayload {
   yjsToken: string;
 }
 
+// --- Status Page ---
+
+export type CircuitStateName = "closed" | "open" | "half_open";
+
+export interface StatusDependency {
+  name: string;
+  circuitState: CircuitStateName;
+  available: boolean;
+}
+
+export interface StatusLatencySummary {
+  p50: number;
+  p95: number;
+  p99: number;
+  count: number;
+}
+
+export interface StatusSnapshot {
+  timestamp: string;
+  activeRooms: number;
+  socketConnections: number;
+  yjsConnections: number;
+  executionsToday: number;
+  executionLatency: StatusLatencySummary | null;
+  heapUsedMB: number;
+  rssMB: number;
+  eventLoopLagMs: number;
+}
+
+export interface StatusHistoryBucket {
+  bucketTs: string;
+  activeRooms: number;
+  socketConnections: number;
+  executionsCompleted: number;
+  executionLatencyP50: number | null;
+  executionLatencyP95: number | null;
+  heapUsedMB: number;
+  eventLoopLagMs: number;
+}
+
+export interface StatusCounters {
+  roomsCreatedToday: number;
+  hintsDeliveredToday: number;
+  interviewerInterventionsToday: number;
+  scorecardsGeneratedToday: number;
+  rateLimitRejectionsToday: number;
+}
+
+export interface StatusResponse {
+  status: "ok" | "degraded";
+  uptimeSeconds: number;
+  version: string;
+  startedAt: string;
+  current: StatusSnapshot;
+  dependencies: StatusDependency[];
+  counters: StatusCounters;
+  history: StatusHistoryBucket[];
+}
+
 // --- API Response Types ---
 
 export interface ProblemListItem {
