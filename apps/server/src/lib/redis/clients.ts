@@ -1,5 +1,6 @@
 import type { Logger } from "pino";
 import { createClient } from "redis";
+import { withDeadline } from "./deadline.js";
 
 export type RedisClient = ReturnType<typeof createClient>;
 export type RedisClientRole = "command" | "subscriber";
@@ -7,7 +8,7 @@ export type RedisClientRole = "command" | "subscriber";
 export interface RedisClientOptions {
   url: string;
   connectTimeoutMs: number;
-  /** Upper bound for a command waiting to be written, and for close(). Default 1s. */
+  /** Deadline for each call: queue time, reply time (via withDeadline) and close(). Default 1s. */
   commandTimeoutMs?: number;
   logger: Logger;
 }
@@ -17,6 +18,8 @@ export interface RedisClients {
   readonly command: RedisClient;
   /** Only runs SUBSCRIBE; a subscribed connection can't run other commands. */
   readonly subscriber: RedisClient;
+  /** Deadline for every call made with these clients; pass it to withDeadline. */
+  readonly commandTimeoutMs: number;
   close(): Promise<void>;
 }
 
@@ -79,10 +82,13 @@ export async function connectRedisClients(options: RedisClientOptions): Promise<
   const command = createRedisClient("command", options);
   const subscriber = createRedisClient("subscriber", options);
   const startupTimeoutMs = options.connectTimeoutMs * STARTUP_CONNECT_ATTEMPTS;
-  const closeTimeoutMs = options.commandTimeoutMs ?? DEFAULT_COMMAND_TIMEOUT_MS;
+  const commandTimeoutMs = options.commandTimeoutMs ?? DEFAULT_COMMAND_TIMEOUT_MS;
 
   try {
-    await withDeadline(Promise.all([command.connect(), subscriber.connect()]), startupTimeoutMs);
+    await withDeadline(Promise.all([command.connect(), subscriber.connect()]), {
+      operation: "connect",
+      timeoutMs: startupTimeoutMs,
+    });
   } catch (error) {
     destroyClient(command);
     destroyClient(subscriber);
@@ -94,10 +100,11 @@ export async function connectRedisClients(options: RedisClientOptions): Promise<
   return {
     command,
     subscriber,
+    commandTimeoutMs,
     close: async () => {
       await Promise.all([
-        closeClient(command, closeTimeoutMs),
-        closeClient(subscriber, closeTimeoutMs),
+        closeClient(command, commandTimeoutMs),
+        closeClient(subscriber, commandTimeoutMs),
       ]);
     },
   };
@@ -106,7 +113,7 @@ export async function connectRedisClients(options: RedisClientOptions): Promise<
 async function closeClient(client: RedisClient, timeoutMs: number): Promise<void> {
   if (!client.isOpen) return;
   try {
-    await withDeadline(client.close(), timeoutMs);
+    await withDeadline(client.close(), { operation: "close", timeoutMs });
   } catch {
     destroyClient(client);
   }
@@ -114,16 +121,4 @@ async function closeClient(client: RedisClient, timeoutMs: number): Promise<void
 
 function destroyClient(client: RedisClient): void {
   if (client.isOpen) client.destroy();
-}
-
-async function withDeadline<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`Timed out after ${timeoutMs}ms`)), timeoutMs);
-  });
-  try {
-    return await Promise.race([promise, deadline]);
-  } finally {
-    clearTimeout(timer);
-  }
 }

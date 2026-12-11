@@ -250,7 +250,11 @@ describe("RedisReliabilityStore reply validation", () => {
   function storeReplying(reply: (command: string[]) => unknown) {
     const sendCommand = vi.fn(async (command: string[]) => reply(command));
     return {
-      store: new RedisReliabilityStore({ client: { sendCommand }, keyPrefix: "t:" }),
+      store: new RedisReliabilityStore({
+        client: { sendCommand },
+        keyPrefix: "t:",
+        commandTimeoutMs: 1_000,
+      }),
       sendCommand,
     };
   }

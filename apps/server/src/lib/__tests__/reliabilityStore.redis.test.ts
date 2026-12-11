@@ -8,6 +8,7 @@ import {
 } from "../../__tests__/helpers/redisTestHelper.js";
 import { createLogger } from "../logger.js";
 import { connectRedisClients, type RedisClients } from "../redis/clients.js";
+import { RedisDeadlineError } from "../redis/deadline.js";
 import { createReliabilityStore, type ReliabilityStore } from "../reliabilityStore.js";
 
 const logger = createLogger("silent");
@@ -25,7 +26,12 @@ describeWithRedis("RedisReliabilityStore", (redis) => {
   beforeEach(async () => {
     clients = await connect(redis.url);
     keyPrefix = redis.uniqueKeyPrefix();
-    store = createReliabilityStore({ kind: "redis", client: clients.command, keyPrefix });
+    store = createReliabilityStore({
+      kind: "redis",
+      client: clients.command,
+      keyPrefix,
+      commandTimeoutMs: clients.commandTimeoutMs,
+    });
   });
 
   afterEach(async () => {
@@ -104,6 +110,7 @@ describeWithRedis("RedisReliabilityStore during an outage", (redis) => {
       kind: "redis",
       client: clients.command,
       keyPrefix: redis.uniqueKeyPrefix(),
+      commandTimeoutMs: clients.commandTimeoutMs,
     });
     const lostConnection = new Promise<void>((resolve) => {
       clients.command.once("error", () => resolve());
@@ -135,5 +142,70 @@ describeWithRedis("RedisReliabilityStore during an outage", (redis) => {
     const health = await store.health();
 
     expect(health).toMatchObject({ available: false, kind: "redis" });
+  });
+});
+
+describeWithRedis("RedisReliabilityStore when Redis stops answering", (redis) => {
+  const DEADLINE_MS = 300;
+  let proxy: RedisProxy;
+  let clients: RedisClients;
+  let store: ReliabilityStore;
+  let unhandled: ProcessFailureTracker;
+
+  beforeEach(async () => {
+    unhandled = trackProcessFailures();
+    proxy = await startRedisProxy(redis.url);
+    clients = await connectRedisClients({
+      url: proxy.url,
+      connectTimeoutMs: 500,
+      commandTimeoutMs: DEADLINE_MS,
+      logger,
+    });
+    store = createReliabilityStore({
+      kind: "redis",
+      client: clients.command,
+      keyPrefix: redis.uniqueKeyPrefix(),
+      commandTimeoutMs: clients.commandTimeoutMs,
+    });
+    proxy.pause();
+  });
+
+  afterEach(async () => {
+    proxy.resume();
+    await store.clear();
+    await clients.close();
+    await proxy.stop();
+    unhandled.dispose();
+  });
+
+  it("frees limit and quota callers at the deadline", async () => {
+    const started = Date.now();
+
+    const results = await Promise.allSettled([
+      store.consumeFixedWindow({ bucket: "join", key: "a", limit: 5, windowMs: 60_000 }),
+      store.reserveDailyQuota({ resource: "judge0", limit: 5 }),
+      store.getUsageSnapshot(),
+    ]);
+
+    expect(Date.now() - started).toBeLessThan(DEADLINE_MS + 500);
+    for (const result of results) {
+      expect(result).toMatchObject({ status: "rejected", reason: expect.any(RedisDeadlineError) });
+    }
+    await unhandled.settle();
+    expect(unhandled.failures).toEqual([]);
+  });
+
+  it("reports itself unavailable when PING gets no reply, and recovers", async () => {
+    const started = Date.now();
+
+    await expect(store.health()).resolves.toEqual({
+      available: false,
+      kind: "redis",
+      error: `Redis PING got no reply within ${DEADLINE_MS}ms`,
+    });
+    expect(Date.now() - started).toBeLessThan(DEADLINE_MS + 500);
+
+    proxy.resume();
+    await expect(store.health()).resolves.toEqual({ available: true, kind: "redis" });
   });
 });

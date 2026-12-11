@@ -66,7 +66,12 @@ const redisClients = await connectStateStoreRedis(config, logger);
 const keyPrefix = config.REDIS_KEY_PREFIX;
 const reliabilityStore = createReliabilityStore(
   redisClients
-    ? { kind: "redis", client: redisClients.command, keyPrefix }
+    ? {
+        kind: "redis",
+        client: redisClients.command,
+        keyPrefix,
+        commandTimeoutMs: redisClients.commandTimeoutMs,
+      }
     : { kind: "memory", logger },
 );
 globalCounters.configure(reliabilityStore);

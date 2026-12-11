@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { FixedWindowTable, type FixedWindowTableOptions } from "./fixedWindowTable.js";
+import { withDeadline } from "./redis/deadline.js";
 
 export type ReliabilityStoreKind = "memory" | "redis";
 export type DailyQuotaResource = "judge0" | "imports" | "llm";
@@ -161,6 +162,8 @@ export interface RedisReliabilityStoreOptions {
   /** Owned by the caller, which connects and closes it. */
   client: RedisCommandClient;
   keyPrefix: string;
+  /** Longest wait for any reply; see withDeadline. */
+  commandTimeoutMs: number;
 }
 
 const reserveReplySchema = z.tuple([z.number().int(), z.number().int(), z.number().int()]);
@@ -184,10 +187,12 @@ export class RedisReliabilityStore implements ReliabilityStore {
 
   private readonly client: RedisCommandClient;
   private readonly prefix: string;
+  private readonly commandTimeoutMs: number;
 
   constructor(options: RedisReliabilityStoreOptions) {
     this.client = options.client;
     this.prefix = options.keyPrefix;
+    this.commandTimeoutMs = options.commandTimeoutMs;
   }
 
   async consumeFixedWindow(options: FixedWindowLimitOptions): Promise<RateLimitCheckResult> {
@@ -217,7 +222,7 @@ export class RedisReliabilityStore implements ReliabilityStore {
   async getUsageSnapshot(now = Date.now()): Promise<DailyUsageSnapshot> {
     const entries = await Promise.all(
       DAILY_RESOURCES.map(async (resource) => {
-        const reply = await this.client.sendCommand(["GET", this.dailyQuotaKey(resource, now)]);
+        const reply = await this.send(["GET", this.dailyQuotaKey(resource, now)]);
         const counter = counterReplySchema.safeParse(reply);
         return [resource, counter.success ? Number(counter.data ?? 0) : 0] as const;
       }),
@@ -231,7 +236,7 @@ export class RedisReliabilityStore implements ReliabilityStore {
 
   async health(): Promise<ReliabilityStoreHealth> {
     try {
-      await this.client.sendCommand(["PING"]);
+      await this.send(["PING"]);
       return { available: true, kind: this.kind };
     } catch (error) {
       return {
@@ -245,9 +250,9 @@ export class RedisReliabilityStore implements ReliabilityStore {
   /** Only deletes this store's counters; other state under the prefix stays. */
   async clear(): Promise<void> {
     for (const pattern of [this.redisKey("fixed", "*"), this.redisKey("daily", "*")]) {
-      const keys = keysReplySchema.safeParse(await this.client.sendCommand(["KEYS", pattern]));
+      const keys = keysReplySchema.safeParse(await this.send(["KEYS", pattern]));
       if (keys.success && keys.data.length > 0) {
-        await this.client.sendCommand(["DEL", ...keys.data]);
+        await this.send(["DEL", ...keys.data]);
       }
     }
   }
@@ -256,12 +261,20 @@ export class RedisReliabilityStore implements ReliabilityStore {
     // The client is shared, so its owner closes it.
   }
 
+  /** The only path to Redis, so every command has a deadline. */
+  private send(command: string[]): Promise<unknown> {
+    return withDeadline(this.client.sendCommand(command), {
+      operation: command[0] ?? "command",
+      timeoutMs: this.commandTimeoutMs,
+    });
+  }
+
   private async reserve(
     key: string,
     limit: number,
     ttlMs: number,
   ): Promise<{ allowed: boolean; used: number; ttlMs: number }> {
-    const raw = await this.client.sendCommand([
+    const raw = await this.send([
       "EVAL",
       RESERVE_SCRIPT,
       "1",
@@ -296,5 +309,9 @@ export function createReliabilityStore(options: CreateReliabilityStoreOptions): 
   if (options.kind === "memory") {
     return new MemoryReliabilityStore({ logger: options.logger });
   }
-  return new RedisReliabilityStore({ client: options.client, keyPrefix: options.keyPrefix });
+  return new RedisReliabilityStore({
+    client: options.client,
+    keyPrefix: options.keyPrefix,
+    commandTimeoutMs: options.commandTimeoutMs,
+  });
 }
