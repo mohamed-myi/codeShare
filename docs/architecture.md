@@ -91,7 +91,7 @@ Each room can turn on an interviewer agent (`apps/server/src/services/interviewe
 
 `apps/server/src/lib/metrics` is a small in-process registry of counters, gauges and latency histograms. Each server instance has a random id, and its sampler writes one row per minute to `metrics_snapshots` under that id. It deletes rows older than 7 days.
 
-- `GET /api/status` returns live values, the state of each outside dependency, daily counters, and 24 hours of history. The live values and counters come from the instance that answers. The history combines the rows of all instances for each minute. The `/status` page shows it.
+- `GET /api/status` returns live values, the state of each outside dependency, daily counters, and 24 hours of history. The live values and counters come from the instance that answers. The history combines the rows of all instances for each minute. Each instance caches it for one sample interval, and it serves its own in-memory history when the database read fails or takes more than 1 second. The `/status` page shows it.
 - `GET /metrics` returns the registry in Prometheus text format.
 - `GET /api/live`, `/api/ready` and `/api/health` are for probes.
 

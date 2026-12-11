@@ -21,6 +21,12 @@ const samplerBucket: StatusHistoryBucket = {
   eventLoopLagMs: 1,
 };
 
+const storedBucket: StatusHistoryBucket = {
+  ...samplerBucket,
+  activeRooms: 6,
+  socketConnections: 9,
+};
+
 describe("status routes", () => {
   let app: FastifyInstance;
   let sampler: MetricsSampler;
@@ -31,6 +37,7 @@ describe("status routes", () => {
     const deps: StatusRouteDeps = {
       sampler,
       loadHistory: async () => [],
+      historyRefreshMs: 60_000,
       version: "test-sha",
       startedAt: new Date("2026-07-17T00:00:00.000Z"),
       getDependencyStates: () => [
@@ -118,6 +125,52 @@ describe("status routes", () => {
     const res = await app.inject({ method: "GET", url: "/api/status" });
     expect(res.statusCode).toBe(200);
     expect(res.json<StatusResponse>().history).toHaveLength(1);
+  });
+
+  it("responds with sampler history when the history load never settles", async () => {
+    sampler.seedHistory([samplerBucket]);
+    await app.close();
+    app = buildApp({ loadHistory: () => new Promise(() => {}) });
+
+    const startedAt = Date.now();
+    const res = await app.inject({ method: "GET", url: "/api/status" });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json<StatusResponse>().history).toEqual([samplerBucket]);
+    expect(Date.now() - startedAt).toBeLessThan(3_000);
+  });
+
+  it("shares one history load between 10 concurrent requests", async () => {
+    const loadHistory = vi.fn(
+      () =>
+        new Promise<StatusHistoryBucket[]>((resolve) => {
+          setTimeout(() => resolve([storedBucket]), 50);
+        }),
+    );
+    sampler.seedHistory([samplerBucket]);
+    await app.close();
+    app = buildApp({ loadHistory });
+
+    const responses = await Promise.all(
+      Array.from({ length: 10 }, () => app.inject({ method: "GET", url: "/api/status" })),
+    );
+
+    expect(loadHistory).toHaveBeenCalledTimes(1);
+    for (const res of responses) {
+      expect(res.json<StatusResponse>().history).toEqual([storedBucket]);
+    }
+  });
+
+  it("does not load history again for a second request inside the interval", async () => {
+    const loadHistory = vi.fn().mockResolvedValue([storedBucket]);
+    await app.close();
+    app = buildApp({ loadHistory });
+
+    await app.inject({ method: "GET", url: "/api/status" });
+    const res = await app.inject({ method: "GET", url: "/api/status" });
+
+    expect(loadHistory).toHaveBeenCalledTimes(1);
+    expect(res.json<StatusResponse>().history).toEqual([storedBucket]);
   });
 
   it("sets a short public cache header", async () => {

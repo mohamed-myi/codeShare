@@ -161,6 +161,7 @@ await app.register(statusRoutes, {
   deps: {
     sampler: metricsSampler,
     loadHistory: (since) => metricsRepository.loadSince(since),
+    historyRefreshMs: config.METRICS_FLUSH_INTERVAL_MS,
     version: config.APP_VERSION,
     startedAt: serverStartedAt,
     getDependencyStates: collectDependencyStates,

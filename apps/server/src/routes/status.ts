@@ -4,17 +4,21 @@ import type {
   StatusResponse,
   StatusSnapshot,
 } from "@codeshare/shared";
-import type { FastifyBaseLogger, FastifyInstance } from "fastify";
+import type { FastifyInstance } from "fastify";
+import { createHistoryCache, HistoryLoadTimeoutError } from "../lib/metrics/historyCache.js";
 import { renderPrometheus } from "../lib/metrics/prometheus.js";
 import { metricsRegistry } from "../lib/metrics/registry.js";
 import type { MetricsSampler } from "../lib/metrics/sampler.js";
 
 const HISTORY_WINDOW_MS = 24 * 60 * 60 * 1000;
+const HISTORY_LOAD_TIMEOUT_MS = 1_000;
 
 export interface StatusRouteDeps {
   sampler: MetricsSampler;
   /** Stored history since a time, combined across server instances. */
   loadHistory: (since: Date) => Promise<StatusHistoryBucket[]>;
+  /** Min time between history loads; use the sampler interval. */
+  historyRefreshMs: number;
   version: string;
   startedAt: Date;
   getDependencyStates: () => StatusDependency[];
@@ -53,21 +57,6 @@ function buildCurrentSnapshot(): StatusSnapshot {
   };
 }
 
-async function loadHistoryOrFallback(
-  deps: StatusRouteDeps,
-  log: FastifyBaseLogger,
-): Promise<StatusHistoryBucket[]> {
-  try {
-    return await deps.loadHistory(new Date(Date.now() - HISTORY_WINDOW_MS));
-  } catch (error) {
-    log.warn(
-      { event: "status_history_load_failed", err: error },
-      "Serving this instance's in-memory metrics history",
-    );
-    return deps.sampler.getHistory();
-  }
-}
-
 export async function statusRoutes(
   app: FastifyInstance,
   options: { deps: StatusRouteDeps },
@@ -76,8 +65,24 @@ export async function statusRoutes(
   const routeConfig = deps.rateLimitPerMinute
     ? { config: { rateLimit: { max: deps.rateLimitPerMinute, timeWindow: "1 minute" } } }
     : {};
+  const historyCache = createHistoryCache({
+    load: () => deps.loadHistory(new Date(Date.now() - HISTORY_WINDOW_MS)),
+    fallback: () => deps.sampler.getHistory(),
+    refreshMs: deps.historyRefreshMs,
+    timeoutMs: HISTORY_LOAD_TIMEOUT_MS,
+    onLoadError: (error) => {
+      app.log.warn(
+        {
+          event: "status_history_load_failed",
+          timed_out: error instanceof HistoryLoadTimeoutError,
+          err: error,
+        },
+        "Serving this instance's in-memory metrics history",
+      );
+    },
+  });
 
-  app.get("/api/status", routeConfig, async (request, reply): Promise<StatusResponse> => {
+  app.get("/api/status", routeConfig, async (_request, reply): Promise<StatusResponse> => {
     const dependencies = deps.getDependencyStates();
     const anyUnavailable = dependencies.some((dependency) => !dependency.available);
 
@@ -98,7 +103,7 @@ export async function statusRoutes(
         scorecardsGeneratedToday: readDailyCounter("scorecards_generated_total"),
         rateLimitRejectionsToday: readDailyCounter("rate_limit_rejections_total"),
       },
-      history: await loadHistoryOrFallback(deps, request.log),
+      history: await historyCache.get(),
     };
   });
 
