@@ -103,8 +103,8 @@ export async function startInstance(options: InstanceOptions): Promise<TestInsta
     instanceId: randomUUID(),
     redis: link.redis,
     heartbeatTtlMs: options.heartbeatTtlMs,
-    // Short, so a join binds within a beat interval of the short test TTL.
-    updateBudgetMs: 100,
+    // Leaves a 400ms binding window (TTL - deadline - budget), over the 300ms beat interval.
+    updateBudgetMs: 200,
   });
   await runtime.closures.listen();
   await runtime.heartbeat?.start();
