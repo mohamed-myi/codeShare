@@ -10,6 +10,7 @@ import type {
 } from "@codeshare/shared";
 import { ROOM_LIMITS, TIMEOUTS } from "@codeshare/shared";
 import { generateReconnectToken } from "../lib/reconnectToken.js";
+import { executionStaleInField } from "./executionClaims.js";
 import {
   restoreRoomState,
   type SerializedRoom,
@@ -212,16 +213,21 @@ export class Room {
     return claim;
   }
 
-  /** Restarts the stale clock. Returns false when another run took the flag. */
+  /** True while `claim` holds the flag and hasn't gone stale. A stale claim is lost. */
+  private ownsExecution(claim: string): boolean {
+    return this.executionClaim === claim && this.isExecutionActive();
+  }
+
+  /** Restarts the stale clock. Returns false when another run took the flag or it went stale. */
   renewExecutionClaim(claim: string): boolean {
-    if (this.executionClaim !== claim) return false;
+    if (!this.ownsExecution(claim)) return false;
     this.executionStartedAt = new Date();
     return true;
   }
 
   /** Clears the flag only for its current owner. Returns false when the claim was lost. */
   finishExecution(claim: string, options: { refundSubmission?: boolean } = {}): boolean {
-    if (this.executionClaim !== claim) return false;
+    if (!this.ownsExecution(claim)) return false;
     this.executionInProgress = false;
     this.executionStartedAt = null;
     this.executionClaim = null;
@@ -302,6 +308,12 @@ export class Room {
 
   isExecutionActive(): boolean {
     return this.executionInProgress && !isStale(this.executionStartedAt, this.executionStaleMs);
+  }
+
+  /** Epoch ms when the active run's claim goes stale. Null with no active run or no start time. */
+  executionStaleAtMs(): number | null {
+    if (!this.isExecutionActive() || this.executionStartedAt === null) return null;
+    return this.executionStartedAt.getTime() + this.executionStaleMs;
   }
 
   isHintStreamActive(): boolean {
@@ -397,6 +409,7 @@ export class Room {
       submissionLimit: this.submissionLimit,
       // Stale-aware, so a flag left by a failed release doesn't lock clients.
       executionInProgress: this.isExecutionActive(),
+      ...executionStaleInField(this.executionStaleAtMs()),
       isEditorResetPending: this.isEditorResetPending,
       interviewerEnabled: this.interviewerEnabled,
       createdAt: this.createdAt.toISOString(),

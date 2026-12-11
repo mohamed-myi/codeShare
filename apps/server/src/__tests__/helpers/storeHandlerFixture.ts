@@ -149,6 +149,8 @@ export interface StoreFixture {
   /** The stored room. Read it again after each step: a cloning store replaces it on update. */
   room(): Room;
   setRoom(mutate: (room: Room) => void): Promise<void>;
+  /** A connected client that hasn't joined, so a test can listen before the join. */
+  connect(): Promise<ClientSocket>;
   join(displayName: string): Promise<ClientSocket>;
   destroyRoom(): Promise<void>;
   cleanup(): Promise<void>;
@@ -174,6 +176,13 @@ export async function createStoreFixture(options: StoreFixtureOptions): Promise<
     return stored;
   };
 
+  const connect = async (): Promise<ClientSocket> => {
+    const client = createTestClient(server.port, roomCode);
+    clients.push(client);
+    await waitForEvent(client, "connect");
+    return client;
+  };
+
   return {
     roomCode,
     doc,
@@ -181,10 +190,9 @@ export async function createStoreFixture(options: StoreFixtureOptions): Promise<
     setRoom: async (mutate) => {
       await (options.createWith ?? options.store).update(roomCode, mutate);
     },
+    connect,
     join: async (displayName) => {
-      const client = createTestClient(server.port, roomCode);
-      clients.push(client);
-      await waitForEvent(client, "connect");
+      const client = await connect();
       const joined = waitForEvent(client, SocketEvents.USER_JOINED);
       client.emit(SocketEvents.USER_JOIN, { displayName });
       await joined;

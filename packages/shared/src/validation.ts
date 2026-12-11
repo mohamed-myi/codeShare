@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { INTERVIEWER_LIMITS, ROOM_CODE } from "./constants.js";
+import { ExecutionType } from "./enums.js";
 import { normalizeLeetCodeUrl } from "./leetcodeUrl.js";
 import type { ExecutionResult } from "./types.js";
 
@@ -52,6 +53,32 @@ export const hintChunkSchema = z.object({
 export const hintResponseSchema = z.object({
   requestId: z.string().uuid(),
 });
+
+export const solutionRevealedPayloadSchema = z.object({
+  solution: z.string(),
+  // Optional, since servers released before it was added don't send it.
+  problemId: z.string().min(1).optional(),
+});
+
+export type SolutionRevealedPayload = z.infer<typeof solutionRevealedPayloadSchema>;
+
+// Milliseconds until the run's claim goes stale, measured when the server sends it.
+const executionStaleInMsSchema = z.number().nonnegative();
+
+export const executionStartedPayloadSchema = z.object({
+  executionType: z.enum([ExecutionType.RUN, ExecutionType.SUBMIT]),
+  // Optional, since servers released before it was added don't send it.
+  executionStaleInMs: executionStaleInMsSchema.optional(),
+});
+
+export type ExecutionStartedPayload = z.infer<typeof executionStartedPayloadSchema>;
+
+/** Sent to the room each time the running claim's stale clock restarts. */
+export const executionRenewedPayloadSchema = z.object({
+  executionStaleInMs: executionStaleInMsSchema,
+});
+
+export type ExecutionRenewedPayload = z.infer<typeof executionRenewedPayloadSchema>;
 
 // --- Execution Result Schemas ---
 

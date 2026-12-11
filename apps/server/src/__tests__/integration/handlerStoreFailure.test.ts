@@ -252,6 +252,60 @@ describe("handlers when the room store fails", () => {
     expect(f.room().executionClaim).not.toBeNull();
   });
 
+  describe("when a claim lost at renewal can't be finished", () => {
+    async function loseClaimAtRenewal(takeClaim: (room: Room) => void) {
+      const judge0 = createHeldJudge0();
+      const { f, client: alice } = await setup({
+        // Update 1 is Bob's join, 2 the claim, 3 the renewal and 4 the finish.
+        failures: { updateCalls: [4] },
+        deps: { judge0Client: judge0 },
+      });
+      const bob = await f.join("Bob");
+      const boilerplate = createDeferred<ReturnType<typeof makeBoilerplate>>();
+      mockFindBoilerplate.mockReturnValueOnce(boilerplate.promise);
+      const started = waitForEvent(alice, SocketEvents.EXECUTION_STARTED);
+      alice.emit(SocketEvents.CODE_RUN);
+      await started;
+      await f.setRoom(takeClaim);
+      const release = () => boilerplate.resolve(makeBoilerplate(OLD_PROBLEM_ID));
+      return { alice, bob, judge0, release };
+    }
+
+    it("sends a switch to the whole room so nobody stays locked", async () => {
+      const { alice, bob, judge0, release } = await loseClaimAtRenewal((room) =>
+        room.switchProblem(NEW_PROBLEM_ID, 1),
+      );
+      const errors = [alice, bob].map((client) =>
+        waitForEvent(client, SocketEvents.EXECUTION_ERROR),
+      );
+      release();
+
+      const problemChanged = {
+        errorType: ExecutionErrorType.API_ERROR,
+        message: "The problem changed during the run. Run it again.",
+      };
+      expect(await Promise.all(errors)).toEqual([problemChanged, problemChanged]);
+      expect(judge0.submit).not.toHaveBeenCalled();
+    });
+
+    it("sends it to the requester only while a newer run is active", async () => {
+      const { alice, bob, release } = await loseClaimAtRenewal((room) => room.startExecution());
+      const bobErrors = collect(bob, SocketEvents.EXECUTION_ERROR);
+      const error = waitForEvent(alice, SocketEvents.EXECUTION_ERROR);
+      release();
+
+      expect(await error).toEqual({
+        errorType: ExecutionErrorType.API_ERROR,
+        message: "Execution was cancelled because another run started.",
+        isRunStillActive: true,
+      });
+      const rejected = waitForEvent<{ reason: string }>(bob, SocketEvents.EVENT_REJECTED);
+      bob.emit(SocketEvents.CODE_RUN);
+      expect((await rejected).reason).toBe("Execution already in progress.");
+      expect(bobErrors).toEqual([]);
+    });
+  });
+
   it("answers a solution reveal with an error when the store read fails", async () => {
     const { client: interviewer } = await setup({ failures: { getCalls: [2] }, mode: "interview" });
 

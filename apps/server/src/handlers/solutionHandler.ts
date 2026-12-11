@@ -1,4 +1,4 @@
-import type { Problem } from "@codeshare/shared";
+import type { Problem, SolutionRevealedPayload } from "@codeshare/shared";
 import { SocketEvents } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server, Socket } from "socket.io";
@@ -108,10 +108,11 @@ export function registerSolutionHandler(
         "Solution revealed",
       );
 
-      io.to(roomCode).emit(SocketEvents.SOLUTION_REVEALED, {
+      const revealed: SolutionRevealedPayload = {
         solution: problem.solution,
         problemId: room.problemId,
-      });
+      };
+      io.to(roomCode).emit(SocketEvents.SOLUTION_REVEALED, revealed);
     } catch (err) {
       logger.error(
         {

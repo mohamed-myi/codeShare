@@ -21,6 +21,7 @@ export const SocketEvents = {
   CODE_RUN: "code:run", // C -> S
   CODE_SUBMIT: "code:submit", // C -> S
   EXECUTION_STARTED: "execution:started", // S -> A
+  EXECUTION_RENEWED: "execution:renewed", // S -> A
   EXECUTION_RESULT: "execution:result", // S -> A
   EXECUTION_ERROR: "execution:error", // S -> A
 

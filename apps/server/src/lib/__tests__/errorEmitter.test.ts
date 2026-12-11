@@ -54,11 +54,28 @@ describe("errorEmitter", () => {
   it("emits execution errors with errorType and message", () => {
     const { ctx, socketEmit } = createContext();
 
-    emitExecutionError(ctx as never, "api_error", "Failed to execute code.", "socket");
+    emitExecutionError(
+      ctx as never,
+      { errorType: "api_error", message: "Failed to execute code." },
+      "socket",
+    );
 
     expect(socketEmit).toHaveBeenCalledWith(SocketEvents.EXECUTION_ERROR, {
       errorType: "api_error",
       message: "Failed to execute code.",
     });
+  });
+
+  it("sends isRunStillActive only when it is true", () => {
+    const { ctx, socketEmit } = createContext();
+    const error = { errorType: "api_error" as const, message: "Cancelled." };
+
+    emitExecutionError(ctx as never, { ...error, isRunStillActive: false }, "socket");
+    emitExecutionError(ctx as never, { ...error, isRunStillActive: true }, "socket");
+
+    expect(socketEmit.mock.calls).toEqual([
+      [SocketEvents.EXECUTION_ERROR, error],
+      [SocketEvents.EXECUTION_ERROR, { ...error, isRunStillActive: true }],
+    ]);
   });
 });
