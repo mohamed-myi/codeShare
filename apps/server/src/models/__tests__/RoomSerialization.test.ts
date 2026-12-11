@@ -44,7 +44,11 @@ function buildBusyRoom(): Room {
   room.interviewerScorecardsUsed = 1;
   room.interviewerSessionId = "session-1";
   room.interviewerEndedProblemId = PROBLEM_ID;
-  room.interviewerPendingScorecard = { trigger: "solved", startedAt: Date.now() - 1_000 };
+  room.interviewerPendingScorecard = {
+    id: "attempt-1",
+    trigger: "solved",
+    startedAt: Date.now() - 1_000,
+  };
   room.llmCallsUsed = 6;
   room.importsUsed = 1;
   room.isEditorResetPending = true;

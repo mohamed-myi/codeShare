@@ -36,6 +36,7 @@ export interface ScorecardRequest {
   trigger: PendingScorecard["trigger"];
   // Real time, since the room sync checks it against real time.
   now: number;
+  id: string;
 }
 
 export interface ScorecardReservation {
@@ -127,20 +128,26 @@ export function reserveScorecardOn(room: Room, request: ScorecardRequest): Score
     return { reserved: false, used: room.interviewerScorecardsUsed };
   }
   room.interviewerScorecardsUsed += 1;
-  room.interviewerPendingScorecard = { trigger: request.trigger, startedAt: request.now };
+  room.interviewerPendingScorecard = {
+    id: request.id,
+    trigger: request.trigger,
+    startedAt: request.now,
+  };
   return { reserved: true, used: room.interviewerScorecardsUsed };
 }
 
-/** Gives back a scorecard slot whose attempt never reached the model. */
-export function returnScorecardOn(room: Room): number {
-  room.interviewerScorecardsUsed = Math.max(0, room.interviewerScorecardsUsed - 1);
+/** Ends a failed attempt's pending state; its slot stays spent. True when it was still pending. */
+export function finishScorecardOn(room: Room, attemptId: string): boolean {
+  if (room.interviewerPendingScorecard?.id !== attemptId) return false;
   room.interviewerPendingScorecard = null;
-  return room.interviewerScorecardsUsed;
+  return true;
 }
 
-/** Ends the pending state of a failed scorecard; its slot stays spent. */
-export function finishScorecardOn(room: Room): void {
-  room.interviewerPendingScorecard = null;
+/** Ends an attempt that never reached the model, and gives its slot back. */
+export function returnScorecardOn(room: Room, attemptId: string): boolean {
+  if (!finishScorecardOn(room, attemptId)) return false;
+  room.interviewerScorecardsUsed = Math.max(0, room.interviewerScorecardsUsed - 1);
+  return true;
 }
 
 export function disabledStatePayload(interventionsUsed: number): InterviewerStatePayload {

@@ -23,7 +23,15 @@ type Step = ScorecardStep["step"];
 /** Saves and emits in the order they happened. */
 type Entry = { save: Step } | { emit: string; payload: unknown } | { ended: string };
 
-function createHarness(options: { restored?: AgentSnapshot; savesFrom?: Step } = {}) {
+interface HarnessOptions {
+  restored?: AgentSnapshot;
+  savesFrom?: Step;
+  // The first room write lands at once; its reply waits for this.
+  holdFirstUpdate?: Promise<void>;
+  holdsLease?: () => Promise<boolean>;
+}
+
+function createHarness(options: HarnessOptions = {}) {
   const log: Entry[] = [];
   const io = {
     to: () => ({
@@ -37,12 +45,22 @@ function createHarness(options: { restored?: AgentSnapshot; savesFrom?: Step } =
   room.interviewerEnabled = true;
   room.problemId = PROBLEM_ID;
   let isSaving = true;
+  let heldUpdate = options.holdFirstUpdate;
   const complete = vi.fn().mockResolvedValue(scorecardResponse);
   const deps: AgentDeps = {
     io,
     logger: createLogger("silent"),
     room,
-    rooms: { get: async () => room, update: async (mutate) => mutate(room) },
+    rooms: {
+      get: async () => room,
+      update: async (mutate) => {
+        const result = mutate(room);
+        const held = heldUpdate;
+        heldUpdate = undefined;
+        await held;
+        return result;
+      },
+    },
     durability: {
       persist: async (snapshot) => {
         // From `savesFrom` on, saves fail, like a runner whose save missed its deadline.
@@ -50,7 +68,7 @@ function createHarness(options: { restored?: AgentSnapshot; savesFrom?: Step } =
         if (isSaving) log.push({ save: snapshot.scorecard.step });
         return isSaving;
       },
-      holdsLease: async () => true,
+      holdsLease: options.holdsLease ?? (async () => true),
       endSession: async (problemId) => {
         log.push({ ended: problemId });
       },
@@ -66,7 +84,24 @@ function createHarness(options: { restored?: AgentSnapshot; savesFrom?: Step } =
   const agent = new InterviewerAgent(deps);
   const emitted = (event: string) =>
     log.flatMap((entry) => ("emit" in entry && entry.emit === event ? [entry.payload] : []));
-  return { agent, room, log, complete, emitted };
+  return { agent, deps, room, log, complete, emitted };
+}
+
+function gate(): { opened: Promise<void>; open: () => void } {
+  let open = (): void => undefined;
+  const opened = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { opened, open };
+}
+
+/** The flag an old runner's reserve left in the room. */
+function leaveFlag(room: Room): void {
+  room.interviewerPendingScorecard = {
+    id: "old-attempt",
+    trigger: "session_end",
+    startedAt: Date.now(),
+  };
 }
 
 /** The log without emits other than the scorecard's and the error's. */
@@ -135,6 +170,7 @@ describe("scorecard delivery", () => {
 
   it("tells the room a scorecard it resumes in flight failed, and reopens the session", async () => {
     const harness = createHarness({ restored: restoredAt({ step: "pending" }) });
+    leaveFlag(harness.room);
 
     await harness.agent.start();
 
@@ -145,6 +181,16 @@ describe("scorecard delivery", () => {
     ]);
     expect(harness.agent.getStatePayload().phase).toBe("coding");
     expect(harness.complete).not.toHaveBeenCalled();
+    expect(harness.room.interviewerPendingScorecard).toBeNull();
+  });
+
+  it("reopens a resumed scorecard without a 2nd error when the old runner cleared the flag", async () => {
+    const harness = createHarness({ restored: restoredAt({ step: "pending" }) });
+
+    await harness.agent.start();
+
+    expect(harness.emitted(SocketEvents.INTERVIEWER_ERROR)).toEqual([]);
+    expect(harness.agent.getStatePayload().phase).toBe("coding");
   });
 
   it("keeps the scorecard pending in storage until the room heard it failed", async () => {
@@ -208,10 +254,30 @@ describe("problem switches during a scorecard", () => {
     expect(harness.emitted(SocketEvents.SCORECARD_READY)).toEqual([]);
     expect(harness.log.some((entry) => "ended" in entry)).toBe(false);
     expect(next.scorecard).toEqual({ step: "none" });
+    expect(harness.emitted(SocketEvents.INTERVIEWER_ERROR)).toHaveLength(1);
+    expect(harness.room.interviewerPendingScorecard).toBeNull();
+  });
+
+  it("ignores a switch that a tick reads while the scorecard is reserved", async () => {
+    const reply = gate();
+    const harness = createHarness({ holdFirstUpdate: reply.opened });
+    await harness.agent.start();
+    const ending = harness.agent.endInterview();
+    await vi.waitFor(() => expect(harness.room.pendingScorecard()).not.toBeNull());
+
+    harness.room.problemId = OTHER_PROBLEM_ID;
+    await harness.agent.tick();
+    reply.open();
+    await ending;
+
+    expect(greetingsOf(harness)).toHaveLength(1);
+    expect(harness.emitted(SocketEvents.SCORECARD_READY)).toHaveLength(1);
+    expect(harness.log.filter((entry) => "ended" in entry)).toEqual([{ ended: PROBLEM_ID }]);
   });
 
   it("reopens a resumed pending scorecard, so a switched problem still gets its greeting", async () => {
     const harness = createHarness({ restored: restoredAt({ step: "pending" }) });
+    leaveFlag(harness.room);
     harness.room.problemId = OTHER_PROBLEM_ID;
 
     await harness.agent.start();
@@ -219,5 +285,64 @@ describe("problem switches during a scorecard", () => {
     expect(harness.emitted(SocketEvents.INTERVIEWER_ERROR)).toHaveLength(1);
     expect(greetingsOf(harness)).toHaveLength(1);
     expect(harness.agent.session.armedProblemId).toBe(OTHER_PROBLEM_ID);
+  });
+});
+
+describe("a pending flag left by a reserve", () => {
+  it("clears the flag and tells the room when the pending step can't be saved", async () => {
+    const harness = createHarness({ savesFrom: "pending" });
+    await harness.agent.start();
+
+    await harness.agent.endInterview();
+
+    expect(harness.emitted(SocketEvents.INTERVIEWER_ERROR)).toHaveLength(1);
+    expect(harness.emitted(SocketEvents.SCORECARD_PENDING)).toEqual([]);
+    expect(harness.room.interviewerPendingScorecard).toBeNull();
+    expect(harness.complete).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the takeover", false],
+    ["the old runner", true],
+  ])("sends 1 error when %s clears a flag left by a stopped reserve", async (_who, isOldFirst) => {
+    const reply = gate();
+    const old = createHarness({ holdFirstUpdate: reply.opened });
+    await old.agent.start();
+    const ending = old.agent.endInterview();
+    await vi.waitFor(() => expect(old.room.pendingScorecard()).not.toBeNull());
+    old.agent.destroy();
+    const next = new InterviewerAgent({ ...old.deps, restored: old.agent.snapshot() });
+
+    if (isOldFirst) {
+      reply.open();
+      await ending;
+    }
+    await next.start();
+    reply.open();
+    await ending;
+
+    expect(old.emitted(SocketEvents.INTERVIEWER_ERROR)).toHaveLength(1);
+    expect(old.room.interviewerPendingScorecard).toBeNull();
+    expect(next.getStatePayload().phase).not.toBe("wrapped");
+    next.destroy();
+  });
+
+  it("leaves the flag to the runner that took over when a late failure finds no lease", async () => {
+    const llm = createDeferredCompletion();
+    let hasLease = true;
+    const harness = createHarness({ holdsLease: async () => hasLease });
+    harness.complete.mockImplementation(llm.complete);
+    await harness.agent.start();
+    const ending = harness.agent.endInterview();
+    await vi.waitFor(() => expect(llm.complete).toHaveBeenCalledTimes(1));
+    const newer = { id: "newer-attempt", trigger: "session_end", startedAt: Date.now() } as const;
+    harness.room.interviewerPendingScorecard = { ...newer };
+    hasLease = false;
+
+    llm.resolveAll("not a scorecard");
+    await ending;
+
+    expect(harness.room.interviewerPendingScorecard).toEqual(newer);
+    expect(harness.emitted(SocketEvents.INTERVIEWER_ERROR)).toEqual([]);
   });
 });

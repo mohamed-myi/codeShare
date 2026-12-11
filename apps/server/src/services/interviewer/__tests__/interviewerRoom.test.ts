@@ -13,6 +13,8 @@ import {
 } from "../interviewerRoom.js";
 import { OTHER_PROBLEM_ID, PROBLEM_ID } from "./interviewerFixtures.js";
 
+const ATTEMPT_ID = "attempt-1";
+
 function roomWithProblem(): Room {
   const room = new Room("abc-xyz", "collaboration");
   room.problemId = PROBLEM_ID;
@@ -126,7 +128,7 @@ describe("pending scorecards", () => {
   function reservedRoom(now = Date.now()): Room {
     const room = roomWithProblem();
     enableInterviewerOn(room, "session-1");
-    reserveScorecardOn(room, { limit: 3, trigger: "solved", now });
+    reserveScorecardOn(room, { limit: 3, trigger: "solved", now, id: ATTEMPT_ID });
     return room;
   }
 
@@ -135,14 +137,14 @@ describe("pending scorecards", () => {
     expect(room.toSyncPayload().isScorecardPending).toBe(true);
     expect(room.pendingScorecard()?.trigger).toBe("solved");
 
-    returnScorecardOn(room);
+    returnScorecardOn(room, ATTEMPT_ID);
 
     expect(room.toSyncPayload().isScorecardPending).toBe(false);
   });
 
   it("clears a pending scorecard when it fails, the session ends or the interviewer is off", () => {
     const finishes = [
-      finishScorecardOn,
+      (room: Room) => finishScorecardOn(room, ATTEMPT_ID),
       (room: Room) => endSessionOn(room, { sessionId: "session-1", problemId: PROBLEM_ID }),
       disableInterviewerOn,
     ];
@@ -158,9 +160,21 @@ describe("pending scorecards", () => {
   it("marks nothing pending when the cap rejects the scorecard", () => {
     const room = roomWithProblem();
 
-    reserveScorecardOn(room, { limit: 0, trigger: "session_end", now: Date.now() });
+    reserveScorecardOn(room, { limit: 0, trigger: "session_end", now: Date.now(), id: ATTEMPT_ID });
 
     expect(room.toSyncPayload().isScorecardPending).toBe(false);
+  });
+
+  it("leaves another attempt's pending scorecard and slot alone", () => {
+    const room = reservedRoom();
+
+    expect(finishScorecardOn(room, "older-attempt")).toBe(false);
+    expect(returnScorecardOn(room, "older-attempt")).toBe(false);
+
+    expect(room.pendingScorecard()?.id).toBe(ATTEMPT_ID);
+    expect(room.interviewerScorecardsUsed).toBe(1);
+    expect(finishScorecardOn(room, ATTEMPT_ID)).toBe(true);
+    expect(finishScorecardOn(room, ATTEMPT_ID)).toBe(false);
   });
 
   it("shows a scorecard pending past the stale limit as not pending", () => {
@@ -208,11 +222,13 @@ describe("interviewer room budgets", () => {
   it("reserves scorecards up to the limit and gives a slot back", () => {
     const room = roomWithProblem();
 
-    const options = { limit: 1, trigger: "session_end", now: Date.now() } as const;
+    const options = { limit: 1, trigger: "session_end", now: Date.now(), id: ATTEMPT_ID } as const;
 
     expect(reserveScorecardOn(room, options)).toEqual({ reserved: true, used: 1 });
     expect(reserveScorecardOn(room, options)).toEqual({ reserved: false, used: 1 });
-    expect(returnScorecardOn(room)).toBe(0);
-    expect(returnScorecardOn(room)).toBe(0);
+    expect(returnScorecardOn(room, ATTEMPT_ID)).toBe(true);
+    expect(room.interviewerScorecardsUsed).toBe(0);
+    expect(returnScorecardOn(room, ATTEMPT_ID)).toBe(false);
+    expect(room.interviewerScorecardsUsed).toBe(0);
   });
 });

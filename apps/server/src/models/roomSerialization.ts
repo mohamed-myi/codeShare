@@ -71,7 +71,11 @@ export const serializedRoomSchema = z.looseObject({
   interviewerSessionId: z.string().min(1).nullable().default(null),
   interviewerEndedProblemId: z.string().min(1).nullable().default(null),
   interviewerPendingScorecard: z
-    .object({ trigger: z.enum(["solved", "session_end"]), startedAt: countSchema })
+    .object({
+      id: z.string().min(1).max(64),
+      trigger: z.enum(["solved", "session_end"]),
+      startedAt: countSchema,
+    })
     .nullable()
     .default(null),
   llmCallsUsed: countSchema,

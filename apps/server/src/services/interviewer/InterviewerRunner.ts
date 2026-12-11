@@ -147,15 +147,25 @@ export class InterviewerRunner {
   }
 
   private durability(): AgentDurability {
-    const { store, roomCode } = this.options;
     return {
       persist: (snapshot) => this.save(snapshot),
-      holdsLease: async () => {
-        if (this.stopping) return false;
-        return store.holdsLease(roomCode, this.token).catch(() => false);
-      },
+      holdsLease: () => this.confirmLease(),
       endSession: (problemId) => this.endSession(problemId),
     };
+  }
+
+  /** False stops the runner, so work that checked the lease is left to the next runner. */
+  private async confirmLease(): Promise<boolean> {
+    if (this.stopping) return false;
+    try {
+      if (await this.options.store.holdsLease(this.roomCode, this.token)) return true;
+      this.log("warn", "interviewer_lease_lost");
+      void this.stop("lease_lost");
+    } catch (error) {
+      this.logFailure("interviewer_lease_check_failed", error);
+      void this.stop("unavailable");
+    }
+    return false;
   }
 
   private async save(snapshot: AgentSnapshot): Promise<boolean> {

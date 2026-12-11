@@ -32,6 +32,8 @@ export const SCORECARD_STALE_MS = 20_000 + STALE_LOCK_MARGIN_MS;
 
 /** A scorecard being made, from the reservation of its slot until the room hears the outcome. */
 export interface PendingScorecard {
+  // Per attempt, since a takeover keeps the session id.
+  id: string;
   trigger: "solved" | "session_end";
   startedAt: number;
 }

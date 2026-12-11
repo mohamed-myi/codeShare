@@ -90,6 +90,38 @@ describe("InterviewerSupervisor when a step fails", () => {
     );
   });
 
+  it("stops a runner whose lease check fails, so the next runner reports its scorecard", async () => {
+    const complete = vi.fn().mockRejectedValue(new Error("model down"));
+    let hasFailedCheck = false;
+    const store = overriding(cluster.store, {
+      holdsLease: async (code, token) => {
+        // The check after the model call fails once.
+        if (complete.mock.calls.length > 0 && !hasFailedCheck) {
+          hasFailedCheck = true;
+          throw MISSED;
+        }
+        return cluster.store.holdsLease(code, token);
+      },
+    });
+    const instance = cluster.launch({ agent: { complete }, store });
+    await enableInterviewer(instance, roomCode);
+    await vi.waitFor(() => expect(greetingsIn(instance.emitted)).toHaveLength(1));
+    const failures = () =>
+      payloadsOf<{ message: string }>(instance.emitted, SocketEvents.INTERVIEWER_ERROR).filter(
+        ({ message }) => message.startsWith("Scorecard generation failed"),
+      );
+
+    await instance.supervisor.send(roomCode, { type: "interviewer_end" });
+
+    await vi.waitFor(() => expect(failures()).toHaveLength(1), { timeout: 2_000 });
+    expect(hasFailedCheck).toBe(true);
+    expect(cluster.logs.byEvent("interviewer_lease_check_failed")).toHaveLength(1);
+    expect(cluster.logs.byEvent("interviewer_runner_started")).toHaveLength(2);
+    expect((await cluster.roomStore.get(roomCode))?.pendingScorecard()).toBeNull();
+    await waitForSweeps([instance]);
+    expect(failures()).toHaveLength(1);
+  });
+
   it("tells the room and logs once while only the interviewer store fails", async () => {
     let acquires = 0;
     const store = overriding(cluster.store, {

@@ -146,8 +146,8 @@ export class InterviewerAgent {
 
   /** Evaluation tick: arms new sessions, attaches the doc, checks triggers. */
   async tick(): Promise<void> {
-    // A wrapped session keeps its problem until the scorecard ends it.
-    if (this.destroyed || this.session.phase === "wrapped") {
+    // From the start of a wrap-up, the session keeps its problem until the scorecard ends it.
+    if (this.destroyed || this.scorecards.isWrapping || this.session.phase === "wrapped") {
       return;
     }
     // Kept synchronous up to the first await, so a tick claims the LLM before later events.
