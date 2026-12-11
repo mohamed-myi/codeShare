@@ -153,6 +153,22 @@ describe("Room lock flags", () => {
       expect(room.isExecutionActive()).toBe(true);
     });
 
+    it("refuses to renew a stale claim, so it stays stale", () => {
+      const claim = room.startExecution();
+      vi.advanceTimersByTime(EXECUTION_STALE_MS + 1);
+
+      expect(room.renewExecutionClaim(claim)).toBe(false);
+      expect(room.isExecutionActive()).toBe(false);
+    });
+
+    it("treats the finish of a stale claim as lost and refunds nothing", () => {
+      const claim = room.startExecution();
+      vi.advanceTimersByTime(EXECUTION_STALE_MS + 1);
+
+      expect(room.finishExecution(claim, { refundSubmission: true })).toBe(false);
+      expect(room.submissionsUsed).toBe(1);
+    });
+
     it("keeps submissions within the limit across stale takeovers", () => {
       const limited = new Room("abc-xyz", "collaboration", {
         submissionLimit: 2,

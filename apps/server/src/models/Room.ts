@@ -232,16 +232,21 @@ export class Room {
     return claim;
   }
 
-  /** Restarts the stale clock. Returns false when another run took the flag. */
+  /** True while `claim` holds the flag and hasn't gone stale. A stale claim is lost. */
+  private ownsExecution(claim: string): boolean {
+    return this.executionClaim === claim && this.isExecutionActive();
+  }
+
+  /** Restarts the stale clock. Returns false when another run took the flag or it went stale. */
   renewExecutionClaim(claim: string): boolean {
-    if (this.executionClaim !== claim) return false;
+    if (!this.ownsExecution(claim)) return false;
     this.executionStartedAt = new Date();
     return true;
   }
 
   /** Clears the flag only for its current owner. Returns false when the claim was lost. */
   finishExecution(claim: string, options: { refundSubmission?: boolean } = {}): boolean {
-    if (this.executionClaim !== claim) return false;
+    if (!this.ownsExecution(claim)) return false;
     this.executionInProgress = false;
     this.executionStartedAt = null;
     this.executionClaim = null;

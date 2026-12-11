@@ -10,6 +10,7 @@ import { ExecutionErrorType, harnessResultSchema, SocketEvents } from "@codeshar
 import type { Logger } from "pino";
 import type { Server, Socket } from "socket.io";
 import type * as Y from "yjs";
+import { claimRenewIntervalMs, startClaimRenewal } from "../lib/claimRenewal.js";
 import { dependencyErrorLogFields } from "../lib/dependencyError.js";
 import { type EmissionScope, emitExecutionError } from "../lib/errorEmitter.js";
 import { handlerLogContext } from "../lib/handlerContext.js";
@@ -89,6 +90,8 @@ interface ParsedHarnessResult {
 
 interface ExecutionProgress {
   submissionReserved: boolean;
+  // Set by the first renewal that lost the claim or failed. The run then ends with it.
+  renewalOutcome: ExecutionOutcome | null;
 }
 
 export interface ExecutionHandlerDeps {
@@ -455,8 +458,8 @@ function announceRenewal(session: ExecutionSession, staleAtMs: number | null): v
   session.io.to(session.roomCode).emit(SocketEvents.EXECUTION_RENEWED, renewed);
 }
 
-// The stale clock restarts here, so time spent queued can't expire a live claim.
-async function renewClaimAtJudge0Slot(
+/** Restarts the claim's stale clock. Returns null on success, else the outcome the run ends with. */
+async function renewExecutionClaim(
   session: ExecutionSession,
   claimed: ClaimedExecution,
 ): Promise<ExecutionOutcome | null> {
@@ -500,9 +503,10 @@ async function runAtJudge0Slot(
   resources: LoadedExecutionResources,
   progress: ExecutionProgress,
 ): Promise<ExecutionOutcome> {
-  const lost = await renewClaimAtJudge0Slot(session, claimed);
-  if (lost) {
-    return lost;
+  // Checked last before a submission is spent.
+  const ended = progress.renewalOutcome ?? (await renewExecutionClaim(session, claimed));
+  if (ended) {
+    return ended;
   }
   if (!(await reserveSubmission(session))) {
     return errorOutcome(
@@ -566,6 +570,27 @@ async function runClaimedExecution(
   } catch (err) {
     return failureOutcome(session, err);
   }
+}
+
+/** Runs the claimed execution and renews its claim on a timer until it ends. Never throws. */
+async function runWhileRenewing(
+  session: ExecutionSession,
+  claimed: ClaimedExecution,
+  progress: ExecutionProgress,
+): Promise<ExecutionOutcome> {
+  // Renews while queued too, so a long wait for a Judge0 slot can't expire a live claim.
+  const renewal = startClaimRenewal(claimRenewIntervalMs(claimed.staleWindowMs), async () => {
+    progress.renewalOutcome ??= await renewExecutionClaim(session, claimed);
+    return progress.renewalOutcome === null;
+  });
+  let outcome: ExecutionOutcome;
+  try {
+    outcome = await runClaimedExecution(session, claimed, progress);
+  } finally {
+    await renewal.stop();
+  }
+  // The run ended at the failed renewal, so its own output is dropped.
+  return progress.renewalOutcome ?? outcome;
 }
 
 /** Returns null when the room is gone or the store failed. */
@@ -636,8 +661,8 @@ async function handleExecution(session: ExecutionSession): Promise<void> {
   };
   session.io.to(session.roomCode).emit(SocketEvents.EXECUTION_STARTED, started);
 
-  const progress: ExecutionProgress = { submissionReserved: false };
-  const outcome = await runClaimedExecution(session, claimed, progress);
+  const progress: ExecutionProgress = { submissionReserved: false, renewalOutcome: null };
+  const outcome = await runWhileRenewing(session, claimed, progress);
   const finished = await releaseClaim(session, {
     claim: claimed.claim,
     problemId: claimed.problemId,

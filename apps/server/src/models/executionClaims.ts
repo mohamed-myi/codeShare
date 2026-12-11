@@ -13,6 +13,8 @@ export interface ClaimedExecution {
   customTestCases: CustomTestCase[];
   // Epoch ms when the claim goes stale. Null when it never does.
   staleAtMs: number | null;
+  // How long the claim lasts without a renewal.
+  staleWindowMs: number;
 }
 
 export type ClaimAttempt =
@@ -66,6 +68,7 @@ export function claimExecution(room: Room): ClaimAttempt {
     language: room.language,
     customTestCases: structuredClone(room.customTestCases),
     staleAtMs: room.executionStaleAtMs(),
+    staleWindowMs: room.executionStaleMs,
   };
 }
 
