@@ -19,6 +19,9 @@ describe("wrapStoreForPurity", () => {
     expect(() => snapshot.customTestCases.push({ input: {}, expectedOutput: 1 })).toThrow(
       TypeError,
     );
+    expect(() => snapshot.createdAt.setTime(0)).toThrow(TypeError);
+    expect(() => snapshot.gracePeriodTimers.delete("user")).toThrow(TypeError);
+    expect(() => snapshot.gracePeriodTimers.clear()).toThrow(TypeError);
     expect(roomManager.getRoom(roomCode)?.problemId).toBeNull();
   });
 

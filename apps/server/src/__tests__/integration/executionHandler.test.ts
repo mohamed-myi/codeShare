@@ -14,8 +14,10 @@ import * as Y from "yjs";
 import type { RateLimitConsumer } from "../../lib/ipRateLimiter.js";
 import { createLogger } from "../../lib/logger.js";
 import { globalCounters } from "../../lib/rateLimitCounters.js";
+import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
 import { roomManager } from "../../models/RoomManager.js";
 import { setupSocketIO } from "../../ws/socketio.js";
+import { wrapStoreForPurity } from "../helpers/frozenStoreHelper.js";
 import { createTestClient, createTestServer, waitForEvent } from "../helpers/socketTestHelper.js";
 
 const VALID_UUID = "00000000-0000-4000-8000-000000000001";
@@ -218,6 +220,7 @@ describe("Execution handler", () => {
 
     setupSocketIO(server.io, logger, {
       getDoc,
+      roomStore: wrapStoreForPurity(new MemoryRoomStore()),
       judge0Client: { submit: mockSubmit },
       dailyLimit: opts?.dailyLimit ?? 100,
       ipRateLimiter: opts?.ipRateLimiter,
@@ -449,6 +452,7 @@ describe("Execution handler", () => {
 
       setupSocketIO(server.io, logger, {
         getDoc,
+        roomStore: wrapStoreForPurity(new MemoryRoomStore()),
         judge0Client: { submit: mockSubmit },
         dailyLimit: 100,
         maxCodeBytes: 32,

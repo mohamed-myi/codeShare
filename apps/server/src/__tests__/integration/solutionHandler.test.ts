@@ -3,8 +3,10 @@ import { SocketEvents } from "@codeshare/shared";
 import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLogger } from "../../lib/logger.js";
+import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
 import { roomManager } from "../../models/RoomManager.js";
 import { setupSocketIO } from "../../ws/socketio.js";
+import { wrapStoreForPurity } from "../helpers/frozenStoreHelper.js";
 import { createTestClient, createTestServer, waitForEvent } from "../helpers/socketTestHelper.js";
 
 const VALID_UUID = "00000000-0000-4000-8000-000000000001";
@@ -82,7 +84,7 @@ describe("Solution handler", () => {
 
     const server = await createTestServer();
     cleanup = server.cleanup;
-    setupSocketIO(server.io, logger);
+    setupSocketIO(server.io, logger, { roomStore: wrapStoreForPurity(new MemoryRoomStore()) });
 
     // Interviewer joins first (gets role=interviewer)
     const interviewer = createTestClient(server.port, room.roomCode);
@@ -113,7 +115,7 @@ describe("Solution handler", () => {
 
     const server = await createTestServer();
     cleanup = server.cleanup;
-    setupSocketIO(server.io, logger);
+    setupSocketIO(server.io, logger, { roomStore: wrapStoreForPurity(new MemoryRoomStore()) });
 
     const interviewer = createTestClient(server.port, room.roomCode);
     clients.push(interviewer);
@@ -182,7 +184,7 @@ describe("Solution handler", () => {
 
     const server = await createTestServer();
     cleanup = server.cleanup;
-    setupSocketIO(server.io, logger);
+    setupSocketIO(server.io, logger, { roomStore: wrapStoreForPurity(new MemoryRoomStore()) });
 
     const client = createTestClient(server.port, room.roomCode);
     clients.push(client);

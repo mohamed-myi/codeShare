@@ -5,10 +5,32 @@ function cloneRoom(room: Room): Room {
   return Room.fromJSON(room.toJSON());
 }
 
+const DATE_SETTERS = Object.getOwnPropertyNames(Date.prototype).filter((name) =>
+  name.startsWith("set"),
+);
+
+function blockMethods(value: object, names: string[]): void {
+  for (const name of names) {
+    Object.defineProperty(value, name, {
+      value: () => {
+        throw new TypeError(`Cannot call ${name} on a frozen room snapshot.`);
+      },
+    });
+  }
+}
+
+// Object.freeze doesn't stop Map, Set or Date methods from changing them.
+function blockBuiltInMutators(value: object): void {
+  if (value instanceof Map) blockMethods(value, ["set", "delete", "clear"]);
+  if (value instanceof Set) blockMethods(value, ["add", "delete", "clear"]);
+  if (value instanceof Date) blockMethods(value, DATE_SETTERS);
+}
+
 function deepFreeze<T>(value: T): T {
   if (value === null || typeof value !== "object" || Object.isFrozen(value)) {
     return value;
   }
+  blockBuiltInMutators(value);
   Object.freeze(value);
   for (const key of Reflect.ownKeys(value)) {
     deepFreeze((value as Record<PropertyKey, unknown>)[key]);
