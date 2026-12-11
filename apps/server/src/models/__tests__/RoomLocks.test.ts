@@ -67,6 +67,14 @@ describe("Room lock flags", () => {
       expect(room.isExecutionActive()).toBe(false);
     });
 
+    it("syncs a fresh flag as running and a stale flag as not running", () => {
+      room.startExecution();
+      expect(room.toSyncPayload().executionInProgress).toBe(true);
+
+      vi.advanceTimersByTime(EXECUTION_STALE_MS + 1);
+      expect(room.toSyncPayload().executionInProgress).toBe(false);
+    });
+
     it("still blocks when the flag has no start time", () => {
       room.executionInProgress = true;
       vi.advanceTimersByTime(EXECUTION_STALE_MS * 10);

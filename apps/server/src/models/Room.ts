@@ -341,7 +341,8 @@ export class Room {
       customTestCases: this.customTestCases,
       submissionsUsed: this.submissionsUsed,
       submissionLimit: this.submissionLimit,
-      executionInProgress: this.executionInProgress,
+      // Stale-aware, so a flag left by a failed release doesn't lock clients.
+      executionInProgress: this.isExecutionActive(),
       interviewerEnabled: this.interviewerEnabled,
       createdAt: this.createdAt.toISOString(),
       lastActivityAt: this.lastActivityAt.toISOString(),
