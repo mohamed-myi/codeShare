@@ -9,6 +9,7 @@ import { globalCounters } from "../../lib/rateLimitCounters.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
 import type { Room } from "../../models/Room.js";
 import { roomManager } from "../../models/RoomManager.js";
+import { DocUnavailableError } from "../../ws/roomDocs.js";
 import { setupSocketIO } from "../../ws/socketio.js";
 import { wrapStoreForPurity } from "../helpers/frozenStoreHelper.js";
 import { roomDocsFrom } from "../helpers/roomDocsHelper.js";
@@ -326,6 +327,52 @@ describe("Problem handler", () => {
       await problemLoadedPromise2;
 
       expect(ytext.toString()).toBe("");
+    });
+
+    it("retries a failed editor reset once, then loads the problem without an error", async () => {
+      mockGetById.mockResolvedValue(mockProblemDetail);
+      const docs = roomDocsFrom(getDoc);
+      const replaceText = vi
+        .fn(docs.replaceText)
+        .mockRejectedValueOnce(new DocUnavailableError("lease_unavailable"));
+      const { server, room, doc } = await setupWithOptions({
+        roomDocs: { ...docs, replaceText },
+      });
+      doc.getText("monaco").insert(0, "old code");
+      const alice = connectClient(server.port, room.roomCode);
+      await waitForEvent(alice, "connect");
+      await joinUser(alice, "Alice");
+      const errors: unknown[] = [];
+      alice.on(SocketEvents.PROBLEM_ERROR, (payload: unknown) => errors.push(payload));
+
+      const loaded = waitForEvent(alice, SocketEvents.PROBLEM_LOADED);
+      alice.emit(SocketEvents.PROBLEM_SELECT, { problemId: VALID_UUID });
+      await loaded;
+
+      expect(replaceText).toHaveBeenCalledTimes(2);
+      expect(doc.getText("monaco").toString()).toBe("def twoSum(nums, target):\n    pass");
+      expect(errors).toEqual([]);
+    });
+
+    it("tells the room to select the problem again when the editor can't be reset", async () => {
+      mockGetById.mockResolvedValue(mockProblemDetail);
+      const replaceText = vi.fn().mockRejectedValue(new DocUnavailableError("lease_unavailable"));
+      const { server, room, doc } = await setupWithOptions({
+        roomDocs: { ...roomDocsFrom(getDoc), replaceText },
+      });
+      doc.getText("monaco").insert(0, "old code");
+      const alice = connectClient(server.port, room.roomCode);
+      await waitForEvent(alice, "connect");
+      await joinUser(alice, "Alice");
+
+      const loaded = waitForEvent(alice, SocketEvents.PROBLEM_LOADED);
+      const error = waitForEvent<{ message: string }>(alice, SocketEvents.PROBLEM_ERROR);
+      alice.emit(SocketEvents.PROBLEM_SELECT, { problemId: VALID_UUID });
+      await loaded;
+
+      expect((await error).message).toContain("select the problem again");
+      expect(replaceText).toHaveBeenCalledTimes(2);
+      expect(doc.getText("monaco").toString()).toBe("old code");
     });
   });
 

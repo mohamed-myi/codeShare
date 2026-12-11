@@ -118,6 +118,20 @@ describeWithRedis("Shared Yjs document lifecycle and failures", (redis) => {
     });
   });
 
+  it("reports a text replace as done when only the save after the write failed", async () => {
+    const afterSnapshotRead = async () => {
+      throw new Error("save failed in test");
+    };
+    const a = await start({ redis: { testHooks: { afterSnapshotRead } } });
+    const docA = await retain(a);
+    docA.getText("monaco").insert(0, "old code");
+
+    await a.server.docs.replaceText(TEST_ROOM, BOILERPLATE);
+
+    expect(textOf(docA)).toBe(BOILERPLATE);
+    expect(logs.byEvent("yjs_snapshot_save_failed").length).toBeGreaterThan(0);
+  });
+
   it("deletes the snapshot on room destroy and frees the doc on every instance", async () => {
     const a = await start({ redis: { tuning: { saveDebounceMs: 10 } } });
     const b = await start();

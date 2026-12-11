@@ -150,7 +150,9 @@ class RedisReplication implements DocReplication {
       // Catch up with the last switch, so its text is deleted rather than kept beside ours.
       await this.snapshots.applySnapshot(room);
       write();
-      await this.snapshots.flush(room, "always");
+      // The text is written and published, so a rejection always means "not written".
+      // A failed save already logged and marked the room for resync.
+      await this.snapshots.flush(room, "always").catch(() => undefined);
     });
   }
 

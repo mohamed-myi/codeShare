@@ -28,6 +28,9 @@ type CodeDocs = Pick<RoomDocs, "replaceText">;
 const ROOM_NOT_FOUND = "Room not found.";
 const SWITCH_BLOCKED = "Cannot switch problems right now.";
 const IMPORT_UNAVAILABLE = "Problem import is unavailable right now. Try again shortly.";
+const EDITOR_RESET_FAILED =
+  "The editor still shows the old code because it couldn't be reset. Please select the problem again.";
+const EDITOR_RESET_ATTEMPTS = 2;
 
 interface ProblemHandlerDeps {
   ipRateLimiter: RateLimitConsumer;
@@ -180,18 +183,25 @@ function returnImportSlot(room: Room): void {
   room.importsUsed = Math.max(0, room.importsUsed - 1);
 }
 
-async function resetCodeDocument(session: ProblemSession, detail: ProblemDetail): Promise<void> {
-  try {
-    await session.roomDocs.replaceText(session.roomCode, detail.boilerplate?.template ?? "");
-  } catch (err) {
-    // The switch is already committed, so the load still goes out.
-    session.logger.error({
-      event: "problem_boilerplate_write_failed",
-      err,
-      ...handlerLogContext(session.roomCode, session.socket),
-      problem_id: detail.id,
-    });
+/** Returns false when the editor still holds the old code after the retry. */
+async function resetCodeDocument(session: ProblemSession, detail: ProblemDetail): Promise<boolean> {
+  for (let attempt = 1; attempt <= EDITOR_RESET_ATTEMPTS; attempt++) {
+    try {
+      await session.roomDocs.replaceText(session.roomCode, detail.boilerplate?.template ?? "");
+      return true;
+    } catch (err) {
+      const fields = {
+        event: "problem_boilerplate_write_failed",
+        err,
+        ...handlerLogContext(session.roomCode, session.socket),
+        problem_id: detail.id,
+        attempt,
+      };
+      if (attempt < EDITOR_RESET_ATTEMPTS) session.logger.warn(fields);
+      else session.logger.error(fields);
+    }
   }
+  return false;
 }
 
 async function loadProblemIntoRoom(
@@ -213,7 +223,8 @@ async function loadProblemIntoRoom(
   }
 
   const boilerplateText = detail.boilerplate?.template ?? "";
-  await resetCodeDocument(session, detail);
+  // The switch is already committed, so the load goes out even if the reset failed.
+  const isEditorReset = await resetCodeDocument(session, detail);
   const payload: ProblemLoadedPayload = {
     problem: detail,
     visibleTestCases: detail.visibleTestCases,
@@ -221,6 +232,12 @@ async function loadProblemIntoRoom(
     parameterNames: detail.boilerplate?.parameterNames ?? [],
   };
   session.io.to(session.roomCode).emit(SocketEvents.PROBLEM_LOADED, payload);
+  if (!isEditorReset) {
+    // Sent after PROBLEM_LOADED, which clears the client's last error.
+    session.io.to(session.roomCode).emit(SocketEvents.PROBLEM_ERROR, {
+      message: EDITOR_RESET_FAILED,
+    });
+  }
   return { status: "switched" };
 }
 
