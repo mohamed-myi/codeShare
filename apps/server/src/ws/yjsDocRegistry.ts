@@ -220,6 +220,8 @@ export class YjsDocRegistry {
   private cancelIdleCheck(entry: DocEntry): void {
     clearTimeout(entry.idleTimer);
     entry.idleTimer = undefined;
+    // Only rejected saves in 1 idle period count toward the drop.
+    entry.oversizedSaves = 0;
   }
 
   private async unloadIfIdle(entry: DocEntry): Promise<void> {

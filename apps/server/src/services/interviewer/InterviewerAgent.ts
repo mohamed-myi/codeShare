@@ -409,8 +409,11 @@ export class InterviewerAgent {
     try {
       // Read first, so code that can't load spends no budget and starts no cooldown.
       const code = await this.currentCode();
-      // Checked again: another agent on the room may have spent the budget during the read.
-      if (this.deps.room.interviewerInterventionsUsed >= this.triggerConfig.maxInterventions) {
+      // Checked again: the problem may have switched, or another agent spent the budget.
+      if (
+        this.problem !== problem ||
+        this.deps.room.interviewerInterventionsUsed >= this.triggerConfig.maxInterventions
+      ) {
         return;
       }
       this.spendIntervention(trigger);
