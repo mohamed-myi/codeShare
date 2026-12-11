@@ -392,7 +392,12 @@ describe.each(STORES)("handlers on the room store: %s", (_name, makeStore) => {
     } else {
       await f.setRoom((room) => {
         room.hintLimit = 2;
-        room.startHintStream({ problemId: OLD_PROBLEM_ID, llmCallLimit: 15 });
+        room.startHintStream({
+          problemId: OLD_PROBLEM_ID,
+          hintIndex: room.hintsUsed,
+          llmCallLimit: 15,
+          claim: "hint-claim",
+        });
       });
     }
     ip.open();
