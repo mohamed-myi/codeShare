@@ -1,10 +1,10 @@
 import type { UserJoinedPayload } from "@codeshare/shared";
 import { SocketEvents } from "@codeshare/shared";
-import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createLogger } from "../../lib/logger.js";
 import { startRoomTouch } from "../../lib/roomTouch.js";
 import { instanceKey } from "../../models/redisRoomStore/instanceHeartbeat.js";
+import { barrier, collectEvents, joinedToken } from "../helpers/multiInstanceEvents.js";
 import {
   type InstanceOptions,
   startInstance,
@@ -22,8 +22,6 @@ import {
 import { connectYjsClient } from "../helpers/yjsInstanceHelper.js";
 
 const HEARTBEAT_TTL_MS = 900;
-// Sent after the events under test; Redis keeps each publisher's order, so it arrives last.
-const BARRIER = "test:barrier";
 const SESSION_ACTIVE = "This session is already open in another tab.";
 const silent = createLogger("silent");
 
@@ -66,12 +64,6 @@ describeWithRedis("rooms shared by 2 instances", (redis) => {
       list.push(instance);
     }
     return list;
-  }
-
-  function joinedToken(joined: { result: { kind: string } }): string {
-    const result = joined.result as { kind: "joined"; payload: UserJoinedPayload };
-    if (result.kind !== "joined" || !result.payload.reconnectToken) throw new Error("not joined");
-    return result.payload.reconnectToken;
   }
 
   it("shows a user who joins on 1 instance to a user on the other", async () => {
@@ -272,29 +264,4 @@ describeWithRedis("rooms shared by 2 instances", (redis) => {
       editor.destroy();
     }
   });
-
-  /** Resolves once a marker from each instance reaches the client, after their earlier events. */
-  async function barrier(client: ClientSocket, roomCode: string, from: readonly TestInstance[]) {
-    let seen = 0;
-    const done = new Promise<void>((resolve) => {
-      const onMarker = () => {
-        seen += 1;
-        if (seen < from.length) return;
-        client.off(BARRIER, onMarker);
-        resolve();
-      };
-      client.on(BARRIER, onMarker);
-    });
-    for (const instance of from) instance.io.to(roomCode).emit(BARRIER);
-    await done;
-  }
 });
-
-function collectEvents(
-  client: { on(event: string, listener: (payload: unknown) => void): unknown },
-  event: string,
-) {
-  const seen: unknown[] = [];
-  client.on(event, (payload) => seen.push(payload));
-  return seen;
-}
