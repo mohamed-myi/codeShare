@@ -2,8 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createGracefulShutdown,
   registerProcessErrorHandlers,
+  SHUTDOWN_BUDGET_MS,
+  SHUTDOWN_STEP_BOUNDS_MS,
   type ShutdownDeps,
 } from "../gracefulShutdown.js";
+import { PendingWork } from "../pendingWork.js";
 
 function createMockDeps(overrides?: Partial<ShutdownDeps>): ShutdownDeps {
   return {
@@ -233,6 +236,164 @@ describe("createGracefulShutdown", () => {
       expect.any(String),
     );
     expect(deps.logger.info).toHaveBeenCalledWith({ event: "graceful_shutdown_complete" });
+  });
+
+  it("runs every Redis-mode step once, in order, and closes Redis last", async () => {
+    const callOrder: string[] = [];
+    const record = (step: string) => () => {
+      callOrder.push(step);
+    };
+    const closeWith = (step: string) => ({
+      close: vi.fn((cb: () => void) => {
+        callOrder.push(step);
+        cb();
+      }),
+    });
+    const deps = createMockDeps({
+      httpServer: closeWith("httpServer.close") as unknown as ShutdownDeps["httpServer"],
+      io: closeWith("io.close") as unknown as ShutdownDeps["io"],
+      wss: {
+        clients: new Set(),
+        ...closeWith("wss.close"),
+      } as unknown as ShutdownDeps["wss"],
+      stopBackgroundTasks: vi.fn(record("stopBackgroundTasks")),
+      releaseUsers: vi.fn(async () => record("releaseUsers")()),
+      stopDeadlines: vi.fn(async () => record("stopDeadlines")()),
+      destroyAllDocs: vi.fn(record("destroyAllDocs")),
+      drainDisconnects: vi.fn(async () => record("drainDisconnects")()),
+      resetRooms: vi.fn(record("resetRooms")),
+      closePool: vi.fn(async () => record("closePool")()),
+      closeReliabilityStore: vi.fn(async () => record("closeReliabilityStore")()),
+      closeRedis: vi.fn(async () => record("closeRedis")()),
+    });
+
+    await createGracefulShutdown(deps).shutdown();
+
+    expect(callOrder).toEqual([
+      "stopBackgroundTasks",
+      "releaseUsers",
+      "stopDeadlines",
+      "httpServer.close",
+      "destroyAllDocs",
+      "wss.close",
+      "io.close",
+      "drainDisconnects",
+      "resetRooms",
+      "closePool",
+      "closeReliabilityStore",
+      "closeRedis",
+    ]);
+    expect(deps.logger.error).not.toHaveBeenCalled();
+    expect(deps.logger.info).toHaveBeenCalledWith({ event: "graceful_shutdown_complete" });
+  });
+
+  it("fits every step's bound inside an 8-second budget, before Cloud Run's 10-second kill", () => {
+    const total = Object.values(SHUTDOWN_STEP_BOUNDS_MS).reduce((sum, bound) => sum + bound, 0);
+
+    expect(SHUTDOWN_BUDGET_MS).toBe(8_000);
+    expect(total).toBeLessThan(SHUTDOWN_BUDGET_MS);
+  });
+
+  it("force-exits at the budget by default", () => {
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation(() => undefined as never);
+    const deps = createMockDeps({ forceTimeoutMs: undefined });
+
+    void createGracefulShutdown(deps).shutdown();
+    vi.advanceTimersByTime(SHUTDOWN_BUDGET_MS - 1);
+    expect(exitSpy).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+
+    expect(exitSpy).toHaveBeenCalledWith(1);
+    exitSpy.mockRestore();
+  });
+
+  it("bounds a hung release by its own step bound and finishes before the force timer", async () => {
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation(() => undefined as never);
+    const deps = createMockDeps({
+      releaseUsers: vi.fn(() => new Promise<void>(() => undefined)),
+      stopDeadlines: vi.fn(async () => {}),
+      closeRedis: vi.fn(async () => {}),
+      forceTimeoutMs: undefined,
+    });
+
+    const done = createGracefulShutdown(deps).shutdown();
+    await vi.advanceTimersByTimeAsync(SHUTDOWN_STEP_BOUNDS_MS.releaseUsers - 1);
+    expect(deps.stopDeadlines).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await done;
+    await vi.advanceTimersByTimeAsync(SHUTDOWN_BUDGET_MS);
+
+    expect(deps.stopDeadlines).toHaveBeenCalledTimes(1);
+    expect(deps.closeRedis).toHaveBeenCalledTimes(1);
+    expect(deps.logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ event: "graceful_shutdown_step_failed", step: "releaseUsers" }),
+      expect.any(String),
+    );
+    expect(exitSpy).not.toHaveBeenCalled();
+    exitSpy.mockRestore();
+  });
+
+  it("waits for disconnect work that io.close starts before closing the stores", async () => {
+    const callOrder: string[] = [];
+    const disconnects = new PendingWork();
+    let settleDisconnect!: () => void;
+    const deps = createMockDeps({
+      io: {
+        close: vi.fn((cb: () => void) => {
+          // Socket.io runs disconnect listeners and calls back without waiting for their work.
+          disconnects.track(
+            new Promise<void>((resolve) => {
+              settleDisconnect = () => {
+                callOrder.push("disconnect settled");
+                resolve();
+              };
+            }),
+          );
+          cb();
+        }),
+      } as unknown as ShutdownDeps["io"],
+      drainDisconnects: () => disconnects.drain(),
+      resetRooms: vi.fn(() => {
+        callOrder.push("resetRooms");
+      }),
+      closePool: vi.fn(async () => {
+        callOrder.push("closePool");
+      }),
+      closeRedis: vi.fn(async () => {
+        callOrder.push("closeRedis");
+      }),
+    });
+
+    const done = createGracefulShutdown(deps).shutdown();
+    await vi.advanceTimersByTimeAsync(100);
+
+    expect(deps.resetRooms).not.toHaveBeenCalled();
+    expect(deps.closeRedis).not.toHaveBeenCalled();
+    settleDisconnect();
+    await done;
+    expect(callOrder).toEqual(["disconnect settled", "resetRooms", "closePool", "closeRedis"]);
+  });
+
+  it("bounds disconnect work that never settles and still closes Redis", async () => {
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation(() => undefined as never);
+    const deps = createMockDeps({
+      drainDisconnects: vi.fn(() => new Promise<void>(() => undefined)),
+      closeRedis: vi.fn(async () => {}),
+      forceTimeoutMs: undefined,
+    });
+
+    const done = createGracefulShutdown(deps).shutdown();
+    await vi.advanceTimersByTimeAsync(SHUTDOWN_STEP_BOUNDS_MS.drainDisconnects);
+    await done;
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(deps.closeRedis).toHaveBeenCalledTimes(1);
+    expect(deps.logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ event: "graceful_shutdown_step_failed", step: "drainDisconnects" }),
+      expect.any(String),
+    );
+    expect(exitSpy).not.toHaveBeenCalled();
+    exitSpy.mockRestore();
   });
 
   it("httpServer.close() called before io.close()", async () => {

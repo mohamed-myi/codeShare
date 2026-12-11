@@ -23,6 +23,7 @@ import { checkRateLimit, IpRateLimiter, type RateLimitConsumer } from "../lib/ip
 import { roomCodeLogFields } from "../lib/logger.js";
 import { extractClientIp, isOriginAllowed } from "../lib/networkSecurity.js";
 import type { OperationLimiter } from "../lib/operationLimiter.js";
+import { PendingWork } from "../lib/pendingWork.js";
 import { globalCounters } from "../lib/rateLimitCounters.js";
 import type { RoomDestroySource } from "../lib/roomClosures.js";
 import { normalizeRoomCode } from "../lib/roomCode.js";
@@ -57,6 +58,8 @@ export interface SocketIODeps {
   roomDocs?: RoomDocs;
   // Release retry timers for this instance; defaults to a fresh set.
   roomTimers?: RoomTimers;
+  // Disconnect cleanup that shutdown waits for; defaults to a fresh set.
+  disconnectWork?: PendingWork;
   /** Room destroys this instance sees. Each one cancels the room's deadlines. */
   onRoomDestroy?: RoomDestroySource;
   // Defaults to a server with no peers.
@@ -127,6 +130,7 @@ interface SocketIOConfig {
   roomStore: RoomStore;
   deadlines: DeadlineScheduler;
   roomTimers: RoomTimers;
+  disconnectWork: PendingWork;
   instance: InstanceIdentity;
   ipRateLimiter: RateLimitConsumer;
   wsConnectionsPerMinute: number;
@@ -209,6 +213,7 @@ function resolveSocketIOConfig(logger: Logger, deps?: SocketIODeps): SocketIOCon
     roomStore: deps?.roomStore ?? new MemoryRoomStore(),
     deadlines: deps?.deadlines ?? new MemoryDeadlineScheduler({ logger }),
     roomTimers: deps?.roomTimers ?? new RoomTimers(),
+    disconnectWork: deps?.disconnectWork ?? new PendingWork(),
     instance: deps?.instance ?? soloInstance(randomUUID()),
     ipRateLimiter: deps?.ipRateLimiter ?? new IpRateLimiter(),
     wsConnectionsPerMinute: deps?.rateLimits?.wsConnectionsPerMinute ?? 20,
@@ -428,6 +433,7 @@ function registerSocketHandlers(
     deadlines: config.deadlines,
     timers: config.roomTimers,
     instance: config.instance,
+    disconnectWork: config.disconnectWork,
   });
 
   if (deps?.roomDocs) {
@@ -463,6 +469,7 @@ function registerSocketHandlers(
     maxLLMCallsPerRoom: deps?.maxLLMCallsPerRoom ?? 15,
     hintConsentMs: deps?.hintConsentMs,
     hintCooldownMs: deps?.hintCooldownMs,
+    disconnectWork: config.disconnectWork,
     ipRateLimiter: config.ipRateLimiter,
     llmCallsPerHourPerIp: deps?.llmCallsPerHourPerIp,
     llmDailyLimit: deps?.llmDailyLimit,

@@ -1,5 +1,7 @@
 export interface RunConfig {
   serverUrl: string;
+  /** Every instance's base URL. Absent means only serverUrl. */
+  serverUrls?: string[];
   stubUrl: string;
   scenarios?: string[];
   jsonOutput?: string;

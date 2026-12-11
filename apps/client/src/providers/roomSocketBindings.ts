@@ -19,6 +19,7 @@ import {
   CLIENT_LOG_EVENTS,
   executionRenewedPayloadSchema,
   executionStartedPayloadSchema,
+  JOIN_REJECTION_CODES,
   roomClosedPayloadSchema,
   SocketEvents,
   solutionRevealedPayloadSchema,
@@ -29,9 +30,13 @@ import type { BrowserLogInput } from "../lib/logger.ts";
 import { getJoinAckDelayMs } from "../lib/testControls.ts";
 import type { RoomAction } from "../reducers/roomReducer.ts";
 import { createExecutionLockTimer } from "./executionLockTimer.ts";
+import { createJoinRetry } from "./joinRetry.ts";
 import { parseServerPayload } from "./parseServerPayload.ts";
 
 const JOIN_MARKER = "__codeshareJoinedSocketId";
+
+/** What a sent join carried. Only a join with a token can find its seat held. */
+type JoinSent = "with_token" | "without_token";
 
 type MarkedSocket = Socket & {
   [JOIN_MARKER]?: string;
@@ -119,7 +124,13 @@ export function createSessionPersistFailureLogger({
   };
 }
 
-export function emitJoin({ socket, roomCode, logger, logSessionPersistFailure }: EmitJoinOptions) {
+/** Sends the join once per connection. Returns what it sent, or null when it sent nothing. */
+export function emitJoin({
+  socket,
+  roomCode,
+  logger,
+  logSessionPersistFailure,
+}: EmitJoinOptions): JoinSent | null {
   const markedSocket = socket as MarkedSocket;
   let displayName: string | null = null;
 
@@ -131,11 +142,11 @@ export function emitJoin({ socket, roomCode, logger, logSessionPersistFailure }:
       "displayName",
       CLIENT_LOG_EVENTS.CLIENT_STORAGE_READ_FAILED,
     );
-    return;
+    return null;
   }
 
   if (!displayName || !socket.connected || !socket.id || markedSocket[JOIN_MARKER] === socket.id) {
-    return;
+    return null;
   }
 
   markedSocket[JOIN_MARKER] = socket.id;
@@ -146,6 +157,7 @@ export function emitJoin({ socket, roomCode, logger, logSessionPersistFailure }:
       SocketEvents.USER_JOIN,
       reconnectToken ? { displayName, reconnectToken } : { displayName },
     );
+    return reconnectToken ? "with_token" : "without_token";
   } catch (error) {
     delete markedSocket[JOIN_MARKER];
     void logger.error({
@@ -154,6 +166,7 @@ export function emitJoin({ socket, roomCode, logger, logSessionPersistFailure }:
       socketId: socket.id,
       error: error instanceof Error ? error : new Error("Join emission failed."),
     });
+    return null;
   }
 }
 
@@ -192,15 +205,37 @@ export function createRoomSocketHandlers({
   const joinAckDelayMs = getJoinAckDelayMs();
   const lockTimer = createExecutionLockTimer(() => dispatch({ type: "EXECUTION_LOCK_EXPIRED" }));
   const checkFor = (socketEvent: string) => ({ logger, roomCode, socket, socketEvent });
+  let lastJoin: JoinSent | null = null;
+  const sendJoin = () => {
+    lastJoin = emitJoin({ socket, roomCode, logger, logSessionPersistFailure }) ?? lastJoin;
+  };
+  const joinRetry = createJoinRetry(() => {
+    clearJoinMarker(socket);
+    sendJoin();
+  });
+  // A crashed instance holds the seat until its heartbeat key expires, so retry until then.
+  const onJoinRejected = (payload: EventRejectedPayload) => {
+    const isSeatHeld =
+      payload.code === JOIN_REJECTION_CODES.SESSION_ACTIVE && lastJoin === "with_token";
+    if (!isSeatHeld) {
+      joinRetry.stop();
+      dispatch({ type: "EVENT_REJECTED", payload });
+      return;
+    }
+    if (joinRetry.schedule()) {
+      dispatch({ type: "JOIN_RETRYING" });
+      return;
+    }
+    dispatch({ type: "JOIN_RETRY_EXHAUSTED", payload: { reason: payload.reason } });
+  };
 
   return {
-    onConnect: () => {
-      emitJoin({ socket, roomCode, logger, logSessionPersistFailure });
-    },
+    onConnect: sendJoin,
     onDisconnect: () => {
       clearJoinMarker(socket);
     },
     onUserJoined: (payload) => {
+      joinRetry.stop();
       storeSessionValue(payload.reconnectToken, "reconnectToken", logSessionPersistFailure);
       storeSessionValue(payload.yjsToken, "yjsToken", logSessionPersistFailure);
       if (joinAckDelayMs <= 0) {
@@ -270,6 +305,10 @@ export function createRoomSocketHandlers({
           reason: payload.reason,
         },
       });
+      if (payload.event === SocketEvents.USER_JOIN) {
+        onJoinRejected(payload);
+        return;
+      }
       dispatch({ type: "EVENT_REJECTED", payload });
     },
     onProblemLoaded: (payload) => {
@@ -334,6 +373,7 @@ export function createRoomSocketHandlers({
       if (!closed) return;
       // The room is gone; each retry would only be refused.
       socket.io.reconnection(false);
+      joinRetry.stop();
       lockTimer.clear();
       dispatch({ type: "ROOM_CLOSED", payload: closed });
     },
@@ -366,6 +406,7 @@ export function createRoomSocketHandlers({
       dispatch({ type: "SCORECARD_READY", payload });
     },
     cleanup: () => {
+      joinRetry.stop();
       lockTimer.clear();
       for (const timer of pendingTimers) {
         window.clearTimeout(timer);

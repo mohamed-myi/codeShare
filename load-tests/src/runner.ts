@@ -5,7 +5,7 @@ import { createLoadTestLogger, type LoadTestLogger } from "./lib/logger.js";
 import { selectedScenariosRequireProblemData } from "./lib/preflight.js";
 import { printResults, writeJsonReport } from "./lib/reporter.js";
 import { executeScenarioSequence } from "./lib/scenario-executor.js";
-import { spawnServerProcesses } from "./lib/server-manager.js";
+import { type InstanceCount, spawnServerProcesses } from "./lib/server-manager.js";
 import { scenarios, selectScenarios } from "./scenarios/index.js";
 import type { RunConfig, Scenario, ScenarioResult } from "./types.js";
 
@@ -19,7 +19,15 @@ export interface RunnerOptionValues {
   "real-judge0"?: boolean;
   "auto-start"?: boolean;
   "skip-db-setup"?: boolean;
+  instances?: string;
+  "redis-url"?: string;
   help?: boolean;
+}
+
+interface SpawnRequest {
+  skipDbSetup?: boolean;
+  instances?: InstanceCount;
+  redisUrl?: string;
 }
 
 export interface RunnerCleanupManager {
@@ -29,8 +37,9 @@ export interface RunnerCleanupManager {
 
 interface SpawnedProcesses {
   serverUrl: string;
+  serverUrls?: string[];
   stubUrl: string;
-  kill: () => void;
+  kill: () => void | Promise<void>;
 }
 
 interface TerminationHandlerOptions {
@@ -44,7 +53,7 @@ interface RunnerDeps {
   availableScenarios?: Scenario[];
   cleanupManager?: RunnerCleanupManager;
   logger?: LoadTestLogger;
-  spawnServerProcesses?: (opts?: { skipDbSetup?: boolean }) => Promise<SpawnedProcesses>;
+  spawnServerProcesses?: (opts?: SpawnRequest) => Promise<SpawnedProcesses>;
   validateServers?: (config: RunConfig, selected: Scenario[]) => Promise<void>;
   executeScenarioSequence?: (
     selected: Scenario[],
@@ -64,12 +73,14 @@ const DEFAULT_STUB_URL = "http://127.0.0.1:4199";
 
 export async function validateServers(config: RunConfig, selected: Scenario[]): Promise<void> {
   await Promise.all([
-    waitForHealthy(config.serverUrl, 5_000, 500).catch(() => {
-      throw new Error(
-        `Server not reachable at ${config.serverUrl}.\n` +
-          "Start it manually or use --auto-start to launch automatically.",
-      );
-    }),
+    ...(config.serverUrls ?? [config.serverUrl]).map((serverUrl) =>
+      waitForHealthy(serverUrl, 5_000, 500).catch(() => {
+        throw new Error(
+          `Server not reachable at ${serverUrl}.\n` +
+            "Start it manually or use --auto-start to launch automatically.",
+        );
+      }),
+    ),
     fetch(`${config.stubUrl}/health`)
       .then((response) => {
         if (!response.ok) {
@@ -165,6 +176,8 @@ Options:
   --real-judge0         Use real Judge0 API instead of stub (LT-5 only)
   --auto-start          Auto-start server and stub processes
   --skip-db-setup       Skip migrate/seed during auto-start (only safe for scenarios without problem data)
+  --instances <1|2>     With --auto-start, start 2 servers on 1 Redis and spread clients across both
+  --redis-url <url>     Redis for --instances 2 (default: REDIS_URL, then TEST_REDIS_URL)
   --help                Show this help message
 
 Examples:
@@ -174,11 +187,31 @@ Examples:
   pnpm load-test --scenarios LT-5 --real-judge0   # LT-5 with real Judge0
   pnpm load-test --auto-start                     # Auto-start servers
   pnpm load-test --auto-start --skip-db-setup --scenarios LT-2,LT-3
+  pnpm load-test --auto-start --instances 2 --redis-url redis://127.0.0.1:6379 --scenarios LT-1,LT-6,LT-9
 `);
 }
 
 function parseScenarioIds(value?: string): string[] | undefined {
   return value?.split(",").map((scenarioId) => scenarioId.trim().toUpperCase());
+}
+
+/** The spawn request, or an error message for an invalid --instances. */
+function buildSpawnRequest(values: RunnerOptionValues): SpawnRequest | string {
+  const instances = values.instances ?? "1";
+  if (instances !== "1" && instances !== "2") {
+    return "--instances must be 1 or 2.";
+  }
+  if (instances === "1") {
+    return { skipDbSetup: values["skip-db-setup"] };
+  }
+  if (!values["auto-start"]) {
+    return "--instances 2 needs --auto-start.";
+  }
+  return {
+    skipDbSetup: values["skip-db-setup"],
+    instances: 2,
+    redisUrl: values["redis-url"] ?? process.env.REDIS_URL ?? process.env.TEST_REDIS_URL,
+  };
 }
 
 export async function runLoadTestCli(
@@ -216,13 +249,18 @@ export async function runLoadTestCli(
     return 1;
   }
 
+  const spawnRequest = buildSpawnRequest(values);
+  if (typeof spawnRequest === "string") {
+    error(spawnRequest);
+    return 1;
+  }
+
   try {
     if (values["auto-start"]) {
       log("Auto-starting server and stub processes...");
-      const spawned = await startProcesses({
-        skipDbSetup: values["skip-db-setup"],
-      });
+      const spawned = await startProcesses(spawnRequest);
       config.serverUrl = spawned.serverUrl;
+      config.serverUrls = spawned.serverUrls;
       config.stubUrl = spawned.stubUrl;
       cleanupManager.register(() => spawned.kill());
     }
@@ -233,6 +271,7 @@ export async function runLoadTestCli(
       scenario_count: selected.length,
       scenario_ids: selected.map((scenario) => scenario.id),
       server_url: config.serverUrl,
+      server_urls: config.serverUrls ?? [config.serverUrl],
       stub_url: config.stubUrl,
       real_judge0: config.realJudge0,
       report_path: config.jsonOutput ?? null,
@@ -282,6 +321,8 @@ function parseRunnerArgs(): RunnerOptionValues {
       "real-judge0": { type: "boolean", default: false },
       "auto-start": { type: "boolean", default: false },
       "skip-db-setup": { type: "boolean", default: false },
+      instances: { type: "string" },
+      "redis-url": { type: "string" },
       help: { type: "boolean", default: false },
     },
     strict: true,

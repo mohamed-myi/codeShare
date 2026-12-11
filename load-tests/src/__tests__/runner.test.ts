@@ -116,6 +116,61 @@ describe("runLoadTestCli", () => {
 
     expect(kill).toHaveBeenCalledTimes(1);
   });
+
+  it("starts 2 instances on 1 Redis and gives scenarios both URLs", async () => {
+    const serverUrls = ["http://127.0.0.1:3099", "http://127.0.0.1:3100"];
+    const spawnServerProcesses = vi.fn().mockResolvedValue({
+      serverUrl: serverUrls[0],
+      serverUrls,
+      stubUrl: "http://127.0.0.1:4199",
+      kill: vi.fn(),
+    });
+    const validateServers = vi.fn().mockResolvedValue(undefined);
+    const executeScenarioSequence = vi.fn().mockResolvedValue([createScenarioResult("LT-6")]);
+
+    const exitCode = await runLoadTestCli(
+      { "auto-start": true, instances: "2", "redis-url": "redis://127.0.0.1:6379" },
+      {
+        logger: createLogger(),
+        availableScenarios: [createScenario("LT-6")],
+        spawnServerProcesses,
+        validateServers,
+        executeScenarioSequence,
+        printResults: vi.fn(),
+        log: vi.fn(),
+      },
+    );
+
+    expect(exitCode).toBe(0);
+    expect(spawnServerProcesses).toHaveBeenCalledWith({
+      skipDbSetup: undefined,
+      instances: 2,
+      redisUrl: "redis://127.0.0.1:6379",
+    });
+    const config = executeScenarioSequence.mock.calls[0][1];
+    expect(config.serverUrl).toBe(serverUrls[0]);
+    expect(config.serverUrls).toEqual(serverUrls);
+    expect(validateServers.mock.calls[0][0].serverUrls).toEqual(serverUrls);
+  });
+
+  it.each([
+    [{ instances: "2" }, "--instances 2 needs --auto-start."],
+    [{ "auto-start": true, instances: "3" }, "--instances must be 1 or 2."],
+  ])("rejects %o before starting anything", async (values, message) => {
+    const spawnServerProcesses = vi.fn();
+    const error = vi.fn();
+
+    const exitCode = await runLoadTestCli(values, {
+      logger: createLogger(),
+      availableScenarios: [createScenario("LT-6")],
+      spawnServerProcesses,
+      error,
+    });
+
+    expect(exitCode).toBe(1);
+    expect(error).toHaveBeenCalledWith(message);
+    expect(spawnServerProcesses).not.toHaveBeenCalled();
+  });
 });
 
 describe("registerTerminationHandlers", () => {

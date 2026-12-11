@@ -82,7 +82,7 @@ function RoomBanners() {
 
   return (
     <>
-      {!connected && (
+      {(!connected || state.isRejoining) && (
         <div
           data-testid="reconnecting-banner"
           className="flex items-center justify-center gap-2 border-b border-[var(--color-border-subtle)] px-6 py-2 text-center text-xs text-[var(--color-warning-text)]"
@@ -100,6 +100,15 @@ function RoomBanners() {
         >
           <AlertTriangle size={12} />
           {bannerError}
+          {state.isReloadNeeded && (
+            <button
+              type="button"
+              className="ui-ghost-button text-xs"
+              onClick={() => window.location.reload()}
+            >
+              Reload
+            </button>
+          )}
         </div>
       )}
       {connectedCount < 2 && (

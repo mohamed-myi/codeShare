@@ -270,12 +270,13 @@ export function registerHintHandler(
   socket.on("disconnect", () => {
     const ctx = contextFor();
     if (!ctx) return;
-    handleParticipantDisconnect(ctx).catch((err: unknown) => {
+    const cleanup = handleParticipantDisconnect(ctx).catch((err: unknown) => {
       logger.error({
         event: "hint_disconnect_cleanup_failed",
         err,
         ...handlerLogContext(ctx.roomCode, socket),
       });
     });
+    deps.disconnectWork?.track(cleanup);
   });
 }

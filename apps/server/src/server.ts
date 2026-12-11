@@ -13,6 +13,7 @@ import type { RateLimitConsumer } from "./lib/ipRateLimiter.js";
 import { LocalRooms } from "./lib/localRooms.js";
 import { roomCodeLogFields } from "./lib/logger.js";
 import type { OperationLimiter } from "./lib/operationLimiter.js";
+import type { PendingWork } from "./lib/pendingWork.js";
 import type { RedisClients } from "./lib/redis/clients.js";
 import { attachRedisAdapter } from "./lib/redis/socketIoAdapter.js";
 import type { RoomDestroySource } from "./lib/roomClosures.js";
@@ -46,6 +47,8 @@ export interface ServerRuntimeDeps {
   /** Not started yet. Started with the room deadline handlers. */
   deadlines: DeadlineScheduler;
   roomTimers: RoomTimers;
+  /** Disconnect cleanup that shutdown waits for before the stores close. */
+  disconnectWork?: PendingWork;
   instance: InstanceIdentity;
   /** Destroyed rooms; each one closes its sockets and frees its doc here. */
   onRoomDestroy: RoomDestroySource;
@@ -130,6 +133,7 @@ export async function setupUpgradeRouting(
     deadlines: runtimeDeps.deadlines,
     roomDocs: docs,
     roomTimers: runtimeDeps.roomTimers,
+    disconnectWork: runtimeDeps.disconnectWork,
     onRoomDestroy: runtimeDeps.onRoomDestroy,
     instance: runtimeDeps.instance,
     judge0Client,

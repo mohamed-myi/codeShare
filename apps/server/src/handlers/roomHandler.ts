@@ -27,6 +27,7 @@ export function registerRoomHandler(
   });
 
   socket.on("disconnect", () => {
-    void handleDisconnect(context);
+    const released = handleDisconnect(context);
+    deps.disconnectWork?.track(released);
   });
 }

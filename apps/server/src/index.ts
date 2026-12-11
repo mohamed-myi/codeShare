@@ -12,6 +12,7 @@ import { registerProcessGauges } from "./lib/metrics/appMetrics.js";
 import { metricsRegistry } from "./lib/metrics/registry.js";
 import { createMetricsSampler } from "./lib/metrics/sampler.js";
 import { OperationLimiter } from "./lib/operationLimiter.js";
+import { PendingWork } from "./lib/pendingWork.js";
 import { globalCounters } from "./lib/rateLimitCounters.js";
 import {
   connectRedisClients,
@@ -126,6 +127,7 @@ await registerSecurityHeaders(app, config);
 
 let resources: import("./server.js").ServerResources | null = null;
 let shutdownState: ReturnType<typeof createGracefulShutdown> | null = null;
+const disconnectWork = new PendingWork();
 const stopRoomUpkeep = startRoomUpkeep({
   rooms,
   config,
@@ -255,6 +257,7 @@ resources = await setupUpgradeRouting(httpServer, config, logger, accessService,
   roomStore,
   deadlines: deadlineScheduler,
   roomTimers: rooms.timers,
+  disconnectWork,
   instance: rooms.instance,
   onRoomDestroy: rooms.closures.onRoomDestroy,
   onHeartbeatLapse: rooms.heartbeat?.onLapse.bind(rooms.heartbeat),
@@ -285,6 +288,7 @@ shutdownState = createGracefulShutdown({
     );
   },
   stopDeadlines: () => deadlineScheduler.stop(),
+  drainDisconnects: () => disconnectWork.drain(),
   closeReliabilityStore: () => reliabilityStore.close(),
   closeRedis: async () => {
     await rooms.closures.close();

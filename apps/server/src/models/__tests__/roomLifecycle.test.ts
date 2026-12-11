@@ -33,6 +33,7 @@ function request(overrides: Partial<JoinRequest> = {}): JoinRequest {
     instanceId: "instance-1",
     isBeating: true,
     deadInstanceIds: [],
+    hasPassedLimit: true,
     ...overrides,
   };
 }
@@ -211,6 +212,29 @@ describe("applyJoin", () => {
     expect(outcome).toEqual({ kind: "session_active" });
     expect(room.users).toHaveLength(1);
     expect(room.users[0].socketId).toBe("socket-1");
+  });
+
+  it("refuses a held seat to an attempt that hasn't passed the join limit", () => {
+    const room = newRoom();
+    applyJoin(room, request());
+
+    const outcome = applyJoin(room, reconnect({ hasPassedLimit: false }));
+
+    expect(outcome).toEqual({ kind: "session_active" });
+  });
+
+  it.each([
+    ["a free seat", reconnect({ liveSocketIds: ["socket-2"], hasPassedLimit: false })],
+    ["a new user", request({ socketId: "socket-2", newUserId: "user-2", hasPassedLimit: false })],
+  ])("sends %s back for the join limit before it changes the room", (_label, join) => {
+    const room = newRoom();
+    applyJoin(room, request());
+    const before = room.toJSON();
+
+    const outcome = applyJoin(room, join);
+
+    expect(outcome).toEqual({ kind: "limit_required" });
+    expect(room.toJSON()).toEqual(before);
   });
 
   it("rejects the replaced token while its user is connected, even with a free seat", () => {

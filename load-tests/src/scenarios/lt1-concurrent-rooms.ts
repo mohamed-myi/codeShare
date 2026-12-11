@@ -7,6 +7,7 @@ import {
   joinLoadRoom,
   type RoomParticipant,
 } from "../lib/room-lifecycle.js";
+import { serverUrlFor } from "../lib/server-urls.js";
 import { NFR } from "../nfr-thresholds.js";
 import type { Assertion, RunConfig, Scenario, ScenarioResult } from "../types.js";
 
@@ -25,13 +26,14 @@ const scenario: Scenario = {
     const assertions: Assertion[] = [];
     const participants: RoomParticipant[] = [];
     const syncTracker = new PercentileTracker();
+    // With 2 instances, the heap is the first instance's.
     const memory = new MemoryRecorder(config.serverUrl);
 
     try {
       // Create all rooms in parallel
       const roomCodes = await Promise.allSettled(
-        Array.from({ length: ROOM_COUNT }, () =>
-          createLoadRoom(config.serverUrl, "collaboration", "LT1-Host"),
+        Array.from({ length: ROOM_COUNT }, (_, roomIdx) =>
+          createLoadRoom(serverUrlFor(config, roomIdx), "collaboration", "LT1-Host"),
         ),
       );
 
@@ -57,9 +59,12 @@ const scenario: Scenario = {
       const joinResults = await Promise.allSettled(
         validRoomCodes.flatMap((roomCode, roomIdx) =>
           Array.from({ length: USERS_PER_ROOM }, (_, userIdx) =>
-            joinLoadRoom(config.serverUrl, roomCode, `LT1-User-${roomIdx}-${userIdx}`, {
-              withYjs: true,
-            }),
+            joinLoadRoom(
+              serverUrlFor(config, roomIdx * USERS_PER_ROOM + userIdx),
+              roomCode,
+              `LT1-User-${roomIdx}-${userIdx}`,
+              { withYjs: true },
+            ),
           ),
         ),
       );

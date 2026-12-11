@@ -8,6 +8,8 @@
       "e2e/**",
       "scripts/benchmark-*.mjs",
       "scripts/e2e*.mjs",
+      "scripts/multi-instance*.mjs",
+      "scripts/lib/*.mjs",
       "scripts/test-stability.mjs",
       "!**/node_modules",
       "!**/dist",
