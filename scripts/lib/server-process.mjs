@@ -155,21 +155,26 @@ export async function startServer({ name, port, env, repoRoot, logDir, signal })
   });
   const url = `http://127.0.0.1:${port}`;
   try {
-    await waitUntil(
+    // Ready and its instance id logged: stdout can arrive after /api/ready answers.
+    const instanceId = await waitUntil(
       async () => {
         if (managed.exit) throw new Error(`${name} exited during startup; see ${managed.logPath}`);
-        return isOk(`${url}/api/ready`);
+        const id = logEvents(managed, "server_listening")[0]?.instance_id;
+        return typeof id === "string" && (await isOk(`${url}/api/ready`)) ? id : null;
       },
-      { timeoutMs: 30_000, what: `${name} to report ready`, signal, intervalMs: 100 },
+      {
+        timeoutMs: 30_000,
+        what: `${name} to report ready with its instance id`,
+        signal,
+        intervalMs: 100,
+      },
     );
+    // Same object, so `exit` keeps updating.
+    return Object.assign(managed, { url, port, instanceId });
   } catch (error) {
     await stopProcess(managed, { graceMs: 2_000 });
     throw error;
   }
-  const instanceId = logEvents(managed, "server_listening")[0]?.instance_id;
-  if (typeof instanceId !== "string") throw new Error(`${name} logged no instance id`);
-  // Same object, so `exit` keeps updating.
-  return Object.assign(managed, { url, port, instanceId });
 }
 
 /** @param {string} url */

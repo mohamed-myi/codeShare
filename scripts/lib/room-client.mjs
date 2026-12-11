@@ -11,6 +11,7 @@ const { io } = requireClient("socket.io-client");
  * @typedef {import("../../packages/shared/dist/index.js").RoomState} RoomState
  * @typedef {import("../../packages/shared/dist/index.js").UserJoinedPayload} UserJoinedPayload
  * @typedef {import("./yjs-editor.mjs").YjsEditor} YjsEditor
+ * Payloads are `any`: each event has its own shape, and each reader checks the fields it uses.
  * @typedef {{name: string, payload: any, atMs: number}} RecordedEvent
  * @typedef {{since?: number, accept?: (payload: any) => boolean}} EventFilter
  * @typedef {EventFilter & {timeoutMs?: number, failOn?: string[]}} WaitOptions
@@ -28,6 +29,7 @@ export class RoomClient {
     this.signal = signal;
     /** @type {RecordedEvent[]} */
     this.events = [];
+    // `any`: socket.io-client loads through createRequire, so it has no types here.
     /** @type {any} */
     this.socket = null;
     /** @type {YjsEditor | null} */
@@ -202,12 +204,14 @@ export class RoomClient {
 
   /**
    * @param {string} name
-   * @param {any} payload
+   * @param {unknown} payload
    */
   record(name, payload) {
     this.events.push({ name, payload, atMs: Date.now() });
-    if (name === SocketEvents.YJS_TOKEN_ROTATED) this.yjsToken = payload.yjsToken;
-    if (name === SocketEvents.ROOM_SYNC) this.sync = payload;
+    if (name === SocketEvents.YJS_TOKEN_ROTATED) {
+      this.yjsToken = /** @type {{yjsToken: string}} */ (payload).yjsToken;
+    }
+    if (name === SocketEvents.ROOM_SYNC) this.sync = /** @type {RoomState} */ (payload);
   }
 }
 
