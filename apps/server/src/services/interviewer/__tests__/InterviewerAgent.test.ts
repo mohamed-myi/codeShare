@@ -7,6 +7,7 @@ import { createDeferredCompletion } from "../../../__tests__/helpers/deferredCom
 import { createLogger } from "../../../lib/logger.js";
 import { metricsRegistry } from "../../../lib/metrics/registry.js";
 import { Room } from "../../../models/Room.js";
+import { type DocLease, DocUnavailableError } from "../../../ws/roomDocs.js";
 import { InterviewerAgent, type InterviewerAgentDeps } from "../InterviewerAgent.js";
 
 const problem: Problem = {
@@ -449,6 +450,49 @@ describe("edit observation", () => {
     expect(harness.deps.complete).toHaveBeenCalledTimes(1);
     const call = (harness.deps.complete as ReturnType<typeof vi.fn>).mock.calls[0];
     expect(call[0][1].content).toContain("without explaining their approach");
+  });
+
+  it("waits for a doc that is still loading before it prompts the model", async () => {
+    const doc = new Y.Doc();
+    doc.getText("monaco").insert(0, "def twoSum(nums, target): pass");
+    let finishLoad = (): void => {};
+    const retainDoc = vi.fn(
+      () =>
+        new Promise<DocLease>((resolve) => {
+          finishLoad = () => resolve({ doc, release: () => undefined });
+        }),
+    );
+    const harness = createHarness({ retainDoc });
+    await harness.agent.tick();
+
+    const reply = harness.agent.handleUserMessage("Alice", "I'll use a hash map.");
+    finishLoad();
+    await reply;
+
+    const call = (harness.deps.complete as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(JSON.stringify(call?.[0])).toContain("def twoSum(nums, target): pass");
+  });
+
+  it("stays silent without an LLM call when the room's code can't load", async () => {
+    const retainDoc = vi.fn().mockRejectedValue(new DocUnavailableError("load_failed"));
+    const harness = createHarness({ retainDoc });
+    await harness.agent.tick();
+
+    await harness.agent.handleUserMessage("Alice", "I'll use a hash map.");
+
+    expect(harness.deps.reserveLLMCall).not.toHaveBeenCalled();
+    expect(harness.deps.complete).not.toHaveBeenCalled();
+  });
+
+  it("releases its doc lease when destroyed", async () => {
+    const release = vi.fn();
+    const harness = createHarness({ retainDoc: async () => ({ doc: new Y.Doc(), release }) });
+    await harness.agent.tick();
+    await harness.agent.handleUserMessage("Alice", "I'll use a hash map.");
+
+    harness.agent.destroy();
+
+    expect(release).toHaveBeenCalledTimes(1);
   });
 });
 

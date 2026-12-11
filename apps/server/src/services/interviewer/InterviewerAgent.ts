@@ -15,7 +15,7 @@ import { roomCodeLogFields } from "../../lib/logger.js";
 import { appMetrics } from "../../lib/metrics/appMetrics.js";
 import type { OperationLimiter } from "../../lib/operationLimiter.js";
 import type { Room } from "../../models/Room.js";
-import type { DocLease } from "../../ws/roomDocs.js";
+import { type DocLease, DocUnavailableError } from "../../ws/roomDocs.js";
 import { buildInterventionMessages, INTERVENTION_JSON_SCHEMA } from "./prompts.js";
 import {
   type ExecutionHistory,
@@ -353,8 +353,14 @@ export class InterviewerAgent {
     this.charsSinceLastAnalysis += Math.abs(sizeDelta);
   }
 
-  private currentCode(): string {
-    return this.observedDoc?.getText("monaco").toString() ?? "";
+  /** Waits for a pending load, so a prompt never gets empty code by mistake. */
+  private async currentCode(): Promise<string> {
+    if (!this.observedDoc) {
+      this.attachDocIfNeeded();
+      await this.docRequest;
+    }
+    if (!this.observedDoc) throw new DocUnavailableError("load_failed");
+    return this.observedDoc.getText("monaco").toString();
   }
 
   private async intervene(
@@ -393,6 +399,7 @@ export class InterviewerAgent {
 
     const llmStart = Date.now();
     try {
+      const code = await this.currentCode();
       if (!(await this.deps.reserveLLMCall())) {
         this.deps.logger.warn({
           event: "interviewer_llm_quota_exhausted",
@@ -404,7 +411,7 @@ export class InterviewerAgent {
 
       const messages = buildInterventionMessages({
         problem: this.problem,
-        code: this.currentCode(),
+        code,
         transcript: this.transcript,
         trigger,
         elapsedMs: this.now() - (this.sessionStartedAt ?? this.now()),
@@ -484,6 +491,7 @@ export class InterviewerAgent {
 
     const llmStart = Date.now();
     try {
+      const code = await this.currentCode();
       if (!(await this.deps.reserveLLMCall())) {
         throw new Error("Daily LLM quota exhausted before scorecard generation.");
       }
@@ -492,7 +500,7 @@ export class InterviewerAgent {
           { complete: this.deps.complete },
           {
             problem: this.problem as Problem,
-            code: this.currentCode(),
+            code,
             transcript: this.transcript,
             history: this.history,
             durationMs: this.now() - (this.sessionStartedAt ?? this.now()),
