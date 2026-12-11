@@ -41,6 +41,8 @@ export interface InstanceOptions {
 /** One server process in a test: its own Redis clients, runtime, bus, Socket.io and Yjs servers. */
 export interface TestInstance {
   runtime: RoomRuntime;
+  /** Where Socket.io clients connect to this instance. */
+  port: number;
   io: Server;
   redis: RedisClients;
   yjs: ReturnType<typeof setupYjsServer>;
@@ -139,6 +141,7 @@ export async function startInstance(options: InstanceOptions): Promise<TestInsta
   });
   return {
     runtime,
+    port: server.port,
     io: server.io,
     redis,
     yjs,
