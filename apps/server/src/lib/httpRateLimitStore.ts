@@ -71,10 +71,16 @@ class HttpRateLimitStore implements FastifyRateLimitStore {
 
   private reportFailure(error: unknown): Error {
     const failure = error instanceof Error ? error : new Error(String(error));
+    const fields = { bucket: this.options.bucket, err: failure };
     if (this.options.failOpen) {
       this.options.logger.warn(
-        { event: "rate_limit_store_failed_open", bucket: this.options.bucket, err: failure },
+        { event: "rate_limit_store_failed_open", ...fields },
         "Rate limit store failed; serving the request without a limit",
+      );
+    } else {
+      this.options.logger.error(
+        { event: "rate_limit_store_failed_closed", ...fields },
+        "Rate limit store failed; rejecting the request",
       );
     }
     return failure;
