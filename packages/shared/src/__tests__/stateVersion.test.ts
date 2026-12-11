@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { RoomState } from "../types.js";
-import { roomStateOrderSchema } from "../validation.js";
+import {
+  executionRenewedPayloadSchema,
+  executionStartedPayloadSchema,
+  roomStateOrderSchema,
+  solutionRevealedPayloadSchema,
+} from "../validation.js";
 
 const OLD_SERVER_STATE: RoomState = {
   roomCode: "abc-xyz",
@@ -50,5 +55,28 @@ describe("roomStateOrderSchema", () => {
     expect(roomStateOrderSchema.safeParse({ ...OLD_SERVER_STATE, ...overrides }).success).toBe(
       false,
     );
+  });
+});
+
+describe("event payload schemas with a stateVersion", () => {
+  const cases = [
+    ["execution started", executionStartedPayloadSchema, { executionType: "run" }],
+    ["execution renewed", executionRenewedPayloadSchema, { executionStaleInMs: 45_000 }],
+    ["solution revealed", solutionRevealedPayloadSchema, { solution: "def solve(): pass" }],
+  ] as const;
+
+  it.each(cases)("%s keeps the version", (_name, schema, payload) => {
+    expect(schema.safeParse({ ...payload, stateVersion: 3 }).data).toEqual({
+      ...payload,
+      stateVersion: 3,
+    });
+  });
+
+  it.each(cases)("%s parses a payload from an older server", (_name, schema, payload) => {
+    expect(schema.safeParse(payload).data).toEqual(payload);
+  });
+
+  it.each(cases)("%s rejects an invalid version", (_name, schema, payload) => {
+    expect(schema.safeParse({ ...payload, stateVersion: -1 }).success).toBe(false);
   });
 });

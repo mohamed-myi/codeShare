@@ -54,6 +54,14 @@ export interface Hint {
 
 // --- Room Domain ---
 
+/**
+ * Store version of the room commit an event came from. It rises with each commit, so clients
+ * can drop older state. Absent from older servers and from events with no room commit behind them.
+ */
+export interface StateVersioned {
+  stateVersion?: number;
+}
+
 export interface RoomUser {
   id: string;
   displayName: string;
@@ -72,7 +80,7 @@ export interface CustomTestCase {
   expectedOutput: unknown;
 }
 
-export interface RoomState {
+export interface RoomState extends StateVersioned {
   roomCode: string;
   mode: RoomMode;
   maxUsers: number;
@@ -101,11 +109,6 @@ export interface RoomState {
   isScorecardPending?: boolean;
   createdAt: string;
   lastActivityAt: string;
-  /**
-   * Store version of the room this state was read from. Rises with each committed change.
-   * Absent from older servers; clients then apply the state without ordering it.
-   */
-  stateVersion?: number;
 }
 
 // --- Execution Results ---
@@ -150,7 +153,9 @@ export interface SubmitResult {
 
 export type ExecutionResult = RunResult | SubmitResult;
 
-export interface ExecutionError {
+export type ExecutionResultPayload = ExecutionResult & StateVersioned;
+
+export interface ExecutionError extends StateVersioned {
   errorType: ExecutionErrorType;
   message: string;
   // True when another run still holds the room. Absent means false.
@@ -164,7 +169,7 @@ export interface UserJoinPayload {
   reconnectToken?: string;
 }
 
-export interface UserJoinedPayload {
+export interface UserJoinedPayload extends StateVersioned {
   userId: string;
   displayName: string;
   role: UserRole;
@@ -173,14 +178,18 @@ export interface UserJoinedPayload {
   yjsToken: string;
 }
 
-export interface ProblemLoadedPayload {
+export interface UserLeftPayload extends StateVersioned {
+  userId: string;
+}
+
+export interface ProblemLoadedPayload extends StateVersioned {
   problem: Problem;
   visibleTestCases: TestCase[];
   boilerplate: string;
   parameterNames: string[];
 }
 
-export interface HintPendingPayload {
+export interface HintPendingPayload extends StateVersioned {
   requestId: string;
   requestedBy: string;
   displayName: string;
@@ -193,12 +202,23 @@ export interface HintResponsePayload {
   requestId: string;
 }
 
-export interface HintDonePayload {
+export interface HintDonePayload extends StateVersioned {
   fullHint: string;
   hintsRemaining: number;
 }
 
-export interface ImportStatusPayload {
+/** Sent to the requester. Older servers send no payload. */
+export type HintDeniedPayload = StateVersioned;
+
+export interface HintErrorPayload extends StateVersioned {
+  message: string;
+}
+
+export interface TestCaseAddedPayload extends StateVersioned {
+  testCase: CustomTestCase;
+}
+
+export interface ImportStatusPayload extends StateVersioned {
   status: ImportStatus;
   message?: string;
   retryAfterSeconds?: number;
@@ -211,7 +231,7 @@ export interface EventRejectedPayload {
   code?: JoinRejectionCode;
 }
 
-export interface YjsTokenRotatedPayload {
+export interface YjsTokenRotatedPayload extends StateVersioned {
   yjsToken: string;
 }
 
@@ -239,7 +259,7 @@ export interface InterviewerMessage {
   trigger?: InterviewerTrigger;
 }
 
-export interface InterviewerStatePayload {
+export interface InterviewerStatePayload extends StateVersioned {
   enabled: boolean;
   phase: "awaiting_approach" | "coding" | "wrapped";
   interventionsUsed: number;
