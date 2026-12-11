@@ -44,6 +44,8 @@ export class RoomReplica {
   saving: Promise<void> | undefined;
   lastSyncRequestAt = 0;
   lastOversizeWarningAt = Number.NEGATIVE_INFINITY;
+  /** Size when a save was last rejected for size; null once the doc changes or saves. */
+  oversizedStateBytes: number | null = null;
 
   constructor(doc: WSSharedDoc, listeners: RoomListeners) {
     this.doc = doc;

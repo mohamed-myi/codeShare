@@ -138,6 +138,7 @@ class RedisReplication implements DocReplication {
     const room = this.roomFor(doc);
     if (!room) return;
     room.isDirty = true;
+    room.oversizedStateBytes = null;
     if (origin === SNAPSHOT_ORIGIN) return;
     if (!isLocalOrigin(origin)) {
       this.snapshots.scheduleSave(room, "remote");

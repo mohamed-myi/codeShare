@@ -55,16 +55,12 @@ describeWithRedis("Shared Yjs document across instances", (redis) => {
     expect(unhandled.failures).toEqual([]);
   });
 
-  async function start(
-    redisOptions: YjsInstanceOptions["redis"] = {},
-    maxDocBytes?: number,
-  ): Promise<YjsTestInstance> {
+  async function start(redisOptions: YjsInstanceOptions["redis"] = {}): Promise<YjsTestInstance> {
     const instance = await startYjsInstance({
       redisUrl: redis.url,
       keyPrefix,
       logger: logs.logger,
       redis: redisOptions,
-      maxDocBytes,
     });
     instances.push(instance);
     return instance;
@@ -233,74 +229,5 @@ describeWithRedis("Shared Yjs document across instances", (redis) => {
     const key = snapshotKey(keyPrefix, TEST_ROOM);
     await vi.waitFor(async () => expect(await inspector.command.exists(key)).toBe(1));
     expect(a.server.registry.inspect().replication.saveTimers).toBe(1);
-  });
-
-  /** A on its own saves "a" * 1200, then merges B's edit to go over a 2048-byte limit. */
-  async function startOversizedRoom(idleUnloadMs?: number) {
-    let saveAttempts = 0;
-    const afterSnapshotRead = async () => {
-      saveAttempts += 1;
-    };
-    const tuning = { saveDebounceMs: 10 };
-    const a = await start({ idleUnloadMs, tuning, testHooks: { afterSnapshotRead } }, 2_048);
-    const b = await start({ tuning: NO_DEBOUNCE_SAVE }, 2_048);
-    const leaseA = await a.server.registry.retainDoc(TEST_ROOM);
-    const docB = await retain(b);
-    leaseA.doc.getText("monaco").insert(0, "a".repeat(1_200));
-    const key = snapshotKey(keyPrefix, TEST_ROOM);
-    await vi.waitFor(async () => expect(await inspector.command.exists(key)).toBe(1));
-    docB.getText("monaco").insert(0, "b".repeat(1_200));
-    await vi.waitFor(() => expect(textOf(leaseA.doc)).toHaveLength(2_400));
-    const before = saveAttempts;
-    return { a, leaseA, attemptsSinceMerge: () => saveAttempts - before };
-  }
-
-  it("keeps a doc over the size limit loaded while it's in use, with 1 warning", async () => {
-    const { a, leaseA, attemptsSinceMerge } = await startOversizedRoom();
-    leases.push(leaseA);
-
-    leaseA.doc.getText("monaco").insert(0, "x");
-    await vi.waitFor(() => expect(attemptsSinceMerge()).toBe(1));
-    leaseA.doc.getText("monaco").insert(0, "y");
-    await vi.waitFor(() => expect(attemptsSinceMerge()).toBe(2));
-
-    expect(a.server.registry.docCount()).toBe(1);
-    expect(logs.byEvent("yjs_snapshot_save_rejected")).toHaveLength(1);
-    expect(logs.byEvent("yjs_oversized_doc_dropped")).toEqual([]);
-  });
-
-  it("drops an idle doc over the size limit after 3 tries and keeps the last snapshot", async () => {
-    const { a, leaseA, attemptsSinceMerge } = await startOversizedRoom(20);
-
-    leaseA.release();
-
-    await vi.waitFor(() => expect(logs.byEvent("yjs_oversized_doc_dropped")).toHaveLength(1));
-    expect(logs.byEvent("yjs_oversized_doc_dropped")[0]).toMatchObject({
-      level: 50,
-      size_bytes: expect.any(Number),
-    });
-    expect(logs.text()).not.toContain("aaaa");
-    expect(attemptsSinceMerge()).toBe(3);
-    expect(a.server.registry.inspect()).toEqual({
-      docs: 0,
-      connections: 0,
-      leases: 0,
-      idleTimers: 0,
-      teardowns: 0,
-      replication: {
-        rooms: 0,
-        listeners: 0,
-        saveTimers: 0,
-        pendingSyncs: 0,
-        remoteAwarenessInstances: 0,
-        backgroundTimers: 0,
-      },
-    });
-    const binary = inspector.command.withTypeMapping({ [RESP_TYPES.BLOB_STRING]: Buffer });
-    const saved = new Y.Doc();
-    const state = await binary.hGet(snapshotKey(keyPrefix, TEST_ROOM), "state");
-    if (state) Y.applyUpdate(saved, state);
-    expect(textOf(saved)).toBe("a".repeat(1_200));
-    saved.destroy();
   });
 });

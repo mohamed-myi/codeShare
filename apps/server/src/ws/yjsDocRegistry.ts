@@ -39,7 +39,7 @@ interface DocEntry {
   ready: Promise<void>;
   leases: number;
   idleTimer: NodeJS.Timeout | undefined;
-  /** Idle saves rejected because the doc is over the size limit. */
+  /** Idle saves rejected for size since the last save that worked. Reconnects keep it. */
   oversizedSaves: number;
 }
 
@@ -198,7 +198,12 @@ export class YjsDocRegistry {
   private onConnsEmpty(doc: WSSharedDoc): void {
     const entry = this.entries.get(doc.name);
     if (!entry || entry.doc !== doc) return;
-    this.replication.flush(doc, "if_dirty").catch(() => undefined);
+    this.replication.flush(doc, "if_dirty").then(
+      () => {
+        entry.oversizedSaves = 0;
+      },
+      () => undefined,
+    );
     this.scheduleIdleCheck(entry);
   }
 
@@ -220,8 +225,6 @@ export class YjsDocRegistry {
   private cancelIdleCheck(entry: DocEntry): void {
     clearTimeout(entry.idleTimer);
     entry.idleTimer = undefined;
-    // Only rejected saves in 1 idle period count toward the drop.
-    entry.oversizedSaves = 0;
   }
 
   private async unloadIfIdle(entry: DocEntry): Promise<void> {

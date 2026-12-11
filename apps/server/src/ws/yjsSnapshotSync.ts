@@ -105,13 +105,19 @@ export class SnapshotSync {
 
   private async saveOnce(room: RoomReplica, mode: FlushMode): Promise<void> {
     if (room.isDestroyed || (mode === "if_dirty" && !room.isDirty)) return;
+    // Unchanged since a rejection for size, so reading Redis again can't help.
+    if (mode === "if_dirty" && room.oversizedStateBytes !== null) {
+      throw new DocTooLargeError(room.oversizedStateBytes);
+    }
     this.cancelSave(room);
     try {
       await this.writeMerged(room);
+      room.oversizedStateBytes = null;
     } catch (error) {
       room.isDirty = true;
       // A resync can't make the doc smaller, so it isn't scheduled.
       if (error instanceof DocTooLargeError) {
+        room.oversizedStateBytes = error.sizeBytes;
         this.warnOversized(room, error.sizeBytes);
         throw error;
       }
