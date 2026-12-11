@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { OVERFLOW_LIMIT_MULTIPLIER } from "../fixedWindowTable.js";
 import { MemoryReliabilityStore } from "../reliabilityStore.js";
 
 describe("MemoryReliabilityStore", () => {
@@ -188,18 +189,42 @@ describe("MemoryReliabilityStore fixed-window cleanup", () => {
     });
   });
 
-  it("limits keys beyond capacity together on one overflow counter", async () => {
+  it("limits keys beyond capacity together, up to the aggregate overflow limit", async () => {
     const store = new MemoryReliabilityStore({ maxWindowsPerBucket: 1 });
     const limit = { limit: 2 };
+    const aggregateLimit = 2 * OVERFLOW_LIMIT_MULTIPLIER;
     await consume(store, "198.51.100.1", 1_000, limit);
 
-    const overflowResults = [];
-    for (const key of ["198.51.100.2", "198.51.100.3", "198.51.100.4", "198.51.100.2"]) {
-      overflowResults.push((await consume(store, key, 1_000, limit)).allowed);
+    const overflowResults: boolean[] = [];
+    for (let index = 0; index < aggregateLimit; index += 1) {
+      overflowResults.push((await consume(store, `203.0.113.${index}`, 1_000, limit)).allowed);
     }
+    const pastLimitNewKey = await consume(store, "192.0.2.1", 1_000, limit);
+    const pastLimitRepeatKey = await consume(store, "203.0.113.0", 1_000, limit);
 
-    expect(overflowResults).toEqual([true, true, false, false]);
+    expect(overflowResults.every(Boolean)).toBe(true);
+    expect(pastLimitNewKey.allowed).toBe(false);
+    expect(pastLimitRepeatKey.allowed).toBe(false);
     expect(store.fixedWindowCount()).toBe(1);
+  });
+
+  it("logs one warning per overflow window when a bucket saturates", async () => {
+    const warn = vi.fn();
+    const store = new MemoryReliabilityStore({ maxWindowsPerBucket: 1, logger: { warn } });
+    await consume(store, "198.51.100.1", 1_000);
+    for (const key of ["198.51.100.2", "198.51.100.3", "198.51.100.4"]) {
+      await consume(store, key, 1_000);
+    }
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ event: "rate_limit_bucket_saturated", bucket: "http:GET:/limited" }),
+      expect.any(String),
+    );
+
+    await consume(store, "198.51.100.5", 5_000);
+    await consume(store, "198.51.100.6", 5_000);
+
+    expect(warn).toHaveBeenCalledTimes(2);
   });
 
   it("frees capacity when a bucket's windows expire", async () => {
