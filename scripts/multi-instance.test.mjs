@@ -12,21 +12,28 @@ import { buildServerEnv, keyPrefixFor } from "./multi-instance.mjs";
 // The server's REDIS_KEY_PREFIX rule.
 const KEY_PREFIX_RULE = /^[A-Za-z0-9:._-]{1,64}$/;
 
-test("log scan flags error-level entries, crashes and plain-text errors only", () => {
+test("log scan flags errors, failed warnings, invalid payloads, crashes and plain-text errors", () => {
   const lines = [
     JSON.stringify({ level: 30, event: "server_listening" }),
-    JSON.stringify({ level: 40, event: "room_join_rejected" }),
+    JSON.stringify({ level: 40, event: "room_join_rejected", reason: "room_not_found" }),
     JSON.stringify({ level: 50, event: "room_join_failed" }),
     JSON.stringify({ level: 50, event: "allowed_after_kill" }),
     JSON.stringify({ level: 60, event: "unhandled_rejection" }),
     JSON.stringify({ level: "info", event: "e2e_stub_server_ready" }),
     "(node:1) UnhandledPromiseRejectionWarning: boom",
     "> tsc",
+    JSON.stringify({ level: 40, event: "yjs_snapshot_save_failed" }),
+    JSON.stringify({ level: 40, event: "hint_request_rejected", reason: "invalid_payload" }),
+    JSON.stringify({ level: 40, event: "warned_after_kill_failed" }),
+    JSON.stringify({ level: 30, event: "retry_failed" }),
   ];
 
-  const found = unexpectedErrors(lines, [{ event: "allowed_after_kill" }]);
+  const found = unexpectedErrors(lines, [
+    { event: "allowed_after_kill" },
+    { event: "warned_after_kill_failed" },
+  ]);
 
-  assert.deepEqual(found, [lines[2], lines[4], lines[6]]);
+  assert.deepEqual(found, [lines[2], lines[4], lines[6], lines[8], lines[9]]);
 });
 
 test("every server shares 1 Redis and 1 valid key prefix", () => {
