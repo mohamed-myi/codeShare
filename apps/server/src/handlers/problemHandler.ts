@@ -268,23 +268,47 @@ async function validateProblemImport(
     return null;
   }
 
-  if (!(await globalCounters.canImport(session.deps.importsDailyLimit))) {
-    logProblemImportRejection(session, {
-      reason: "daily_import_limit_reached",
-      message: "Daily import limit reached. Please try again tomorrow.",
-      extra: {
-        daily_limit: session.deps.importsDailyLimit,
+  return (await isDailyImportAllowed(session)) ? parsed : null;
+}
+
+/** Checks the daily import counter; sends a failed status and returns false when it can't import. */
+async function isDailyImportAllowed(session: ProblemSession): Promise<boolean> {
+  let canImport: boolean;
+  try {
+    canImport = await globalCounters.canImport(session.deps.importsDailyLimit);
+  } catch (error) {
+    session.logger.error(
+      {
+        event: "daily_limit_check_failed",
+        counter: "imports",
+        ...handlerLogContext(session.roomCode, session.socket),
+        err: error,
       },
-      level: "warn",
-    });
+      "Daily import check failed; rejecting the import",
+    );
     emitImportStatusToSender(session.socket, {
       status: "failed",
-      message: "Daily import limit reached. Please try again tomorrow.",
+      message: "Problem import is unavailable right now. Try again shortly.",
     });
-    return null;
+    return false;
+  }
+  if (canImport) {
+    return true;
   }
 
-  return parsed;
+  logProblemImportRejection(session, {
+    reason: "daily_import_limit_reached",
+    message: "Daily import limit reached. Please try again tomorrow.",
+    extra: {
+      daily_limit: session.deps.importsDailyLimit,
+    },
+    level: "warn",
+  });
+  emitImportStatusToSender(session.socket, {
+    status: "failed",
+    message: "Daily import limit reached. Please try again tomorrow.",
+  });
+  return false;
 }
 
 async function reserveImportQuota(session: ProblemSession): Promise<boolean> {
