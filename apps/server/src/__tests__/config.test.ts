@@ -218,14 +218,22 @@ describe("loadConfig", () => {
     const config = loadConfig();
 
     expect(config.INTERVIEWER_MAX_SCORECARDS_PER_ROOM).toBe(3);
+    expect(config.RATE_LIMIT_INTERVIEWER_MESSAGE).toBe(30);
+    expect(config.RATE_LIMIT_INTERVIEWER_TOGGLE).toBe(10);
   });
 
   it("parses custom interviewer limits", () => {
-    setEnv({ INTERVIEWER_MAX_SCORECARDS_PER_ROOM: "5" });
+    setEnv({
+      INTERVIEWER_MAX_SCORECARDS_PER_ROOM: "5",
+      RATE_LIMIT_INTERVIEWER_MESSAGE: "12",
+      RATE_LIMIT_INTERVIEWER_TOGGLE: "4",
+    });
 
     const config = loadConfig();
 
     expect(config.INTERVIEWER_MAX_SCORECARDS_PER_ROOM).toBe(5);
+    expect(config.RATE_LIMIT_INTERVIEWER_MESSAGE).toBe(12);
+    expect(config.RATE_LIMIT_INTERVIEWER_TOGGLE).toBe(4);
   });
 
   it("allows production origins to be empty for same-origin Cloud Run deployments", () => {

@@ -10,7 +10,10 @@ import type * as Y from "yjs";
 import type { OpenAICompleteOptions, OpenAIMessage } from "../clients/OpenAIClient.js";
 import { emitMessageEvent } from "../lib/errorEmitter.js";
 import { handlerLogContext } from "../lib/handlerContext.js";
+import type { RateLimitConsumer } from "../lib/ipRateLimiter.js";
+import { getClientIp } from "../lib/ipUtils.js";
 import type { OperationLimiter } from "../lib/operationLimiter.js";
+import type { RateLimitCheckResult } from "../lib/reliabilityStore.js";
 import { createHandlerSession } from "../lib/sessionFactory.js";
 import type { Room } from "../models/Room.js";
 import {
@@ -35,7 +38,20 @@ export interface InterviewerHandlerDeps {
   triggerConfig?: Partial<TriggerConfig>;
   evaluationIntervalMs?: number;
   maxScorecards?: number;
+  ipRateLimiter: RateLimitConsumer;
+  messagesPerHourPerIp: number;
+  togglesPerHourPerIp: number;
 }
+
+type LimitedAction = "message" | "toggle" | "end";
+
+const IP_LIMIT_WINDOW_MS = 60 * 60 * 1000;
+
+const IP_LIMIT_MESSAGES: Record<LimitedAction, string> = {
+  message: "Too many interviewer messages.",
+  toggle: "Too many interviewer toggles.",
+  end: "Too many End interview requests.",
+};
 
 interface InterviewerSession {
   io: Server;
@@ -66,6 +82,60 @@ function canControlInterviewer(session: InterviewerSession): boolean {
   }
   const user = session.room.users.find((candidate) => candidate.socketId === session.socket.id);
   return user?.role === "interviewer";
+}
+
+async function consumeLimit(
+  session: InterviewerSession,
+  action: LimitedAction,
+  clientIp: string,
+): Promise<RateLimitCheckResult> {
+  // End has no config of its own, so it uses the toggle limit in a separate bucket.
+  const limit =
+    action === "message" ? session.deps.messagesPerHourPerIp : session.deps.togglesPerHourPerIp;
+  return session.deps.ipRateLimiter.consume(
+    `interviewer-${action}`,
+    clientIp,
+    limit,
+    IP_LIMIT_WINDOW_MS,
+  );
+}
+
+/** Consumes 1 per-IP request for the action; emits INTERVIEWER_ERROR when it's rejected. */
+async function checkIpLimit(session: InterviewerSession, action: LimitedAction): Promise<boolean> {
+  const clientIp = getClientIp(session.socket);
+  const logContext = { ...handlerLogContext(session.roomCode, session.socket), action };
+  let check: RateLimitCheckResult;
+  try {
+    check = await consumeLimit(session, action, clientIp);
+  } catch (error) {
+    session.logger.error(
+      { event: "interviewer_rate_limit_check_failed", err: error, ...logContext },
+      "Interviewer rate limit check failed",
+    );
+    emitMessageEvent(
+      { socket: session.socket },
+      SocketEvents.INTERVIEWER_ERROR,
+      "The AI interviewer is unavailable right now. Try again shortly.",
+    );
+    return false;
+  }
+  if (check.allowed) {
+    return true;
+  }
+
+  session.logger.warn({
+    event: "interviewer_request_rejected",
+    ...logContext,
+    client_ip: clientIp,
+    retry_after_seconds: check.retryAfterSeconds,
+    reason: "ip_limit_reached",
+  });
+  emitMessageEvent(
+    { socket: session.socket },
+    SocketEvents.INTERVIEWER_ERROR,
+    `${IP_LIMIT_MESSAGES[action]} Try again in ${check.retryAfterSeconds}s.`,
+  );
+  return false;
 }
 
 function enableAgent(session: InterviewerSession): void {
@@ -119,87 +189,111 @@ function disableAgent(session: InterviewerSession): void {
   });
 }
 
+async function handleToggle(session: InterviewerSession, payload: unknown): Promise<void> {
+  const { socket } = session;
+  if (!session.deps.enableInterviewer) {
+    emitMessageEvent(
+      { socket },
+      SocketEvents.INTERVIEWER_ERROR,
+      "The AI interviewer is disabled on this server.",
+    );
+    return;
+  }
+
+  const parsed = interviewerTogglePayloadSchema.safeParse(payload);
+  if (!parsed.success) {
+    emitMessageEvent({ socket }, SocketEvents.INTERVIEWER_ERROR, "Invalid interviewer toggle.");
+    return;
+  }
+
+  if (!canControlInterviewer(session)) {
+    emitMessageEvent(
+      { socket },
+      SocketEvents.INTERVIEWER_ERROR,
+      "Only the interviewer can control the AI interviewer in interview mode.",
+    );
+    return;
+  }
+
+  if (!(await checkIpLimit(session, "toggle"))) {
+    return;
+  }
+  if (parsed.data.enabled) {
+    enableAgent(session);
+    return;
+  }
+  if (session.room.interviewerEnabled) {
+    disableAgent(session);
+  }
+}
+
+async function handleUserMessage(session: InterviewerSession, payload: unknown): Promise<void> {
+  if (!session.room.interviewerEnabled) {
+    return;
+  }
+
+  const parsed = interviewerUserMessageSchema.safeParse(payload);
+  if (!parsed.success) {
+    emitMessageEvent(
+      { socket: session.socket },
+      SocketEvents.INTERVIEWER_ERROR,
+      "Invalid message.",
+    );
+    return;
+  }
+
+  const user = session.room.users.find((candidate) => candidate.socketId === session.socket.id);
+  if (!user || !(await checkIpLimit(session, "message"))) {
+    return;
+  }
+
+  await findAgent(session.roomCode)?.handleUserMessage(user.displayName, parsed.data.text);
+}
+
+async function handleEnd(session: InterviewerSession): Promise<void> {
+  if (!session.room.interviewerEnabled) {
+    return;
+  }
+
+  if (!canControlInterviewer(session)) {
+    emitMessageEvent(
+      { socket: session.socket },
+      SocketEvents.INTERVIEWER_ERROR,
+      "Only the interviewer can end the interview in interview mode.",
+    );
+    return;
+  }
+
+  if (!(await checkIpLimit(session, "end"))) {
+    return;
+  }
+  await findAgent(session.roomCode)?.endInterview();
+}
+
 export function registerInterviewerHandler(
   io: Server,
   socket: Socket,
   logger: Logger,
   deps: InterviewerHandlerDeps,
 ): void {
-  socket.on(SocketEvents.INTERVIEWER_TOGGLE, (payload: unknown) => {
+  socket.on(SocketEvents.INTERVIEWER_TOGGLE, async (payload: unknown) => {
     const session = createSession(io, socket, logger, deps);
-    if (!session) {
-      return;
-    }
-
-    if (!deps.enableInterviewer) {
-      emitMessageEvent(
-        { socket },
-        SocketEvents.INTERVIEWER_ERROR,
-        "The AI interviewer is disabled on this server.",
-      );
-      return;
-    }
-
-    const parsed = interviewerTogglePayloadSchema.safeParse(payload);
-    if (!parsed.success) {
-      emitMessageEvent({ socket }, SocketEvents.INTERVIEWER_ERROR, "Invalid interviewer toggle.");
-      return;
-    }
-
-    if (!canControlInterviewer(session)) {
-      emitMessageEvent(
-        { socket },
-        SocketEvents.INTERVIEWER_ERROR,
-        "Only the interviewer can control the AI interviewer in interview mode.",
-      );
-      return;
-    }
-
-    if (parsed.data.enabled) {
-      enableAgent(session);
-      return;
-    }
-    if (session.room.interviewerEnabled) {
-      disableAgent(session);
+    if (session) {
+      await handleToggle(session, payload);
     }
   });
 
   socket.on(SocketEvents.INTERVIEWER_USER_MESSAGE, async (payload: unknown) => {
     const session = createSession(io, socket, logger, deps);
-    if (!session?.room.interviewerEnabled) {
-      return;
+    if (session) {
+      await handleUserMessage(session, payload);
     }
-
-    const parsed = interviewerUserMessageSchema.safeParse(payload);
-    if (!parsed.success) {
-      emitMessageEvent({ socket }, SocketEvents.INTERVIEWER_ERROR, "Invalid message.");
-      return;
-    }
-
-    const agent = findAgent(session.roomCode);
-    const user = session.room.users.find((candidate) => candidate.socketId === socket.id);
-    if (!agent || !user) {
-      return;
-    }
-
-    await agent.handleUserMessage(user.displayName, parsed.data.text);
   });
 
   socket.on(SocketEvents.INTERVIEWER_END, async () => {
     const session = createSession(io, socket, logger, deps);
-    if (!session?.room.interviewerEnabled) {
-      return;
+    if (session) {
+      await handleEnd(session);
     }
-
-    if (!canControlInterviewer(session)) {
-      emitMessageEvent(
-        { socket },
-        SocketEvents.INTERVIEWER_ERROR,
-        "Only the interviewer can end the interview in interview mode.",
-      );
-      return;
-    }
-
-    await findAgent(session.roomCode)?.endInterview();
   });
 }

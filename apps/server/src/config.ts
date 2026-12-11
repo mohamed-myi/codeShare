@@ -44,6 +44,8 @@ const envSchema = z.object({
   RATE_LIMIT_ACCESS_LOGIN: z.coerce.number().int().positive().default(10),
   RATE_LIMIT_ROOM_LOOKUP: z.coerce.number().int().positive().default(60),
   RATE_LIMIT_STATUS: z.coerce.number().int().positive().default(60),
+  RATE_LIMIT_INTERVIEWER_MESSAGE: z.coerce.number().int().positive().default(30),
+  RATE_LIMIT_INTERVIEWER_TOGGLE: z.coerce.number().int().positive().default(10),
   RELIABILITY_STORE: z.enum(["memory", "redis"]).default("memory"),
   REDIS_URL: optionalSecretSchema,
   REDIS_CONNECT_TIMEOUT_MS: z.coerce.number().int().positive().default(1_000),

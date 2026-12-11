@@ -23,6 +23,8 @@ export function createTestConfig(overrides?: Partial<Config>): Config {
     RATE_LIMIT_ACCESS_LOGIN: 10,
     RATE_LIMIT_ROOM_LOOKUP: 60,
     RATE_LIMIT_STATUS: 60,
+    RATE_LIMIT_INTERVIEWER_MESSAGE: 30,
+    RATE_LIMIT_INTERVIEWER_TOGGLE: 10,
     RELIABILITY_STORE: "memory",
     REDIS_URL: undefined,
     REDIS_CONNECT_TIMEOUT_MS: 1_000,

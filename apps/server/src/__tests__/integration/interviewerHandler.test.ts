@@ -3,6 +3,7 @@ import { SocketEvents } from "@codeshare/shared";
 import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registerInterviewerHandler } from "../../handlers/interviewerHandler.js";
+import { IpRateLimiter, type RateLimitConsumer } from "../../lib/ipRateLimiter.js";
 import { createLogger } from "../../lib/logger.js";
 import { metricsRegistry } from "../../lib/metrics/registry.js";
 import { roomManager } from "../../models/RoomManager.js";
@@ -46,6 +47,12 @@ vi.mock("@codeshare/db", () => ({
     findByProblemId: vi.fn().mockResolvedValue([]),
   },
 }));
+
+const TRUSTED_PROXY_IPS = ["127.0.0.1", "::1", "::ffff:127.0.0.1"];
+
+function fromIp(ip: string): Record<string, unknown> {
+  return { extraHeaders: { "x-forwarded-for": ip } };
+}
 
 const askResponse = JSON.stringify({
   action: "ask",
@@ -97,6 +104,7 @@ describe("interviewer handler", () => {
     deps?: Partial<SocketIODeps>;
     mode?: "collaboration" | "interview";
     displayName?: string;
+    clientOptions?: Record<string, unknown>;
   }) {
     const room = roomManager.createRoom(options?.mode ?? "collaboration");
     roomCodes.push(room.roomCode);
@@ -112,7 +120,7 @@ describe("interviewer handler", () => {
       ...options?.deps,
     });
 
-    const client = createTestClient(server.port, room.roomCode);
+    const client = createTestClient(server.port, room.roomCode, options?.clientOptions);
     clients.push(client);
     await waitForEvent(client, "connect");
 
@@ -123,8 +131,13 @@ describe("interviewer handler", () => {
     return { room, client, server };
   }
 
-  async function joinPeer(port: number, roomCode: string, displayName: string) {
-    const peer = createTestClient(port, roomCode);
+  async function joinPeer(
+    port: number,
+    roomCode: string,
+    displayName: string,
+    clientOptions?: Record<string, unknown>,
+  ) {
+    const peer = createTestClient(port, roomCode, clientOptions);
     clients.push(peer);
     await waitForEvent(peer, "connect");
     const joinP = waitForEvent(peer, SocketEvents.USER_JOINED);
@@ -299,6 +312,9 @@ describe("interviewer handler", () => {
         findProblem: mockFindProblemById,
         reserveLLMCall: vi.fn().mockResolvedValue(true),
         enableInterviewer: true,
+        ipRateLimiter: new IpRateLimiter(),
+        messagesPerHourPerIp: 30,
+        togglesPerHourPerIp: 10,
       });
     });
 
@@ -309,6 +325,78 @@ describe("interviewer handler", () => {
     candidate.emit(SocketEvents.INTERVIEWER_END);
 
     expect((await errorP).message).toContain("Only the interviewer");
+  });
+
+  it("rejects messages past the per-IP limit and leaves another IP unaffected", async () => {
+    const { client, room, server } = await setup({
+      deps: { trustedProxyIps: TRUSTED_PROXY_IPS, rateLimits: { interviewerMessagesPerHour: 1 } },
+      clientOptions: fromIp("203.0.113.10"),
+    });
+    const messages = collectEvents<InterviewerMessage>(client, SocketEvents.INTERVIEWER_MESSAGE);
+    client.emit(SocketEvents.INTERVIEWER_TOGGLE, { enabled: true });
+    await waitForCount(messages, 1); // intro
+    client.emit(SocketEvents.INTERVIEWER_USER_MESSAGE, { text: "First." });
+    await waitForCount(messages, 3); // echo + reply
+
+    const errorP = waitForEvent<{ message: string }>(client, SocketEvents.INTERVIEWER_ERROR);
+    client.emit(SocketEvents.INTERVIEWER_USER_MESSAGE, { text: "Second." });
+    expect((await errorP).message).toMatch(/^Too many interviewer messages\. Try again in \d+s\.$/);
+
+    const peer = await joinPeer(server.port, room.roomCode, "Bob", fromIp("203.0.113.11"));
+    const peerEchoP = waitForEvent<InterviewerMessage>(peer, SocketEvents.INTERVIEWER_MESSAGE, {
+      accept: (message) => message.role === "user",
+    });
+    peer.emit(SocketEvents.INTERVIEWER_USER_MESSAGE, { text: "From another IP." });
+
+    expect((await peerEchoP).text).toBe("From another IP.");
+    expect(messages.some((message) => message.text === "Second.")).toBe(false);
+  });
+
+  it("rejects toggles past the per-IP limit", async () => {
+    const { client, room } = await setup({
+      deps: { rateLimits: { interviewerTogglesPerHour: 1 } },
+    });
+    await enableAndWaitForIntro(client);
+
+    const errorP = waitForEvent<{ message: string }>(client, SocketEvents.INTERVIEWER_ERROR);
+    client.emit(SocketEvents.INTERVIEWER_TOGGLE, { enabled: false });
+
+    expect((await errorP).message).toContain("Too many interviewer toggles");
+    expect(room.interviewerEnabled).toBe(true);
+  });
+
+  it("limits End interview per IP in a bucket separate from toggles", async () => {
+    const { client } = await setup({ deps: { rateLimits: { interviewerTogglesPerHour: 1 } } });
+    await enableAndWaitForIntro(client);
+
+    const errors = collectEvents<{ message: string }>(client, SocketEvents.INTERVIEWER_ERROR);
+    const pendingP = waitForEvent(client, SocketEvents.SCORECARD_PENDING);
+    client.emit(SocketEvents.INTERVIEWER_END);
+    await pendingP;
+    await waitForCount(errors, 1); // the ask response is not a valid scorecard
+
+    client.emit(SocketEvents.INTERVIEWER_END);
+    await waitForCount(errors, 2);
+
+    expect(errors[1]?.message).toContain("Too many End interview requests");
+  });
+
+  it("reports an error when the rate limit store fails", async () => {
+    const ipRateLimiter = {
+      consume: vi.fn((bucket: string) => {
+        if (bucket.startsWith("interviewer-")) {
+          throw new Error("store down");
+        }
+        return { allowed: true, retryAfterSeconds: 0 };
+      }),
+    } satisfies RateLimitConsumer;
+    const { client, room } = await setup({ deps: { ipRateLimiter } });
+
+    const errorP = waitForEvent<{ message: string }>(client, SocketEvents.INTERVIEWER_ERROR);
+    client.emit(SocketEvents.INTERVIEWER_TOGGLE, { enabled: true });
+
+    expect((await errorP).message).toContain("unavailable");
+    expect(room.interviewerEnabled).toBe(false);
   });
 
   it("disables the interviewer and clears state", async () => {

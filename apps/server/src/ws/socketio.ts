@@ -73,6 +73,8 @@ export interface SocketIODeps {
     wsConnectionsPerMinute?: number;
     joinAttemptsPerHour?: number;
     importsPerHour?: number;
+    interviewerMessagesPerHour?: number;
+    interviewerTogglesPerHour?: number;
   };
   ipRateLimiter?: RateLimitConsumer;
   operationLimiters?: {
@@ -106,6 +108,8 @@ interface SocketIOConfig {
   wsConnectionsPerMinute: number;
   joinAttemptsPerHour: number;
   importsPerHour: number;
+  interviewerMessagesPerHour: number;
+  interviewerTogglesPerHour: number;
   allowedOrigins?: string[];
   trustedProxyIps: string[];
   accessService?: AccessService;
@@ -152,6 +156,8 @@ function resolveSocketIOConfig(deps?: SocketIODeps): SocketIOConfig {
     wsConnectionsPerMinute: deps?.rateLimits?.wsConnectionsPerMinute ?? 20,
     joinAttemptsPerHour: deps?.rateLimits?.joinAttemptsPerHour ?? 30,
     importsPerHour: deps?.rateLimits?.importsPerHour ?? 10,
+    interviewerMessagesPerHour: deps?.rateLimits?.interviewerMessagesPerHour ?? 30,
+    interviewerTogglesPerHour: deps?.rateLimits?.interviewerTogglesPerHour ?? 10,
     allowedOrigins: deps?.allowedOrigins,
     trustedProxyIps: deps?.trustedProxyIps ?? [],
     accessService: deps?.accessService,
@@ -392,6 +398,9 @@ function registerSocketHandlers(
     triggerConfig: deps?.interviewerTriggerConfig,
     evaluationIntervalMs: deps?.interviewerEvaluationIntervalMs,
     maxScorecards: deps?.interviewerMaxScorecardsPerRoom,
+    ipRateLimiter: config.ipRateLimiter,
+    messagesPerHourPerIp: config.interviewerMessagesPerHour,
+    togglesPerHourPerIp: config.interviewerTogglesPerHour,
   });
 
   if (!deps?.judge0Client || !deps.getDoc) {
