@@ -32,8 +32,8 @@ container_cpu         = "1"
 container_memory      = "512Mi"
 cloud_run_concurrency = 250
 
-# max_instances x pg_pool_max + 2 must stay within 22 on db-f1-micro.
-pg_pool_max = 4
+# 2 x max_instances x pg_pool_max + 2 must stay within 22 on db-f1-micro.
+pg_pool_max = 2
 
 # Add custom domains here after they are mapped. The generated Cloud Run URL is
 # same-origin and does not need to be listed.

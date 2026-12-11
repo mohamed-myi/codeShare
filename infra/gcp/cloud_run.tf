@@ -10,7 +10,7 @@ resource "google_cloud_run_v2_service" "app" {
     service_account                  = google_service_account.runtime.email
     timeout                          = "3600s" # Longest allowed, so a WebSocket stays open up to 1 hour.
     max_instance_request_concurrency = var.cloud_run_concurrency
-    session_affinity                 = true # Best effort. Rooms must still work across instances.
+    session_affinity                 = true # Best effort. Room state is shared in Redis, so a room works across instances.
 
     scaling {
       min_instance_count = var.min_instances
@@ -199,8 +199,9 @@ resource "google_cloud_run_v2_service" "app" {
 
   lifecycle {
     precondition {
-      condition     = var.max_instances * var.pg_pool_max + local.job_db_connections <= lookup(local.cloud_sql_default_max_connections, var.cloud_sql_tier, 100) - local.superuser_reserved_connections
-      error_message = "max_instances * pg_pool_max plus the job connections must fit in the Cloud SQL tier's connections that aren't reserved for superusers."
+      # Old and new revisions overlap during a rollout.
+      condition     = 2 * var.max_instances * var.pg_pool_max + local.job_db_connections <= lookup(local.cloud_sql_default_max_connections, var.cloud_sql_tier, 100) - local.superuser_reserved_connections
+      error_message = "2 * max_instances * pg_pool_max plus the job connections must fit in the Cloud SQL tier's connections that aren't reserved for superusers."
     }
   }
 

@@ -248,11 +248,11 @@ variable "cloud_run_concurrency" {
   }
 }
 
-# db-f1-micro: 25 connections - 3 for superusers = 22. 4 instances x 4 = 16, + 2 for the jobs = 18.
+# db-f1-micro: 25 connections - 3 for superusers = 22. A rollout overlaps 2 revisions: 2 x 4 instances x 2 + 2 for the jobs = 18.
 variable "pg_pool_max" {
-  description = "PG_POOL_MAX: the most database connections each Cloud Run instance opens."
+  description = "PG_POOL_MAX: the most database connections each Cloud Run instance opens. A larger Cloud SQL tier allows a larger pool."
   type        = number
-  default     = 4
+  default     = 2
 
   validation {
     condition     = var.pg_pool_max >= 1 && floor(var.pg_pool_max) == var.pg_pool_max
