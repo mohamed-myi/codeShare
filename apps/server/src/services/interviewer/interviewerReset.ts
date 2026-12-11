@@ -3,6 +3,7 @@ import type { Logger } from "pino";
 import type { Server } from "socket.io";
 import { roomCodeLogFields } from "../../lib/logger.js";
 import { redisErrorLogFields } from "../../lib/redis/clients.js";
+import { withStateVersion } from "../../lib/stateVersion.js";
 import type { RoomStore } from "../../models/RoomStore.js";
 import { disabledStatePayload, disableInterviewerOn } from "./interviewerRoom.js";
 import type { InterviewerStore } from "./interviewerStore.js";
@@ -36,9 +37,10 @@ export async function resetInterviewer(deps: ResetDeps, request: ResetRequest): 
     await store.end(roomCode, token);
     if (disabled) {
       io.to(roomCode).emit(SocketEvents.ROOM_SYNC, disabled.sync);
+      const state = disabledStatePayload(disabled.interventionsUsed);
       io.to(roomCode).emit(
         SocketEvents.INTERVIEWER_STATE,
-        disabledStatePayload(disabled.interventionsUsed),
+        withStateVersion(state, disabled.sync.stateVersion),
       );
     }
     io.to(roomCode).emit(SocketEvents.INTERVIEWER_ERROR, { message: INTERVIEWER_RESET });

@@ -13,6 +13,7 @@ import { getClientIp } from "../lib/ipUtils.js";
 import type { RateLimitCheckResult } from "../lib/reliabilityStore.js";
 import type { RoomEvent } from "../lib/roomBus.js";
 import { createStoreHandlerSession, type StoreHandlerSession } from "../lib/sessionFactory.js";
+import { withStateVersion } from "../lib/stateVersion.js";
 import type { RoomStore } from "../models/RoomStore.js";
 import {
   disabledStatePayload,
@@ -166,9 +167,10 @@ async function disableAgent(session: InterviewerSession): Promise<void> {
     ...handlerLogContext(session.roomCode, session.socket),
   });
   session.io.to(session.roomCode).emit(SocketEvents.ROOM_SYNC, disabled.sync);
+  const state = disabledStatePayload(disabled.interventionsUsed);
   session.io
     .to(session.roomCode)
-    .emit(SocketEvents.INTERVIEWER_STATE, disabledStatePayload(disabled.interventionsUsed));
+    .emit(SocketEvents.INTERVIEWER_STATE, withStateVersion(state, disabled.sync.stateVersion));
   // A runner that misses this stops on its next room read.
   await session.deps.interviewers?.send(session.roomCode, { type: "interviewer_stop" });
 }

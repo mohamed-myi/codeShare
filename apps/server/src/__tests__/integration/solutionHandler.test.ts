@@ -158,7 +158,11 @@ describe("Solution handler", () => {
     const revealed = waitForEvent(interviewer, SocketEvents.SOLUTION_REVEALED);
     interviewer.emit(SocketEvents.SOLUTION_REVEAL);
 
-    expect(await revealed).toEqual({ solution: mockProblem.solution, problemId: VALID_UUID });
+    expect(await revealed).toEqual({
+      solution: mockProblem.solution,
+      problemId: VALID_UUID,
+      stateVersion: (await room.read()).version,
+    });
   });
 
   it("rejects a reveal when the problem changes during the lookup", async () => {

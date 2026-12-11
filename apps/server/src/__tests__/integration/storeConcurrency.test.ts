@@ -108,6 +108,8 @@ describe.each(STORES)("handlers on the room store: %s", (_name, makeStore) => {
     expect(errors.flat()[0]).toEqual({
       errorType: ExecutionErrorType.ROOM_LIMIT,
       message: "Execution already in progress.",
+      // From the rejected claim's commit.
+      stateVersion: expect.any(Number),
     });
     await vi.waitFor(() => expect(judge0.submit).toHaveBeenCalledTimes(1));
     const result = waitForEvent<RunResult>(alice, SocketEvents.EXECUTION_RESULT);
@@ -167,11 +169,13 @@ describe.each(STORES)("handlers on the room store: %s", (_name, makeStore) => {
 
     judge0.releaseAll();
 
+    const received = await Promise.all(errors);
     const stale = {
       errorType: ExecutionErrorType.API_ERROR,
       message: "The problem changed during the run. Run it again.",
+      stateVersion: (await f.room()).version,
     };
-    expect(await Promise.all(errors)).toEqual([stale, stale]);
+    expect(received).toEqual([stale, stale]);
     expect(results.flat()).toEqual([]);
     expect(afterSwitch.problemId).toBe(NEW_PROBLEM_ID);
     expect(afterSwitch.executionClaim).toBeNull();
@@ -202,6 +206,7 @@ describe.each(STORES)("handlers on the room store: %s", (_name, makeStore) => {
       errorType: ExecutionErrorType.API_ERROR,
       message: "Execution was cancelled because another run started.",
       isRunStillActive: true,
+      stateVersion: expect.any(Number),
     });
     expect((await f.room()).isExecutionActive()).toBe(true);
     judge0.releaseAll();

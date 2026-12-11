@@ -108,9 +108,11 @@ export function registerSolutionHandler(
         "Solution revealed",
       );
 
+      // A read, not a commit: the version of the state the reveal was checked against.
       const revealed: SolutionRevealedPayload = {
         solution: problem.solution,
         problemId: room.problemId,
+        stateVersion: current.version,
       };
       io.to(roomCode).emit(SocketEvents.SOLUTION_REVEALED, revealed);
     } catch (err) {

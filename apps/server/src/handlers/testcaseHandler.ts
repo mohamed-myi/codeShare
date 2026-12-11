@@ -1,10 +1,11 @@
-import type { BoilerplateTemplate, CustomTestCase } from "@codeshare/shared";
+import type { BoilerplateTemplate, CustomTestCase, TestCaseAddedPayload } from "@codeshare/shared";
 import { ROOM_LIMITS, SocketEvents, testcaseAddSchema } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server, Socket } from "socket.io";
 import { emitMessageEvent } from "../lib/errorEmitter.js";
 import { handlerLogContext } from "../lib/handlerContext.js";
 import { createStoreHandlerSession, type StoreHandlerSession } from "../lib/sessionFactory.js";
+import { type Committed, committed, withStateVersion } from "../lib/stateVersion.js";
 import { validatePayloadOrReject } from "../lib/validation.js";
 import type { Room } from "../models/Room.js";
 import type { RoomStore } from "../models/RoomStore.js";
@@ -169,10 +170,18 @@ function matchesParameters(
   return false;
 }
 
-function answerAdd(session: TestcaseSession, testCase: CustomTestCase, attempt: AddAttempt): void {
+function answerAdd(
+  session: TestcaseSession,
+  testCase: CustomTestCase,
+  added: Committed<AddAttempt>,
+): void {
   const { roomCode, socket, logger } = session;
+  const attempt = added.value;
   if (attempt.ok) {
-    session.io.to(roomCode).emit(SocketEvents.TESTCASE_ADDED, { testCase });
+    const payload: TestCaseAddedPayload = { testCase };
+    session.io
+      .to(roomCode)
+      .emit(SocketEvents.TESTCASE_ADDED, withStateVersion(payload, added.stateVersion));
     if (session.room.interviewerEnabled) {
       void session.interviewers?.send(roomCode, { type: "custom_test_added", testCase });
     }
@@ -214,14 +223,14 @@ async function handleTestcaseAdd(
       return;
     }
 
-    const attempt = await session.updateRoom((room) =>
-      addCustomTestCase(room, { problemId, testCase }),
+    const added = await session.updateRoom(
+      committed((room) => addCustomTestCase(room, { problemId, testCase })),
     );
-    if (!attempt) {
+    if (!added) {
       emitTestcaseError(session.socket, "Room not found.");
       return;
     }
-    answerAdd(session, testCase, attempt);
+    answerAdd(session, testCase, added);
   } catch (err) {
     session.logger.error(
       {

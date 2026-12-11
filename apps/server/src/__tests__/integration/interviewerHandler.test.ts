@@ -275,6 +275,21 @@ describe("interviewer handler", () => {
     expect(states.filter((state) => state.enabled).at(-1)?.interventionsUsed).toBe(1);
   });
 
+  it("sends the disabled state with the version of the disable's commit", async () => {
+    const { client, room } = await setup();
+    await enableAndWaitForIntro(client);
+    const disabled = new Promise<InterviewerStatePayload>((resolve) => {
+      client.on(SocketEvents.INTERVIEWER_STATE, (state: InterviewerStatePayload) => {
+        if (!state.enabled) resolve(state);
+      });
+    });
+
+    client.emit(SocketEvents.INTERVIEWER_TOGGLE, { enabled: false });
+
+    expect((await disabled).stateVersion).toBe((await room.read()).version);
+    expect((await room.read()).interviewerEnabled).toBe(false);
+  });
+
   it("rejects End interview from the candidate in interview mode", async () => {
     const { client, room, server } = await setup({ mode: "interview", displayName: "Ivy" });
     await enableAndWaitForIntro(client);
