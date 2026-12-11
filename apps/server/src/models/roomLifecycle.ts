@@ -84,6 +84,7 @@ export function markDisconnected(
   if (!user) return null;
   user.connected = false;
   user.socketId = null;
+  user.connectedInstanceId = null;
   user.disconnectedAt = request.nowMs;
   dropStaleReplacedToken(user, request.nowMs);
   return { userId: user.id };
@@ -164,6 +165,7 @@ export function releaseDroppedJoin(room: Room, drop: DroppedJoin): DropRelease {
 
   user.connected = false;
   user.socketId = null;
+  user.connectedInstanceId = null;
   user.disconnectedAt = drop.nowMs;
   user.reconnectToken = drop.presentedToken;
   clearReplacedToken(user);
@@ -211,6 +213,8 @@ function reseat(room: Room, owner: TokenOwner, request: JoinRequest): RoomUserRe
   const { user } = owner;
   user.connected = true;
   user.socketId = request.socketId;
+  // The new socket may be on another instance; the caller binds it.
+  user.connectedInstanceId = null;
   user.disconnectedAt = null;
   if (owner.viaReplacedToken) {
     // Works only once.
@@ -235,6 +239,7 @@ function seatNewUser(room: Room, request: JoinRequest): RoomUserRecord {
     disconnectedAt: null,
     previousReconnectToken: null,
     previousTokenRotatedAt: null,
+    connectedInstanceId: null,
   };
   room.users.push(user);
   room.lastActivityAt = new Date(request.nowMs);

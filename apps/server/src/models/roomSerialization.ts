@@ -7,6 +7,7 @@ import {
   UserRole,
 } from "@codeshare/shared";
 import { z } from "zod";
+import { instanceIdSchema } from "./connectionOwner.js";
 import type { Room } from "./Room.js";
 
 const countSchema = z.number().int().nonnegative();
@@ -23,6 +24,7 @@ const serializedUserSchema = z.object({
   disconnectedAt: countSchema.nullable().default(null),
   previousReconnectToken: z.string().min(1).nullable().default(null),
   previousTokenRotatedAt: countSchema.nullable().default(null),
+  connectedInstanceId: instanceIdSchema.nullable(),
 });
 
 /** Stored form of a Room. Validated on read because it will come from Redis. */

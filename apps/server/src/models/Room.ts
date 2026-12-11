@@ -56,6 +56,8 @@ interface RoomUserInternal extends RoomUser {
   previousReconnectToken: string | null;
   // Epoch ms of that rotation.
   previousTokenRotatedAt: number | null;
+  // Instance that holds the user's socket. Null when unknown or disconnected.
+  connectedInstanceId: string | null;
 }
 
 export interface RoomOptions {
@@ -144,6 +146,7 @@ export class Room {
       disconnectedAt: null,
       previousReconnectToken: null,
       previousTokenRotatedAt: null,
+      connectedInstanceId: null,
     };
     this.users.push(user);
     this.lastActivityAt = new Date();
@@ -161,10 +164,19 @@ export class Room {
     user.connected = true;
     user.socketId = socketId;
     user.disconnectedAt = null;
+    user.connectedInstanceId = null;
     user.reconnectToken = generateReconnectToken();
     this.cancelGracePeriod(userId);
     this.lastActivityAt = new Date();
     return user;
+  }
+
+  /** Records the instance that holds the user's socket. False when the user isn't here. */
+  bindUserInstance(userId: string, instanceId: string): boolean {
+    const user = this.users.find((u) => u.id === userId);
+    if (!user) return false;
+    user.connectedInstanceId = instanceId;
+    return true;
   }
 
   findBySocketId(socketId: string): RoomUserInternal | null {
@@ -377,6 +389,7 @@ export class Room {
           disconnectedAt: _da,
           previousReconnectToken: _prt,
           previousTokenRotatedAt: _ptr,
+          connectedInstanceId: _iid,
           ...u
         }) => u,
       ),

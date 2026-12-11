@@ -1,0 +1,29 @@
+import { z } from "zod";
+
+/** Id of one server process. Also part of a Redis key, so no glob or separator characters. */
+export const instanceIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+
+/** The part of a room user that says where its socket lives. */
+export interface ConnectionOwner {
+  connected: boolean;
+  /** Instance that holds the user's socket; null when unknown or disconnected. */
+  connectedInstanceId: string | null;
+}
+
+export interface StalenessCheck {
+  /** Instance making the check. It knows its own sockets, so its users are never stale. */
+  selfInstanceId: string;
+  /** Liveness of `connectedInstanceId`, read from its heartbeat key. */
+  isOwnerAlive: boolean;
+}
+
+/**
+ * True when a user is marked connected but its socket's instance has died, so nothing
+ * will ever mark it disconnected. An unknown owner (null) is never stale: there is
+ * nothing to check it against.
+ */
+export function isConnectedFlagStale(user: ConnectionOwner, check: StalenessCheck): boolean {
+  if (!user.connected || user.connectedInstanceId === null) return false;
+  if (user.connectedInstanceId === check.selfInstanceId) return false;
+  return !check.isOwnerAlive;
+}
