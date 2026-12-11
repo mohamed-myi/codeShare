@@ -47,6 +47,13 @@ class RoomManagerSingleton {
     return this.rooms.get(normalizeRoomCode(roomCode));
   }
 
+  // Swaps in an updated copy. Fires no destroy listeners and changes no metrics.
+  replaceRoom(room: Room): void {
+    const roomCode = normalizeRoomCode(room.roomCode);
+    if (!this.rooms.has(roomCode)) return;
+    this.rooms.set(roomCode, room);
+  }
+
   destroyRoom(roomCode: string): void {
     const normalizedRoomCode = normalizeRoomCode(roomCode);
     const room = this.rooms.get(normalizedRoomCode);
