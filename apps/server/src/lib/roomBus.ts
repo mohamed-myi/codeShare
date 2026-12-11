@@ -3,6 +3,7 @@ import {
   type CustomTestCase,
   type ExecutionResult,
   executionResultSchema,
+  interviewerUserMessageSchema,
   roomCodeSchema,
   testcaseAddSchema,
 } from "@codeshare/shared";
@@ -16,7 +17,13 @@ import { createRedisRoomBusTransport } from "./redis/roomBusTransport.js";
 /** Server-to-server events about one room. */
 export type RoomEvent =
   | { type: "execution_result"; result: ExecutionResult }
-  | { type: "custom_test_added"; testCase: CustomTestCase };
+  | { type: "custom_test_added"; testCase: CustomTestCase }
+  | { type: "interviewer_start" }
+  | { type: "interviewer_stop" }
+  | { type: "interviewer_end" }
+  // The runner let go of the lease on shutdown, so another instance can take it now.
+  | { type: "interviewer_handover" }
+  | { type: "interviewer_user_message"; text: string };
 
 /** Server-wide notices about rooms, on one channel every instance listens to. */
 export type RoomNotice = { type: "room_destroyed"; roomCode: string; from: string };
@@ -28,6 +35,14 @@ export type Unsubscribe = () => Promise<void>;
 export const roomEventSchema: z.ZodType<RoomEvent> = z.discriminatedUnion("type", [
   z.object({ type: z.literal("execution_result"), result: executionResultSchema }),
   z.object({ type: z.literal("custom_test_added"), testCase: testcaseAddSchema }),
+  z.object({ type: z.literal("interviewer_start") }),
+  z.object({ type: z.literal("interviewer_stop") }),
+  z.object({ type: z.literal("interviewer_end") }),
+  z.object({ type: z.literal("interviewer_handover") }),
+  z.object({
+    type: z.literal("interviewer_user_message"),
+    text: interviewerUserMessageSchema.shape.text,
+  }),
 ]);
 
 export const roomNoticeSchema: z.ZodType<RoomNotice> = z.discriminatedUnion("type", [

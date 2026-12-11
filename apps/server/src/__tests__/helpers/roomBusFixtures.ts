@@ -17,6 +17,14 @@ export const customTestEvent: RoomEvent = {
   testCase: { input: { nums: [1, 2] }, expectedOutput: 3 },
 };
 
+export const interviewerEvents: RoomEvent[] = [
+  { type: "interviewer_start" },
+  { type: "interviewer_stop" },
+  { type: "interviewer_end" },
+  { type: "interviewer_handover" },
+  { type: "interviewer_user_message", text: "I'll use a hash map." },
+];
+
 /** A room bus handler that records events and can wait for the next one. */
 export function recorder() {
   const events: RoomEvent[] = [];

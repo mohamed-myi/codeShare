@@ -1,0 +1,126 @@
+import type { InterviewerStatePayload, RoomState } from "@codeshare/shared";
+import type { Room } from "../../models/Room.js";
+
+// Mutators for store.update: synchronous and pure, so a shared store can run them again.
+
+export interface EnableResult {
+  sync: RoomState;
+  /** The running session, or null when the last one ended and none started since. */
+  sessionId: string | null;
+}
+
+export interface DisableResult {
+  sync: RoomState;
+  interventionsUsed: number;
+}
+
+export interface InterventionLimits {
+  now: number;
+  maxInterventions: number;
+  cooldownMs: number;
+  bypassCooldown: boolean;
+}
+
+export interface InterventionReservation {
+  reserved: boolean;
+  used: number;
+  lastAt: number | null;
+}
+
+export interface ScorecardReservation {
+  reserved: boolean;
+  used: number;
+}
+
+/** Turns the interviewer on with a new session; keeps the session when it is already on. */
+export function enableInterviewerOn(room: Room, newSessionId: string): EnableResult {
+  if (!room.interviewerEnabled) {
+    room.interviewerEnabled = true;
+    room.interviewerSessionId = newSessionId;
+    room.interviewerEndedProblemId = null;
+  }
+  return { sync: room.toSyncPayload(), sessionId: room.interviewerSessionId };
+}
+
+export function disableInterviewerOn(room: Room): DisableResult {
+  room.interviewerEnabled = false;
+  room.interviewerSessionId = null;
+  room.interviewerEndedProblemId = null;
+  return { sync: room.toSyncPayload(), interventionsUsed: room.interviewerInterventionsUsed };
+}
+
+/** The session a runner should run for this room, if any. */
+export function activeSessionOf(room: Room | undefined): string | null {
+  return room?.interviewerEnabled ? room.interviewerSessionId : null;
+}
+
+/** Ends the named session after its scorecard; a new one waits for another problem. */
+export function endSessionOn(
+  room: Room,
+  options: { sessionId: string; problemId: string | null },
+): boolean {
+  if (room.interviewerSessionId !== options.sessionId) return false;
+  room.interviewerSessionId = null;
+  room.interviewerEndedProblemId = options.problemId;
+  return true;
+}
+
+/** True when the interviewer is on, no session runs and the room moved to another problem. */
+export function canStartNextSession(room: Room): boolean {
+  return (
+    room.interviewerEnabled &&
+    room.interviewerSessionId === null &&
+    room.problemId !== null &&
+    room.problemId !== room.interviewerEndedProblemId
+  );
+}
+
+/** After a session ended, starts the next one once the room is on another problem. */
+export function startNextSessionOn(room: Room, newSessionId: string): string | null {
+  if (!room.interviewerEnabled) return null;
+  if (room.interviewerSessionId) return room.interviewerSessionId;
+  if (!canStartNextSession(room)) return null;
+  room.interviewerSessionId = newSessionId;
+  room.interviewerEndedProblemId = null;
+  return newSessionId;
+}
+
+/** Spends 1 intervention and starts the cooldown, or refuses at the cap or in the cooldown. */
+export function reserveInterventionOn(
+  room: Room,
+  limits: InterventionLimits,
+): InterventionReservation {
+  const lastAt = room.interviewerLastInterventionAt;
+  const isCoolingDown = lastAt !== null && limits.now - lastAt < limits.cooldownMs;
+  const isAtCap = room.interviewerInterventionsUsed >= limits.maxInterventions;
+  if (isAtCap || (isCoolingDown && !limits.bypassCooldown)) {
+    return { reserved: false, used: room.interviewerInterventionsUsed, lastAt };
+  }
+  room.interviewerInterventionsUsed += 1;
+  room.interviewerLastInterventionAt = limits.now;
+  return { reserved: true, used: room.interviewerInterventionsUsed, lastAt: limits.now };
+}
+
+export function reserveScorecardOn(room: Room, limit: number): ScorecardReservation {
+  if (room.interviewerScorecardsUsed >= limit) {
+    return { reserved: false, used: room.interviewerScorecardsUsed };
+  }
+  room.interviewerScorecardsUsed += 1;
+  return { reserved: true, used: room.interviewerScorecardsUsed };
+}
+
+/** Gives back a scorecard slot whose attempt never reached the model. */
+export function returnScorecardOn(room: Room): number {
+  room.interviewerScorecardsUsed = Math.max(0, room.interviewerScorecardsUsed - 1);
+  return room.interviewerScorecardsUsed;
+}
+
+export function disabledStatePayload(interventionsUsed: number): InterviewerStatePayload {
+  return {
+    enabled: false,
+    phase: "awaiting_approach",
+    interventionsUsed,
+    interventionLimit: 0,
+    transcript: [],
+  };
+}

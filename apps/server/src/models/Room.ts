@@ -105,6 +105,10 @@ export class Room {
   interviewerInterventionsUsed = 0;
   interviewerLastInterventionAt: number | null = null;
   interviewerScorecardsUsed = 0;
+  // The running interviewer session. Null when it is off or its last session ended.
+  interviewerSessionId: string | null = null;
+  // The problem of the session that ended, so a new session starts only on another problem.
+  interviewerEndedProblemId: string | null = null;
   llmCallsUsed = 0;
   importsUsed = 0;
   importLimit: number;
