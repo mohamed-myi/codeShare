@@ -103,7 +103,7 @@ describeWithRedis("a client of an instance that shuts down", (redis) => {
       await barrier(alice, roomCode, [b]);
       await barrier(bob.client, roomCode, [b]);
       expect(aliceSawLeft).toEqual([]);
-      expect(bobSawLeft).toEqual([{ userId: first }]);
+      expect(bobSawLeft).toEqual([{ userId: first, stateVersion: expect.any(Number) }]);
     },
     TEST_TIMEOUT_MS,
   );

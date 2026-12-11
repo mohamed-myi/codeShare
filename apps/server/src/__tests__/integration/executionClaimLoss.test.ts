@@ -130,7 +130,9 @@ describe("runs that lose their claim", () => {
     );
     judge0.release();
 
-    expect(await Promise.all(errors)).toEqual([PROBLEM_CHANGED, PROBLEM_CHANGED]);
+    const received = await Promise.all(errors);
+    const changed = { ...PROBLEM_CHANGED, stateVersion: (await f.room()).version };
+    expect(received).toEqual([changed, changed]);
   });
 
   it("says problem changed when a switch takes the claim before Judge0", async () => {
@@ -147,7 +149,9 @@ describe("runs that lose their claim", () => {
     );
     releaseBoilerplate();
 
-    expect(await Promise.all(errors)).toEqual([PROBLEM_CHANGED, PROBLEM_CHANGED]);
+    const received = await Promise.all(errors);
+    const changed = { ...PROBLEM_CHANGED, stateVersion: (await f.room()).version };
+    expect(received).toEqual([changed, changed]);
     expect(judge0.submit).not.toHaveBeenCalled();
   });
 
@@ -165,7 +169,9 @@ describe("runs that lose their claim", () => {
     );
     releaseBoilerplate();
 
-    expect(await Promise.all(errors)).toEqual([CLAIM_EXPIRED, CLAIM_EXPIRED]);
+    const received = await Promise.all(errors);
+    const expired = { ...CLAIM_EXPIRED, stateVersion: (await f.room()).version };
+    expect(received).toEqual([expired, expired]);
   });
 
   it("tells the room when the run goes stale as it starts", async () => {
@@ -222,7 +228,12 @@ describe("runs that lose their claim", () => {
     const error = waitForEvent<ExecutionError>(alice, SocketEvents.EXECUTION_ERROR);
     releaseBoilerplate();
 
-    expect(await error).toEqual({ ...CLAIM_LOST, isRunStillActive: true });
+    const lost = await error;
+    expect(lost).toEqual({
+      ...CLAIM_LOST,
+      isRunStillActive: true,
+      stateVersion: (await f.room()).version,
+    });
     await roundTrip(bob);
     expect(bobErrors).toEqual([]);
     expect(judge0.submit).not.toHaveBeenCalled();
@@ -239,7 +250,12 @@ describe("runs that lose their claim", () => {
     const error = waitForEvent<ExecutionError>(alice, SocketEvents.EXECUTION_ERROR);
     judge0.release();
 
-    expect(await error).toEqual({ ...CLAIM_LOST, isRunStillActive: true });
+    const lost = await error;
+    expect(lost).toEqual({
+      ...CLAIM_LOST,
+      isRunStillActive: true,
+      stateVersion: (await f.room()).version,
+    });
     await roundTrip(bob);
     expect(bobErrors).toEqual([]);
   });

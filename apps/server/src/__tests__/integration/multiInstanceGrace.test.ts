@@ -71,7 +71,9 @@ describeWithRedis("grace periods across 2 instances", (redis) => {
 
       await vi.waitFor(async () => expect(await names(b, roomCode)).toEqual(["Bob"]), REMOVAL_WAIT);
       await barrier(bob.client, roomCode, [b]);
-      expect(left).toEqual([{ userId: joinedPayload(alice).userId }]);
+      expect(left).toEqual([
+        { userId: joinedPayload(alice).userId, stateVersion: expect.any(Number) },
+      ]);
       expect(rotated).toHaveLength(1);
     },
     TEST_TIMEOUT_MS,
@@ -94,7 +96,9 @@ describeWithRedis("grace periods across 2 instances", (redis) => {
 
       await vi.waitFor(async () => expect(await names(b, roomCode)).toEqual(["Bob"]), REMOVAL_WAIT);
       await barrier(bob.client, roomCode, [b]);
-      expect(left).toEqual([{ userId: joinedPayload(alice).userId }]);
+      expect(left).toEqual([
+        { userId: joinedPayload(alice).userId, stateVersion: expect.any(Number) },
+      ]);
       expect(rotated).toHaveLength(1);
     },
     TEST_TIMEOUT_MS,

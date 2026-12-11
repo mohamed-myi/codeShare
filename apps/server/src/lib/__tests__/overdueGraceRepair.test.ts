@@ -64,6 +64,8 @@ describe("overdue grace repair in the sweep", () => {
     expect(to.mock.calls).toEqual([[["socket-bob"]]]);
     expect(emit).toHaveBeenCalledExactlyOnceWith(SocketEvents.YJS_TOKEN_ROTATED, {
       yjsToken: expect.any(String),
+      // The other sweep's re-check commits too, so the order decides the number.
+      stateVersion: expect.any(Number),
     });
   });
 

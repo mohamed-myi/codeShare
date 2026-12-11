@@ -176,7 +176,7 @@ describeWithRedis("rooms shared by 2 instances", (redis) => {
     const room = await b.runtime.store.get(roomCode);
     expect(room?.users.map((user) => user.connected)).toEqual([false, true]);
     expect(await b.redis.command.exists(instanceKey(keyPrefix, a.runtime.instance.id))).toBe(0);
-    expect(left).toEqual([{ userId: room?.users[0]?.id }]);
+    expect(left).toEqual([{ userId: room?.users[0]?.id, stateVersion: expect.any(Number) }]);
     expect(rejected).toEqual([]);
     expect(bob.client.connected).toBe(true);
   });
@@ -230,7 +230,7 @@ describeWithRedis("rooms shared by 2 instances", (redis) => {
     expect(left).toHaveLength(1);
     const room = await b.runtime.store.get(roomCode);
     expect(room?.users.map((user) => user.connected)).toEqual([false, true]);
-    expect(left[0]).toEqual({ userId: room?.users[0]?.id });
+    expect(left[0]).toEqual({ userId: room?.users[0]?.id, stateVersion: expect.any(Number) });
   });
 
   it("keeps a room held only by an editor connection from expiring", async () => {

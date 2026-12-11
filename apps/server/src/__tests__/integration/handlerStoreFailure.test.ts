@@ -276,7 +276,10 @@ describe("handlers when the room store fails", () => {
 
     alice.emit(SocketEvents.CODE_RUN);
 
-    expect(await Promise.all(errors)).toEqual([RUN_UNAVAILABLE, RUN_UNAVAILABLE]);
+    const received = await Promise.all(errors);
+    // Sent after the finish commits.
+    const unavailable = { ...RUN_UNAVAILABLE, stateVersion: (await f.room()).version };
+    expect(received).toEqual([unavailable, unavailable]);
     expect(judge0.submit).not.toHaveBeenCalled();
   });
 
