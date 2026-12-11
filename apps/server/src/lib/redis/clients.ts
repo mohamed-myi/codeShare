@@ -112,11 +112,13 @@ export async function connectRedisClients(options: RedisClientOptions): Promise<
 
 async function closeClient(client: RedisClient, timeoutMs: number): Promise<void> {
   if (!client.isOpen) return;
-  try {
-    await withDeadline(client.close(), { operation: "close", timeoutMs });
-  } catch {
-    destroyClient(client);
+  // close() waits for replies that a disconnected client won't get.
+  if (!client.isReady) {
+    client.destroy();
+    return;
   }
+  // close() marks the client closed at once, so destroy() can't run after it.
+  await withDeadline(client.close(), { operation: "close", timeoutMs }).catch(() => undefined);
 }
 
 function destroyClient(client: RedisClient): void {

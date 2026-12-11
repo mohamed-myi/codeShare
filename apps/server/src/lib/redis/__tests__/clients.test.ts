@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createCapturingLogger } from "../../../__tests__/helpers/logCaptureHelper.js";
 import {
   describeWithRedis,
+  nextEvent,
   type ProcessFailureTracker,
   type RedisProxy,
   startRedisProxy,
@@ -147,6 +148,29 @@ describeWithRedis("Redis clients during an outage", (redis) => {
     expect(Date.now() - started).toBeLessThan(FAIL_FAST_MS);
     expect(clients.command.isOpen).toBe(false);
     expect(clients.subscriber.isOpen).toBe(false);
+  });
+
+  it("destroys a disconnected client on close and rejects its queued commands", async () => {
+    const slow = await connectRedisClients({
+      url: proxy.url,
+      connectTimeoutMs: 500,
+      commandTimeoutMs: 3_000,
+      logger: logs.logger,
+    });
+    const lostConnection = nextEvent(slow.subscriber, "error");
+    await proxy.stop();
+    await lostConnection;
+    const queued = slow.subscriber.subscribe("queued-channel", () => undefined).then(
+      () => "subscribed",
+      () => "rejected",
+    );
+    const started = Date.now();
+
+    await slow.close();
+
+    expect(Date.now() - started).toBeLessThan(500);
+    await expect(queued).resolves.toBe("rejected");
+    expect(slow.subscriber.isOpen).toBe(false);
   });
 
   it("serves commands while Redis is up", async () => {
