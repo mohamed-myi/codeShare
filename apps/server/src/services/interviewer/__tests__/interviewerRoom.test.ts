@@ -46,6 +46,16 @@ describe("interviewer room sessions", () => {
     expect(activeSessionOf(room)).toBeNull();
   });
 
+  it("returns sync payloads that share nothing with the room", () => {
+    const room = roomWithProblem();
+    room.customTestCases.push({ input: { n: 1 }, expectedOutput: 1 });
+
+    enableInterviewerOn(room, "session-1").sync.customTestCases.pop();
+    disableInterviewerOn(room).sync.customTestCases.pop();
+
+    expect(room.customTestCases).toHaveLength(1);
+  });
+
   it("ends only the session it names", () => {
     const room = roomWithProblem();
     enableInterviewerOn(room, "session-1");

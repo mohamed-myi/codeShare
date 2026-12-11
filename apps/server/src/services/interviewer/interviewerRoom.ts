@@ -1,7 +1,7 @@
 import type { InterviewerStatePayload, RoomState } from "@codeshare/shared";
 import type { Room } from "../../models/Room.js";
 
-// Mutators for store.update: synchronous and pure, so a shared store can run them again.
+// Mutators for store.update: synchronous and pure, and they return copies, not room parts.
 
 export interface EnableResult {
   sync: RoomState;
@@ -39,14 +39,17 @@ export function enableInterviewerOn(room: Room, newSessionId: string): EnableRes
     room.interviewerSessionId = newSessionId;
     room.interviewerEndedProblemId = null;
   }
-  return { sync: room.toSyncPayload(), sessionId: room.interviewerSessionId };
+  return { sync: structuredClone(room.toSyncPayload()), sessionId: room.interviewerSessionId };
 }
 
 export function disableInterviewerOn(room: Room): DisableResult {
   room.interviewerEnabled = false;
   room.interviewerSessionId = null;
   room.interviewerEndedProblemId = null;
-  return { sync: room.toSyncPayload(), interventionsUsed: room.interviewerInterventionsUsed };
+  return {
+    sync: structuredClone(room.toSyncPayload()),
+    interventionsUsed: room.interviewerInterventionsUsed,
+  };
 }
 
 /** The session a runner should run for this room, if any. */
