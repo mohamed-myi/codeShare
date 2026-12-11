@@ -1,19 +1,16 @@
 resource "google_cloud_run_v2_service" "app" {
-  count    = var.enable_cloud_run_service ? 1 : 0
-  name     = var.service_name
-  location = var.region
-  # Public run.app traffic, no load balancer. TRUSTED_PROXY_HOPS depends on this.
-  ingress             = "INGRESS_TRAFFIC_ALL"
+  count               = var.enable_cloud_run_service ? 1 : 0
+  name                = var.service_name
+  location            = var.region
+  ingress             = "INGRESS_TRAFFIC_ALL" # No load balancer. TRUSTED_PROXY_HOPS depends on this.
   deletion_protection = var.deletion_protection
   labels              = local.labels
 
   template {
-    service_account = google_service_account.runtime.email
-    # Longest Cloud Run allows, so a WebSocket can stay open for 1 hour.
-    timeout                          = "3600s"
+    service_account                  = google_service_account.runtime.email
+    timeout                          = "3600s" # Longest allowed, so a WebSocket stays open up to 1 hour.
     max_instance_request_concurrency = var.cloud_run_concurrency
-    # Best effort only. A room must still work with its users on different instances.
-    session_affinity = true
+    session_affinity                 = true # Best effort. Rooms must still work across instances.
 
     scaling {
       min_instance_count = var.min_instances
@@ -186,7 +183,7 @@ resource "google_cloud_run_v2_service" "app" {
     }
 
     vpc_access {
-      egress = "PRIVATE_RANGES_ONLY"
+      egress = "PRIVATE_RANGES_ONLY" # Cloud SQL and Redis go through the VPC; Judge0 and LLM APIs go out directly.
       network_interfaces {
         network    = google_compute_network.main.name
         subnetwork = google_compute_subnetwork.serverless.name
