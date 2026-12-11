@@ -1,6 +1,6 @@
 import { SocketEvents, type UserLeftPayload } from "@codeshare/shared";
 import { handlerLogContext } from "../lib/handlerContext.js";
-import { type Committed, committed, withStateVersion } from "../lib/stateVersion.js";
+import { type Committed, committed, emitVersioned } from "../lib/stateVersion.js";
 import { markDisconnected, type ReleasedUser } from "../models/roomLifecycle.js";
 import { cancelDeadline } from "./deadlineContext.js";
 import { type GraceExpiry, graceKey, scheduleGraceExpiry } from "./graceExpiry.js";
@@ -102,9 +102,10 @@ async function releaseSocket(context: RoomHandlerContext, release: SocketRelease
   }
 
   const payload: UserLeftPayload = { userId: left.userId };
-  context.socket
-    .to(release.roomCode)
-    .emit(SocketEvents.USER_LEFT, withStateVersion(payload, released.stateVersion));
+  emitVersioned(context.socket.to(release.roomCode), SocketEvents.USER_LEFT, {
+    ...payload,
+    stateVersion: released.stateVersion,
+  });
   context.logger.info(
     {
       event: "room_user_disconnected",

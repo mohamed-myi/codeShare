@@ -1,10 +1,10 @@
-import { type HintDeniedPayload, SocketEvents } from "@codeshare/shared";
+import { SocketEvents } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server } from "socket.io";
 import type { Deadline, DeadlineKey, DeadlineScheduler } from "../lib/deadlines/deadline.js";
 import { handlerLogContext } from "../lib/handlerContext.js";
 import { roomCodeLogFields } from "../lib/logger.js";
-import { withStateVersion } from "../lib/stateVersion.js";
+import { emitVersioned } from "../lib/stateVersion.js";
 import { expireHintRequest, type ResolvedHintRequest } from "../models/hintRequests.js";
 import { cancelDeadline, type RoomDeadlineDeps } from "./deadlineContext.js";
 import type { HintContext } from "./hintContext.js";
@@ -62,10 +62,9 @@ export function announceDenied(
     reason: options.reason,
   });
   if (resolution.requesterSocketId) {
-    const denied: HintDeniedPayload = {};
-    target.io
-      .to(resolution.requesterSocketId)
-      .emit(SocketEvents.HINT_DENIED, withStateVersion(denied, resolution.sync.stateVersion));
+    emitVersioned(target.io.to(resolution.requesterSocketId), SocketEvents.HINT_DENIED, {
+      stateVersion: resolution.sync.stateVersion,
+    });
   }
 }
 

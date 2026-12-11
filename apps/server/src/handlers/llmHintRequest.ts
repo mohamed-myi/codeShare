@@ -152,7 +152,10 @@ async function isHintIpLimited(ctx: HintContext, scope: EmissionScope): Promise<
   if (!ipCheck) {
     sendHintError(
       ctx,
-      { message: "AI hints are unavailable right now. Try again shortly." },
+      {
+        message: "AI hints are unavailable right now. Try again shortly.",
+        stateVersion: undefined,
+      },
       scope,
     );
     return true;

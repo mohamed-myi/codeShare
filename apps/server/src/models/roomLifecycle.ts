@@ -1,4 +1,5 @@
-import type { RoomMode, RoomState, UserRole } from "@codeshare/shared";
+import type { RoomMode, UserRole } from "@codeshare/shared";
+import type { VersionedRoomState } from "../lib/stateVersion.js";
 import { hexTokensMatch } from "../lib/tokenMatch.js";
 import type { Room } from "./Room.js";
 
@@ -17,7 +18,7 @@ export interface JoinView {
   user: JoinedUser;
   mode: RoomMode;
   yjsToken: string;
-  sync: RoomState;
+  sync: VersionedRoomState;
 }
 
 export type JoinOutcome =

@@ -1,5 +1,6 @@
 import { SocketEvents } from "@codeshare/shared";
 import { afterEach, expect, it, vi } from "vitest";
+import { committed } from "../../lib/stateVersion.js";
 import { SEAT_RELEASED_MESSAGE } from "../../middleware/authMiddleware.js";
 import { heldSeats, releaseInstanceUsers } from "../../models/connectionOwner.js";
 import { rejoinOnConnect } from "../helpers/multiInstanceEvents.js";
@@ -69,10 +70,12 @@ describeWithRedis("a socket whose seat a peer released", (redis) => {
       const snapshot = await b.runtime.store.get(roomCode);
       if (!snapshot) throw new Error("no room");
       const seats = heldSeats(snapshot, [a.runtime.instance.id]);
-      const released = await b.runtime.store.update(roomCode, (room) =>
-        releaseInstanceUsers(room, { seats, nowMs: Date.now() }),
+      const released = await b.runtime.store.update(
+        roomCode,
+        committed((room) => releaseInstanceUsers(room, { seats, nowMs: Date.now() })),
       );
-      await b.announce(roomCode, released ?? []);
+      if (!released) throw new Error("no room");
+      await b.announce(roomCode, released.value, released.stateVersion);
       const rejected = waitForEvent<{ reason: string }>(alice, SocketEvents.EVENT_REJECTED);
 
       alice.emit(SocketEvents.CODE_RUN);

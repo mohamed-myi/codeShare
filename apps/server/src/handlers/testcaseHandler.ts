@@ -1,11 +1,11 @@
-import type { BoilerplateTemplate, CustomTestCase, TestCaseAddedPayload } from "@codeshare/shared";
+import type { BoilerplateTemplate, CustomTestCase } from "@codeshare/shared";
 import { ROOM_LIMITS, SocketEvents, testcaseAddSchema } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server, Socket } from "socket.io";
 import { emitMessageEvent } from "../lib/errorEmitter.js";
 import { handlerLogContext } from "../lib/handlerContext.js";
 import { createStoreHandlerSession, type StoreHandlerSession } from "../lib/sessionFactory.js";
-import { type Committed, committed, withStateVersion } from "../lib/stateVersion.js";
+import { type Committed, committed, emitVersioned } from "../lib/stateVersion.js";
 import { validatePayloadOrReject } from "../lib/validation.js";
 import type { Room } from "../models/Room.js";
 import type { RoomStore } from "../models/RoomStore.js";
@@ -178,10 +178,10 @@ function answerAdd(
   const { roomCode, socket, logger } = session;
   const attempt = added.value;
   if (attempt.ok) {
-    const payload: TestCaseAddedPayload = { testCase };
-    session.io
-      .to(roomCode)
-      .emit(SocketEvents.TESTCASE_ADDED, withStateVersion(payload, added.stateVersion));
+    emitVersioned(session.io.to(roomCode), SocketEvents.TESTCASE_ADDED, {
+      testCase,
+      stateVersion: added.stateVersion,
+    });
     if (session.room.interviewerEnabled) {
       void session.interviewers?.send(roomCode, { type: "custom_test_added", testCase });
     }

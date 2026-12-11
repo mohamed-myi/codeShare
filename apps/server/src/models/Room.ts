@@ -3,13 +3,13 @@ import type {
   CustomTestCase,
   PendingHintRequest,
   RoomMode,
-  RoomState,
   RoomUser,
   SupportedLanguage,
   UserRole,
 } from "@codeshare/shared";
 import { ROOM_LIMITS, TIMEOUTS } from "@codeshare/shared";
 import { generateReconnectToken } from "../lib/reconnectToken.js";
+import type { VersionedRoomState } from "../lib/stateVersion.js";
 import { executionStaleInField } from "./executionClaims.js";
 import {
   restoreRoomState,
@@ -409,7 +409,7 @@ export class Room {
     return this.users.length;
   }
 
-  toSyncPayload(): RoomState {
+  toSyncPayload(): VersionedRoomState {
     return {
       roomCode: this.roomCode,
       mode: this.mode,

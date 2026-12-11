@@ -676,6 +676,57 @@ describe("Problem handler", () => {
       expect(mockImportFromUrl).not.toHaveBeenCalled();
     });
 
+    it("sends the slot check's version when the slot mutator rejects the import", async () => {
+      const { server, room } = await setup();
+      const alice = connectClient(server.port, room.roomCode);
+      await waitForEvent(alice, "connect");
+      await joinUser(alice, "Alice");
+      // A run starts after the snapshot checks pass, so only the slot mutator sees it.
+      vi.spyOn(globalCounters, "canImport").mockImplementation(async () => {
+        await room.edit((draft) => {
+          draft.startExecution();
+        });
+        return true;
+      });
+      const statusPromise = waitForEvent<{
+        status: string;
+        message?: string;
+        stateVersion?: number;
+      }>(alice, SocketEvents.PROBLEM_IMPORT_STATUS);
+
+      alice.emit(SocketEvents.PROBLEM_IMPORT, {
+        leetcodeUrl: "https://leetcode.com/problems/two-sum/",
+      });
+
+      const status = await statusPromise;
+      expect(status.message).toBe("Cannot switch problems while code is running.");
+      // The slot check commits even when it rejects.
+      expect(status.stateVersion).toBe((await room.read()).version);
+      expect(mockImportFromUrl).not.toHaveBeenCalled();
+    });
+
+    it("sends the slot release's version when the import fails before the scrape", async () => {
+      vi.spyOn(globalCounters, "canImport").mockResolvedValue(true);
+      vi.spyOn(globalCounters, "reserveImport").mockRejectedValue(new Error("counter down"));
+      const { server, room } = await setup();
+      const alice = connectClient(server.port, room.roomCode);
+      await waitForEvent(alice, "connect");
+      await joinUser(alice, "Alice");
+      const statuses: Array<{ status: string; stateVersion?: number }> = [];
+      alice.on(SocketEvents.PROBLEM_IMPORT_STATUS, (payload: (typeof statuses)[number]) => {
+        statuses.push(payload);
+      });
+
+      alice.emit(SocketEvents.PROBLEM_IMPORT, {
+        leetcodeUrl: "https://leetcode.com/problems/two-sum/",
+      });
+
+      await vi.waitFor(() => expect(statuses.map((s) => s.status)).toEqual(["scraping", "failed"]));
+      const saved = await room.read();
+      expect(saved.importsUsed).toBe(0);
+      expect(statuses[1]?.stateVersion).toBe(saved.version);
+    });
+
     it("rejects import when the payload is invalid", async () => {
       const { server, room } = await setup();
 

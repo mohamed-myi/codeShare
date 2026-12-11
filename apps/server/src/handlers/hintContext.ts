@@ -1,4 +1,4 @@
-import type { Hint, HintDonePayload, HintErrorPayload, Problem } from "@codeshare/shared";
+import type { Hint, HintDonePayload, Problem } from "@codeshare/shared";
 import { SocketEvents } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server, Socket } from "socket.io";
@@ -11,7 +11,7 @@ import type { RateLimitConsumer } from "../lib/ipRateLimiter.js";
 import { appMetrics } from "../lib/metrics/appMetrics.js";
 import { isOperationLimitExceededError, type OperationLimiter } from "../lib/operationLimiter.js";
 import type { PendingWork } from "../lib/pendingWork.js";
-import { withStateVersion } from "../lib/stateVersion.js";
+import { emitVersioned, withStateVersion } from "../lib/stateVersion.js";
 import type { HintBlockReason } from "../models/Room.js";
 import type { RoomStore } from "../models/RoomStore.js";
 import type { HintMessage } from "../services/HintService.js";
@@ -87,9 +87,10 @@ export function logHintEvent(
 }
 
 /** Sends HINT_ERROR to the requesting socket, or to the room once both users are involved. */
+/** `stateVersion` is required so a send after a commit can't leave it out by mistake. */
 export function sendHintError(
   ctx: HintContext,
-  error: HintErrorPayload,
+  error: { message: string; stateVersion: number | undefined },
   scope: EmissionScope,
 ): void {
   emitScopedEvent(
@@ -120,7 +121,7 @@ export function rejectRoomGone(ctx: HintContext, scope: EmissionScope): void {
 
 export function emitHintDelivered(
   ctx: HintContext,
-  delivery: HintDonePayload & { source: "stored" | "llm" },
+  delivery: HintDonePayload & { source: "stored" | "llm"; stateVersion: number },
 ): void {
   appMetrics.hintsDelivered.inc();
   ctx.logger.info({
@@ -129,14 +130,12 @@ export function emitHintDelivered(
     source: delivery.source,
     hints_remaining: delivery.hintsRemaining,
   });
-  const done: HintDonePayload = {
+  emitVersioned(ctx.io.to(ctx.roomCode), SocketEvents.HINT_DONE, {
     fullHint: delivery.fullHint,
     hintsRemaining: delivery.hintsRemaining,
     problemId: delivery.problemId,
-  };
-  ctx.io
-    .to(ctx.roomCode)
-    .emit(SocketEvents.HINT_DONE, withStateVersion(done, delivery.stateVersion));
+    stateVersion: delivery.stateVersion,
+  });
 }
 
 /** A failed delivery. `stateVersion` is the commit made before the failure was sent, if any. */

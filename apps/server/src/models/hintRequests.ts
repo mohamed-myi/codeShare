@@ -1,4 +1,5 @@
-import type { HintPendingPayload, RoomState } from "@codeshare/shared";
+import type { HintPendingPayload } from "@codeshare/shared";
+import type { VersionedRoomState } from "../lib/stateVersion.js";
 import type { PendingHintRequestState, Room } from "./Room.js";
 
 // Mutators for the hint consent flow. Each runs inside RoomStore.update, so each is pure apart
@@ -43,7 +44,7 @@ type HintRequestDecision =
       requesterId: string;
       approverSocketId: string;
       notice: HintPendingPayload;
-      sync: RoomState;
+      sync: VersionedRoomState;
     };
 
 // `expired` is a past-due request this call resolved, for when its timer was lost.
@@ -54,7 +55,7 @@ export interface ResolvedHintRequest {
   requestId: string;
   requesterId: string;
   requesterSocketId: string | null;
-  sync: RoomState;
+  sync: VersionedRoomState;
 }
 
 export interface HintResponseOptions {
@@ -69,7 +70,7 @@ export type HintResponseRefusal = { kind: "none" } | { kind: "not_allowed" };
 export type UnresolvedHintResponse =
   | HintResponseRefusal
   // The answer was for another request. `sync` is the current state for the caller.
-  | { kind: "mismatch"; sync: RoomState }
+  | { kind: "mismatch"; sync: VersionedRoomState }
   | { kind: "expired"; resolution: ResolvedHintRequest };
 
 export type ApproveHintRequestResult =

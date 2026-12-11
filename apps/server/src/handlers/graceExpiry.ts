@@ -1,7 +1,7 @@
 import { SocketEvents } from "@codeshare/shared";
 import type { Deadline, DeadlineKey, DeadlineScheduler } from "../lib/deadlines/deadline.js";
 import { roomCodeLogFields } from "../lib/logger.js";
-import { committed, withStateVersion } from "../lib/stateVersion.js";
+import { committed, emitVersioned } from "../lib/stateVersion.js";
 import { type GraceExpiryOutcome, isEmpty, removeExpiredUser } from "../models/roomLifecycle.js";
 import { cancelRoomDeadlines, type RoomDeadlineDeps } from "./deadlineContext.js";
 
@@ -68,12 +68,10 @@ function announceTokenRotation(
   // Seated sockets only. A socket still waiting for its seat is in the room but gets no token.
   // An empty list would make io.to() reach every socket.
   if (removed.connectedSocketIds.length > 0) {
-    deps.io
-      .to(removed.connectedSocketIds)
-      .emit(
-        SocketEvents.YJS_TOKEN_ROTATED,
-        withStateVersion({ yjsToken: removed.yjsToken }, removed.stateVersion),
-      );
+    emitVersioned(deps.io.to(removed.connectedSocketIds), SocketEvents.YJS_TOKEN_ROTATED, {
+      yjsToken: removed.yjsToken,
+      stateVersion: removed.stateVersion,
+    });
   }
   deps.logger.info(
     { event: "yjs_token_rotated", ...roomCodeLogFields(roomCode), reason: "user_removed" },

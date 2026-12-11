@@ -2,7 +2,7 @@ import type { ProblemLoadedPayload, UserJoinedPayload } from "@codeshare/shared"
 import { SocketEvents } from "@codeshare/shared";
 import type { Socket } from "socket.io";
 import { handlerLogContext } from "../lib/handlerContext.js";
-import { withStateVersion } from "../lib/stateVersion.js";
+import { emitVersioned } from "../lib/stateVersion.js";
 import { type JoinView, joinViewForSocket } from "../models/roomLifecycle.js";
 import { problemService } from "../services/ProblemService.js";
 import type { RoomHandlerContext } from "./roomHandlerCore.js";
@@ -21,7 +21,10 @@ export async function emitJoinedPayload(
     reconnectToken: view.user.reconnectToken,
     yjsToken: view.yjsToken,
   };
-  context.socket.emit(SocketEvents.USER_JOINED, withStateVersion(joined, view.sync.stateVersion));
+  emitVersioned(context.socket, SocketEvents.USER_JOINED, {
+    ...joined,
+    stateVersion: view.sync.stateVersion,
+  });
 
   await emitRoomHydration(context, roomCode, view);
 }
@@ -62,9 +65,10 @@ export function emitPresenceBroadcast(socket: Socket, roomCode: string, view: Jo
     reconnectToken: "",
     yjsToken: "",
   };
-  socket
-    .to(roomCode)
-    .emit(SocketEvents.USER_JOINED, withStateVersion(joined, view.sync.stateVersion));
+  emitVersioned(socket.to(roomCode), SocketEvents.USER_JOINED, {
+    ...joined,
+    stateVersion: view.sync.stateVersion,
+  });
 }
 
 async function emitRoomHydration(
@@ -99,7 +103,10 @@ async function emitRoomHydration(
       boilerplate: detail.boilerplate?.template ?? "",
       parameterNames: detail.boilerplate?.parameterNames ?? [],
     };
-    socket.emit(SocketEvents.PROBLEM_LOADED, withStateVersion(payload, view.sync.stateVersion));
+    emitVersioned(socket, SocketEvents.PROBLEM_LOADED, {
+      ...payload,
+      stateVersion: view.sync.stateVersion,
+    });
   } catch (err) {
     logger.error(
       {

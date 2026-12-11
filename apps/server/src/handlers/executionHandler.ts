@@ -20,7 +20,7 @@ import { appMetrics } from "../lib/metrics/appMetrics.js";
 import { isOperationLimitExceededError, type OperationLimiter } from "../lib/operationLimiter.js";
 import { globalCounters } from "../lib/rateLimitCounters.js";
 import { createStoreHandlerSession, type StoreHandlerSession } from "../lib/sessionFactory.js";
-import { type Committed, committed, withStateVersion } from "../lib/stateVersion.js";
+import { type Committed, committed, emitVersioned, withStateVersion } from "../lib/stateVersion.js";
 import {
   type ClaimAttempt,
   type ClaimCheck,
@@ -461,9 +461,10 @@ function announceRenewal(session: ExecutionSession, renewal: Committed<number | 
   const { executionStaleInMs } = executionStaleInField(renewal.value);
   if (executionStaleInMs === undefined) return;
   const renewed: ExecutionRenewedPayload = { executionStaleInMs };
-  session.io
-    .to(session.roomCode)
-    .emit(SocketEvents.EXECUTION_RENEWED, withStateVersion(renewed, renewal.stateVersion));
+  emitVersioned(session.io.to(session.roomCode), SocketEvents.EXECUTION_RENEWED, {
+    ...renewed,
+    stateVersion: renewal.stateVersion,
+  });
 }
 
 /** Restarts the claim's stale clock. Returns null on success, else the outcome the run ends with. */
@@ -680,9 +681,10 @@ async function handleExecution(session: ExecutionSession): Promise<void> {
     executionType: session.executionType,
     ...executionStaleInField(claimed.staleAtMs),
   };
-  session.io
-    .to(session.roomCode)
-    .emit(SocketEvents.EXECUTION_STARTED, withStateVersion(started, claimed.stateVersion));
+  emitVersioned(session.io.to(session.roomCode), SocketEvents.EXECUTION_STARTED, {
+    ...started,
+    stateVersion: claimed.stateVersion,
+  });
 
   const progress: ExecutionProgress = { submissionReserved: false, renewalOutcome: null };
   const outcome = await runWhileRenewing(session, claimed, progress);

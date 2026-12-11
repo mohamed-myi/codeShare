@@ -16,7 +16,7 @@ import { getClientIp } from "../lib/ipUtils.js";
 import { isOperationLimitExceededError, type OperationLimiter } from "../lib/operationLimiter.js";
 import { globalCounters } from "../lib/rateLimitCounters.js";
 import { createStoreHandlerSession, type StoreHandlerSession } from "../lib/sessionFactory.js";
-import { type Committed, committed, withStateVersion } from "../lib/stateVersion.js";
+import { type Committed, committed, emitVersioned } from "../lib/stateVersion.js";
 import { validatePayloadOrReject } from "../lib/validation.js";
 import type { Room } from "../models/Room.js";
 import type { RoomStore } from "../models/RoomStore.js";
@@ -126,12 +126,16 @@ function emitProblemLoadError(socket: Socket, message: string): void {
 
 function emitImportStatusToSender(
   socket: Socket,
-  payload: { status: "failed"; message: string; retryAfterSeconds?: number },
+  payload: { status: "failed"; message: string; retryAfterSeconds?: number; stateVersion?: number },
 ): void {
   socket.emit(SocketEvents.PROBLEM_IMPORT_STATUS, payload);
 }
 
-function emitImportStatusToRoom(session: ProblemSession, payload: ImportStatusPayload): void {
+// The version is required so a status sent after a commit can't leave it out by mistake.
+function emitImportStatusToRoom(
+  session: ProblemSession,
+  payload: ImportStatusPayload & { stateVersion: number | undefined },
+): void {
   session.io.to(session.roomCode).emit(SocketEvents.PROBLEM_IMPORT_STATUS, payload);
 }
 
@@ -227,9 +231,10 @@ async function loadProblemIntoRoom(
     boilerplate: boilerplateText,
     parameterNames: detail.boilerplate?.parameterNames ?? [],
   };
-  session.io
-    .to(session.roomCode)
-    .emit(SocketEvents.PROBLEM_LOADED, withStateVersion(payload, switched.stateVersion));
+  emitVersioned(session.io.to(session.roomCode), SocketEvents.PROBLEM_LOADED, {
+    ...payload,
+    stateVersion: switched.stateVersion,
+  });
   if (!isEditorReset) {
     await markEditorResetPending(session, detail.id);
   } else if (check.wasEditorResetPending) {
@@ -447,20 +452,25 @@ async function reserveImportSlot(session: ProblemSession): Promise<number | null
     return reserved.stateVersion;
   }
   logProblemImportRejection(session, { reason: check.reason, message: check.message });
-  emitImportStatusToSender(session.socket, { status: "failed", message: check.message });
+  emitImportStatusToSender(session.socket, {
+    status: "failed",
+    message: check.message,
+    stateVersion: reserved.stateVersion,
+  });
   return null;
 }
 
-/** Gives back the room slot only when no outside work started. */
+/** Gives back the room slot only when no outside work started. Returns the release's version. */
 async function releaseUnusedImportSlot(
   session: ProblemSession,
   progress: ImportProgress,
-): Promise<void> {
+): Promise<number | undefined> {
   if (progress.scrapeStarted) {
-    return;
+    return undefined;
   }
   try {
-    await session.updateRoom(returnImportSlot);
+    const released = await session.updateRoom(committed(returnImportSlot));
+    return released?.stateVersion;
   } catch (err) {
     session.logger.error(
       {
@@ -470,6 +480,7 @@ async function releaseUnusedImportSlot(
       },
       "Failed to give back a room import slot",
     );
+    return undefined;
   }
 }
 
@@ -573,6 +584,7 @@ async function switchToImport(
     emitImportStatusToRoom(session, {
       status: "failed",
       message: "Failed to load the imported problem. Please try again.",
+      stateVersion: undefined,
     });
     return null;
   }
@@ -612,7 +624,11 @@ async function loadImportedProblem(
   startBackgroundTestCaseGeneration(session, detail);
 }
 
-function handleImportError(session: ProblemSession, err: unknown): void {
+function handleImportError(
+  session: ProblemSession,
+  err: unknown,
+  stateVersion: number | undefined,
+): void {
   if (isOperationLimitExceededError(err)) {
     logProblemImportRejection(session, {
       reason: "server_capacity_reached",
@@ -628,6 +644,7 @@ function handleImportError(session: ProblemSession, err: unknown): void {
       status: "failed",
       message: `Import service is busy. Try again in ${err.retryAfterSeconds}s.`,
       retryAfterSeconds: err.retryAfterSeconds,
+      stateVersion,
     });
     return;
   }
@@ -644,6 +661,7 @@ function handleImportError(session: ProblemSession, err: unknown): void {
   emitImportStatusToRoom(session, {
     status: "failed",
     message: err instanceof Error ? err.message : "Failed to import problem.",
+    stateVersion,
   });
 }
 
@@ -677,8 +695,8 @@ async function handleProblemImport(session: ProblemSession, data: unknown): Prom
     }
     await loadImportedProblem(session, imported, importStart);
   } catch (err) {
-    await releaseUnusedImportSlot(session, progress);
-    handleImportError(session, err);
+    const releasedVersion = await releaseUnusedImportSlot(session, progress);
+    handleImportError(session, err, releasedVersion);
   }
 }
 

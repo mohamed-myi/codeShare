@@ -4,7 +4,7 @@ import { hintResponseSchema, SocketEvents, TIMEOUTS } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server, Socket } from "socket.io";
 import { handlerLogContext } from "../lib/handlerContext.js";
-import { committed, withStateVersion } from "../lib/stateVersion.js";
+import { committed, emitVersioned, withStateVersion } from "../lib/stateVersion.js";
 import { validatePayloadOrReject } from "../lib/validation.js";
 import {
   approveHintRequest,
@@ -103,10 +103,10 @@ function rejectOpenRequest(
   rejectHint(ctx, { reason, message, extra, stateVersion }, "socket");
   // HINT_ERROR clears the client's pending state, so send the request that is still pending.
   if (rejected.pendingNotice) {
-    ctx.socket.emit(
-      SocketEvents.HINT_PENDING,
-      withStateVersion(rejected.pendingNotice, stateVersion),
-    );
+    emitVersioned(ctx.socket, SocketEvents.HINT_PENDING, {
+      ...rejected.pendingNotice,
+      stateVersion,
+    });
   }
 }
 
@@ -117,9 +117,10 @@ function announcePendingRequest(ctx: HintContext, opened: OpenedRequest): void {
     requested_by: opened.requesterId,
   });
   ctx.io.to(ctx.roomCode).emit(SocketEvents.ROOM_SYNC, opened.sync);
-  ctx.io
-    .to(opened.approverSocketId)
-    .emit(SocketEvents.HINT_PENDING, withStateVersion(opened.notice, opened.sync.stateVersion));
+  emitVersioned(ctx.io.to(opened.approverSocketId), SocketEvents.HINT_PENDING, {
+    ...opened.notice,
+    stateVersion: opened.sync.stateVersion,
+  });
 }
 
 function parseResponse(
@@ -255,7 +256,7 @@ async function runHintEvent(ctx: HintContext, run: () => Promise<void>): Promise
       err,
       ...handlerLogContext(ctx.roomCode, ctx.socket),
     });
-    sendHintError(ctx, { message: HINT_FAILED_MESSAGE }, "socket");
+    sendHintError(ctx, { message: HINT_FAILED_MESSAGE, stateVersion: undefined }, "socket");
   }
 }
 
