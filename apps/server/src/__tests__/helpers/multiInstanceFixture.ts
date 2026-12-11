@@ -82,7 +82,7 @@ interface InstanceParts {
 
 export async function startInstance(options: InstanceOptions): Promise<TestInstance> {
   const redis = await connectTestClients(options.url, {
-    commandTimeoutMs: options.commandTimeoutMs ?? 300,
+    commandTimeoutMs: options.commandTimeoutMs ?? 200,
   });
   const config = createTestConfig({
     STATE_STORE: "redis",
@@ -103,8 +103,8 @@ export async function startInstance(options: InstanceOptions): Promise<TestInsta
     instanceId: randomUUID(),
     redis: link.redis,
     heartbeatTtlMs: options.heartbeatTtlMs,
-    // Leaves a 400ms binding window (TTL - deadline - budget), over the 300ms beat interval.
-    updateBudgetMs: 200,
+    // Leaves a 400ms binding window (TTL - 2 deadlines - budget), over the 300ms beat interval.
+    updateBudgetMs: 100,
   });
   await runtime.closures.listen();
   await runtime.heartbeat?.start();

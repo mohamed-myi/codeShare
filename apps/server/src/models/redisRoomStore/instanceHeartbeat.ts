@@ -91,7 +91,8 @@ export class InstanceHeartbeat {
 
   /** True while the key surely outlives a room write that starts now. Joins bind users only then. */
   canBindUsers(): boolean {
-    return this.keyOutlives(this.options.commandTimeoutMs + this.bindWriteMs);
+    // The last attempt can start at the end of the budget, then read and write: 1 deadline each.
+    return this.keyOutlives(2 * this.options.commandTimeoutMs + this.bindWriteMs);
   }
 
   /**
