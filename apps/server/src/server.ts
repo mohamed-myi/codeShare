@@ -1,7 +1,7 @@
 import type http from "node:http";
 import { testCaseRepository } from "@codeshare/db";
 import type { Logger } from "pino";
-import { Server as SocketIOServer } from "socket.io";
+import type { Server as SocketIOServer } from "socket.io";
 import type { WebSocketServer } from "ws";
 import { createGroqClient } from "./clients/GroqClient.js";
 import { createJudge0Client } from "./clients/Judge0Client.js";
@@ -11,6 +11,8 @@ import type { CircuitState } from "./lib/circuitBreaker.js";
 import type { RateLimitConsumer } from "./lib/ipRateLimiter.js";
 import { roomCodeLogFields } from "./lib/logger.js";
 import type { OperationLimiter } from "./lib/operationLimiter.js";
+import type { RedisClients } from "./lib/redis/clients.js";
+import { attachRedisAdapter } from "./lib/redis/socketIoAdapter.js";
 import { MemoryRoomStore } from "./models/MemoryRoomStore.js";
 import { STALE_LOCK_MARGIN_MS } from "./models/Room.js";
 import { roomManager } from "./models/RoomManager.js";
@@ -18,7 +20,7 @@ import type { AccessService } from "./services/AccessService.js";
 import { destroyAgent } from "./services/interviewer/agentRegistry.js";
 import { createScraperService } from "./services/ScraperService.js";
 import { createTestCaseGeneratorService } from "./services/TestCaseGeneratorService.js";
-import { setupSocketIO } from "./ws/socketio.js";
+import { createSocketIOServer, SOCKET_IO_PATH, setupSocketIO } from "./ws/socketio.js";
 import { registerUpgradeHandler } from "./ws/upgrade.js";
 import { setupYjsServer } from "./ws/yjs.js";
 
@@ -37,6 +39,8 @@ export interface ServerRuntimeDeps {
     imports?: OperationLimiter;
     llm?: OperationLimiter;
   };
+  /** Set when STATE_STORE=redis, so room emits reach every instance. */
+  redis?: { clients: RedisClients; keyPrefix: string };
 }
 
 /**
@@ -44,13 +48,13 @@ export interface ServerRuntimeDeps {
  * Creates Socket.io + y-websocket servers, attaches to the HTTP server,
  * and routes upgrades by path.
  */
-export function setupUpgradeRouting(
+export async function setupUpgradeRouting(
   httpServer: http.Server,
   config: Config,
   logger: Logger,
   accessService?: AccessService,
   runtimeDeps: ServerRuntimeDeps = {},
-): ServerResources {
+): Promise<ServerResources> {
   roomManager.configureDefaults({
     submissionLimit: config.ROOM_MAX_SUBMISSIONS,
     importLimit: config.ROOM_MAX_IMPORTS,
@@ -62,15 +66,15 @@ export function setupUpgradeRouting(
     idleRoomTtlMs: config.ROOM_IDLE_TTL_MS,
   });
 
-  const io = new SocketIOServer({
-    path: "/ws/socket",
-    cors: { origin: config.ALLOWED_ORIGINS, credentials: true },
-    serveClient: false,
-    pingTimeout: 20000,
-    pingInterval: 25000,
-    maxHttpBufferSize: config.MAX_SOCKET_EVENT_BYTES,
+  const io = createSocketIOServer({
+    allowedOrigins: config.ALLOWED_ORIGINS,
+    maxEventBytes: config.MAX_SOCKET_EVENT_BYTES,
   });
-  io.attach(httpServer, { path: "/ws/socket" });
+  // Swapping the adapter drops room membership, so do it before any socket connects.
+  if (runtimeDeps.redis) {
+    await attachRedisAdapter(io, { ...runtimeDeps.redis, logger });
+  }
+  io.attach(httpServer, { path: SOCKET_IO_PATH });
 
   const { wss, getDoc } = setupYjsServer(logger, roomManager, {
     allowedOrigins: config.ALLOWED_ORIGINS,

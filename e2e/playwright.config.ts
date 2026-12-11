@@ -13,7 +13,7 @@ const serverUrl = `http://127.0.0.1:${serverPort}`;
 const stubUrl = `http://127.0.0.1:${stubPort}`;
 const baseEnv = {
   DATABASE_URL: process.env.DATABASE_URL,
-  RELIABILITY_STORE: "memory",
+  STATE_STORE: "memory",
   ENABLE_PRIVATE_ACCESS: "false",
   JUDGE0_API_URL: `${stubUrl}/judge0`,
   JUDGE0_API_KEY: "e2e-stub",

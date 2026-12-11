@@ -43,7 +43,8 @@ export async function healthRoutes(
     const judge0State = deps?.getJudge0State?.();
     const groqState = deps?.getGroqState?.();
     const reliabilityStore = await deps?.getReliabilityStoreHealth?.();
-    const dailyUsage = await deps?.getDailyUsage?.();
+    // Store health already reports the outage, so a failed read only leaves usage out.
+    const dailyUsage = await deps?.getDailyUsage?.().catch(() => undefined);
     const capacity = roomManager.getCapacitySnapshot();
 
     const judge0 = toDependencyHealth(judge0State);

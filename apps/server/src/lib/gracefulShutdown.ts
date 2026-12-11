@@ -13,6 +13,8 @@ export interface ShutdownDeps {
   closePool: () => Promise<void>;
   stopBackgroundTasks?: () => void;
   closeReliabilityStore?: () => Promise<void>;
+  /** Runs last: Socket.io and the stores use the Redis clients until then. */
+  closeRedis?: () => Promise<void>;
   forceTimeoutMs?: number;
 }
 
@@ -96,6 +98,12 @@ export function createGracefulShutdown(deps: ShutdownDeps): GracefulShutdownResu
       "closeReliabilityStore",
       () => deps.closeReliabilityStore?.() ?? Promise.resolve(),
       Boolean(deps.closeReliabilityStore),
+    );
+
+    await safeStep(
+      "closeRedis",
+      () => deps.closeRedis?.() ?? Promise.resolve(),
+      Boolean(deps.closeRedis),
     );
 
     clearTimeout(forceTimer);

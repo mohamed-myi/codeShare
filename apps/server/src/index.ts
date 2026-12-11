@@ -3,7 +3,8 @@ import { accessRepository, metricsRepository, pool } from "@codeshare/db";
 import type { StatusDependency } from "@codeshare/shared";
 import type { FastifyBaseLogger } from "fastify";
 import Fastify from "fastify";
-import { loadConfig } from "./config.js";
+import type { Logger } from "pino";
+import { type Config, loadConfig } from "./config.js";
 import { createGracefulShutdown, registerProcessErrorHandlers } from "./lib/gracefulShutdown.js";
 import { IpRateLimiter } from "./lib/ipRateLimiter.js";
 import { createLogger } from "./lib/logger.js";
@@ -12,7 +13,13 @@ import { metricsRegistry } from "./lib/metrics/registry.js";
 import { createMetricsSampler } from "./lib/metrics/sampler.js";
 import { OperationLimiter } from "./lib/operationLimiter.js";
 import { globalCounters } from "./lib/rateLimitCounters.js";
+import {
+  connectRedisClients,
+  type RedisClients,
+  redisErrorLogFields,
+} from "./lib/redis/clients.js";
 import { createReliabilityStore } from "./lib/reliabilityStore.js";
+import { createRoomBus } from "./lib/roomBus.js";
 import { roomManager } from "./models/RoomManager.js";
 import { registerCors } from "./plugins/cors.js";
 import { registerPrivateAccessProtection } from "./plugins/privateAccess.js";
@@ -32,15 +39,48 @@ import { createAccessService } from "./services/AccessService.js";
 import { destroyAllAgents } from "./services/interviewer/agentRegistry.js";
 import { destroyAllSharedDocs, getSharedDocCount } from "./ws/yjsDocRegistry.js";
 
+async function connectStateStoreRedis(
+  config: Config,
+  logger: Logger,
+): Promise<RedisClients | undefined> {
+  if (config.STATE_STORE !== "redis") return undefined;
+  if (!config.REDIS_URL) throw new Error("REDIS_URL is required when STATE_STORE=redis");
+  try {
+    return await connectRedisClients({
+      url: config.REDIS_URL,
+      connectTimeoutMs: config.REDIS_CONNECT_TIMEOUT_MS,
+      logger,
+    });
+  } catch (error) {
+    logger.fatal(
+      { event: "bootstrap_redis_unavailable", ...redisErrorLogFields(error) },
+      "Redis is unavailable at startup",
+    );
+    process.exit(1);
+  }
+}
+
 const config = loadConfig();
 const logger = createLogger(config.LOG_LEVEL, { appVersion: config.APP_VERSION });
-const reliabilityStore = await createReliabilityStore({
-  kind: config.RELIABILITY_STORE,
-  redisUrl: config.REDIS_URL,
-  redisConnectTimeoutMs: config.REDIS_CONNECT_TIMEOUT_MS,
-  logger,
-});
+const redisClients = await connectStateStoreRedis(config, logger);
+const keyPrefix = config.REDIS_KEY_PREFIX;
+const reliabilityStore = createReliabilityStore(
+  redisClients
+    ? {
+        kind: "redis",
+        client: redisClients.command,
+        keyPrefix,
+        commandTimeoutMs: redisClients.commandTimeoutMs,
+      }
+    : { kind: "memory", logger },
+);
 globalCounters.configure(reliabilityStore);
+// Not used by handlers yet; created here so its lifecycle follows the Redis clients.
+const roomBus = createRoomBus(
+  redisClients
+    ? { kind: "redis", clients: redisClients, keyPrefix, logger }
+    : { kind: "memory", keyPrefix, logger },
+);
 
 const ipRateLimiter = new IpRateLimiter(reliabilityStore);
 const operationLimiters = {
@@ -197,9 +237,10 @@ logger.info({
 });
 
 const httpServer = app.server;
-resources = setupUpgradeRouting(httpServer, config, logger, accessService, {
+resources = await setupUpgradeRouting(httpServer, config, logger, accessService, {
   ipRateLimiter,
   operationLimiters,
+  redis: redisClients ? { clients: redisClients, keyPrefix } : undefined,
 });
 
 shutdownState = createGracefulShutdown({
@@ -217,6 +258,10 @@ shutdownState = createGracefulShutdown({
     destroyAllAgents();
   },
   closeReliabilityStore: () => reliabilityStore.close(),
+  closeRedis: async () => {
+    await roomBus.close();
+    await redisClients?.close();
+  },
 });
 const { shutdown } = shutdownState;
 

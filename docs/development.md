@@ -28,8 +28,9 @@ After the first run, `pnpm db:up` and `pnpm dev` are enough.
 | `JUDGE0_API_KEY` | Yes | Code execution |
 | `OPENAI_API_KEY` | No | Turns on the AI interviewer |
 | `GROQ_API_KEY` | No | LLM hint fallback, with `ENABLE_LLM_HINT_FALLBACK=true` |
-| `RELIABILITY_STORE` | No | `memory` (default) or `redis` for rate limits that survive restarts |
+| `STATE_STORE` | No | `memory` (default) or `redis` for state shared between instances |
 | `REDIS_URL` | With `redis` | Redis connection string |
+| `REDIS_KEY_PREFIX` | No | Prefix for every Redis key and channel (default `codeshare:`) |
 | `TRUSTED_PROXY_HOPS` | Behind a proxy | Number of proxies that append to `X-Forwarded-For`. See [Client IPs behind a proxy](#client-ips-behind-a-proxy). `0` (default) uses `TRUSTED_PROXY_IPS` |
 | `ENABLE_PRIVATE_ACCESS` | No | Puts the app behind invite codes |
 | `ACCESS_SESSION_SECRET` | With private access | Signs invite sessions |
@@ -76,6 +77,15 @@ The server and the client import `@codeshare/shared` and `@codeshare/db` from th
 | Load | `pnpm load-test:auto` | Starts the server and a Judge0 stub, then runs the scenarios in `load-tests/src/scenarios`. `pnpm load-test:smoke` runs a fast subset. |
 
 `pnpm verify:benchmark` runs everything in the pinned environment. See [benchmark.md](benchmark.md).
+
+Tests that need a real Redis use `describeWithRedis` from `apps/server/src/__tests__/helpers/redisTestHelper.ts`. They skip when `TEST_REDIS_URL` is unset. With `REQUIRE_REDIS_TESTS=1`, as in CI, they fail if Redis is missing or unreachable. To run them locally:
+
+```bash
+pnpm db:up
+TEST_REDIS_URL=redis://127.0.0.1:6379 pnpm test --force
+```
+
+Each suite uses its own key prefix, so suites can share one Redis.
 
 ## Private access
 

@@ -1,7 +1,9 @@
+import http from "node:http";
 import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, describe, expect, it } from "vitest";
 import { createLogger } from "../../lib/logger.js";
-import { setupSocketIO } from "../../ws/socketio.js";
+import { createSocketIOServer, SOCKET_IO_PATH, setupSocketIO } from "../../ws/socketio.js";
+import { listenOnLocalhost } from "../helpers/networkTestHelper.js";
 import { createTestClient, createTestServer, waitForEvent } from "../helpers/socketTestHelper.js";
 
 const logger = createLogger("silent");
@@ -19,6 +21,31 @@ describe("Socket.io server setup", () => {
       await cleanup();
       cleanup = undefined;
     }
+  });
+
+  it("accepts websocket connections and rejects HTTP long-polling", async () => {
+    const httpServer = http.createServer();
+    const io = createSocketIOServer({
+      allowedOrigins: ["http://localhost:5173"],
+      maxEventBytes: 16_384,
+    });
+    io.attach(httpServer, { path: SOCKET_IO_PATH });
+    const port = await listenOnLocalhost(httpServer);
+    cleanup = async () => {
+      await new Promise<void>((resolve) => io.close(() => resolve()));
+    };
+
+    const websocket = createTestClient(port, "abc-xyz");
+    const polling = createTestClient(port, "abc-xyz", {
+      transports: ["polling"],
+      reconnection: false,
+    });
+    clients.push(websocket, polling);
+
+    await waitForEvent(websocket, "connect");
+    await waitForEvent(polling, "connect_error");
+    expect(websocket.connected).toBe(true);
+    expect(polling.connected).toBe(false);
   });
 
   it("accepts connection with roomCode query", async () => {
@@ -125,7 +152,7 @@ describe("Socket.io server setup", () => {
     expect(error.message).toContain("Origin not allowed");
   });
 
-  it("accepts polling connections from an allowed LAN origin", async () => {
+  it("accepts websocket connections from an allowed LAN origin", async () => {
     const server = await createTestServer();
     cleanup = server.cleanup;
 
@@ -134,7 +161,6 @@ describe("Socket.io server setup", () => {
     });
 
     const client = createTestClient(server.port, "abc-xyz", {
-      transports: ["polling"],
       extraHeaders: {
         origin: "http://192.168.1.238:5173",
       },

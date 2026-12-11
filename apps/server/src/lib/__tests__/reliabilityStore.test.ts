@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { OVERFLOW_LIMIT_MULTIPLIER } from "../fixedWindowTable.js";
-import { MemoryReliabilityStore } from "../reliabilityStore.js";
+import { MemoryReliabilityStore, RedisReliabilityStore } from "../reliabilityStore.js";
 
 describe("MemoryReliabilityStore", () => {
   let store: MemoryReliabilityStore;
@@ -243,5 +243,44 @@ describe("MemoryReliabilityStore fixed-window cleanup", () => {
     await expect(consume(store, "198.51.100.3", 5_100)).resolves.toMatchObject({
       allowed: true,
     });
+  });
+});
+
+describe("RedisReliabilityStore reply validation", () => {
+  function storeReplying(reply: (command: string[]) => unknown) {
+    const sendCommand = vi.fn(async (command: string[]) => reply(command));
+    return {
+      store: new RedisReliabilityStore({
+        client: { sendCommand },
+        keyPrefix: "t:",
+        commandTimeoutMs: 1_000,
+      }),
+      sendCommand,
+    };
+  }
+
+  it("rejects a malformed quota script reply", async () => {
+    const { store } = storeReplying(() => ["1", "two"]);
+
+    await expect(
+      store.consumeFixedWindow({ bucket: "join", key: "a", limit: 1, windowMs: 60_000 }),
+    ).rejects.toThrow("Unexpected Redis quota response.");
+    await expect(store.reserveDailyQuota({ resource: "llm", limit: 1 })).rejects.toThrow(
+      "Unexpected Redis quota response.",
+    );
+  });
+
+  it("reads a counter that isn't a whole number as 0", async () => {
+    const { store } = storeReplying((command) => (command[1]?.includes("judge0") ? "12abc" : "3"));
+
+    await expect(store.getUsageSnapshot()).resolves.toEqual({ judge0: 0, imports: 3, llm: 3 });
+  });
+
+  it("deletes nothing when the KEYS reply isn't a list of strings", async () => {
+    const { store, sendCommand } = storeReplying(() => [1, 2]);
+
+    await store.clear();
+
+    expect(sendCommand.mock.calls.map(([command]) => command[0])).toEqual(["KEYS", "KEYS"]);
   });
 });

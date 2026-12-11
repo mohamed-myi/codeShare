@@ -71,7 +71,10 @@ suite three times with fresh state. Repeat `verify:benchmark` from a fresh sourc
 snapshot with no `.env`, dependencies, generated output, or Turbo cache. Record
 counts, versions, commands, and remaining coverage limits in the baseline review.
 
-CI runs the same complete verification and shuffled stability commands. Browser
+CI runs the same complete verification and shuffled stability commands. The CI
+job starts a Redis 8 service and sets `TEST_REDIS_URL` and
+`REQUIRE_REDIS_TESTS=1`, so Redis-backed suites must run and pass there. Locally
+they skip unless `TEST_REDIS_URL` is set. Browser
 diagnostics are uploaded even when checks fail; the existing deployment workflow
 continues to consume the successful CI build artifact.
 

@@ -72,7 +72,7 @@ resource "google_cloud_run_v2_service" "app" {
         value = tostring(var.judge0_daily_limit)
       }
       env {
-        name  = "RELIABILITY_STORE"
+        name  = "STATE_STORE"
         value = "redis"
       }
       # 1 fits direct run.app traffic: Google's front end appends the client IP as the last

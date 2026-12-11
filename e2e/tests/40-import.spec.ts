@@ -1,4 +1,5 @@
-import { type Browser, expect, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { SocketEvents } from "../../packages/shared/src/events";
 import {
   buildImportedProblemUrl,
   createRoom,
@@ -10,15 +11,17 @@ import {
   resetTestState,
   uniqueImportSlug,
 } from "../support/app";
+import {
+  connectRoomClient,
+  createRoomViaApi,
+  type RoomSocket,
+  waitForImportStatus,
+} from "../support/roomSocket";
 
-async function openPageForForwardedIp(browser: Browser, ip: string) {
-  const context = await browser.newContext({
-    extraHTTPHeaders: {
-      "x-forwarded-for": ip,
-    },
-  });
-  const page = await context.newPage();
-  return { context, page };
+async function importOverSocket(client: RoomSocket, slug: string) {
+  const status = waitForImportStatus(client);
+  client.emit(SocketEvents.PROBLEM_IMPORT, { leetcodeUrl: buildImportedProblemUrl(slug) });
+  return status;
 }
 
 test.describe("MVP import flows", () => {
@@ -57,7 +60,7 @@ test.describe("MVP import flows", () => {
     await secondRoom.close();
   });
 
-  test("gates the per-room and global import limits", async ({ browser, page }) => {
+  test("gates the per-room and global import limits", async ({ page, request }) => {
     const roomSlugs = [
       uniqueImportSlug("room-cap-1"),
       uniqueImportSlug("room-cap-2"),
@@ -77,36 +80,34 @@ test.describe("MVP import flows", () => {
     });
     await expect(page.getByTestId("import-status-message")).toContainText("Session import limit");
 
-    for (let roomIndex = 0; roomIndex < 3; roomIndex += 1) {
-      const { context, page: extraRoom } = await openPageForForwardedIp(
-        browser,
-        `198.51.100.${roomIndex + 10}`,
-      );
-      await createRoom(extraRoom, { displayName: `User ${roomIndex}` });
-      await goToProblems(extraRoom);
-      for (let importIndex = 0; importIndex < 3; importIndex += 1) {
-        const slug = uniqueImportSlug(`global-cap-${roomIndex}-${importIndex}`);
-        await importProblem(extraRoom, buildImportedProblemUrl(slug));
-        if (importIndex < 2) {
-          await goToProblems(extraRoom);
+    // Other rooms import from Node: browsers can't forward a client IP on a WebSocket handshake.
+    const clients: RoomSocket[] = [];
+    try {
+      for (let roomIndex = 0; roomIndex < 3; roomIndex += 1) {
+        const roomCode = await createRoomViaApi(request, `User ${roomIndex}`);
+        const client = await connectRoomClient(
+          roomCode,
+          `User ${roomIndex}`,
+          `198.51.100.${roomIndex + 10}`,
+        );
+        clients.push(client);
+        for (let importIndex = 0; importIndex < 3; importIndex += 1) {
+          const slug = uniqueImportSlug(`global-cap-${roomIndex}-${importIndex}`);
+          await expect(importOverSocket(client, slug)).resolves.toMatchObject({ status: "saved" });
         }
       }
-      await context.close();
-    }
 
-    const { context: finalContext, page: finalRoom } = await openPageForForwardedIp(
-      browser,
-      "198.51.100.250",
-    );
-    await createRoom(finalRoom, { displayName: "Global Limit" });
-    await goToProblems(finalRoom);
-    await importProblem(finalRoom, {
-      url: buildImportedProblemUrl(uniqueImportSlug("global-cap-overflow")),
-      expectedError: "Daily import limit reached",
-    });
-    await expect(finalRoom.getByTestId("import-status-message")).toContainText(
-      "Daily import limit reached",
-    );
-    await finalContext.close();
+      const finalRoom = await createRoomViaApi(request, "Global Limit");
+      const finalClient = await connectRoomClient(finalRoom, "Global Limit", "198.51.100.250");
+      clients.push(finalClient);
+      await expect(
+        importOverSocket(finalClient, uniqueImportSlug("global-cap-overflow")),
+      ).resolves.toMatchObject({
+        status: "failed",
+        message: expect.stringContaining("Daily import limit reached"),
+      });
+    } finally {
+      for (const client of clients) client.disconnect();
+    }
   });
 });

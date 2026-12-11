@@ -18,6 +18,19 @@ jobs:
     name: Benchmark baseline
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    services:
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      TEST_REDIS_URL: redis://127.0.0.1:6379
+      REQUIRE_REDIS_TESTS: "1"
     steps:
       - uses: actions/checkout@v6
 
@@ -79,7 +92,7 @@ jobs:
             --env JUDGE0_DAILY_LIMIT=100 \
             --env ALLOWED_ORIGINS= \
             --env LOG_LEVEL=info \
-            --env RELIABILITY_STORE=memory \
+            --env STATE_STORE=memory \
             codeshare-ci:${{ github.sha }}
 
           for attempt in {1..30}; do

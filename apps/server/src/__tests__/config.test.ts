@@ -23,8 +23,9 @@ function setEnv(overrides: Record<string, string | undefined> = {}) {
     RATE_LIMIT_JOIN: "30",
     RATE_LIMIT_IMPORT: "10",
     RATE_LIMIT_ACCESS_LOGIN: "10",
-    RELIABILITY_STORE: "memory",
+    STATE_STORE: "memory",
     REDIS_URL: undefined,
+    REDIS_KEY_PREFIX: undefined,
     REDIS_CONNECT_TIMEOUT_MS: "1000",
     STATIC_ASSET_DIR: undefined,
     TRUSTED_PROXY_IPS: "127.0.0.1,::1",
@@ -97,8 +98,9 @@ describe("loadConfig", () => {
     expect(config.ENABLE_PRIVATE_ACCESS).toBe(false);
     expect(config.ACCESS_SESSION_TTL_DAYS).toBe(30);
     expect(config.ACCESS_COOKIE_NAME).toBe("codeshare_access");
-    expect(config.RELIABILITY_STORE).toBe("memory");
+    expect(config.STATE_STORE).toBe("memory");
     expect(config.REDIS_URL).toBeUndefined();
+    expect(config.REDIS_KEY_PREFIX).toBe("codeshare:");
     expect(config.REDIS_CONNECT_TIMEOUT_MS).toBe(1_000);
     expect(config.STATIC_ASSET_DIR).toBeUndefined();
     expect(config.ROOM_IDLE_TTL_MS).toBe(1_800_000);
@@ -329,24 +331,29 @@ describe("loadConfig", () => {
     expect(output).not.toContain("s".repeat(20));
   });
 
-  it("rejects Redis reliability store configuration when REDIS_URL is missing", () => {
-    setEnv({
-      RELIABILITY_STORE: "redis",
-      REDIS_URL: undefined,
-    });
-
+  function captureBootstrapExit(): { lastLogEntry(): Record<string, unknown> } {
     const stderrWrites: string[] = [];
     vi.spyOn(process.stderr, "write").mockImplementation(((chunk: string | Uint8Array) => {
       stderrWrites.push(String(chunk));
       return true;
     }) as typeof process.stderr.write);
-    const exitSpy = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+    vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
       throw new Error(`process.exit:${code}`);
     }) as never);
+    return {
+      lastLogEntry: () => JSON.parse(stderrWrites.join("").trim()) as Record<string, unknown>,
+    };
+  }
+
+  it("rejects the Redis state store when REDIS_URL is missing", () => {
+    setEnv({
+      STATE_STORE: "redis",
+      REDIS_URL: undefined,
+    });
+    const bootstrap = captureBootstrapExit();
 
     expect(() => loadConfig()).toThrow("process.exit:1");
-    expect(exitSpy).toHaveBeenCalledWith(1);
-    const logEntry = JSON.parse(stderrWrites.join("").trim()) as Record<string, unknown>;
+    const logEntry = bootstrap.lastLogEntry();
     expect(logEntry.event).toBe("bootstrap_configuration_rejected");
     expect(logEntry.invalid_fields).toEqual(["REDIS_URL"]);
   });
@@ -375,5 +382,47 @@ describe("loadConfig", () => {
     const logEntry = JSON.parse(stderrWrites.join("").trim()) as Record<string, unknown>;
     expect(logEntry.event).toBe("bootstrap_validation_failed");
     expect(logEntry.invalid_fields).toEqual(["TRUSTED_PROXY_HOPS"]);
+  });
+
+  it("accepts the Redis state store with a URL and a custom key prefix", () => {
+    setEnv({
+      STATE_STORE: "redis",
+      REDIS_URL: "redis://cache.internal:6379",
+      REDIS_KEY_PREFIX: "codeshare-staging:",
+    });
+
+    const config = loadConfig();
+
+    expect(config.STATE_STORE).toBe("redis");
+    expect(config.REDIS_URL).toBe("redis://cache.internal:6379");
+    expect(config.REDIS_KEY_PREFIX).toBe("codeshare-staging:");
+  });
+
+  it("does not read the old RELIABILITY_STORE name", () => {
+    setEnv({
+      STATE_STORE: undefined,
+      RELIABILITY_STORE: "redis",
+      REDIS_URL: undefined,
+    });
+
+    const config = loadConfig();
+
+    expect(config.STATE_STORE).toBe("memory");
+    expect(config).not.toHaveProperty("RELIABILITY_STORE");
+  });
+
+  it.each([
+    "",
+    "codeshare:*",
+    "has space:",
+    "x".repeat(65),
+  ])("rejects the key prefix %j", (prefix) => {
+    setEnv({ REDIS_KEY_PREFIX: prefix });
+    const bootstrap = captureBootstrapExit();
+
+    expect(() => loadConfig()).toThrow("process.exit:1");
+    const logEntry = bootstrap.lastLogEntry();
+    expect(logEntry.event).toBe("bootstrap_validation_failed");
+    expect(logEntry.invalid_fields).toEqual(["REDIS_KEY_PREFIX"]);
   });
 });

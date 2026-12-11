@@ -195,4 +195,24 @@ describe("GET /api/health (extended)", () => {
       error: "connection refused",
     });
   });
+
+  it("returns 503 ready without daily usage when the store can't read it", async () => {
+    mockPool.query.mockResolvedValueOnce({});
+    app = buildApp({
+      getJudge0State: () => "closed",
+      getReliabilityStoreHealth: async () => ({ available: false, kind: "redis" }),
+      getDailyUsage: async () => {
+        throw new Error("The client is closed");
+      },
+      isShuttingDown: () => false,
+    });
+
+    const res = await app.inject({ method: "GET", url: "/api/ready" });
+    const body = res.json<HealthResponse>();
+
+    expect(res.statusCode).toBe(503);
+    expect(body.status).toBe("degraded");
+    expect(body.reliabilityStore).toEqual({ available: false, kind: "redis" });
+    expect(body).not.toHaveProperty("dailyUsage");
+  });
 });

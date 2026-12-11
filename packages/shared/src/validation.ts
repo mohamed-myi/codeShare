@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { INTERVIEWER_LIMITS, ROOM_CODE } from "./constants.js";
 import { normalizeLeetCodeUrl } from "./leetcodeUrl.js";
+import type { ExecutionResult } from "./types.js";
 
 const roomCodePattern = new RegExp(
   `^[${ROOM_CODE.ALPHABET}]{${ROOM_CODE.SEGMENT_LENGTH}}-[${ROOM_CODE.ALPHABET}]{${ROOM_CODE.SEGMENT_LENGTH}}$`,
@@ -44,6 +45,49 @@ export const testcaseAddSchema = z.object({
 export const hintChunkSchema = z.object({
   text: z.string(),
 });
+
+// --- Execution Result Schemas ---
+
+const caseResultSchema = z.object({
+  index: z.number().int().min(0),
+  passed: z.boolean(),
+  elapsedMs: z.number().min(0),
+  got: z.string().optional(),
+  expected: z.string().optional(),
+  error: z.string().optional(),
+  isErrorTruncated: z.boolean().optional(),
+  input: z.string().optional(),
+  slow: z.boolean().optional(),
+});
+
+const runResultSchema = z.object({
+  type: z.literal("run"),
+  passed: z.number().int().min(0),
+  total: z.number().int().min(0),
+  cases: z.array(caseResultSchema),
+  userStdout: z.string(),
+  output: z.object({ hasTruncatedUserStdout: z.boolean() }).optional(),
+});
+
+const submitResultSchema = z.object({
+  type: z.literal("submit"),
+  passed: z.number().int().min(0),
+  total: z.number().int().min(0),
+  firstFailure: z
+    .object({
+      index: z.number().int().min(0),
+      input: z.string(),
+      got: z.string(),
+      expected: z.string(),
+      isErrorTruncated: z.boolean().optional(),
+    })
+    .nullable(),
+});
+
+export const executionResultSchema: z.ZodType<ExecutionResult> = z.discriminatedUnion("type", [
+  runResultSchema,
+  submitResultSchema,
+]);
 
 // --- AI Interviewer Schemas ---
 
