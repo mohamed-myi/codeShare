@@ -1,119 +1,60 @@
 # CodeShare
 
-Collaborative coding environment for pair programming and interview practice. Users can join a shared session, edit code live and run solutions against test cases. Basically a shared version of LeetCode. Currently working on adding problem import to users can paste a LeetCode link and have that problem added to the databse.
+CodeShare is a shared coding room for pair programming and interview practice. Two people open the same link, pick a problem, edit the same code live, and run it against test cases. No account is needed.
 
 ## Features
 
-- Real-time collaborative editor (shared state via CRDTs)
-- Sandboxed code execution with test cases
-- Optional hint system
-- Interview mode with restricted controls
-- Preloaded problem set
-- Optional private demo gate using invite codes
+- Live shared editor with cursors and selections
+- Sandboxed Python execution: Run uses the visible test cases, Submit uses the full hidden set
+- About 150 preloaded problems (the NeetCode 150 list), with custom test cases per room
+- Two room modes: Collaboration (two peers) and Mock Interview (interviewer and candidate)
+- Hints that both people must agree to, stored per problem with an optional LLM fallback
+- Optional AI interviewer that watches the code, asks questions, and gives a scorecard at the end
+- Public status page at `/status` with live metrics and 24 hours of history
+- Optional invite-code gate for private demos
 
-## Tech Stack
+## Tech stack
 
-- Frontend: React, Vite, Tailwind, Monaco Editor
-- Backend: Node.js, Fastify
-- Realtime: Yjs, Socket.io
-- Database: PostgreSQL
-- Execution: Judge0
+| Part | Tools |
+|------|-------|
+| Client | React, Vite, Tailwind, Monaco Editor |
+| Server | Node.js, Fastify, Socket.io |
+| Live editing | Yjs |
+| Data | PostgreSQL, Redis (optional, for shared rate limits) |
+| Code execution | Judge0 |
+| LLM providers | Groq (hints), OpenAI (AI interviewer) |
 
-## Setup
+## Quick start
 
-### Prerequisites
-
-- Node.js 22+
-- pnpm 10+
-- Docker (for PostgreSQL and local Redis)
-- Judge0 API key
-
-### Install & Run
+You need Node.js 22, pnpm 10, Docker, and a Judge0 API key.
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/mohamed-myi/codeShare.git
 cd codeShare
-cp .env.example .env
-pnpm install
-pnpm dev:fresh
+cp .env.example .env      # then set JUDGE0_API_KEY
+pnpm dev:fresh            # install, start the database, migrate, seed, build, run
 ```
 
-Client: `http://localhost:5173`  
-Server: `http://localhost:3001`
+The client runs at `http://localhost:5173` and the server at `http://localhost:3001`.
 
-## Environment Variables
+## Documentation
 
-Copy `.env.example` -> `.env` and set:
+- [Development guide](docs/development.md): setup, environment variables, commands, tests, and running the production image locally
+- [Architecture](docs/architecture.md): how the system is built and why
+- [Benchmark guide](docs/benchmark.md): the pinned environment and the isolated browser test runner
 
-- `DATABASE_URL` (required)
-- `JUDGE0_API_KEY` (required)
-- `GROQ_API_KEY` (optional)
-- `ENABLE_PRIVATE_ACCESS` (optional, default `false`)
-- `ACCESS_SESSION_SECRET` (required when private access is enabled)
-- `RELIABILITY_STORE` (`memory` locally, `redis` for restart-safe quotas)
-- `REDIS_URL` (required when `RELIABILITY_STORE=redis`)
-
-
-## Private Demo Access
-
-Private access is disabled by default. To lock the app behind invite codes:
-
-```bash
-pnpm db:migrate
-pnpm invite create --label Recruiter
-```
-
-Set `ENABLE_PRIVATE_ACCESS=true` and configure `ACCESS_SESSION_SECRET` as a deployment secret. The invite command prints the plaintext code once; store it outside the repo. Existing invites can be listed or revoked:
-
-```bash
-pnpm invite list
-pnpm invite revoke --id <invite-id>
-```
-
-## Project Structure
+## Project structure
 
 ```text
-apps/
-  client/        Frontend app
-  server/        Backend server
-
-packages/
-  shared/        Shared types and schemas
-  db/            Database layer (migrations, seeds)
+apps/client        React app
+apps/server        Fastify server, Socket.io, Yjs
+packages/shared    Types, event names, validation schemas
+packages/db        Database pool, repositories, migrations, seeds
+e2e                Playwright browser tests
+load-tests         Load test scenarios
+infra/gcp          Terraform for Google Cloud
 ```
-
-## Common Commands
-
-```bash
-pnpm dev         # Start development
-pnpm build       # Build project
-pnpm test        # Run tests
-pnpm lint        # Lint code
-pnpm typecheck   # Type checking
-pnpm invite      # Manage private demo invite codes
-```
-
-## Database
-
-```bash
-pnpm db:up
-pnpm db:migrate
-pnpm db:seed
-pnpm db:reset
-```
-
-## Notes
-
-- Server is authoritative for execution and state
-- No full user account system; access sessions are invite-based when enabled
-- Validation is enforced at API and event boundaries
-
-## Benchmark verification
-
-See [the benchmark guide](docs/benchmark.md) for the pinned environment, isolated
-browser runner, and stability checks. After installing prerequisites, run
-`pnpm verify:benchmark`. It does not require a developer `.env` file.
 
 ## License
 
-[MIT](LICENSE) — Copyright (c) 2026 Mohamed Ibrahim.
+[MIT](LICENSE). Copyright (c) 2026 Mohamed Ibrahim.

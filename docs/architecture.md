@@ -1,0 +1,141 @@
+# Architecture
+
+CodeShare is one Node.js server and one React client. The server holds every active room in memory, keeps a copy of each room's code, and is the only part that talks to the database and to outside services. PostgreSQL stores problems and other long-lived data. Judge0 runs the code.
+
+```mermaid
+graph LR
+  Client["React client<br/>Monaco + Yjs"]
+  subgraph Server["Fastify server"]
+    REST["REST API"]
+    SIO["Socket.io<br/>/ws/socket"]
+    YJS["Yjs sync<br/>/ws/yjs"]
+    Rooms["Rooms in memory"]
+  end
+  Client -- HTTP --> REST
+  Client -- room events --> SIO
+  Client -- code edits --> YJS
+  SIO --> Rooms
+  YJS --> Rooms
+  Server --> PG[(PostgreSQL)]
+  Server --> Redis[(Redis, optional)]
+  Server --> Judge0
+  Server --> LLM["Groq / OpenAI"]
+```
+
+## Workspaces
+
+| Workspace | Path | Purpose |
+|-----------|------|---------|
+| `@codeshare/shared` | `packages/shared` | Types, enums, limits, Socket.io event names, Zod schemas |
+| `@codeshare/db` | `packages/db` | Connection pool, repositories, SQL migrations, seed data |
+| `@codeshare/server` | `apps/server` | HTTP API, WebSockets, room state, calls to outside services |
+| `@codeshare/client` | `apps/client` | The React app |
+| `codeshare-load-tests` | `load-tests` | Load test scenarios |
+
+Dependencies go one way: `shared` is used by `db`, `server` and `client`, and `db` is used by `server`. Packages never import from the apps.
+
+## Two WebSocket channels
+
+The client opens two connections to the same server:
+
+- `/ws/yjs` carries code edits, cursors and selections as binary Yjs updates.
+- `/ws/socket` carries room events as JSON over Socket.io: joins, problem changes, run results, hints, interviewer messages.
+
+The split keeps each protocol simple. Yjs merges concurrent edits without a central lock, and Socket.io gives named events and rooms for everything else. One HTTP `upgrade` handler routes each connection by path (`apps/server/src/ws/upgrade.ts`).
+
+Code is never sent in a Socket.io event. The server keeps its own Yjs document for each room and reads the code from it when it runs a solution or builds an LLM prompt. A client can't run code that differs from what both people see.
+
+## Rooms
+
+- A room has a 6-letter code (`abc-xyz`), a mode, and at most 2 users.
+- Collaboration mode has two peers with equal rights. Mock Interview mode has an interviewer and a candidate. Only the interviewer can pick or import a problem and reveal the solution, and hints are off.
+- `RoomManager` holds all rooms in a `Map`. Room state includes the users, the selected problem, custom test cases, and the counters for runs, hints and imports.
+- A user who disconnects has 5 minutes to come back with a reconnect token. After that the slot is freed.
+- A room with no connected users is destroyed after 30 minutes without activity.
+- The Yjs channel needs a per-room token that the server gives out on join and rotates when a user leaves.
+
+Each socket event passes a middleware first (`apps/server/src/middleware/authMiddleware.ts`). It drops events from sockets that aren't in the room, checks the role, and checks that the room is in a state that allows the event.
+
+**Rooms and Yjs documents live in server memory only.** A restart ends every active room, and two server instances can't share a room. See [Limits of the current design](#limits-of-the-current-design).
+
+## Running code
+
+1. A user sends `code:run` or `code:submit`. The room is locked so only one execution runs at a time.
+2. The server reads the code from its Yjs document and loads the test cases from the database.
+3. `ExecutionService` builds one Python script, called the harness, that holds the user's code and all test cases.
+4. Judge0 runs the script. The harness prints its results between two marker lines, and it writes to a saved copy of stdout, so `print` calls in user code can't corrupt the results.
+5. The server validates the output and sends `execution:result` or `execution:error` to the room. One of the two is always sent, so the client is never left locked.
+
+Run uses the visible test cases plus the room's custom cases and returns a result per case. Submit uses all cases and returns the pass count and the first failure only, so hidden cases stay hidden.
+
+Python is the only supported language. Adding a language means a new harness, new boilerplate rows, and a Judge0 language id.
+
+## Hints
+
+A hint needs agreement from both users: one asks, the other has 30 seconds to approve. The number of hints depends on difficulty (1 for easy, 2 for medium, 3 for hard). Hints stored in the database are used first. An LLM fallback through Groq exists behind `ENABLE_LLM_HINT_FALLBACK` and streams the answer in chunks.
+
+## Problems
+
+Problems, test cases, boilerplate and hints are seeded from `packages/db/src/seeds/data`. A LeetCode import feature exists behind `ENABLE_PROBLEM_IMPORT`. It only accepts `leetcode.com` problem URLs, stores the result as a `user_submitted` problem, and keeps the source URL for attribution.
+
+## AI interviewer
+
+Each room can turn on an interviewer agent (`apps/server/src/services/interviewer`). It needs `OPENAI_API_KEY`.
+
+- The agent watches the room's Yjs document on the server. Rules in `triggerEngine.ts` decide **when** it speaks: code written before an approach was given, many small edits in one place, a pause after a large change, a long idle period, a failed run, or a solved problem.
+- The model decides **what** it says, and it can choose to say nothing. A reply can point at a line, which the client highlights.
+- A cooldown and a per-session cap limit how often it speaks. A daily cap limits total LLM calls.
+- Ending the interview produces a scorecard. Correctness is computed from the run and submit history. The model scores complexity, code quality, edge cases and communication.
+
+## Metrics and status
+
+`apps/server/src/lib/metrics` is a small in-process registry of counters, gauges and latency histograms. A sampler writes one row per minute to `metrics_snapshots` and deletes rows older than 7 days.
+
+- `GET /api/status` returns live values, the state of each outside dependency, daily counters, and 24 hours of history. The `/status` page shows it.
+- `GET /metrics` returns the registry in Prometheus text format.
+- `GET /api/live`, `/api/ready` and `/api/health` are for probes.
+
+Both the status endpoint and `/metrics` are public, also when private access is on.
+
+## Protection and limits
+
+| Layer | What it does |
+|-------|--------------|
+| Input validation | Zod schemas check every HTTP body, socket payload and environment variable |
+| Origin check | WebSocket and Socket.io handshakes must come from an allowed origin or from the server's own origin |
+| IP rate limits | Limits on room creation, joins, connections, imports and logins |
+| Room limits | 20 executions, 3 imports and 10 custom test cases per room |
+| Daily quotas | Global caps on Judge0 runs, imports and LLM calls |
+| In-flight limits | A small queue caps concurrent calls to Judge0, the importer and the LLMs |
+| Circuit breakers | Calls to Judge0, Groq and OpenAI stop for a short time after repeated failures |
+| Private access | With `ENABLE_PRIVATE_ACCESS=true`, all `/api` routes and WebSockets need an invite session cookie |
+
+Rate limits and daily quotas go through a reliability store (`apps/server/src/lib/reliabilityStore.ts`). It runs in memory by default. With `RELIABILITY_STORE=redis` the counts are kept in Redis, so they survive restarts and are shared between instances.
+
+## Data model
+
+| Table | Holds |
+|-------|-------|
+| `problems` | Title, description, difficulty, category, solution, time limit, source |
+| `test_cases` | Input and expected output as JSON, and whether the case is visible |
+| `boilerplate_templates` | Starter code, method name and parameter names per problem and language |
+| `hints` | Ordered hints per problem |
+| `invite_codes`, `access_sessions` | Private access invites and their sessions (hashes only) |
+| `metrics_snapshots` | One JSON row of metrics per minute |
+
+Migrations are plain SQL files in `packages/db/src/migrations`, applied in order.
+
+## Conventions
+
+- Database columns use `snake_case` and application code uses `camelCase`. The mapping is done once, in `packages/db/src/types.ts`.
+- Socket event names come from `SocketEvents` in `@codeshare/shared`, never from string literals.
+- Handlers send events, services hold logic, and repositories talk to the database.
+- Logs are structured JSON with a stable `event` name. Secrets are redacted, and room codes are hashed outside development.
+- The server reads all configuration through `apps/server/src/config.ts` and exits at startup if a value is invalid.
+
+## Limits of the current design
+
+- **One server instance.** Rooms, Yjs documents, hint timers and interviewer agents are in memory. More than one instance would split the users of a room across instances.
+- **No persistence for sessions.** A restart or deploy ends active rooms, and nothing about a finished session is stored.
+- **No accounts.** Users are anonymous, and limits are per IP address or per room.
+- **Python only**, and each room holds 2 users.
