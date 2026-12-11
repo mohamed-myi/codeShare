@@ -168,13 +168,17 @@ describe("releaseInstanceRooms", () => {
 
     const room = await store.get(roomCode);
     expect(released).toBe(1);
-    expect(onUsersReleased).toHaveBeenCalledExactlyOnceWith(roomCode, [
-      {
-        userId: room?.users[0]?.id,
-        graceEndsAtMs: Date.now() + (room?.gracePeriodMs ?? 0),
-        socketId: "socket-1",
-      },
-    ]);
+    expect(onUsersReleased).toHaveBeenCalledExactlyOnceWith(
+      roomCode,
+      [
+        {
+          userId: room?.users[0]?.id,
+          graceEndsAtMs: Date.now() + (room?.gracePeriodMs ?? 0),
+          socketId: "socket-1",
+        },
+      ],
+      room?.version,
+    );
     expect(room?.users.map((user) => user.connected)).toEqual([false, true]);
     expect(room?.users[0]?.disconnectedAt).toBe(Date.now());
     expect((await store.get(otherCode))?.users[0]?.connected).toBe(true);

@@ -1,7 +1,8 @@
-import type { ProblemLoadedPayload } from "@codeshare/shared";
+import type { ProblemLoadedPayload, UserJoinedPayload } from "@codeshare/shared";
 import { SocketEvents } from "@codeshare/shared";
 import type { Socket } from "socket.io";
 import { handlerLogContext } from "../lib/handlerContext.js";
+import { withStateVersion } from "../lib/stateVersion.js";
 import { type JoinView, joinViewForSocket } from "../models/roomLifecycle.js";
 import { problemService } from "../services/ProblemService.js";
 import type { RoomHandlerContext } from "./roomHandlerCore.js";
@@ -12,14 +13,15 @@ export async function emitJoinedPayload(
   roomCode: string,
   view: JoinView,
 ): Promise<void> {
-  context.socket.emit(SocketEvents.USER_JOINED, {
+  const joined: UserJoinedPayload = {
     userId: view.user.id,
     displayName: view.user.displayName,
     role: view.user.role,
     mode: view.mode,
     reconnectToken: view.user.reconnectToken,
     yjsToken: view.yjsToken,
-  });
+  };
+  context.socket.emit(SocketEvents.USER_JOINED, withStateVersion(joined, view.sync.stateVersion));
 
   await emitRoomHydration(context, roomCode, view);
 }
@@ -52,14 +54,15 @@ export async function viewAfterRoomJoin(
 
 /** Tells the rest of the room who joined, without tokens. */
 export function emitPresenceBroadcast(socket: Socket, roomCode: string, view: JoinView): void {
-  socket.to(roomCode).emit(SocketEvents.USER_JOINED, {
+  const joined: UserJoinedPayload = {
     userId: view.user.id,
     displayName: view.user.displayName,
     role: view.user.role,
     mode: view.mode,
     reconnectToken: "",
     yjsToken: "",
-  });
+  };
+  socket.to(roomCode).emit(SocketEvents.USER_JOINED, withStateVersion(joined, view.sync.stateVersion));
 }
 
 async function emitRoomHydration(
@@ -94,7 +97,7 @@ async function emitRoomHydration(
       boilerplate: detail.boilerplate?.template ?? "",
       parameterNames: detail.boilerplate?.parameterNames ?? [],
     };
-    socket.emit(SocketEvents.PROBLEM_LOADED, payload);
+    socket.emit(SocketEvents.PROBLEM_LOADED, withStateVersion(payload, view.sync.stateVersion));
   } catch (err) {
     logger.error(
       {
