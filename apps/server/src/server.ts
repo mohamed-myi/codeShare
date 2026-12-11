@@ -19,9 +19,11 @@ import type { RoomDestroySource } from "./lib/roomClosures.js";
 import type { RoomTimers } from "./lib/roomTimers.js";
 import type { InstanceIdentity } from "./models/connectionOwner.js";
 import type { RoomStore } from "./models/RoomStore.js";
+import type { LapseListener } from "./models/redisRoomStore/instanceHeartbeat.js";
 import type { AccessService } from "./services/AccessService.js";
 import { createScraperService } from "./services/ScraperService.js";
 import { createTestCaseGeneratorService } from "./services/TestCaseGeneratorService.js";
+import { reconnectLocalClients } from "./ws/reconnectLocalClients.js";
 import { closeRoomSockets } from "./ws/roomClosedSockets.js";
 import { createSocketIOServer, SOCKET_IO_PATH, setupSocketIO } from "./ws/socketio.js";
 import { registerUpgradeHandler } from "./ws/upgrade.js";
@@ -47,6 +49,8 @@ export interface ServerRuntimeDeps {
   instance: InstanceIdentity;
   /** Destroyed rooms; each one closes its sockets and frees its doc here. */
   onRoomDestroy: RoomDestroySource;
+  /** Heartbeat lapses; each one makes local clients reconnect to take their seats back. */
+  onHeartbeatLapse?: (listener: LapseListener) => () => void;
   ipRateLimiter?: RateLimitConsumer;
   operationLimiters?: {
     judge0?: OperationLimiter;
@@ -93,6 +97,7 @@ export async function setupUpgradeRouting(
     },
     onRoomDestroy: runtimeDeps.onRoomDestroy,
   });
+  runtimeDeps.onHeartbeatLapse?.((gapMs) => reconnectLocalClients({ io, wss, logger }, gapMs));
   const localRooms = new LocalRooms({
     socketRooms: () => io.of("/").adapter.rooms,
     editorRooms: () => registry.roomsWithConnections(),

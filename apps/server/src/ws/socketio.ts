@@ -177,7 +177,10 @@ export function setupSocketIO(io: Server, logger: Logger, deps?: SocketIODeps): 
 
   io.use(createHandshakeMiddleware(logger, config));
 
-  const authMiddleware = createAuthMiddleware(config.roomStore, logger);
+  const authMiddleware = createAuthMiddleware(config.roomStore, {
+    logger,
+    instanceId: config.instance.id,
+  });
 
   io.on("connection", (socket) => {
     logger.info(

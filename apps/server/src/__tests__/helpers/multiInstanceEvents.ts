@@ -1,7 +1,7 @@
-import type { UserJoinedPayload } from "@codeshare/shared";
+import { SocketEvents, type UserJoinedPayload } from "@codeshare/shared";
 import type { Socket as ClientSocket } from "socket.io-client";
 import type { TestInstance } from "./multiInstanceFixture.js";
-import type { JoinResult } from "./roomLifecycleTestHelper.js";
+import { type JoinResult, nextJoinResult } from "./roomLifecycleTestHelper.js";
 
 // Sent after the events under test; Redis keeps each publisher's order, so it arrives last.
 const BARRIER = "test:barrier";
@@ -46,4 +46,22 @@ export function joinedToken(joined: { result: JoinResult }): string {
   const token = joinedPayload(joined).reconnectToken;
   if (!token) throw new Error("no reconnect token");
   return token;
+}
+
+/**
+ * Joins on every connect with the latest reconnect token, like the app's client.
+ * Returns each connect's join result in order.
+ */
+export function rejoinOnConnect(client: ClientSocket, displayName: string): Promise<JoinResult>[] {
+  const joins: Promise<JoinResult>[] = [];
+  let token: string | undefined;
+  client.on("connect", () => {
+    const result = nextJoinResult(client).then((joined) => {
+      if (joined.kind === "joined") token = joined.payload.reconnectToken ?? token;
+      return joined;
+    });
+    joins.push(result);
+    client.emit(SocketEvents.USER_JOIN, { displayName, reconnectToken: token });
+  });
+  return joins;
 }

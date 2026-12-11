@@ -13,6 +13,8 @@ import { attachRedisAdapter } from "../../lib/redis/socketIoAdapter.js";
 import { announceReleasedUsers, type OnUsersReleased } from "../../lib/releasedUsers.js";
 import { createRoomBus, type RoomBus } from "../../lib/roomBus.js";
 import { createRoomRuntime, type RoomRuntime } from "../../lib/roomRuntime.js";
+import type { HeartbeatClient } from "../../models/redisRoomStore/instanceHeartbeat.js";
+import { reconnectLocalClients } from "../../ws/reconnectLocalClients.js";
 import { closeRoomSockets } from "../../ws/roomClosedSockets.js";
 import { type SocketIODeps, setupSocketIO } from "../../ws/socketio.js";
 import { setupYjsServer } from "../../ws/yjs.js";
@@ -52,6 +54,10 @@ export interface TestInstance {
   sweep(): Promise<number>;
   /** Connects a client to this instance and sends a join. */
   join(roomCode: string, displayName: string, reconnectToken?: string): Promise<JoinedClient>;
+  /** Connects a client that reconnects on its own, like the app's. Sends nothing. */
+  connect(roomCode: string): ClientSocket;
+  /** Fails every room store, heartbeat and deadline command, like a lost Redis link. */
+  setRedisReachable(isReachable: boolean): void;
   /** Stops without any clean step, like a killed process: no writes, no heartbeat delete. */
   crash(): Promise<void>;
   close(): Promise<void>;
@@ -87,12 +93,13 @@ export async function startInstance(options: InstanceOptions): Promise<TestInsta
     keyPrefix: options.keyPrefix,
     logger,
   });
+  const link = switchableLink(redis);
   const runtime = createRoomRuntime({
     config,
     logger,
     bus,
     instanceId: randomUUID(),
-    redis,
+    redis: link.redis,
     heartbeatTtlMs: options.heartbeatTtlMs,
   });
   await runtime.closures.listen();
@@ -106,6 +113,9 @@ export async function startInstance(options: InstanceOptions): Promise<TestInsta
     roomStore: runtime.store,
   });
   const { yjsHttp, yjsUrl } = await listenForEditors(yjs);
+  runtime.heartbeat?.onLapse((gapMs) =>
+    reconnectLocalClients({ io: server.io, wss: yjs.wss, logger }, gapMs),
+  );
   setupSocketIO(server.io, logger, {
     ...options.deps,
     roomStore: runtime.store,
@@ -135,6 +145,8 @@ export async function startInstance(options: InstanceOptions): Promise<TestInsta
     announce,
     sweep: () => sweepOnce(runtime, announce),
     join: (roomCode, displayName, token) => joinOn(parts, { roomCode, displayName, token }),
+    connect: (roomCode) => connectOn(parts, roomCode),
+    setRedisReachable: link.setReachable,
     crash: () => crash(parts),
     close: () => close(parts),
   };
@@ -161,6 +173,33 @@ async function listenForEditors(yjs: ReturnType<typeof setupYjsServer>) {
   });
   const port = await listenOnLocalhost(yjsHttp);
   return { yjsHttp, yjsUrl: `ws://${TEST_HOST}:${port}` };
+}
+
+function switchableLink(redis: RedisClients) {
+  let isReachable = true;
+  const command: HeartbeatClient = {
+    sendCommand: (args) =>
+      isReachable
+        ? redis.command.sendCommand(args)
+        : Promise.reject(new Error("Redis unreachable")),
+    on: (event, listener) => redis.command.on(event, listener),
+    off: (event, listener) => redis.command.off(event, listener),
+  };
+  return {
+    redis: { command, commandTimeoutMs: redis.commandTimeoutMs },
+    setReachable: (next: boolean) => {
+      isReachable = next;
+    },
+  };
+}
+
+function connectOn(parts: InstanceParts, roomCode: string): ClientSocket {
+  const client = createTestClient(parts.server.port, roomCode, {
+    reconnectionDelay: 50,
+    reconnectionDelayMax: 100,
+  });
+  parts.clients.push(client);
+  return client;
 }
 
 async function joinOn(
