@@ -19,18 +19,27 @@ function unconnectedClients(): RedisClients {
 }
 
 describe("createDeadlineScheduler", () => {
-  it("uses the memory scheduler for STATE_STORE=memory", () => {
+  it("uses the memory scheduler for a memory room store", () => {
     const scheduler = createDeadlineScheduler(
-      { STATE_STORE: "memory", REDIS_KEY_PREFIX: "codeshare:" },
+      { roomStoreKind: "memory", REDIS_KEY_PREFIX: "codeshare:" },
       { logger },
     );
 
     expect(scheduler).toBeInstanceOf(MemoryDeadlineScheduler);
   });
 
-  it("uses the Redis scheduler for STATE_STORE=redis", () => {
+  it("never gives a memory room store a Redis scheduler, even with Redis clients", () => {
     const scheduler = createDeadlineScheduler(
-      { STATE_STORE: "redis", REDIS_KEY_PREFIX: "codeshare:" },
+      { roomStoreKind: "memory", REDIS_KEY_PREFIX: "codeshare:" },
+      { logger, redisClients: unconnectedClients() },
+    );
+
+    expect(scheduler).toBeInstanceOf(MemoryDeadlineScheduler);
+  });
+
+  it("uses the Redis scheduler for a Redis room store", () => {
+    const scheduler = createDeadlineScheduler(
+      { roomStoreKind: "redis", REDIS_KEY_PREFIX: "codeshare:" },
       { logger, redisClients: unconnectedClients() },
     );
 
@@ -53,9 +62,12 @@ describe("createDeadlineScheduler", () => {
     expect(build(999)).toBeInstanceOf(RedisDeadlineScheduler);
   });
 
-  it("throws for STATE_STORE=redis without Redis clients", () => {
+  it("throws for a Redis room store without Redis clients", () => {
     expect(() =>
-      createDeadlineScheduler({ STATE_STORE: "redis", REDIS_KEY_PREFIX: "codeshare:" }, { logger }),
+      createDeadlineScheduler(
+        { roomStoreKind: "redis", REDIS_KEY_PREFIX: "codeshare:" },
+        { logger },
+      ),
     ).toThrow(/Redis clients/);
   });
 });

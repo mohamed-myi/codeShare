@@ -83,8 +83,12 @@ const roomBus = createRoomBus(
     ? { kind: "redis", clients: redisClients, keyPrefix, logger }
     : { kind: "memory", keyPrefix, logger },
 );
-// Started by setupSocketIO with a handler for every deadline kind.
-const deadlineScheduler = createDeadlineScheduler(config, { logger, redisClients });
+// Started by setupSocketIO with a handler for every deadline kind. Its kind must match the room
+// store below, which is still memory: the store switch passes config.STATE_STORE here.
+const deadlineScheduler = createDeadlineScheduler(
+  { roomStoreKind: "memory", REDIS_KEY_PREFIX: config.REDIS_KEY_PREFIX },
+  { logger, redisClients },
+);
 
 const ipRateLimiter = new IpRateLimiter(reliabilityStore);
 const operationLimiters = {
