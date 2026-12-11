@@ -11,5 +11,5 @@
     "types": ["node"],
     "typeRoots": ["./apps/server/node_modules/@types"]
   },
-  "include": ["scripts/benchmark-env.mjs", "scripts/benchmark-process.mjs", "scripts/benchmark-preflight.mjs", "scripts/e2e.mjs", "scripts/test-stability.mjs"]
+  "include": ["scripts/benchmark-env.mjs", "scripts/benchmark-process.mjs", "scripts/benchmark-preflight.mjs", "scripts/e2e.mjs", "scripts/multi-instance.mjs", "scripts/lib/*.mjs", "scripts/test-stability.mjs"]
 }
