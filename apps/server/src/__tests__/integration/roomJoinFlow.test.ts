@@ -3,7 +3,7 @@ import { SocketEvents } from "@codeshare/shared";
 import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createLogger } from "../../lib/logger.js";
-import { roomManager } from "../../models/RoomManager.js";
+import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
 import { setupSocketIO } from "../../ws/socketio.js";
 import { createTestClient, createTestServer, waitForEvent } from "../helpers/socketTestHelper.js";
 
@@ -12,7 +12,6 @@ const logger = createLogger("silent");
 describe("Integration: two-client room join flow", () => {
   let cleanup: (() => Promise<void>) | undefined;
   const clients: ClientSocket[] = [];
-  const roomCodes: string[] = [];
 
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -21,8 +20,6 @@ describe("Integration: two-client room join flow", () => {
   afterEach(async () => {
     for (const c of clients) c.disconnect();
     clients.length = 0;
-    for (const code of roomCodes) roomManager.destroyRoom(code);
-    roomCodes.length = 0;
     if (cleanup) {
       await cleanup();
       cleanup = undefined;
@@ -38,12 +35,12 @@ describe("Integration: two-client room join flow", () => {
 
   it("full lifecycle: create, join two clients, disconnect, reconnect, reject third", async () => {
     // --- Setup server ---
-    const room = roomManager.createRoom("collaboration");
-    roomCodes.push(room.roomCode);
+    const store = new MemoryRoomStore();
+    const room = await store.create("collaboration");
 
     const server = await createTestServer();
     cleanup = server.cleanup;
-    setupSocketIO(server.io, logger);
+    setupSocketIO(server.io, logger, { roomStore: store });
 
     // --- Client 1 (Alice) joins ---
     const alice = connectClient(server.port, room.roomCode);

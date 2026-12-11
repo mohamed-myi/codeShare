@@ -1,38 +1,22 @@
-import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCapturingLogger } from "../../../__tests__/helpers/logCaptureHelper.js";
 import { InstanceHeartbeat } from "../instanceHeartbeat.js";
+import {
+  type FakeClient,
+  failing,
+  fakeClient,
+  healthy,
+  type Reply,
+} from "./fakeHeartbeatClient.js";
 
 const INSTANCE_ID = "11111111-1111-4111-8111-111111111111";
 const OTHER_ID = "22222222-2222-4222-8222-222222222222";
 const INTERVAL_MS = 1_000;
 const DEADLINE_MS = 100;
+const TTL_MS = 3_000;
 // One interval plus the command deadline of continuous beats.
 const TRUST_MS = INTERVAL_MS + DEADLINE_MS;
 
-type Reply = (command: string[]) => Promise<unknown>;
-type FakeClient = ReturnType<typeof fakeClient>;
-
-/** A command client that also emits "ready", like node-redis. */
-function fakeClient(initialReply: Reply) {
-  const commands: string[][] = [];
-  let reply = initialReply;
-  return Object.assign(new EventEmitter(), {
-    commands,
-    setReply(next: Reply) {
-      reply = next;
-    },
-    sendCommand: (command: string[]) => {
-      commands.push(command);
-      return reply(command);
-    },
-  });
-}
-
-const healthy: Reply = async (command) => (command[0] === "SET" ? "OK" : 0);
-const failing: Reply = async () => {
-  throw new Error("connection reset");
-};
 const existsReply =
   (exists: number): Reply =>
   async (command) =>
@@ -49,7 +33,7 @@ function heartbeatWith(
     keyPrefix: "test:",
     instanceId: INSTANCE_ID,
     logger: logs.logger,
-    ttlMs: 3_000,
+    ttlMs: TTL_MS,
     intervalMs: INTERVAL_MS,
   });
 }
@@ -116,6 +100,39 @@ describe("InstanceHeartbeat timer", () => {
     const closed = heartbeat.close();
     await vi.advanceTimersByTimeAsync(5_000);
     await closed;
+  });
+
+  it("says whether the first beat landed", async () => {
+    const landed = heartbeatWith(fakeClient(healthy));
+    const failed = heartbeatWith(fakeClient(failing));
+
+    expect(await landed.start()).toBe(true);
+    expect(await failed.start()).toBe(false);
+    await landed.close();
+    await failed.close();
+  });
+
+  it("is beating while its last landed beat is under the TTL minus a command deadline old", async () => {
+    const client = fakeClient(healthy);
+    const heartbeat = heartbeatWith(client);
+    expect(heartbeat.isBeating()).toBe(false);
+
+    await heartbeat.start();
+    expect(heartbeat.isBeating()).toBe(true);
+    client.setReply(failing);
+    // 1 or 2 failed beats don't flip readiness.
+    await vi.advanceTimersByTimeAsync(2 * INTERVAL_MS);
+    expect(heartbeat.isBeating()).toBe(true);
+    await vi.advanceTimersByTimeAsync(TTL_MS - DEADLINE_MS - 2 * INTERVAL_MS - 1);
+    expect(heartbeat.isBeating()).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(heartbeat.isBeating()).toBe(false);
+    client.setReply(healthy);
+    await vi.advanceTimersByTimeAsync(INTERVAL_MS);
+    expect(heartbeat.isBeating()).toBe(true);
+
+    await heartbeat.close();
+    expect(heartbeat.isBeating()).toBe(false);
   });
 
   it("logs a failed beat and keeps going", async () => {
@@ -187,6 +204,19 @@ describe("InstanceHeartbeat liveness", () => {
 
     await vi.advanceTimersByTimeAsync(INTERVAL_MS);
     expect(await heartbeat.isInstanceAlive(OTHER_ID)).toBe("unknown");
+    await vi.advanceTimersByTimeAsync(TRUST_MS);
+    expect(await heartbeat.isInstanceAlive(OTHER_ID)).toBe("dead");
+    await heartbeat.close();
+  });
+
+  it("is unknown after its client reconnects, until a new trust window passes", async () => {
+    const client = fakeClient(existsReply(0));
+    const heartbeat = await trustedHeartbeat(client);
+
+    client.emit("ready");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await heartbeat.isInstanceAlive(OTHER_ID)).toBe("unknown");
+
     await vi.advanceTimersByTimeAsync(TRUST_MS);
     expect(await heartbeat.isInstanceAlive(OTHER_ID)).toBe("dead");
     await heartbeat.close();

@@ -10,9 +10,11 @@ export interface ShutdownDeps {
   logger: Logger;
   /** Flushes and closes shared docs. Runs while clients are still connected and Redis is open. */
   destroyAllDocs: () => Promise<void> | void;
-  resetRooms: () => void;
+  resetRooms: () => void | Promise<void>;
   closePool: () => Promise<void>;
   stopBackgroundTasks?: () => void;
+  /** Releases this instance's users in shared rooms, while deadlines can still be scheduled. */
+  releaseUsers?: () => Promise<void>;
   /** Runs before the servers close, so running handlers can still emit and use Redis. */
   stopDeadlines?: () => Promise<void>;
   closeReliabilityStore?: () => Promise<void>;
@@ -59,6 +61,11 @@ export function createGracefulShutdown(deps: ShutdownDeps): GracefulShutdownResu
       "stopBackgroundTasks",
       async () => deps.stopBackgroundTasks?.(),
       Boolean(deps.stopBackgroundTasks),
+    );
+    await safeStep(
+      "releaseUsers",
+      () => deps.releaseUsers?.() ?? Promise.resolve(),
+      Boolean(deps.releaseUsers),
     );
     await safeStep(
       "stopDeadlines",

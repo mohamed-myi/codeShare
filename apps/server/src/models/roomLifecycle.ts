@@ -35,6 +35,11 @@ export interface JoinRequest {
   newUserId: string;
   newReconnectToken: string;
   nowMs: number;
+  // This instance. A seated user is bound to it only while its key outlives this write.
+  instanceId: string;
+  isBeating: boolean;
+  // Instances whose heartbeat is gone. Only their users' seats can move here.
+  deadInstanceIds: readonly string[];
 }
 
 // How long the token a reconnect replaced still works.
@@ -55,8 +60,7 @@ export function applyJoin(room: Room, request: JoinRequest): JoinOutcome {
     // The replaced token never takes a seat from a connected user: that is a twin of a
     // reconnect that already won.
     const isTaken =
-      owner.user.connected &&
-      (owner.viaReplacedToken || !isGhost(owner.user, request.liveSocketIds));
+      owner.user.connected && (owner.viaReplacedToken || !isSeatFree(owner.user, request));
     if (isTaken) {
       return { kind: "session_active" };
     }
@@ -195,6 +199,16 @@ function findUser(room: Room, matches: (user: RoomUserRecord) => boolean): RoomU
   return room.users.find(matches) ?? null;
 }
 
+// A connected seat is free when its instance died, or here when its socket left.
+function isSeatFree(user: RoomUserRecord, request: JoinRequest): boolean {
+  const owner = user.connectedInstanceId;
+  if (owner !== null && owner !== request.instanceId) {
+    // "alive" and "unknown" keep the seat: a wrong takeover would split a live session.
+    return request.deadInstanceIds.includes(owner);
+  }
+  return isGhost(user, request.liveSocketIds);
+}
+
 // Connected in the room, but its socket left, as when the disconnect write failed.
 function isGhost(user: RoomUserRecord, liveSocketIds: readonly string[] | null): boolean {
   if (liveSocketIds === null || user.socketId === null) return false;
@@ -222,8 +236,7 @@ function reseat(room: Room, owner: TokenOwner, request: JoinRequest): RoomUserRe
   const { user } = owner;
   user.connected = true;
   user.socketId = request.socketId;
-  // The new socket may be on another instance; the caller binds it.
-  user.connectedInstanceId = null;
+  user.connectedInstanceId = boundInstance(request);
   user.disconnectedAt = null;
   if (owner.viaReplacedToken) {
     // Works only once.
@@ -248,11 +261,16 @@ function seatNewUser(room: Room, request: JoinRequest): RoomUserRecord {
     disconnectedAt: null,
     previousReconnectToken: null,
     previousTokenRotatedAt: null,
-    connectedInstanceId: null,
+    connectedInstanceId: boundInstance(request),
   };
   room.users.push(user);
   room.lastActivityAt = new Date(request.nowMs);
   return user;
+}
+
+// Null until a beat lands, so peers never judge the user by a key that may not exist.
+function boundInstance(request: JoinRequest): string | null {
+  return request.isBeating ? request.instanceId : null;
 }
 
 function dropStaleReplacedToken(user: RoomUserRecord, nowMs: number): void {

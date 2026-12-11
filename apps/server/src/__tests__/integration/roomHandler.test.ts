@@ -8,8 +8,9 @@ import { SocketEvents } from "@codeshare/shared";
 import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createLogger } from "../../lib/logger.js";
-import { roomManager } from "../../models/RoomManager.js";
+import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
 import { setupSocketIO } from "../../ws/socketio.js";
+import { createRoomHandle } from "../helpers/roomHandle.js";
 import { createTestClient, createTestServer, waitForEvent } from "../helpers/socketTestHelper.js";
 
 const mockGetById = vi.hoisted(() => vi.fn());
@@ -58,9 +59,10 @@ const activeProblem: ProblemDetail = {
 describe("Room handler", () => {
   let cleanup: (() => Promise<void>) | undefined;
   const clients: ClientSocket[] = [];
-  const roomCodes: string[] = [];
+  let store: MemoryRoomStore;
 
   beforeEach(() => {
+    store = new MemoryRoomStore();
     vi.useFakeTimers({ shouldAdvanceTime: true });
     mockGetById.mockReset();
     mockGetById.mockResolvedValue(null);
@@ -69,9 +71,6 @@ describe("Room handler", () => {
   afterEach(async () => {
     for (const c of clients) c.disconnect();
     clients.length = 0;
-    for (const code of roomCodes) roomManager.destroyRoom(code);
-    roomCodes.length = 0;
-    roomManager.resetDefaults();
     if (cleanup) {
       await cleanup();
       cleanup = undefined;
@@ -80,13 +79,12 @@ describe("Room handler", () => {
   });
 
   async function setup(mode: "collaboration" | "interview" = "collaboration") {
-    const room = roomManager.createRoom(mode);
-    roomCodes.push(room.roomCode);
+    const room = await createRoomHandle(store, mode);
     const server = await createTestServer();
     cleanup = server.cleanup;
 
     // setupSocketIO registers auth middleware + room handler internally
-    setupSocketIO(server.io, logger);
+    setupSocketIO(server.io, logger, { roomStore: store });
 
     return { server, room };
   }
@@ -154,8 +152,8 @@ describe("Room handler", () => {
       const payload = await payloadPromise2;
 
       expect(payload.displayName).toBe("Alice");
-      expect(room.users).toHaveLength(1);
-      expect(room.users[0]?.connected).toBe(true);
+      expect((await room.read()).users).toHaveLength(1);
+      expect((await room.read()).users[0]?.connected).toBe(true);
     });
 
     it("treats repeated user:join from the same socket as idempotent", async () => {
@@ -187,7 +185,7 @@ describe("Room handler", () => {
 
       expect(secondJoin.userId).toBe(firstJoin.userId);
       expect(secondJoin.displayName).toBe("Alice");
-      expect(room.users).toHaveLength(2);
+      expect((await room.read()).users).toHaveLength(2);
 
       await expect(unexpectedBroadcast).rejects.toThrow(/Timed out/);
     });
@@ -207,18 +205,18 @@ describe("Room handler", () => {
 
       expect(rejected.event).toBe(SocketEvents.USER_JOIN);
       expect(rejected.reason).toBe("Invalid join payload.");
-      expect(room.users).toHaveLength(0);
+      expect((await room.read()).users).toHaveLength(0);
     });
   });
 
   describe("7a: join rate limiting", () => {
     it("rejects additional join attempts from the same ip after the configured limit", async () => {
-      const room = roomManager.createRoom("collaboration");
-      roomCodes.push(room.roomCode);
+      const room = await createRoomHandle(store, "collaboration");
       const server = await createTestServer();
       cleanup = server.cleanup;
 
       setupSocketIO(server.io, logger, {
+        roomStore: store,
         rateLimits: {
           joinAttemptsPerHour: 1,
         },
@@ -246,11 +244,11 @@ describe("Room handler", () => {
     });
 
     it("rejects the join when the join limiter fails", async () => {
-      const room = roomManager.createRoom("collaboration");
-      roomCodes.push(room.roomCode);
+      const room = await createRoomHandle(store, "collaboration");
       const server = await createTestServer();
       cleanup = server.cleanup;
       setupSocketIO(server.io, logger, {
+        roomStore: store,
         ipRateLimiter: {
           consume: (bucket: string) =>
             bucket === "join-attempt"
@@ -270,7 +268,7 @@ describe("Room handler", () => {
 
       expect(rejected.event).toBe(SocketEvents.USER_JOIN);
       expect(rejected.reason).toBe("Joining is unavailable right now. Try again shortly.");
-      expect(room.users).toHaveLength(0);
+      expect((await room.read()).users).toHaveLength(0);
     });
   });
 
@@ -384,7 +382,9 @@ describe("Room handler", () => {
     it("reconnects with the active problem payload when the room already has a selected problem", async () => {
       mockGetById.mockResolvedValue(activeProblem);
       const { server, room } = await setup();
-      room.problemId = activeProblem.id;
+      await room.edit((draft) => {
+        draft.problemId = activeProblem.id;
+      });
 
       const alice = connectClient(server.port, room.roomCode);
       const bob = connectClient(server.port, room.roomCode);
@@ -424,15 +424,14 @@ describe("Room handler", () => {
     });
 
     it("keeps the user in the room when they reconnect before grace period expiry", async () => {
-      roomManager.configureDefaults({ gracePeriodMs: 1_000 });
-      const room = roomManager.createRoom("collaboration");
-      roomCodes.push(room.roomCode);
+      store = new MemoryRoomStore({ roomOptions: { gracePeriodMs: 1_000 } });
+      const room = await createRoomHandle(store, "collaboration");
       const server = await createTestServer({
         pingInterval: 60_000,
         pingTimeout: 60_000,
       });
       cleanup = server.cleanup;
-      setupSocketIO(server.io, logger);
+      setupSocketIO(server.io, logger, { roomStore: store });
 
       const alice = connectClient(server.port, room.roomCode);
       const bob = connectClient(server.port, room.roomCode);
@@ -466,8 +465,10 @@ describe("Room handler", () => {
 
       await vi.advanceTimersByTimeAsync(1_100);
 
-      expect(room.users).toHaveLength(2);
-      expect(room.users.find((user) => user.id === aliceJoined.userId)?.connected).toBe(true);
+      expect((await room.read()).users).toHaveLength(2);
+      expect(
+        (await room.read()).users.find((user) => user.id === aliceJoined.userId)?.connected,
+      ).toBe(true);
     });
 
     it("still joins as a new user when a valid-format reconnect token does not match a disconnected user", async () => {
@@ -484,14 +485,16 @@ describe("Room handler", () => {
 
       const payload = await payloadPromise3;
       expect(payload.displayName).toBe("Alice");
-      expect(room.users).toHaveLength(1);
-      expect(room.users[0]?.id).toBe(payload.userId);
+      expect((await room.read()).users).toHaveLength(1);
+      expect((await room.read()).users[0]?.id).toBe(payload.userId);
     });
 
     it("completes join hydration even when the active problem can no longer be loaded", async () => {
       mockGetById.mockResolvedValue(null);
       const { server, room } = await setup();
-      room.problemId = activeProblem.id;
+      await room.edit((draft) => {
+        draft.problemId = activeProblem.id;
+      });
 
       const alice = connectClient(server.port, room.roomCode);
       await waitForEvent(alice, "connect");
@@ -514,7 +517,9 @@ describe("Room handler", () => {
     it("completes join hydration even when active problem loading throws", async () => {
       mockGetById.mockRejectedValue(new Error("database unavailable"));
       const { server, room } = await setup();
-      room.problemId = activeProblem.id;
+      await room.edit((draft) => {
+        draft.problemId = activeProblem.id;
+      });
 
       const alice = connectClient(server.port, room.roomCode);
       await waitForEvent(alice, "connect");
@@ -637,24 +642,24 @@ describe("Room handler", () => {
       alice.emit(SocketEvents.USER_JOIN, { displayName: "Alice" });
       await userJoinedPromise17;
 
-      expect(room.users).toHaveLength(1);
+      expect((await room.read()).users).toHaveLength(1);
 
       alice.disconnect();
-      await vi.waitFor(() => expect(room.users[0]?.connected).toBe(false));
+      await vi.waitFor(async () => expect((await room.read()).users[0]?.connected).toBe(false));
 
       // User should still be in room during grace period
-      expect(room.users).toHaveLength(1);
+      expect((await room.read()).users).toHaveLength(1);
 
       // Advance past grace period
       await vi.advanceTimersByTimeAsync(5 * 60 * 1000 + 100);
 
-      expect(room.users).toHaveLength(0);
+      // The room goes once its last user is removed.
+      expect((await store.get(room.roomCode))?.users ?? []).toHaveLength(0);
     });
 
     it("room destroyed when last user grace period expires", async () => {
       const { server } = await setup();
-      const room = roomManager.createRoom("collaboration");
-      roomCodes.push(room.roomCode);
+      const room = await createRoomHandle(store, "collaboration");
 
       const alice = connectClient(server.port, room.roomCode);
       await waitForEvent(alice, "connect");
@@ -664,11 +669,11 @@ describe("Room handler", () => {
       await userJoinedPromise18;
 
       alice.disconnect();
-      await vi.waitFor(() => expect(room.users[0]?.connected).toBe(false));
+      await vi.waitFor(async () => expect((await room.read()).users[0]?.connected).toBe(false));
 
       await vi.advanceTimersByTimeAsync(5 * 60 * 1000 + 100);
 
-      expect(roomManager.getRoom(room.roomCode)).toBeUndefined();
+      expect(await store.get(room.roomCode)).toBeUndefined();
     });
   });
 
@@ -676,15 +681,14 @@ describe("Room handler", () => {
 
   describe("Yjs token rotation", () => {
     it("emits YJS_TOKEN_ROTATED to remaining user after grace period removal", async () => {
-      roomManager.configureDefaults({ gracePeriodMs: 500 });
-      const room = roomManager.createRoom("collaboration");
-      roomCodes.push(room.roomCode);
+      store = new MemoryRoomStore({ roomOptions: { gracePeriodMs: 500 } });
+      const room = await createRoomHandle(store, "collaboration");
       const server = await createTestServer({
         pingInterval: 60_000,
         pingTimeout: 60_000,
       });
       cleanup = server.cleanup;
-      setupSocketIO(server.io, logger);
+      setupSocketIO(server.io, logger, { roomStore: store });
 
       const alice = connectClient(server.port, room.roomCode);
       const bob = connectClient(server.port, room.roomCode);
@@ -700,7 +704,7 @@ describe("Room handler", () => {
       await userJoinedPromise20;
       await alicePeerJoin;
 
-      const originalToken = room.yjsToken;
+      const originalToken = (await room.read()).yjsToken;
 
       const tokenRotatedPromise = waitForEvent<YjsTokenRotatedPayload>(
         bob,
@@ -716,19 +720,18 @@ describe("Room handler", () => {
       const rotatedPayload = await tokenRotatedPromise;
       expect(rotatedPayload.yjsToken).toBeDefined();
       expect(rotatedPayload.yjsToken).not.toBe(originalToken);
-      expect(room.yjsToken).toBe(rotatedPayload.yjsToken);
+      expect((await room.read()).yjsToken).toBe(rotatedPayload.yjsToken);
     });
 
     it("does not emit YJS_TOKEN_ROTATED when last user is removed (room destroyed)", async () => {
-      roomManager.configureDefaults({ gracePeriodMs: 500 });
-      const room = roomManager.createRoom("collaboration");
-      roomCodes.push(room.roomCode);
+      store = new MemoryRoomStore({ roomOptions: { gracePeriodMs: 500 } });
+      const room = await createRoomHandle(store, "collaboration");
       const server = await createTestServer({
         pingInterval: 60_000,
         pingTimeout: 60_000,
       });
       cleanup = server.cleanup;
-      setupSocketIO(server.io, logger);
+      setupSocketIO(server.io, logger, { roomStore: store });
 
       const alice = connectClient(server.port, room.roomCode);
       await waitForEvent(alice, "connect");
@@ -738,11 +741,11 @@ describe("Room handler", () => {
       await userJoinedPromise21;
 
       alice.disconnect();
-      await vi.waitFor(() => expect(room.users[0]?.connected).toBe(false));
+      await vi.waitFor(async () => expect((await room.read()).users[0]?.connected).toBe(false));
 
       await vi.advanceTimersByTimeAsync(600);
 
-      expect(roomManager.getRoom(room.roomCode)).toBeUndefined();
+      expect(await store.get(room.roomCode)).toBeUndefined();
     });
   });
 
@@ -753,7 +756,7 @@ describe("Room handler", () => {
       const server = await createTestServer();
       cleanup = server.cleanup;
 
-      setupSocketIO(server.io, logger);
+      setupSocketIO(server.io, logger, { roomStore: store });
 
       const client = connectClient(server.port, "nonexistent-room");
       await waitForEvent(client, "connect");

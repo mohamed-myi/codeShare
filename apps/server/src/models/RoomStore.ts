@@ -2,7 +2,7 @@ import type { RoomMode } from "@codeshare/shared";
 import type { Room } from "./Room.js";
 
 /**
- * Async access to room state, so rooms can later live outside process memory.
+ * Async access to room state, so rooms can live outside process memory.
  *
  * Contract:
  * - `get` returns a detached snapshot. Changing it doesn't change the stored room.
@@ -18,12 +18,23 @@ import type { Room } from "./Room.js";
  * - `destroyIf` checks the stored room and removes it in one step, so no write can land
  *   between the check and the delete. `shouldDestroy` follows the rules of `mutate` and must
  *   not change the room. It resolves to true only when the room was removed.
+ * - `destroy` resolves to true only when a room was removed.
  */
 export interface RoomStore {
   create(mode: RoomMode): Promise<Room>;
   get(code: string): Promise<Room | undefined>;
   update<T>(code: string, mutate: (room: Room) => T): Promise<T | undefined>;
   destroyIf(code: string, shouldDestroy: (room: Room) => boolean): Promise<boolean>;
-  destroy(code: string): Promise<void>;
+  destroy(code: string): Promise<boolean>;
   count(): Promise<number>;
 }
+
+/** Store-wide upkeep for the idle sweep and the room TTL refresh. */
+export interface RoomUpkeep {
+  /** Codes of every live room, a page at a time. A code may repeat while rooms change. */
+  listCodes(options?: { pageSize?: number }): AsyncIterable<string>;
+  /** Keeps rooms from expiring. Results follow `codes`: false for a room that is gone. */
+  touchMany(codes: readonly string[]): Promise<boolean[]>;
+}
+
+export type ManagedRoomStore = RoomStore & RoomUpkeep;

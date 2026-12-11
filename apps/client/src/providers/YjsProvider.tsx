@@ -36,8 +36,11 @@ export function YjsProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  const isRoomClosed = state.roomClosed === true;
+
   useEffect(() => {
-    if (!roomCode) {
+    // A closed room refuses every editor connection, so don't keep retrying.
+    if (!roomCode || isRoomClosed) {
       setDoc(null);
       setProvider(null);
       return;
@@ -112,7 +115,7 @@ export function YjsProvider({ children }: { children: ReactNode }) {
       setDoc(null);
       setProvider(null);
     };
-  }, [roomCode, state.currentUserId, yjsToken]);
+  }, [roomCode, state.currentUserId, yjsToken, isRoomClosed]);
 
   return <YjsContext value={{ doc, provider }}>{children}</YjsContext>;
 }

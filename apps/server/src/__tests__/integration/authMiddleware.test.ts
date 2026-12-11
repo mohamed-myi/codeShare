@@ -5,8 +5,8 @@ import { createLogger } from "../../lib/logger.js";
 import { currentRequestId } from "../../lib/requestContext.js";
 import { createAuthMiddleware } from "../../middleware/authMiddleware.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
-import { roomManager } from "../../models/RoomManager.js";
 import { setupSocketIO } from "../../ws/socketio.js";
+import { createRoomHandle } from "../helpers/roomHandle.js";
 import { createTestClient, createTestServer, waitForEvent } from "../helpers/socketTestHelper.js";
 
 const logger = createLogger("silent");
@@ -14,13 +14,10 @@ const logger = createLogger("silent");
 describe("Auth middleware", () => {
   let cleanup: (() => Promise<void>) | undefined;
   const clients: ClientSocket[] = [];
-  const roomCodes: string[] = [];
 
   afterEach(async () => {
     for (const c of clients) c.disconnect();
     clients.length = 0;
-    for (const code of roomCodes) roomManager.destroyRoom(code);
-    roomCodes.length = 0;
     if (cleanup) {
       await cleanup();
       cleanup = undefined;
@@ -28,15 +25,15 @@ describe("Auth middleware", () => {
   });
 
   async function setup(mode: "collaboration" | "interview" = "collaboration") {
-    const room = roomManager.createRoom(mode);
-    roomCodes.push(room.roomCode);
+    const store = new MemoryRoomStore();
+    const room = await createRoomHandle(store, mode);
     const server = await createTestServer();
     cleanup = server.cleanup;
 
-    setupSocketIO(server.io, logger);
+    setupSocketIO(server.io, logger, { roomStore: store });
 
     // Apply per-event middleware to each connecting socket
-    const authMiddleware = createAuthMiddleware(new MemoryRoomStore());
+    const authMiddleware = createAuthMiddleware(store);
     server.io.on("connection", (socket) => {
       socket.use(authMiddleware(socket));
     });
@@ -45,8 +42,8 @@ describe("Auth middleware", () => {
   }
 
   it("keeps each event's request id through its handler's awaits on a real socket", async () => {
-    const room = roomManager.createRoom("collaboration");
-    roomCodes.push(room.roomCode);
+    const store = new MemoryRoomStore();
+    const room = await createRoomHandle(store, "collaboration");
     const server = await createTestServer();
     cleanup = server.cleanup;
     const seen: Array<{ before?: string; after?: string }> = [];
@@ -55,7 +52,7 @@ describe("Auth middleware", () => {
       resumeFirst = resolve;
     });
     server.io.on("connection", (socket) => {
-      socket.use(createAuthMiddleware(new MemoryRoomStore())(socket));
+      socket.use(createAuthMiddleware(store)(socket));
       socket.on(SocketEvents.USER_JOIN, async () => {
         const entry: { before?: string; after?: string } = { before: currentRequestId() };
         seen.push(entry);
@@ -127,8 +124,10 @@ describe("Auth middleware", () => {
     clients.push(client);
     await waitForEvent(client, "connect");
 
-    room.addUser("Alice", "peer", client.id as string);
-    room.problemId = "problem-1";
+    await room.edit((draft) => {
+      draft.addUser("Alice", "peer", client.id as string);
+      draft.problemId = "problem-1";
+    });
 
     let rejected = false;
     client.on(SocketEvents.EVENT_REJECTED, () => {
@@ -149,7 +148,9 @@ describe("Auth middleware", () => {
     clients.push(client);
     await waitForEvent(client, "connect");
 
-    room.addUser("Candidate", "candidate", client.id as string);
+    await room.edit((draft) => {
+      draft.addUser("Candidate", "candidate", client.id as string);
+    });
 
     const rejectionPromise = waitForEvent<{ event: string; reason: string }>(
       client,
@@ -175,9 +176,11 @@ describe("Auth middleware", () => {
     clients.push(client);
     await waitForEvent(client, "connect");
 
-    room.addUser("Alice", "peer", client.id as string);
-    room.problemId = "problem-1";
-    room.executionInProgress = true;
+    await room.edit((draft) => {
+      draft.addUser("Alice", "peer", client.id as string);
+      draft.problemId = "problem-1";
+      draft.executionInProgress = true;
+    });
 
     const rejectionPromise2 = waitForEvent<{ event: string; reason: string }>(
       client,
@@ -200,7 +203,9 @@ describe("Auth middleware", () => {
     clients.push(client);
     await waitForEvent(client, "connect");
 
-    room.addUser("Interviewer", "interviewer", client.id as string);
+    await room.edit((draft) => {
+      draft.addUser("Interviewer", "interviewer", client.id as string);
+    });
 
     const rejectionPromise3 = waitForEvent<{ event: string; reason: string }>(
       client,
@@ -224,14 +229,16 @@ describe("Auth middleware", () => {
     clients.push(approver);
     await waitForEvent(approver, "connect");
 
-    const requesterUser = room.addUser("Alice", "peer", requester.id as string);
-    room.addUser("Bob", "peer", approver.id as string);
-    room.pendingHintRequest = {
-      requestedBy: requesterUser.id,
-      requestedAt: new Date().toISOString(),
-      requestId: "request-1",
-      expiresAt: new Date(Date.now() + 30_000).toISOString(),
-    };
+    await room.edit((draft) => {
+      const requesterUser = draft.addUser("Alice", "peer", requester.id as string);
+      draft.addUser("Bob", "peer", approver.id as string);
+      draft.pendingHintRequest = {
+        requestedBy: requesterUser.id,
+        requestedAt: new Date().toISOString(),
+        requestId: "request-1",
+        expiresAt: new Date(Date.now() + 30_000).toISOString(),
+      };
+    });
 
     const rejectionPromise4 = waitForEvent<{ event: string; reason: string }>(
       requester,
@@ -256,14 +263,16 @@ describe("Auth middleware", () => {
     clients.push(approver);
     await waitForEvent(approver, "connect");
 
-    const requesterUser = room.addUser("Alice", "peer", requester.id as string);
-    room.addUser("Bob", "peer", approver.id as string);
-    room.pendingHintRequest = {
-      requestedBy: requesterUser.id,
-      requestedAt: new Date().toISOString(),
-      requestId: "request-1",
-      expiresAt: new Date(Date.now() + 30_000).toISOString(),
-    };
+    await room.edit((draft) => {
+      const requesterUser = draft.addUser("Alice", "peer", requester.id as string);
+      draft.addUser("Bob", "peer", approver.id as string);
+      draft.pendingHintRequest = {
+        requestedBy: requesterUser.id,
+        requestedAt: new Date().toISOString(),
+        requestId: "request-1",
+        expiresAt: new Date(Date.now() + 30_000).toISOString(),
+      };
+    });
 
     const rejectionPromise5 = waitForEvent<{ event: string; reason: string }>(
       requester,
@@ -284,8 +293,10 @@ describe("Auth middleware", () => {
     clients.push(client);
     await waitForEvent(client, "connect");
 
-    room.addUser("Alice", "peer", client.id as string);
-    room.executionInProgress = true;
+    await room.edit((draft) => {
+      draft.addUser("Alice", "peer", client.id as string);
+      draft.executionInProgress = true;
+    });
 
     const rejectionPromise6 = waitForEvent<{ event: string; reason: string }>(
       client,
@@ -308,8 +319,10 @@ describe("Auth middleware", () => {
     clients.push(client);
     await waitForEvent(client, "connect");
 
-    room.addUser("Alice", "peer", client.id as string);
-    room.hintStreaming = true;
+    await room.edit((draft) => {
+      draft.addUser("Alice", "peer", client.id as string);
+      draft.hintStreaming = true;
+    });
 
     const rejectionPromise7 = waitForEvent<{ event: string; reason: string }>(
       client,

@@ -6,7 +6,6 @@ import { roomCodeLogFields } from "../lib/logger.js";
 import type { RedisClients } from "../lib/redis/clients.js";
 import { normalizeRoomCode } from "../lib/roomCode.js";
 import { MemoryRoomStore } from "../models/MemoryRoomStore.js";
-import { roomManager } from "../models/RoomManager.js";
 import type { RoomStore } from "../models/RoomStore.js";
 import type { AccessService } from "../services/AccessService.js";
 import { DocUnavailableError, type RoomDocs } from "./roomDocs.js";
@@ -43,13 +42,13 @@ interface YjsServerOptions {
   accessService?: AccessService;
   accessRevalidationIntervalMs?: number;
   redis?: YjsRedisOptions;
-  /** Room destroy events; defaults to the in-process RoomManager. */
-  onRoomDestroy?: RoomDestroySource;
+  /** Room destroy events, from this instance and its peers. */
+  onRoomDestroy: RoomDestroySource;
   /** Where server readers check that a room exists; defaults to the in-process rooms. */
   roomStore?: RoomLookup;
 }
 
-export function setupYjsServer(logger: Logger, options: YjsServerOptions = {}): YjsServerResult {
+export function setupYjsServer(logger: Logger, options: YjsServerOptions): YjsServerResult {
   const maxMessageBytes = options.maxMessageBytes ?? 32_768;
   const maxDocBytes = options.maxDocBytes ?? 65_536;
   const accessRevalidationIntervalMs = options.accessRevalidationIntervalMs ?? 15_000;
@@ -143,7 +142,7 @@ function createRegistry(
   const redis = options.redis;
   return new YjsDocRegistry({
     logger,
-    onRoomDestroy: options.onRoomDestroy ?? ((listener) => roomManager.onDestroy(listener)),
+    onRoomDestroy: options.onRoomDestroy,
     idleUnloadMs: redis?.idleUnloadMs,
     createReplication: redis
       ? createRedisReplication({

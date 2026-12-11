@@ -1,27 +1,18 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { registerRoomStoreContract } from "../../models/__tests__/roomStoreContract.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
-import { roomManager } from "../../models/RoomManager.js";
 import { deepFreeze, wrapStoreForPurity } from "./frozenStoreHelper.js";
 
-afterEach(() => {
-  roomManager.resetRooms();
-});
-
-registerRoomStoreContract("purity wrapper over live objects", {
-  makeStore: () => wrapStoreForPurity(new MemoryRoomStore()),
-  isolatesSnapshots: false,
-});
-
 // The isolation tests write to snapshots, which throws here by design.
-registerRoomStoreContract("purity wrapper over cloneOnRead", {
-  makeStore: () => wrapStoreForPurity(new MemoryRoomStore({ cloneOnRead: true })),
+registerRoomStoreContract("purity wrapper over the memory store", {
+  makeStore: () => wrapStoreForPurity(new MemoryRoomStore()),
   isolatesSnapshots: false,
 });
 
 describe("wrapStoreForPurity", () => {
   it("returns deeply frozen snapshots from get", async () => {
-    const store = wrapStoreForPurity(new MemoryRoomStore());
+    const base = new MemoryRoomStore();
+    const store = wrapStoreForPurity(base);
     const { roomCode } = await store.create("collaboration");
     await store.update(roomCode, (room) => {
       room.addUser("Alice", "peer", "socket-1");
@@ -44,7 +35,7 @@ describe("wrapStoreForPurity", () => {
       TypeError,
     );
     expect(() => snapshot.createdAt.setTime(0)).toThrow(TypeError);
-    expect(roomManager.getRoom(roomCode)?.problemId).toBeNull();
+    expect((await base.get(roomCode))?.problemId).toBeNull();
   });
 
   it.each([
@@ -80,12 +71,13 @@ describe("wrapStoreForPurity", () => {
   });
 
   it("does not freeze the stored room", async () => {
-    const store = wrapStoreForPurity(new MemoryRoomStore());
+    const base = new MemoryRoomStore();
+    const store = wrapStoreForPurity(base);
     const { roomCode } = await store.create("collaboration");
     await store.get(roomCode);
 
-    const live = roomManager.getRoom(roomCode);
-    expect(live && Object.isFrozen(live)).toBe(false);
+    const stored = await base.get(roomCode);
+    expect(stored && Object.isFrozen(stored)).toBe(false);
   });
 
   it("runs each mutator twice and keeps only the second run", async () => {

@@ -10,7 +10,7 @@ import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryDeadlineScheduler } from "../../lib/deadlines/memoryDeadlineScheduler.js";
 import { createLogger } from "../../lib/logger.js";
-import { roomManager } from "../../models/RoomManager.js";
+import { RoomTimers } from "../../lib/roomTimers.js";
 import type { RoomStore } from "../../models/RoomStore.js";
 import { setupSocketIO } from "../../ws/socketio.js";
 import {
@@ -25,9 +25,10 @@ const GRACE_MS = 10_000;
 
 describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle grace period: $name", ({ make }) => {
   let store: RoomStore;
+  let timers: RoomTimers;
+  let deadlines: MemoryDeadlineScheduler | undefined;
   let cleanup: (() => Promise<void>) | undefined;
   let serverIo: Server | undefined;
-  let deadlines: MemoryDeadlineScheduler | undefined;
   const clients: ClientSocket[] = [];
 
   beforeEach(() => {
@@ -35,15 +36,14 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle grace period: $name", ({
       shouldAdvanceTime: true,
       toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"],
     });
-    roomManager.configureDefaults({ gracePeriodMs: GRACE_MS });
-    store = make();
+    store = make({ gracePeriodMs: GRACE_MS });
+    timers = new RoomTimers();
   });
 
   afterEach(async () => {
     for (const client of clients) client.disconnect();
     clients.length = 0;
-    roomManager.resetRooms();
-    roomManager.resetDefaults();
+    timers.clearAll();
     await cleanup?.();
     cleanup = undefined;
     await deadlines?.stop();
@@ -58,7 +58,7 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle grace period: $name", ({
     serverIo = server.io;
     // Built after the fake timers, so its clock is the fake one.
     deadlines = new MemoryDeadlineScheduler({ logger });
-    setupSocketIO(server.io, logger, { roomStore: store, deadlines });
+    setupSocketIO(server.io, logger, { roomStore: store, roomTimers: timers, deadlines });
     return { roomCode, port: server.port };
   }
 
@@ -261,9 +261,10 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle grace period: $name", ({
 
 describe("room lifecycle user payloads", () => {
   it("never sends a reconnect or Yjs token to the other user", async () => {
-    const { roomCode } = await LIFECYCLE_STORE_VARIANTS[0].make().create("collaboration");
+    const store = LIFECYCLE_STORE_VARIANTS[0].make();
+    const { roomCode } = await store.create("collaboration");
     const server = await createTestServer();
-    setupSocketIO(server.io, logger, { roomStore: LIFECYCLE_STORE_VARIANTS[0].make() });
+    setupSocketIO(server.io, logger, { roomStore: store });
     const alice = createTestClient(server.port, roomCode);
     const bob = createTestClient(server.port, roomCode);
     try {
@@ -282,7 +283,6 @@ describe("room lifecycle user payloads", () => {
     } finally {
       alice.disconnect();
       bob.disconnect();
-      roomManager.resetRooms();
       await server.cleanup();
     }
   });
@@ -330,7 +330,6 @@ describe("room lifecycle user payloads", () => {
       expect(JSON.stringify(state)).not.toContain(aliceJoined.payload.reconnectToken);
     } finally {
       for (const client of clients) client.disconnect();
-      roomManager.resetRooms();
       await server.cleanup();
     }
   });

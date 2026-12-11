@@ -9,11 +9,11 @@ import { createLogger } from "../../lib/logger.js";
 import { globalCounters } from "../../lib/rateLimitCounters.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
 import type { Room } from "../../models/Room.js";
-import { roomManager } from "../../models/RoomManager.js";
 import { DocUnavailableError } from "../../ws/roomDocs.js";
 import { setupSocketIO } from "../../ws/socketio.js";
 import { wrapStoreForPurity } from "../helpers/frozenStoreHelper.js";
 import { roomDocsFrom } from "../helpers/roomDocsHelper.js";
+import { createRoomHandle, type RoomHandle } from "../helpers/roomHandle.js";
 import { createTestClient, createTestServer, waitForEvent } from "../helpers/socketTestHelper.js";
 
 const VALID_UUID = "00000000-0000-4000-8000-000000000001";
@@ -92,7 +92,6 @@ let logChunks: string[] = [];
 describe("Problem handler", () => {
   let cleanup: (() => Promise<void>) | undefined;
   const clients: ClientSocket[] = [];
-  const roomCodes: string[] = [];
   const yjsDocs = new Map<string, Y.Doc>();
 
   function getDoc(roomCode: string): Y.Doc | undefined {
@@ -116,8 +115,6 @@ describe("Problem handler", () => {
   afterEach(async () => {
     for (const c of clients) c.disconnect();
     clients.length = 0;
-    for (const code of roomCodes) roomManager.destroyRoom(code);
-    roomCodes.length = 0;
     for (const [, doc] of yjsDocs) doc.destroy();
     yjsDocs.clear();
     if (cleanup) {
@@ -127,8 +124,8 @@ describe("Problem handler", () => {
   });
 
   async function setup() {
-    const room = roomManager.createRoom("collaboration");
-    roomCodes.push(room.roomCode);
+    const store = wrapStoreForPurity(new MemoryRoomStore());
+    const room = await createRoomHandle(store, "collaboration");
 
     const doc = new Y.Doc();
     yjsDocs.set(room.roomCode, doc);
@@ -138,7 +135,7 @@ describe("Problem handler", () => {
 
     setupSocketIO(server.io, logger, {
       roomDocs: roomDocsFrom(getDoc),
-      roomStore: wrapStoreForPurity(new MemoryRoomStore()),
+      roomStore: store,
     });
 
     return { server, room, doc };
@@ -149,8 +146,8 @@ describe("Problem handler", () => {
     joinAttemptsPerHour?: number;
     wsConnectionsPerMinute?: number;
   }) {
-    const room = roomManager.createRoom("collaboration");
-    roomCodes.push(room.roomCode);
+    const store = wrapStoreForPurity(new MemoryRoomStore());
+    const room = await createRoomHandle(store, "collaboration");
 
     const doc = new Y.Doc();
     yjsDocs.set(room.roomCode, doc);
@@ -161,15 +158,15 @@ describe("Problem handler", () => {
     setupSocketIO(server.io, logger, {
       roomDocs: roomDocsFrom(getDoc),
       rateLimits,
-      roomStore: wrapStoreForPurity(new MemoryRoomStore()),
+      roomStore: store,
     });
 
     return { server, room, doc };
   }
 
   async function setupWithOptions(options: Parameters<typeof setupSocketIO>[2]) {
-    const room = roomManager.createRoom("collaboration");
-    roomCodes.push(room.roomCode);
+    const store = wrapStoreForPurity(new MemoryRoomStore());
+    const room = await createRoomHandle(store, "collaboration");
 
     const doc = new Y.Doc();
     yjsDocs.set(room.roomCode, doc);
@@ -179,7 +176,7 @@ describe("Problem handler", () => {
 
     setupSocketIO(server.io, logger, {
       roomDocs: roomDocsFrom(getDoc),
-      roomStore: wrapStoreForPurity(new MemoryRoomStore()),
+      roomStore: store,
       ...options,
     });
 
@@ -357,7 +354,7 @@ describe("Problem handler", () => {
 
       expect(replaceText).toHaveBeenCalledTimes(2);
       expect(doc.getText("monaco").toString()).toBe("def twoSum(nums, target):\n    pass");
-      expect(room.isEditorResetPending).toBe(false);
+      expect((await room.read()).isEditorResetPending).toBe(false);
     });
 
     it("marks the editor reset pending for the room when the editor can't be reset", async () => {
@@ -379,14 +376,16 @@ describe("Problem handler", () => {
       expect((await sync).isEditorResetPending).toBe(true);
       expect(events).toEqual([SocketEvents.PROBLEM_LOADED, SocketEvents.ROOM_SYNC]);
       expect(replaceText).toHaveBeenCalledTimes(2);
-      expect(room.isEditorResetPending).toBe(true);
+      expect((await room.read()).isEditorResetPending).toBe(true);
       expect(doc.getText("monaco").toString()).toBe("old code");
     });
 
     it("clears a pending editor reset for the room when a later switch resets the editor", async () => {
       mockGetById.mockResolvedValue(mockProblemDetail);
       const { server, room, doc } = await setup();
-      room.isEditorResetPending = true;
+      await room.edit((stored) => {
+        stored.isEditorResetPending = true;
+      });
       doc.getText("monaco").insert(0, "old code");
       const alice = connectClient(server.port, room.roomCode);
       await waitForEvent(alice, "connect");
@@ -398,7 +397,7 @@ describe("Problem handler", () => {
       await loaded;
 
       expect((await sync).isEditorResetPending).toBe(false);
-      expect(room.isEditorResetPending).toBe(false);
+      expect((await room.read()).isEditorResetPending).toBe(false);
       expect(doc.getText("monaco").toString()).toBe("def twoSum(nums, target):\n    pass");
     });
   });
@@ -411,8 +410,10 @@ describe("Problem handler", () => {
       const { server, room } = await setup();
 
       // Set some pre-existing state that switchProblem should reset
-      room.hintsUsed = 5;
-      room.customTestCases = [{ input: {}, expectedOutput: null }];
+      await room.edit((draft) => {
+        draft.hintsUsed = 5;
+        draft.customTestCases = [{ input: {}, expectedOutput: null }];
+      });
 
       const alice = connectClient(server.port, room.roomCode);
       await waitForEvent(alice, "connect");
@@ -422,10 +423,10 @@ describe("Problem handler", () => {
       alice.emit(SocketEvents.PROBLEM_SELECT, { problemId: VALID_UUID });
       await problemLoadedPromise3;
 
-      expect(room.problemId).toBe(VALID_UUID);
-      expect(room.hintsUsed).toBe(0);
-      expect(room.hintLimit).toBe(1); // easy difficulty -> 1
-      expect(room.customTestCases).toEqual([]);
+      expect((await room.read()).problemId).toBe(VALID_UUID);
+      expect((await room.read()).hintsUsed).toBe(0);
+      expect((await room.read()).hintLimit).toBe(1); // easy difficulty -> 1
+      expect((await room.read()).customTestCases).toEqual([]);
     });
 
     it("cancels the consent timeout of the hint request the switch cleared", async () => {
@@ -437,12 +438,14 @@ describe("Problem handler", () => {
       await joinUser(alice, "Alice");
       const requestId = "00000000-0000-4000-8000-0000000000aa";
       const dueAt = Date.now() + 60_000;
-      room.pendingHintRequest = {
-        requestId,
-        requestedBy: room.users[0].id,
-        requestedAt: new Date().toISOString(),
-        expiresAt: new Date(dueAt).toISOString(),
-      };
+      await room.edit((stored) => {
+        stored.pendingHintRequest = {
+          requestId,
+          requestedBy: stored.users[0].id,
+          requestedAt: new Date().toISOString(),
+          expiresAt: new Date(dueAt).toISOString(),
+        };
+      });
       await deadlines.schedule({
         kind: "hint_consent_timeout",
         roomCode: room.roomCode,
@@ -454,7 +457,7 @@ describe("Problem handler", () => {
       alice.emit(SocketEvents.PROBLEM_SELECT, { problemId: VALID_UUID });
       await loaded;
 
-      expect(room.pendingHintRequest).toBeNull();
+      expect((await room.read()).pendingHintRequest).toBeNull();
       await vi.waitFor(() => expect(deadlines.pendingCount()).toBe(0));
       await deadlines.stop();
     });
@@ -565,8 +568,8 @@ describe("Problem handler", () => {
       expect(mockImportFromUrl).toHaveBeenCalledWith("https://leetcode.com/problems/two-sum/");
       expect(canImportSpy).toHaveBeenCalledOnce();
       expect(reserveImportSpy).toHaveBeenCalledOnce();
-      expect(room.importsUsed).toBe(1);
-      expect(room.problemId).toBe(VALID_UUID);
+      expect((await room.read()).importsUsed).toBe(1);
+      expect((await room.read()).problemId).toBe(VALID_UUID);
       expect(doc.getText("monaco").toString()).toBe("def twoSum(nums, target):\n    pass");
     });
 
@@ -625,7 +628,9 @@ describe("Problem handler", () => {
 
     it("rejects import when the room import limit is exhausted", async () => {
       const { server, room } = await setup();
-      room.importsUsed = ROOM_LIMITS.MAX_IMPORTS;
+      await room.edit((draft) => {
+        draft.importsUsed = ROOM_LIMITS.MAX_IMPORTS;
+      });
 
       const alice = connectClient(server.port, room.roomCode);
       await waitForEvent(alice, "connect");
@@ -861,7 +866,7 @@ describe("Problem handler", () => {
       expect(aliceStatuses[1]?.message).toBe("Imported problem could not be loaded.");
       expect(bobStatuses[1]?.message).toBe("Imported problem could not be loaded.");
       // The scrape ran, so the room import slot stays used.
-      expect(room.importsUsed).toBe(1);
+      expect((await room.read()).importsUsed).toBe(1);
       expect(recordImportSpy).not.toHaveBeenCalled();
     });
 
@@ -993,8 +998,8 @@ describe("Problem handler", () => {
         ).toBeDefined();
       });
 
-      expect(room.importsUsed).toBe(1);
-      expect(room.problemId).toBe(VALID_UUID);
+      expect((await room.read()).importsUsed).toBe(1);
+      expect((await room.read()).problemId).toBe(VALID_UUID);
     });
   });
 
@@ -1009,11 +1014,13 @@ describe("Problem handler", () => {
       claim: "claim-1",
     });
 
-    function claimHintStream(room: Room): string {
-      room.switchProblem(CURRENT_PROBLEM_ID, 2);
-      const start = room.startHintStream(hintStart(room));
-      if (!start.ok) throw new Error(`hint stream blocked: ${start.reason}`);
-      return start.claim;
+    function claimHintStream(room: RoomHandle): Promise<string> {
+      return room.edit((draft) => {
+        draft.switchProblem(CURRENT_PROBLEM_ID, 2);
+        const start = draft.startHintStream(hintStart(draft));
+        if (!start.ok) throw new Error(`hint stream blocked: ${start.reason}`);
+        return start.claim;
+      });
     }
 
     it("rejects a select with problem:error and keeps the hint claim", async () => {
@@ -1030,14 +1037,15 @@ describe("Problem handler", () => {
 
       alice.emit(SocketEvents.PROBLEM_SELECT, { problemId: VALID_UUID });
       await vi.waitFor(() => expect(mockGetById).toHaveBeenCalled());
-      const claim = claimHintStream(room);
+      const claim = await claimHintStream(room);
       const error = waitForEvent<{ message: string }>(alice, SocketEvents.PROBLEM_ERROR);
       releaseLookup();
 
       expect((await error).message).toBe(BLOCKED_MESSAGE);
-      expect(room.problemId).toBe(CURRENT_PROBLEM_ID);
-      expect(room.hintStreamClaim).toBe(claim);
-      expect(room.startHintStream(hintStart(room))).toEqual({
+      expect((await room.read()).problemId).toBe(CURRENT_PROBLEM_ID);
+      expect((await room.read()).hintStreamClaim).toBe(claim);
+      const stored = await room.read();
+      expect(stored.startHintStream(hintStart(stored))).toEqual({
         ok: false,
         reason: "hint_streaming_in_progress",
       });
@@ -1068,16 +1076,17 @@ describe("Problem handler", () => {
         leetcodeUrl: "https://leetcode.com/problems/two-sum/",
       });
       await vi.waitFor(() => expect(mockImportFromUrl).toHaveBeenCalled());
-      const claim = claimHintStream(room);
+      const claim = await claimHintStream(room);
       releaseImport();
 
       await vi.waitFor(() => expect(statuses.at(-1)?.status).toBe("failed"));
       expect(statuses.at(-1)?.message).toBe(BLOCKED_MESSAGE);
-      expect(room.problemId).toBe(CURRENT_PROBLEM_ID);
+      expect((await room.read()).problemId).toBe(CURRENT_PROBLEM_ID);
       // The scrape ran, so the room import slot stays used.
-      expect(room.importsUsed).toBe(1);
-      expect(room.hintStreamClaim).toBe(claim);
-      expect(room.startHintStream(hintStart(room))).toEqual({
+      expect((await room.read()).importsUsed).toBe(1);
+      expect((await room.read()).hintStreamClaim).toBe(claim);
+      const stored = await room.read();
+      expect(stored.startHintStream(hintStart(stored))).toEqual({
         ok: false,
         reason: "hint_streaming_in_progress",
       });

@@ -4,9 +4,15 @@ import type { FastifyInstance } from "fastify";
 import type { CircuitState } from "../lib/circuitBreaker.js";
 import type { OperationLimiterSnapshot } from "../lib/operationLimiter.js";
 import type { DailyUsageSnapshot } from "../lib/reliabilityStore.js";
-import { roomManager } from "../models/RoomManager.js";
+
+export interface RoomCapacity {
+  activeRooms: number;
+  maxActiveRooms: number;
+}
 
 export interface HealthRouteDeps {
+  // Rejects when the room store can't count; health then reports degraded.
+  getRoomCapacity?: () => Promise<RoomCapacity>;
   getJudge0State?: () => CircuitState | undefined;
   getGroqState?: () => CircuitState | undefined;
   getReliabilityStoreHealth?: () => Promise<ReliabilityStoreHealth | undefined>;
@@ -15,6 +21,8 @@ export interface HealthRouteDeps {
   getSocketCount?: () => number | undefined;
   getOperationLimiterSnapshots?: () => OperationLimiterSnapshot[];
   isShuttingDown?: () => boolean;
+  // With a shared room store, false until this instance's heartbeat lands.
+  isInstanceBeating?: () => boolean;
 }
 
 function toDependencyHealth(circuitState: CircuitState | undefined): DependencyHealth | undefined {
@@ -25,12 +33,43 @@ function toDependencyHealth(circuitState: CircuitState | undefined): DependencyH
   };
 }
 
+// How long a counted value stands in for a failed or slow count.
+const CAPACITY_REUSE_MS = 30_000;
+
+/** Undefined without a source, null when it failed with no recent value to reuse. */
+function roomCapacityReader(
+  deps: HealthRouteDeps | undefined,
+): () => Promise<RoomCapacity | null | undefined> {
+  let last: { capacity: RoomCapacity; atMs: number } | undefined;
+  return async () => {
+    if (!deps?.getRoomCapacity) return undefined;
+    try {
+      const capacity = await deps.getRoomCapacity();
+      last = { capacity, atMs: Date.now() };
+      return capacity;
+    } catch {
+      // One slow count doesn't flip readiness.
+      return last && Date.now() - last.atMs <= CAPACITY_REUSE_MS ? last.capacity : null;
+    }
+  };
+}
+
+function capacityFields(capacity: RoomCapacity | null | undefined) {
+  if (!capacity) return {};
+  const used = capacity.maxActiveRooms > 0 ? capacity.activeRooms / capacity.maxActiveRooms : 1;
+  return {
+    maxActiveRooms: capacity.maxActiveRooms,
+    roomCapacityUsed: Math.round(used * 1000) / 1000,
+  };
+}
+
 export async function healthRoutes(
   app: FastifyInstance,
   options?: { deps?: HealthRouteDeps },
 ): Promise<void> {
   const deps = options?.deps;
   let previousState: HealthResponse["status"] | null = null;
+  const readRoomCapacity = roomCapacityReader(deps);
 
   async function buildHealthResponse(): Promise<HealthResponse> {
     let dbConnected = true;
@@ -45,7 +84,7 @@ export async function healthRoutes(
     const reliabilityStore = await deps?.getReliabilityStoreHealth?.();
     // Store health already reports the outage, so a failed read only leaves usage out.
     const dailyUsage = await deps?.getDailyUsage?.().catch(() => undefined);
-    const capacity = roomManager.getCapacitySnapshot();
+    const capacity = await readRoomCapacity();
 
     const judge0 = toDependencyHealth(judge0State);
     const groq = toDependencyHealth(groqState);
@@ -55,15 +94,15 @@ export async function healthRoutes(
       shuttingDown ||
       !dbConnected ||
       judge0State === "open" ||
-      reliabilityStore?.available === false;
+      reliabilityStore?.available === false ||
+      capacity === null;
 
     const response: HealthResponse = {
       status: isDegraded ? "degraded" : "ok",
-      roomCount: capacity.activeRooms,
+      roomCount: capacity?.activeRooms ?? 0,
       dbConnected,
       shuttingDown,
-      maxActiveRooms: capacity.maxActiveRooms,
-      roomCapacityUsed: Math.round(capacity.roomCapacityUsed * 1000) / 1000,
+      ...capacityFields(capacity),
     };
 
     if (judge0 !== undefined) response.judge0 = judge0;
@@ -98,7 +137,9 @@ export async function healthRoutes(
   app.get("/api/ready", async (request, reply) => {
     const response = await buildHealthResponse();
     appendMemoryMetrics(request, response);
-    return reply.status(response.status === "ok" ? 200 : 503).send(response);
+    // Users seated before the first beat can't be repaired by peers, so take no traffic yet.
+    const isBeating = deps?.isInstanceBeating?.() ?? true;
+    return reply.status(response.status === "ok" && isBeating ? 200 : 503).send(response);
   });
 
   app.get("/api/health", async (request): Promise<HealthResponse> => {

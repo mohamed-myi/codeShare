@@ -6,12 +6,11 @@ import * as Y from "yjs";
 import type { RateLimitConsumer } from "../../lib/ipRateLimiter.js";
 import { createLogger } from "../../lib/logger.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
-import type { Room } from "../../models/Room.js";
-import { roomManager } from "../../models/RoomManager.js";
 import { DocUnavailableError, type RoomDocs } from "../../ws/roomDocs.js";
 import { setupSocketIO } from "../../ws/socketio.js";
 import { wrapStoreForPurity } from "../helpers/frozenStoreHelper.js";
 import { roomDocsFrom } from "../helpers/roomDocsHelper.js";
+import { createRoomHandle, type RoomHandle } from "../helpers/roomHandle.js";
 import { createTestClient, createTestServer, waitForEvent } from "../helpers/socketTestHelper.js";
 import { deferred } from "../helpers/yjsInstanceHelper.js";
 
@@ -50,7 +49,6 @@ interface SetupOptions {
 describe("Editor reset after a failed problem switch", () => {
   let cleanup: (() => Promise<void>) | undefined;
   const clients: ClientSocket[] = [];
-  const roomCodes: string[] = [];
   const docs = new Map<string, Y.Doc>();
 
   beforeEach(() => {
@@ -60,7 +58,6 @@ describe("Editor reset after a failed problem switch", () => {
 
   afterEach(async () => {
     for (const client of clients.splice(0)) client.disconnect();
-    for (const code of roomCodes.splice(0)) roomManager.destroyRoom(code);
     for (const doc of docs.values()) doc.destroy();
     docs.clear();
     await cleanup?.();
@@ -69,10 +66,12 @@ describe("Editor reset after a failed problem switch", () => {
 
   /** A room on PROBLEM_ID whose editor still holds the old problem's code. */
   async function setupPendingRoom(options: SetupOptions = {}) {
-    const room = roomManager.createRoom("collaboration");
-    roomCodes.push(room.roomCode);
-    room.problemId = PROBLEM_ID;
-    room.isEditorResetPending = true;
+    const store = wrapStoreForPurity(new MemoryRoomStore());
+    const room = await createRoomHandle(store, "collaboration");
+    await room.edit((stored) => {
+      stored.problemId = PROBLEM_ID;
+      stored.isEditorResetPending = true;
+    });
     const doc = new Y.Doc();
     doc.getText("monaco").insert(0, "old code");
     docs.set(room.roomCode, doc);
@@ -83,13 +82,13 @@ describe("Editor reset after a failed problem switch", () => {
     cleanup = server.cleanup;
     setupSocketIO(server.io, logger, {
       roomDocs: { ...roomDocs, replaceText },
-      roomStore: wrapStoreForPurity(new MemoryRoomStore()),
+      roomStore: store,
       ipRateLimiter: options.ipRateLimiter,
     });
     return { port: server.port, room, doc, replaceText };
   }
 
-  async function join(port: number, room: Room, displayName: string): Promise<ClientSocket> {
+  async function join(port: number, room: RoomHandle, displayName: string): Promise<ClientSocket> {
     const client = createTestClient(port, room.roomCode);
     clients.push(client);
     await waitForEvent(client, "connect");
@@ -121,12 +120,14 @@ describe("Editor reset after a failed problem switch", () => {
 
     expect((await bobSync).isEditorResetPending).toBe(false);
     expect(doc.getText("monaco").toString()).toBe(BOILERPLATE);
-    expect(room.isEditorResetPending).toBe(false);
+    expect((await room.read()).isEditorResetPending).toBe(false);
   });
 
   it("rejects a reset when none is pending and leaves the editor alone", async () => {
     const { port, room, doc, replaceText } = await setupPendingRoom();
-    room.isEditorResetPending = false;
+    await room.edit((stored) => {
+      stored.isEditorResetPending = false;
+    });
     const alice = await join(port, room, "Alice");
 
     const error = waitForEvent<{ message: string }>(alice, SocketEvents.PROBLEM_ERROR);
@@ -160,7 +161,7 @@ describe("Editor reset after a failed problem switch", () => {
 
     expect((await error).message).toMatch(/couldn't be reset/);
     expect(spy).toHaveBeenCalledTimes(2);
-    expect(room.isEditorResetPending).toBe(true);
+    expect((await room.read()).isEditorResetPending).toBe(true);
     expect(doc.getText("monaco").toString()).toBe("old code");
   });
 
@@ -175,7 +176,7 @@ describe("Editor reset after a failed problem switch", () => {
     await vi.waitFor(() => expect(mockGetById).toHaveBeenCalledTimes(2));
     release();
 
-    await vi.waitFor(() => expect(room.isEditorResetPending).toBe(false));
+    await vi.waitFor(async () => expect((await room.read()).isEditorResetPending).toBe(false));
     await vi.waitFor(() => expect(doc.getText("monaco").toString()).toBe(BOILERPLATE));
   });
 
@@ -187,11 +188,11 @@ describe("Editor reset after a failed problem switch", () => {
     const sync = waitForEvent<RoomState>(alice, SocketEvents.ROOM_SYNC);
     alice.emit(SocketEvents.EDITOR_RESET);
     await vi.waitFor(() => expect(mockGetById).toHaveBeenCalledTimes(1));
-    room.switchProblem(OTHER_PROBLEM_ID, 3);
+    await room.edit((stored) => stored.switchProblem(OTHER_PROBLEM_ID, 3));
     release();
 
     expect((await sync).isEditorResetPending).toBe(true);
-    expect(room.isEditorResetPending).toBe(true);
+    expect((await room.read()).isEditorResetPending).toBe(true);
   });
 
   it("rejects a reset over the per-IP limit", async () => {
@@ -209,6 +210,6 @@ describe("Editor reset after a failed problem switch", () => {
 
     expect((await error).message).toMatch(/9s/);
     expect(replaceText).not.toHaveBeenCalled();
-    expect(room.isEditorResetPending).toBe(true);
+    expect((await room.read()).isEditorResetPending).toBe(true);
   });
 });

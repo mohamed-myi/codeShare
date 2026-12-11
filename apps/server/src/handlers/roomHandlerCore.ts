@@ -9,7 +9,10 @@ import { checkRateLimit, type RateLimitConsumer } from "../lib/ipRateLimiter.js"
 import { getClientIp } from "../lib/ipUtils.js";
 import { generateReconnectToken } from "../lib/reconnectToken.js";
 import { normalizeRoomCode } from "../lib/roomCode.js";
+import type { RoomTimers } from "../lib/roomTimers.js";
 import { validatePayloadOrReject } from "../lib/validation.js";
+import type { InstanceIdentity } from "../models/connectionOwner.js";
+import type { Room } from "../models/Room.js";
 import type { RoomStore } from "../models/RoomStore.js";
 import { applyJoin, type JoinRequest, joinViewForSocket } from "../models/roomLifecycle.js";
 import { cancelGraceExpiry } from "./roomDisconnectHandler.js";
@@ -20,6 +23,10 @@ export interface RoomHandlerDeps {
   ipRateLimiter: RateLimitConsumer;
   joinAttemptsPerHour: number;
   deadlines: DeadlineScheduler;
+  // This instance's release retry timers.
+  timers: RoomTimers;
+  // Binds joined users here and judges other instances on a reconnect.
+  instance: InstanceIdentity;
 }
 
 export interface RoomHandlerContext {
@@ -109,7 +116,9 @@ async function joinRoom(
     return;
   }
 
-  const request = await buildJoinRequest(context, roomCode, payload);
+  const built = await buildJoinRequest(context, snapshot, payload);
+  // Sampled last, after the peer reads, so a bound seat's key outlives this write.
+  const request: JoinRequest = { ...built, isBeating: context.deps.instance.canBindUsers() };
   const outcome = await context.store.update(roomCode, (room) => applyJoin(room, request));
   if (!outcome) {
     rejectJoin(context, roomCode, "room_not_found", "Room not found.");
@@ -128,20 +137,50 @@ async function joinRoom(
 
 async function buildJoinRequest(
   context: RoomHandlerContext,
-  roomCode: string,
+  snapshot: Room,
   payload: UserJoinPayload,
-): Promise<JoinRequest> {
+): Promise<Omit<JoinRequest, "isBeating">> {
+  const { roomCode } = snapshot;
+  const { instance } = context.deps;
   const reconnectToken = validReconnectToken(context, roomCode, payload.reconnectToken);
+  // Only a reconnect can reclaim a seat, so only a reconnect checks sockets and instances.
   return {
     socketId: context.socket.id,
     displayName: payload.displayName,
     reconnectToken,
-    // Only a reconnect can reclaim a seat, so only a reconnect needs the live sockets.
     liveSocketIds: reconnectToken ? await fetchLiveSocketIds(context, roomCode) : null,
     newUserId: crypto.randomUUID(),
     newReconnectToken: generateReconnectToken(),
     nowMs: Date.now(),
+    instanceId: instance.id,
+    deadInstanceIds: reconnectToken ? await findDeadInstances(context, snapshot) : [],
   };
+}
+
+/** Other instances that hold connected users in the room and whose heartbeat is gone. */
+async function findDeadInstances(context: RoomHandlerContext, snapshot: Room): Promise<string[]> {
+  const { instance } = context.deps;
+  const owners = new Set<string>();
+  for (const user of snapshot.users) {
+    const owner = user.connectedInstanceId;
+    if (user.connected && owner !== null && owner !== instance.id) owners.add(owner);
+  }
+  const dead: string[] = [];
+  for (const owner of owners) {
+    if ((await instance.liveness(owner)) === "dead") dead.push(owner);
+  }
+  if (dead.length > 0) {
+    context.logger.info(
+      {
+        event: "room_reconnect_dead_instance",
+        socket_id: context.socket.id,
+        ...handlerLogContext(snapshot.roomCode, context.socket),
+        dead_instance_ids: dead,
+      },
+      "Reconnect may take a seat from a dead instance",
+    );
+  }
+  return dead;
 }
 
 function validReconnectToken(

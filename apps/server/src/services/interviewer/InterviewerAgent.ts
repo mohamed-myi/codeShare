@@ -14,7 +14,15 @@ import type { OpenAICompleteOptions, OpenAIMessage } from "../../clients/OpenAIC
 import { roomCodeLogFields } from "../../lib/logger.js";
 import { appMetrics } from "../../lib/metrics/appMetrics.js";
 import type { OperationLimiter } from "../../lib/operationLimiter.js";
+import {
+  type InterviewerRoomView,
+  interviewerViewOf,
+  type Reservation,
+  reserveIntervention,
+  reserveScorecard,
+} from "../../models/interviewerBudget.js";
 import type { Room } from "../../models/Room.js";
+import type { RoomStore } from "../../models/RoomStore.js";
 import { type DocLease, DocUnavailableError } from "../../ws/roomDocs.js";
 import { buildInterventionMessages, INTERVENTION_JSON_SCHEMA } from "./prompts.js";
 import {
@@ -39,7 +47,9 @@ type ScorecardTrigger = "solved" | "session_end";
 export interface InterviewerAgentDeps {
   io: Server;
   logger: Logger;
-  room: Room;
+  roomCode: string;
+  // Spend caps and the problem are read and changed only through the store.
+  store: Pick<RoomStore, "get" | "update">;
   /** Keeps the room's doc loaded on this instance while the agent observes it. */
   retainDoc: (roomCode: string) => Promise<DocLease>;
   findProblem: (problemId: string) => Promise<Problem | null>;
@@ -87,7 +97,13 @@ export class InterviewerAgent {
   private docRequest: Promise<void> | null = null;
   private previousCode = "";
   private llmBusy = false;
+  private isWrapping = false;
   private destroyed = false;
+  // Last room values read or written, for the state payload.
+  private view: InterviewerRoomView = {
+    interviewerEnabled: true,
+    interviewerInterventionsUsed: 0,
+  };
   private readonly onDocUpdate = () => this.recordDocChange();
 
   constructor(deps: InterviewerAgentDeps) {
@@ -119,12 +135,17 @@ export class InterviewerAgent {
 
   getStatePayload(): InterviewerStatePayload {
     return {
-      enabled: this.deps.room.interviewerEnabled,
+      enabled: this.view.interviewerEnabled,
       phase: this.phase,
-      interventionsUsed: this.deps.room.interviewerInterventionsUsed,
+      interventionsUsed: this.view.interviewerInterventionsUsed,
       interventionLimit: this.triggerConfig.maxInterventions,
       transcript: this.transcript.slice(-INTERVIEWER_LIMITS.MAX_TRANSCRIPT_MESSAGES),
     };
+  }
+
+  /** Records room values committed elsewhere, such as the toggle. */
+  observeRoom(view: InterviewerRoomView): void {
+    this.view = { ...view };
   }
 
   /** Evaluation tick: arms new sessions, attaches the doc, checks triggers. */
@@ -132,9 +153,13 @@ export class InterviewerAgent {
     if (this.destroyed) {
       return;
     }
+    const room = await this.readRoom();
+    if (!room || this.destroyed) {
+      return;
+    }
 
-    if (this.deps.room.problemId !== this.armedProblemId) {
-      await this.armSession();
+    if (room.problemId !== this.armedProblemId) {
+      await this.armSession(room.problemId);
       return;
     }
 
@@ -152,14 +177,33 @@ export class InterviewerAgent {
         lastEditAt: this.lastEditAt,
         charsSinceLastAnalysis: this.charsSinceLastAnalysis,
         codingStartedAt: this.codingStartedAt,
-        lastInterventionAt: this.deps.room.interviewerLastInterventionAt,
-        interventionsUsed: this.deps.room.interviewerInterventionsUsed,
+        lastInterventionAt: room.interviewerLastInterventionAt,
+        interventionsUsed: room.interviewerInterventionsUsed,
       },
       this.triggerConfig,
     );
 
     if (trigger) {
       await this.intervene(trigger);
+    }
+  }
+
+  /** A snapshot of the room, or undefined when it's gone or the store fails. */
+  private async readRoom(): Promise<Room | undefined> {
+    try {
+      const room = await this.deps.store.get(this.deps.roomCode);
+      if (room) this.observeRoom(interviewerViewOf(room));
+      return room;
+    } catch (error) {
+      this.deps.logger.warn(
+        {
+          event: "interviewer_room_read_failed",
+          err: error,
+          ...roomCodeLogFields(this.deps.roomCode),
+        },
+        "Interviewer could not read the room; staying silent",
+      );
+      return undefined;
     }
   }
 
@@ -177,7 +221,7 @@ export class InterviewerAgent {
     }
     this.deps.logger.info({
       event: "interviewer_user_message",
-      ...roomCodeLogFields(this.deps.room.roomCode),
+      ...roomCodeLogFields(this.deps.roomCode),
       display_name: displayName,
       trigger,
     });
@@ -231,8 +275,8 @@ export class InterviewerAgent {
     this.history.customTestsAdded += 1;
   }
 
-  private async armSession(): Promise<void> {
-    this.armedProblemId = this.deps.room.problemId;
+  private async armSession(problemId: string | null): Promise<void> {
+    this.armedProblemId = problemId;
     this.problem = null;
     if (!this.armedProblemId) {
       return;
@@ -246,7 +290,7 @@ export class InterviewerAgent {
         {
           event: "interviewer_problem_load_failed",
           err: error,
-          ...roomCodeLogFields(this.deps.room.roomCode),
+          ...roomCodeLogFields(this.deps.roomCode),
         },
         "Interviewer could not load the selected problem",
       );
@@ -254,7 +298,11 @@ export class InterviewerAgent {
     }
     // The room's problem may have switched again while findProblem was in
     // flight; abandon this arm and let the next tick handle the newer one.
-    if (!loadedProblem || this.deps.room.problemId !== this.armedProblemId || this.destroyed) {
+    if (!loadedProblem || this.destroyed) {
+      return;
+    }
+    const current = await this.readRoom();
+    if (current?.problemId !== this.armedProblemId || this.destroyed) {
       return;
     }
     this.problem = loadedProblem;
@@ -288,7 +336,7 @@ export class InterviewerAgent {
     if (this.observedDoc || this.docRequest || this.destroyed) {
       return;
     }
-    this.docRequest = this.deps.retainDoc(this.deps.room.roomCode).then(
+    this.docRequest = this.deps.retainDoc(this.deps.roomCode).then(
       (lease) => {
         this.docRequest = null;
         if (this.destroyed || this.observedDoc) {
@@ -306,7 +354,7 @@ export class InterviewerAgent {
           {
             event: "interviewer_doc_load_failed",
             err: error,
-            ...roomCodeLogFields(this.deps.room.roomCode),
+            ...roomCodeLogFields(this.deps.roomCode),
           },
           "Interviewer could not load the room's code; it retries on the next tick",
         );
@@ -363,64 +411,98 @@ export class InterviewerAgent {
     return this.observedDoc.getText("monaco").toString();
   }
 
-  private canIntervene(options?: { bypassCooldown?: boolean }): boolean {
-    const room = this.deps.room;
-    if (!this.problem || this.phase === "wrapped") {
-      return false;
-    }
-    if (room.interviewerInterventionsUsed >= this.triggerConfig.maxInterventions) {
-      return false;
-    }
-    return (
-      options?.bypassCooldown === true ||
-      room.interviewerLastInterventionAt === null ||
-      this.now() - room.interviewerLastInterventionAt >= this.triggerConfig.cooldownMs
-    );
-  }
-
-  private spendIntervention(trigger: InterviewerTrigger): void {
-    const room = this.deps.room;
-    // Every LLM attempt consumes budget and starts the cooldown, even if the
-    // model chooses silence: the spend happened either way.
-    room.interviewerInterventionsUsed += 1;
-    room.interviewerLastInterventionAt = this.now();
-    if (trigger === "milestone") {
-      this.charsSinceLastAnalysis = 0;
-    }
-    // One premature-coding nudge maximum: after it, treat the candidate as
-    // coding so the trigger cannot re-fire every cooldown and drain the budget.
-    if (trigger === "premature_coding") {
-      this.phase = "coding";
-      this.codingStartedAt = this.now();
-    }
-  }
-
   private async intervene(
     trigger: InterviewerTrigger,
     options?: { bypassCooldown?: boolean },
   ): Promise<void> {
     const problem = this.problem;
-    if (this.llmBusy || !problem || !this.canIntervene(options)) {
+    if (this.llmBusy || !problem || this.phase === "wrapped") {
       return;
     }
-
+    // Busy before the store call, so a second trigger can't reserve too.
     this.llmBusy = true;
-    const llmStart = Date.now();
     try {
       // Read first, so code that can't load spends no budget and starts no cooldown.
-      const code = await this.currentCode();
-      // Checked again: the problem may have switched, or another agent spent the budget.
-      if (
-        this.problem !== problem ||
-        this.deps.room.interviewerInterventionsUsed >= this.triggerConfig.maxInterventions
-      ) {
+      const code = await this.readCodeForPrompt(trigger);
+      if (code === undefined || this.problem !== problem) {
         return;
       }
-      this.spendIntervention(trigger);
+      // Every LLM attempt consumes budget and starts the cooldown, even if the
+      // model chooses silence: the spend happened either way.
+      const reserved = await this.updateRoom("reserve_intervention", (room) =>
+        reserveIntervention(room, {
+          nowMs: this.now(),
+          maxInterventions: this.triggerConfig.maxInterventions,
+          cooldownMs: this.triggerConfig.cooldownMs,
+          bypassCooldown: options?.bypassCooldown ?? false,
+        }),
+      );
+      if (!reserved?.ok || this.destroyed || (this.phase as Phase) === "wrapped") {
+        return;
+      }
+      this.view = { ...this.view, interviewerInterventionsUsed: reserved.used };
+      if (trigger === "milestone") {
+        this.charsSinceLastAnalysis = 0;
+      }
+      // One premature-coding nudge maximum: after it, treat the candidate as
+      // coding so the trigger cannot re-fire every cooldown and drain the budget.
+      if (trigger === "premature_coding") {
+        this.phase = "coding";
+        this.codingStartedAt = this.now();
+      }
+      await this.askModel(trigger, code);
+    } finally {
+      this.llmBusy = false;
+    }
+  }
+
+  /** Runs a room change through the store. Undefined when the room is gone or the store fails. */
+  private async updateRoom<T>(action: string, mutate: (room: Room) => T): Promise<T | undefined> {
+    try {
+      return await this.deps.store.update(this.deps.roomCode, mutate);
+    } catch (error) {
+      this.deps.logger.error(
+        {
+          event: "interviewer_room_update_failed",
+          err: error,
+          ...roomCodeLogFields(this.deps.roomCode),
+          action,
+        },
+        "Interviewer could not update the room",
+      );
+      return undefined;
+    }
+  }
+
+  /** Undefined, and logged, when the code can't load. */
+  private async readCodeForPrompt(trigger: InterviewerTrigger): Promise<string | undefined> {
+    try {
+      return await this.currentCode();
+    } catch (error) {
+      this.deps.logger.error(
+        {
+          event: "interviewer_intervention_failed",
+          err: error,
+          ...roomCodeLogFields(this.deps.roomCode),
+          trigger,
+        },
+        "Interviewer intervention failed; staying silent",
+      );
+      return undefined;
+    }
+  }
+
+  private async askModel(trigger: InterviewerTrigger, code: string): Promise<void> {
+    const problem = this.problem;
+    if (!problem) {
+      return;
+    }
+    const llmStart = Date.now();
+    try {
       if (!(await this.deps.reserveLLMCall())) {
         this.deps.logger.warn({
           event: "interviewer_llm_quota_exhausted",
-          ...roomCodeLogFields(this.deps.room.roomCode),
+          ...roomCodeLogFields(this.deps.roomCode),
           trigger,
         });
         return;
@@ -451,7 +533,7 @@ export class InterviewerAgent {
       if (parsed.action === "none" || !parsed.message.trim()) {
         this.deps.logger.info({
           event: "interviewer_intervention_skipped",
-          ...roomCodeLogFields(this.deps.room.roomCode),
+          ...roomCodeLogFields(this.deps.roomCode),
           trigger,
           reason: "model_chose_silence",
         });
@@ -464,7 +546,7 @@ export class InterviewerAgent {
       if ((this.phase as Phase) === "wrapped" || this.destroyed) {
         this.deps.logger.info({
           event: "interviewer_intervention_skipped",
-          ...roomCodeLogFields(this.deps.room.roomCode),
+          ...roomCodeLogFields(this.deps.roomCode),
           trigger,
           reason: "session_wrapped_mid_flight",
         });
@@ -477,21 +559,32 @@ export class InterviewerAgent {
         {
           event: "interviewer_intervention_failed",
           err: error,
-          ...roomCodeLogFields(this.deps.room.roomCode),
+          ...roomCodeLogFields(this.deps.roomCode),
           trigger,
           duration_ms: Date.now() - llmStart,
         },
         "Interviewer intervention failed; staying silent",
       );
-    } finally {
-      this.llmBusy = false;
     }
   }
 
   private async wrapUp(trigger: ScorecardTrigger): Promise<void> {
-    if (!this.problem || !this.reserveScorecard(trigger)) {
+    // Wrapping blocks a second scorecard while the reservation is in flight.
+    if (!this.problem || this.isWrapping) {
       return;
     }
+    this.isWrapping = true;
+    try {
+      if (!(await this.claimScorecard(trigger)) || this.destroyed) {
+        return;
+      }
+      await this.sendScorecard(trigger);
+    } finally {
+      this.isWrapping = false;
+    }
+  }
+
+  private async sendScorecard(trigger: ScorecardTrigger): Promise<void> {
     this.phase = "wrapped";
     this.emitState();
 
@@ -503,7 +596,7 @@ export class InterviewerAgent {
     }
 
     this.deps.io
-      .to(this.deps.room.roomCode)
+      .to(this.deps.roomCode)
       .emit(SocketEvents.SCORECARD_PENDING, { requestedBy: trigger });
 
     const llmStart = Date.now();
@@ -526,10 +619,10 @@ export class InterviewerAgent {
       );
       appMetrics.llmLatencyMs.record(Date.now() - llmStart);
       appMetrics.scorecardsGenerated.inc();
-      this.deps.io.to(this.deps.room.roomCode).emit(SocketEvents.SCORECARD_READY, scorecard);
+      this.deps.io.to(this.deps.roomCode).emit(SocketEvents.SCORECARD_READY, scorecard);
       this.deps.logger.info({
         event: "interviewer_scorecard_generated",
-        ...roomCodeLogFields(this.deps.room.roomCode),
+        ...roomCodeLogFields(this.deps.roomCode),
         trigger,
         duration_ms: Date.now() - llmStart,
       });
@@ -538,12 +631,12 @@ export class InterviewerAgent {
         {
           event: "interviewer_scorecard_failed",
           err: error,
-          ...roomCodeLogFields(this.deps.room.roomCode),
+          ...roomCodeLogFields(this.deps.roomCode),
           duration_ms: Date.now() - llmStart,
         },
         "Scorecard generation failed",
       );
-      this.deps.io.to(this.deps.room.roomCode).emit(SocketEvents.INTERVIEWER_ERROR, {
+      this.deps.io.to(this.deps.roomCode).emit(SocketEvents.INTERVIEWER_ERROR, {
         message: "Scorecard generation failed. You can try End Interview again.",
       });
       // Re-open so the user can retry.
@@ -557,33 +650,42 @@ export class InterviewerAgent {
     try {
       return await this.currentCode();
     } catch (error) {
-      const room = this.deps.room;
-      room.interviewerScorecardsUsed = Math.max(0, room.interviewerScorecardsUsed - 1);
+      // Not retried: a second decrement would free a slot that was used.
+      await this.updateRoom("release_scorecard", (room) => {
+        room.interviewerScorecardsUsed = Math.max(0, room.interviewerScorecardsUsed - 1);
+      });
       throw error;
     }
   }
 
-  /** Counts a scorecard attempt against the room cap, or emits an error at the cap. */
-  private reserveScorecard(trigger: ScorecardTrigger): boolean {
-    const room = this.deps.room;
+  /** Counts a scorecard attempt against the room cap, or emits an error when it can't. */
+  private async claimScorecard(trigger: ScorecardTrigger): Promise<boolean> {
     const limit = this.deps.maxScorecards ?? DEFAULT_MAX_SCORECARDS;
-    if (room.interviewerScorecardsUsed < limit) {
-      room.interviewerScorecardsUsed += 1;
+    const reserved: Reservation | undefined = await this.updateRoom("reserve_scorecard", (room) =>
+      reserveScorecard(room, limit),
+    );
+    if (reserved?.ok) {
       return true;
+    }
+    if (!reserved) {
+      this.emitError("The scorecard could not be started. You can try End Interview again.");
+      return false;
     }
 
     this.deps.logger.warn({
       event: "interviewer_scorecard_rejected",
-      ...roomCodeLogFields(room.roomCode),
+      ...roomCodeLogFields(this.deps.roomCode),
       trigger,
       reason: "room_scorecard_limit_reached",
-      scorecards_used: room.interviewerScorecardsUsed,
+      scorecards_used: reserved.used,
       scorecard_limit: limit,
     });
-    this.deps.io.to(room.roomCode).emit(SocketEvents.INTERVIEWER_ERROR, {
-      message: `Scorecard limit for this room reached (${limit}/${limit}).`,
-    });
+    this.emitError(`Scorecard limit for this room reached (${limit}/${limit}).`);
     return false;
+  }
+
+  private emitError(message: string): void {
+    this.deps.io.to(this.deps.roomCode).emit(SocketEvents.INTERVIEWER_ERROR, { message });
   }
 
   private async runLLM<T>(operation: () => Promise<T>): Promise<T> {
@@ -614,7 +716,7 @@ export class InterviewerAgent {
         this.transcript.length - INTERVIEWER_LIMITS.MAX_TRANSCRIPT_MESSAGES,
       );
     }
-    this.deps.io.to(this.deps.room.roomCode).emit(SocketEvents.INTERVIEWER_MESSAGE, message);
+    this.deps.io.to(this.deps.roomCode).emit(SocketEvents.INTERVIEWER_MESSAGE, message);
     return message;
   }
 
@@ -627,16 +729,16 @@ export class InterviewerAgent {
     appMetrics.interviewerInterventions.inc();
     this.deps.logger.info({
       event: "interviewer_message_sent",
-      ...roomCodeLogFields(this.deps.room.roomCode),
+      ...roomCodeLogFields(this.deps.roomCode),
       trigger,
       line_ref: lineRef,
-      interventions_used: this.deps.room.interviewerInterventionsUsed,
+      interventions_used: this.view.interviewerInterventionsUsed,
     });
   }
 
   private emitState(): void {
     this.deps.io
-      .to(this.deps.room.roomCode)
+      .to(this.deps.roomCode)
       .emit(SocketEvents.INTERVIEWER_STATE, this.getStatePayload());
   }
 }

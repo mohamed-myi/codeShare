@@ -5,7 +5,6 @@ import { createLogger } from "../../lib/logger.js";
 import { OperationLimiter } from "../../lib/operationLimiter.js";
 import { globalCounters } from "../../lib/rateLimitCounters.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
-import { roomManager } from "../../models/RoomManager.js";
 import { wrapStoreForPurity } from "../helpers/frozenStoreHelper.js";
 import {
   createGates,
@@ -101,7 +100,7 @@ describe.each(HINT_STORE_VARIANTS)("hint delivery on the store ($name)", ({ make
       expect(ui.errors).toEqual(["Failed to generate hint. Please try again."]);
       expect(isLocked(ui)).toBe(false);
     }
-    const saved = room.readRoom();
+    const saved = await room.readRoom();
     expect(saved.hintsUsed).toBe(1);
     expect(saved.llmCallsUsed).toBe(4);
     expect(saved.hintStreaming).toBe(false);
@@ -122,7 +121,7 @@ describe.each(HINT_STORE_VARIANTS)("hint delivery on the store ($name)", ({ make
       expect(ui.errors).toEqual(["Generated hint was blocked by the output policy."]);
       expect(isLocked(ui)).toBe(false);
     }
-    expect(room.readRoom().hintsUsed).toBe(0);
+    expect((await room.readRoom()).hintsUsed).toBe(0);
   });
 
   it("the approver leaving mid-stream still tells the requester when the stream fails", async () => {
@@ -139,8 +138,8 @@ describe.each(HINT_STORE_VARIANTS)("hint delivery on the store ($name)", ({ make
 
     expect(aliceUi.errors).toEqual(["Failed to generate hint. Please try again."]);
     expect(isLocked(aliceUi)).toBe(false);
-    expect(room.readRoom().hintStreaming).toBe(false);
-    expect(room.readRoom().hintsUsed).toBe(0);
+    expect((await room.readRoom()).hintStreaming).toBe(false);
+    expect((await room.readRoom()).hintsUsed).toBe(0);
   });
 
   it("the requester leaving mid-stream still delivers to the approver and records it", async () => {
@@ -157,8 +156,8 @@ describe.each(HINT_STORE_VARIANTS)("hint delivery on the store ($name)", ({ make
 
     expect(bobUi.done[0]).toEqual({ fullHint: "Think about complements.", hintsRemaining: 1 });
     expect(isLocked(bobUi)).toBe(false);
-    expect(room.readRoom().hintHistory).toEqual(["Think about complements."]);
-    expect(room.readRoom().hintStreaming).toBe(false);
+    expect((await room.readRoom()).hintHistory).toEqual(["Think about complements."]);
+    expect((await room.readRoom()).hintStreaming).toBe(false);
   });
 
   it("a problem switch before the LLM claim reaches both users and reserves nothing", async () => {
@@ -171,13 +170,13 @@ describe.each(HINT_STORE_VARIANTS)("hint delivery on the store ($name)", ({ make
 
     await approvedRequest(room);
     await vi.waitFor(() => expect(problems.waiting()).toBe(1));
-    await switchProblem(room.roomCode);
+    await switchProblem(room);
     problems.releaseNext(hintTestProblem);
     await bothAnswered(room.uis);
 
     for (const ui of room.uis) expect(ui.errors).toEqual([PROBLEM_CHANGED]);
     expect(deps.groqClient.streamCompletion).not.toHaveBeenCalled();
-    const saved = room.readRoom();
+    const saved = await room.readRoom();
     expect([saved.hintsUsed, saved.llmCallsUsed, saved.hintStreaming]).toEqual([0, 0, false]);
   });
 
@@ -191,12 +190,12 @@ describe.each(HINT_STORE_VARIANTS)("hint delivery on the store ($name)", ({ make
 
     await approvedRequest(room);
     await vi.waitFor(() => expect(lookups.waiting()).toBe(1));
-    await switchProblem(room.roomCode);
+    await switchProblem(room);
     lookups.releaseNext({ id: "h1", problemId: HINT_PROBLEM_ID, hintText: "Old", orderIndex: 1 });
     await bothAnswered(room.uis);
 
     for (const ui of room.uis) expect(ui.errors).toEqual([PROBLEM_CHANGED]);
-    expect(room.readRoom().hintHistory).toEqual([]);
+    expect((await room.readRoom()).hintHistory).toEqual([]);
   });
 
   it("a rejected quota reserve releases the claim and tells both users", async () => {
@@ -220,7 +219,7 @@ describe.each(HINT_STORE_VARIANTS)("hint delivery on the store ($name)", ({ make
       expect(ui.errors).toEqual(["Daily AI hint limit reached. Please try again tomorrow."]);
     }
     expect(deps.groqClient.streamCompletion).not.toHaveBeenCalled();
-    const saved = room.readRoom();
+    const saved = await room.readRoom();
     expect([saved.hintsUsed, saved.llmCallsUsed, saved.hintStreaming]).toEqual([0, 3, false]);
   });
 
@@ -239,7 +238,7 @@ describe.each(HINT_STORE_VARIANTS)("hint delivery on the store ($name)", ({ make
     await vi.waitFor(() => expect(aliceUi.done).toHaveLength(1));
 
     expect(aliceUi.done[0]?.fullHint).toBe("Second try");
-    expect(room.readRoom().llmCallsUsed).toBe(1);
+    expect((await room.readRoom()).llmCallsUsed).toBe(1);
   });
 
   it("a room destroyed mid-stream still answers both users", async () => {
@@ -249,7 +248,7 @@ describe.each(HINT_STORE_VARIANTS)("hint delivery on the store ($name)", ({ make
 
     await approvedRequest(room);
     await vi.waitFor(() => expect(deps.groqClient.streamCompletion).toHaveBeenCalled());
-    roomManager.destroyRoom(room.roomCode);
+    await room.destroyRoom();
     gated.release();
     await bothAnswered(room.uis);
 
@@ -287,7 +286,7 @@ describe.each(HINT_STORE_VARIANTS)("hint delivery on the store ($name)", ({ make
       expect(ui.errors).toEqual(["AI hint service is busy. Try again in 1s."]);
     }
     expect(deps.groqClient.streamCompletion).not.toHaveBeenCalled();
-    const saved = room.readRoom();
+    const saved = await room.readRoom();
     expect([saved.hintsUsed, saved.llmCallsUsed, saved.hintStreaming]).toEqual([0, 0, false]);
   });
 
@@ -318,7 +317,7 @@ describe.each(HINT_STORE_VARIANTS)("hint delivery on the store ($name)", ({ make
 
     expect(aliceUi.errors).toEqual(["That hint was already delivered. Request another hint."]);
     expect(deps.groqClient.streamCompletion).toHaveBeenCalledTimes(1);
-    const saved = room.readRoom();
+    const saved = await room.readRoom();
     expect([saved.hintsUsed, saved.llmCallsUsed]).toEqual([1, 1]);
     expect(saved.hintHistory).toEqual(["First hint"]);
   });
@@ -352,7 +351,7 @@ describe("hint delivery when the store rejects", () => {
       expect(ui.errors).toEqual([FAILED_MESSAGE]);
       expect(isLocked(ui)).toBe(false);
     }
-    const saved = room.readRoom();
+    const saved = await room.readRoom();
     expect([saved.hintsUsed, saved.llmCallsUsed, saved.hintStreaming]).toEqual([0, 0, false]);
   });
 
@@ -372,13 +371,13 @@ describe("hint delivery when the store rejects", () => {
     gated.release();
     await bothAnswered(room.uis);
     for (const ui of room.uis) expect(ui.errors).toEqual([FAILED_MESSAGE]);
-    expect(room.readRoom().hintStreaming).toBe(true);
+    expect((await room.readRoom()).hintStreaming).toBe(true);
 
     await new Promise((resolve) => setTimeout(resolve, 300));
     await approvedRequest(room);
     await vi.waitFor(() => expect(room.uis[0].done).toHaveLength(1));
     expect(room.uis[0].done[0]?.hintsRemaining).toBe(0);
-    expect(room.readRoom().hintStreaming).toBe(false);
+    expect((await room.readRoom()).hintStreaming).toBe(false);
   });
 
   it("answers the requester when the claim update fails", async () => {
@@ -398,16 +397,14 @@ describe("hint delivery when the store rejects", () => {
     await vi.waitFor(() => expect(aliceUi.errors).toHaveLength(1));
 
     expect(aliceUi.errors).toEqual([FAILED_MESSAGE]);
-    expect(room.readRoom().hintsUsed).toBe(0);
-    expect(room.readRoom().hintStreaming).toBe(false);
+    expect((await room.readRoom()).hintsUsed).toBe(0);
+    expect((await room.readRoom()).hintStreaming).toBe(false);
   });
 });
 
-// Stands in for the problem handler, through a plain store over the same rooms.
-async function switchProblem(roomCode: string): Promise<void> {
-  const switched = await new MemoryRoomStore().update(roomCode, (target) => {
+// Stands in for the problem handler, through the room's store.
+async function switchProblem(room: HintRoom): Promise<void> {
+  await room.editRoom((target) => {
     target.switchProblem(OTHER_PROBLEM_ID, 2);
-    return true;
   });
-  if (!switched) throw new Error("room is gone");
 }

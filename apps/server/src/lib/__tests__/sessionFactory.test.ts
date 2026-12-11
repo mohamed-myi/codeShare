@@ -1,7 +1,6 @@
 import type { Socket } from "socket.io";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
-import { roomManager } from "../../models/RoomManager.js";
 import { createStoreHandlerSession } from "../sessionFactory.js";
 
 function socketFor(roomCode: unknown): Socket {
@@ -9,12 +8,8 @@ function socketFor(roomCode: unknown): Socket {
 }
 
 describe("createStoreHandlerSession", () => {
-  afterEach(() => {
-    roomManager.resetRooms();
-  });
-
   it("returns the context, a room snapshot and the room code", async () => {
-    const store = new MemoryRoomStore({ cloneOnRead: true });
+    const store = new MemoryRoomStore();
     const { roomCode } = await store.create("interview");
 
     const session = await createStoreHandlerSession({
@@ -26,13 +21,13 @@ describe("createStoreHandlerSession", () => {
     expect(session?.executionType).toBe("run");
     expect(session?.roomCode).toBe(roomCode);
     expect(session?.room.mode).toBe("interview");
-    expect(session?.room).not.toBe(roomManager.getRoom(roomCode));
+    expect(session?.room).not.toBe(await store.get(roomCode));
   });
 
   it("returns null when the room doesn't exist", async () => {
     const session = await createStoreHandlerSession({
       socket: socketFor("zzz-zzz"),
-      store: new MemoryRoomStore({ cloneOnRead: true }),
+      store: new MemoryRoomStore(),
       buildContext: () => ({}),
     });
 
@@ -42,7 +37,7 @@ describe("createStoreHandlerSession", () => {
   it("returns null when the socket has no room code", async () => {
     const session = await createStoreHandlerSession({
       socket: socketFor(undefined),
-      store: new MemoryRoomStore({ cloneOnRead: true }),
+      store: new MemoryRoomStore(),
       buildContext: () => ({}),
     });
 
@@ -50,7 +45,7 @@ describe("createStoreHandlerSession", () => {
   });
 
   it("returns null when validateRoom rejects the room", async () => {
-    const store = new MemoryRoomStore({ cloneOnRead: true });
+    const store = new MemoryRoomStore();
     const { roomCode } = await store.create("collaboration");
 
     const session = await createStoreHandlerSession({
@@ -64,7 +59,7 @@ describe("createStoreHandlerSession", () => {
   });
 
   it("updateRoom changes the stored room and returns the mutator's value", async () => {
-    const store = new MemoryRoomStore({ cloneOnRead: true });
+    const store = new MemoryRoomStore();
     const { roomCode } = await store.create("collaboration");
     const session = await createStoreHandlerSession({
       socket: socketFor(roomCode),
@@ -84,7 +79,7 @@ describe("createStoreHandlerSession", () => {
   });
 
   it("updateRoom returns undefined after the room is destroyed", async () => {
-    const store = new MemoryRoomStore({ cloneOnRead: true });
+    const store = new MemoryRoomStore();
     const { roomCode } = await store.create("collaboration");
     const session = await createStoreHandlerSession({
       socket: socketFor(roomCode),

@@ -414,6 +414,18 @@ describe("roomReducer", () => {
     expect(next.lastError).toBe("No problem selected.");
   });
 
+  it("marks the room closed and shows why", () => {
+    expect(initialRoomState.roomClosed).toBe(false);
+
+    const next = roomReducer(initialRoomState, {
+      type: "ROOM_CLOSED",
+      payload: { reason: "This room has closed." },
+    });
+
+    expect(next.roomClosed).toBe(true);
+    expect(next.lastError).toBe("This room has closed.");
+  });
+
   it("handles IMPORT_STATUS", () => {
     const next = roomReducer(initialRoomState, {
       type: "IMPORT_STATUS",

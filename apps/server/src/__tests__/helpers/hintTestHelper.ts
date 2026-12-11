@@ -12,7 +12,6 @@ import type { Socket as ClientSocket } from "socket.io-client";
 import { vi } from "vitest";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
 import type { Room } from "../../models/Room.js";
-import { roomManager } from "../../models/RoomManager.js";
 import type { RoomStore } from "../../models/RoomStore.js";
 import { type SocketIODeps, setupSocketIO } from "../../ws/socketio.js";
 import { wrapStoreForPurity } from "./frozenStoreHelper.js";
@@ -45,7 +44,7 @@ export interface StoreVariant {
 /** Store setups the hint flow must work on. Each test reads state through the store. */
 export const HINT_STORE_VARIANTS: StoreVariant[] = [
   { name: "purity-wrapped store", makeStore: () => wrapStoreForPurity(new MemoryRoomStore()) },
-  { name: "cloneOnRead store", makeStore: () => new MemoryRoomStore({ cloneOnRead: true }) },
+  { name: "memory store", makeStore: () => new MemoryRoomStore() },
   {
     name: "purity-wrapped store with latency",
     makeStore: () => withLatency(wrapStoreForPurity(new MemoryRoomStore()), 5),
@@ -178,17 +177,22 @@ export interface HintRoom {
   joins: UserJoinedPayload[];
   userIds: string[];
   uis: HintUi[];
-  readRoom: () => Room;
+  /** A copy of the stored room. */
+  readRoom: () => Promise<Room>;
+  editRoom: (mutate: (room: Room) => void) => Promise<void>;
+  destroyRoom: () => Promise<void>;
   cleanup: () => Promise<void>;
 }
 
 /** Creates a room on the given store, then connects and joins 1 client per name. */
 export async function setupHintRoom(options: HintRoomOptions): Promise<HintRoom> {
-  const created = roomManager.createRoom("collaboration");
-  const roomCode = created.roomCode;
-  created.problemId = HINT_PROBLEM_ID;
-  created.hintLimit = 2;
-  options.arrange?.(created);
+  const { store } = options;
+  const { roomCode } = await store.create("collaboration");
+  await store.update(roomCode, (room) => {
+    room.problemId = HINT_PROBLEM_ID;
+    room.hintLimit = 2;
+    options.arrange?.(room);
+  });
 
   // Long pings, so tests that move fake time don't drop sockets.
   const server = await createTestServer({ pingInterval: 600_000, pingTimeout: 600_000 });
@@ -218,14 +222,24 @@ export async function setupHintRoom(options: HintRoomOptions): Promise<HintRoom>
     joins,
     userIds: joins.map((join) => join.userId),
     uis,
-    readRoom: () => {
-      const room = roomManager.getRoom(roomCode);
+    readRoom: async () => {
+      const room = await store.get(roomCode);
       if (!room) throw new Error("room is gone");
       return room;
     },
+    editRoom: async (mutate) => {
+      const changed = await store.update(roomCode, (room) => {
+        mutate(room);
+        return true;
+      });
+      if (!changed) throw new Error("room is gone");
+    },
+    destroyRoom: async () => {
+      await store.destroy(roomCode);
+    },
     cleanup: async () => {
       for (const client of clients) client.disconnect();
-      roomManager.destroyRoom(roomCode);
+      await store.destroy(roomCode);
       await server.cleanup();
     },
   };

@@ -38,10 +38,18 @@ const REQUIRES_SWITCHABLE_PROBLEM = new Set<string>([
 const HINT_RESPONSE_EVENTS = new Set<string>([SocketEvents.HINT_APPROVE, SocketEvents.HINT_DENY]);
 
 const ROOM_UNAVAILABLE_MESSAGE = "The room is unavailable right now. Try again shortly.";
+export const SEAT_RELEASED_MESSAGE = "Your connection to the room was reset. Reconnecting...";
+
+export interface AuthMiddlewareOptions {
+  logger?: Logger;
+  /** This instance. A seat bound to another one belongs to a newer socket. */
+  instanceId?: string;
+}
 
 interface EventCheck {
   socket: Socket;
   logger?: Logger;
+  instanceId?: string;
   requestId: string;
   eventName: string;
   roomCode: string;
@@ -49,10 +57,11 @@ interface EventCheck {
 
 /**
  * Creates a per-event middleware factory.
- * Usage: socket.use(createAuthMiddleware(roomStore)(socket))
+ * Usage: socket.use(createAuthMiddleware(roomStore, { logger, instanceId })(socket))
  * Checks run on a snapshot. Handlers re-check state inside their own store updates.
  */
-export function createAuthMiddleware(store: RoomReader, logger?: Logger) {
+export function createAuthMiddleware(store: RoomReader, options: AuthMiddlewareOptions = {}) {
+  const { logger, instanceId } = options;
   return (socket: Socket) => {
     return async (event: [string, ...unknown[]], next: Next): Promise<void> => {
       const requestId = crypto.randomUUID();
@@ -84,7 +93,7 @@ export function createAuthMiddleware(store: RoomReader, logger?: Logger) {
         return;
       }
 
-      const check: EventCheck = { socket, logger, requestId, eventName, roomCode };
+      const check: EventCheck = { socket, logger, instanceId, requestId, eventName, roomCode };
       const room = await readRoom(store, check);
       if (room === "unavailable") {
         return;
@@ -144,7 +153,12 @@ function passesRoomChecks(check: EventCheck, room: Room | undefined, next: Next)
   }
 
   const user = room.users.find((u) => u.socketId === socket.id);
-  if (!user) {
+  if (!user || isBoundElsewhere(user, check.instanceId)) {
+    // Seated once but no longer: a peer released it. A new connection takes the seat back.
+    if (socket.rooms.has(roomCode)) {
+      reconnectForSeat(check);
+      return false;
+    }
     logger?.warn(
       {
         event: "socket_event_rejected",
@@ -161,6 +175,29 @@ function passesRoomChecks(check: EventCheck, room: Room | undefined, next: Next)
   }
 
   return passesRoleChecks(check, room, user) && passesStateChecks(check, room, user);
+}
+
+function isBoundElsewhere(user: RoomMember, instanceId: string | undefined): boolean {
+  if (instanceId === undefined || user.connectedInstanceId === null) return false;
+  return user.connectedInstanceId !== instanceId;
+}
+
+/** Closes only the transport, so the client reconnects and rejoins with its reconnect token. */
+function reconnectForSeat(check: EventCheck): void {
+  const { logger, requestId, socket, eventName, roomCode } = check;
+  logger?.warn(
+    {
+      event: "socket_event_rejected",
+      request_id: requestId,
+      socket_id: socket.id,
+      event_name: eventName,
+      ...roomCodeLogFields(roomCode),
+      reason: "seat_released",
+    },
+    "Auth middleware: seat released; closing the transport so the client rejoins",
+  );
+  reject(check, SEAT_RELEASED_MESSAGE);
+  socket.conn.close();
 }
 
 function passesRoleChecks(check: EventCheck, room: Room, user: RoomMember): boolean {

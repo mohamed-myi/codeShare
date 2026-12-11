@@ -9,6 +9,9 @@ function mockSocket(overrides: Record<string, unknown> = {}): Socket {
   return {
     id: "sock-1",
     data: { roomCode: "abc-xyz" },
+    // Not yet in its Socket.io room, so a missing seat stays on the silent path.
+    rooms: new Set(["sock-1"]),
+    conn: { close: vi.fn() },
     emit: vi.fn(),
     ...overrides,
   } as unknown as Socket;
@@ -38,7 +41,7 @@ describe("authMiddleware logging", () => {
   it("logs warn when roomCode is missing", async () => {
     const logger = mockLogger();
     const roomStore = { get: vi.fn() };
-    const middleware = createAuthMiddleware(roomStore, logger as never);
+    const middleware = createAuthMiddleware(roomStore, { logger: logger as never });
     const socket = mockSocket({ data: {} });
     const next = vi.fn();
 
@@ -60,7 +63,7 @@ describe("authMiddleware logging", () => {
   it("logs warn when room is not found", async () => {
     const logger = mockLogger();
     const roomStore = { get: vi.fn().mockResolvedValue(undefined) };
-    const middleware = createAuthMiddleware(roomStore, logger as never);
+    const middleware = createAuthMiddleware(roomStore, { logger: logger as never });
     const socket = mockSocket();
     const next = vi.fn();
 
@@ -83,7 +86,7 @@ describe("authMiddleware logging", () => {
     const logger = mockLogger();
     const room = mockRoom({ users: [] });
     const roomStore = { get: vi.fn().mockResolvedValue(room) };
-    const middleware = createAuthMiddleware(roomStore, logger as never);
+    const middleware = createAuthMiddleware(roomStore, { logger: logger as never });
     const socket = mockSocket();
     const next = vi.fn();
 
@@ -109,7 +112,7 @@ describe("authMiddleware logging", () => {
       users: [{ id: "u1", socketId: "sock-1", role: "candidate", connected: true }],
     });
     const roomStore = { get: vi.fn().mockResolvedValue(room) };
-    const middleware = createAuthMiddleware(roomStore, logger as never);
+    const middleware = createAuthMiddleware(roomStore, { logger: logger as never });
     const socket = mockSocket();
     const next = vi.fn();
 
@@ -161,7 +164,7 @@ describe("authMiddleware logging", () => {
       users: [{ id: "u1", socketId: "sock-1", role: "interviewer", connected: true }],
     });
     const roomStore = { get: vi.fn().mockResolvedValue(room) };
-    const middleware = createAuthMiddleware(roomStore, logger as never);
+    const middleware = createAuthMiddleware(roomStore, { logger: logger as never });
     const socket = mockSocket();
     const next = vi.fn();
 
@@ -353,7 +356,7 @@ describe("authMiddleware requestId", () => {
   it("requestId appears in rejection log entries", async () => {
     const logger = mockLogger();
     const roomStore = { get: vi.fn().mockResolvedValue(undefined) };
-    const middleware = createAuthMiddleware(roomStore, logger as never);
+    const middleware = createAuthMiddleware(roomStore, { logger: logger as never });
     const socket = mockSocket();
     const next = vi.fn();
 

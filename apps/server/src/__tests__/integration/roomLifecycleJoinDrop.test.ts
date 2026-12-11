@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryDeadlineScheduler } from "../../lib/deadlines/memoryDeadlineScheduler.js";
 import type { RateLimitConsumer } from "../../lib/ipRateLimiter.js";
 import { createLogger } from "../../lib/logger.js";
-import { roomManager } from "../../models/RoomManager.js";
+import { RoomTimers } from "../../lib/roomTimers.js";
 import type { RoomStore } from "../../models/RoomStore.js";
 import { setupSocketIO } from "../../ws/socketio.js";
 import { LIFECYCLE_STORE_VARIANTS, nextJoinResult } from "../helpers/roomLifecycleTestHelper.js";
@@ -64,8 +64,9 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle join dropped mid-join: $
   make,
 }) => {
   let store: RoomStore;
-  let cleanup: (() => Promise<void>) | undefined;
+  let timers: RoomTimers;
   let deadlines: MemoryDeadlineScheduler | undefined;
+  let cleanup: (() => Promise<void>) | undefined;
   const clients: ClientSocket[] = [];
 
   beforeEach(() => {
@@ -73,15 +74,14 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle join dropped mid-join: $
       shouldAdvanceTime: true,
       toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"],
     });
-    roomManager.configureDefaults({ gracePeriodMs: GRACE_MS });
-    store = make();
+    store = make({ gracePeriodMs: GRACE_MS });
+    timers = new RoomTimers();
   });
 
   afterEach(async () => {
     for (const client of clients) client.disconnect();
     clients.length = 0;
-    roomManager.resetRooms();
-    roomManager.resetDefaults();
+    timers.clearAll();
     await cleanup?.();
     cleanup = undefined;
     await deadlines?.stop();
@@ -99,7 +99,12 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle join dropped mid-join: $
       socket.on("disconnect", () => serverDisconnects.push(socket.id));
     });
     deadlines = new MemoryDeadlineScheduler({ logger });
-    setupSocketIO(server.io, logger, { roomStore: store, ipRateLimiter: limiter, deadlines });
+    setupSocketIO(server.io, logger, {
+      roomStore: store,
+      roomTimers: timers,
+      ipRateLimiter: limiter,
+      deadlines,
+    });
     const connect = async () => {
       const client = createTestClient(server.port, roomCode);
       clients.push(client);

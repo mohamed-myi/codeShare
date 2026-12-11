@@ -169,6 +169,42 @@ describe("createGracefulShutdown", () => {
     ]);
   });
 
+  it("releases users while deadlines can still be scheduled", async () => {
+    const callOrder: string[] = [];
+    const deps = createMockDeps({
+      stopBackgroundTasks: vi.fn(() => {
+        callOrder.push("stopBackgroundTasks");
+      }),
+      releaseUsers: vi.fn(async () => {
+        callOrder.push("releaseUsers");
+      }),
+      stopDeadlines: vi.fn(async () => {
+        callOrder.push("stopDeadlines");
+      }),
+    });
+
+    const { shutdown } = createGracefulShutdown(deps);
+    await shutdown();
+
+    expect(callOrder).toEqual(["stopBackgroundTasks", "releaseUsers", "stopDeadlines"]);
+  });
+
+  it("logs a failed release and still stops deadlines", async () => {
+    const deps = createMockDeps({
+      releaseUsers: vi.fn().mockRejectedValue(new Error("release failed")),
+      stopDeadlines: vi.fn(async () => {}),
+    });
+
+    const { shutdown } = createGracefulShutdown(deps);
+    await shutdown();
+
+    expect(deps.logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ event: "graceful_shutdown_step_failed", step: "releaseUsers" }),
+      expect.any(String),
+    );
+    expect(deps.stopDeadlines).toHaveBeenCalledTimes(1);
+  });
+
   it("logs a failed deadline stop and still completes", async () => {
     const deps = createMockDeps({
       stopDeadlines: vi.fn().mockRejectedValue(new Error("stop failed")),

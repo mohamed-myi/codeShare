@@ -80,6 +80,13 @@ export const executionRenewedPayloadSchema = z.object({
 
 export type ExecutionRenewedPayload = z.infer<typeof executionRenewedPayloadSchema>;
 
+/** Sent to a destroyed room's sockets just before they are disconnected. */
+export const roomClosedPayloadSchema = z.object({
+  reason: z.string().min(1),
+});
+
+export type RoomClosedPayload = z.infer<typeof roomClosedPayloadSchema>;
+
 // --- Execution Result Schemas ---
 
 const caseResultSchema = z.object({

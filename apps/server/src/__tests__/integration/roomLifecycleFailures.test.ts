@@ -4,8 +4,9 @@ import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DeadlineScheduler } from "../../lib/deadlines/deadline.js";
 import { MemoryDeadlineScheduler } from "../../lib/deadlines/memoryDeadlineScheduler.js";
+import { RoomTimers } from "../../lib/roomTimers.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
-import { roomManager } from "../../models/RoomManager.js";
+import { observeRoomStore } from "../../models/observedRoomStore.js";
 import type { RoomStore } from "../../models/RoomStore.js";
 import { setupSocketIO } from "../../ws/socketio.js";
 import { type RecordingScheduler, recordingScheduler } from "../helpers/roomDeadlineHarness.js";
@@ -30,9 +31,18 @@ interface Outage {
   update: boolean;
 }
 
-/** A MemoryRoomStore whose reads or writes can be switched to reject, like a store outage. */
-function storeWithOutage(outage: Outage): RoomStore {
-  const store = new MemoryRoomStore();
+/**
+ * A MemoryRoomStore whose reads or writes can be switched to reject, like a store outage.
+ * A removal clears the room's timers, as the runtime's cleanup does.
+ */
+function storeWithOutage(outage: Outage, timers: RoomTimers): RoomStore {
+  const store = observeRoomStore(
+    new MemoryRoomStore({ roomOptions: { gracePeriodMs: GRACE_MS } }),
+    {
+      onCreated: () => {},
+      onDestroyed: (code) => timers.clearRoom(code),
+    },
+  );
   const unavailable = () => Promise.reject(new Error("store unavailable"));
   return {
     create: (mode) => store.create(mode),
@@ -47,6 +57,7 @@ function storeWithOutage(outage: Outage): RoomStore {
 describe("room lifecycle when the room store fails", () => {
   let outage: Outage;
   let store: RoomStore;
+  let timers: RoomTimers;
   let logs: CapturedLogs;
   let cleanup: (() => Promise<void>) | undefined;
   let deadlines: MemoryDeadlineScheduler | undefined;
@@ -60,18 +71,17 @@ describe("room lifecycle when the room store fails", () => {
       shouldAdvanceTime: true,
       toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"],
     });
-    roomManager.configureDefaults({ gracePeriodMs: GRACE_MS });
     scheduleFailures = 0;
     outage = { get: false, update: false };
-    store = storeWithOutage(outage);
+    timers = new RoomTimers();
+    store = storeWithOutage(outage, timers);
     logs = captureLogs();
   });
 
   afterEach(async () => {
     for (const client of clients) client.disconnect();
     clients.length = 0;
-    roomManager.resetRooms();
-    roomManager.resetDefaults();
+    timers.clearAll();
     await cleanup?.();
     cleanup = undefined;
     await deadlines?.stop();
@@ -85,7 +95,11 @@ describe("room lifecycle when the room store fails", () => {
     cleanup = server.cleanup;
     deadlines = new MemoryDeadlineScheduler({ logger: logs.logger });
     recorded = recordingScheduler(withFailingSchedules(deadlines));
-    setupSocketIO(server.io, logs.logger, { roomStore: store, deadlines: recorded });
+    setupSocketIO(server.io, logs.logger, {
+      roomStore: store,
+      roomTimers: timers,
+      deadlines: recorded,
+    });
     const connect = async () => {
       const client = createTestClient(server.port, roomCode);
       clients.push(client);
@@ -116,8 +130,12 @@ describe("room lifecycle when the room store fails", () => {
       .map((deadline) => deadline.dueAt);
   }
 
-  function disconnectedAt(roomCode: string, userId: string): number | null | undefined {
-    return roomManager.getRoom(roomCode)?.users.find((user) => user.id === userId)?.disconnectedAt;
+  async function disconnectedAt(
+    roomCode: string,
+    userId: string,
+  ): Promise<number | null | undefined> {
+    const room = await store.get(roomCode);
+    return room?.users.find((user) => user.id === userId)?.disconnectedAt;
   }
 
   async function join(client: ClientSocket, reconnectToken?: string): Promise<UserJoinedPayload> {
@@ -150,7 +168,7 @@ describe("room lifecycle when the room store fails", () => {
     await vi.waitFor(() => expect(loggedEvents()).toContain("room_disconnect_retries_exhausted"));
     expect(countLogged("room_disconnect_failed")).toBe(5);
     outage.update = false;
-    expect(roomManager.getRoom(roomCode)?.users[0]?.connected).toBe(true);
+    expect((await store.get(roomCode))?.users[0]?.connected).toBe(true);
     return joined;
   }
 
@@ -193,7 +211,9 @@ describe("room lifecycle when the room store fails", () => {
     const { roomCode, client } = await setup();
     await join(client);
     client.disconnect();
-    await vi.waitFor(() => expect(roomManager.getRoom(roomCode)?.users[0]?.connected).toBe(false));
+    await vi.waitFor(async () =>
+      expect((await store.get(roomCode))?.users[0]?.connected).toBe(false),
+    );
     outage.update = true;
 
     await vi.advanceTimersByTimeAsync(GRACE_MS + 50);
@@ -218,7 +238,7 @@ describe("room lifecycle when the room store fails", () => {
     await vi.advanceTimersByTimeAsync(600);
 
     await vi.waitFor(() => expect(leftCount()).toBe(1));
-    const room = roomManager.getRoom(roomCode);
+    const room = await store.get(roomCode);
     expect(room?.users.find((user) => user.displayName === "Alice")?.connected).toBe(false);
     expect(deadlines?.pendingCount()).toBe(1);
     expect(loggedEvents()).not.toContain("room_disconnect_retries_exhausted");
@@ -236,7 +256,7 @@ describe("room lifecycle when the room store fails", () => {
     await vi.advanceTimersByTimeAsync(600);
 
     await vi.waitFor(() => expect(graceDueAts(aliceJoined.userId)).toHaveLength(1));
-    const leftAt = disconnectedAt(roomCode, aliceJoined.userId) ?? Number.NaN;
+    const leftAt = (await disconnectedAt(roomCode, aliceJoined.userId)) ?? Number.NaN;
     expect(graceDueAts(aliceJoined.userId)).toEqual([leftAt + GRACE_MS]);
   });
 
@@ -251,7 +271,7 @@ describe("room lifecycle when the room store fails", () => {
     await vi.advanceTimersByTimeAsync(600);
 
     await vi.waitFor(() => expect(deadlines?.pendingCount()).toBe(1));
-    const dueAt = (disconnectedAt(roomCode, aliceJoined.userId) ?? Number.NaN) + GRACE_MS;
+    const dueAt = ((await disconnectedAt(roomCode, aliceJoined.userId)) ?? Number.NaN) + GRACE_MS;
     expect(graceDueAts(aliceJoined.userId)).toEqual([dueAt, dueAt]);
   });
 
@@ -262,7 +282,7 @@ describe("room lifecycle when the room store fails", () => {
     const returned = await join(await connect(), aliceJoined.reconnectToken);
 
     expect(returned.userId).toBe(aliceJoined.userId);
-    expect(roomManager.getRoom(roomCode)?.users).toHaveLength(1);
+    expect((await store.get(roomCode))?.users).toHaveLength(1);
   });
 
   it("doesn't give a seat back when the room's sockets can't be listed", async () => {
@@ -276,7 +296,7 @@ describe("room lifecycle when the room store fails", () => {
 
     expect(result).toEqual({ kind: "rejected", reason: SESSION_ACTIVE });
     expect(loggedEvents()).toContain("room_live_sockets_unavailable");
-    expect(roomManager.getRoom(roomCode)?.users).toHaveLength(1);
+    expect((await store.get(roomCode))?.users).toHaveLength(1);
   });
 
   it("stops retrying a failed disconnect when the room is destroyed", async () => {
@@ -286,7 +306,7 @@ describe("room lifecycle when the room store fails", () => {
     client.disconnect();
     await vi.waitFor(() => expect(loggedEvents()).toContain("room_disconnect_failed"));
 
-    roomManager.destroyRoom(roomCode);
+    await store.destroy(roomCode);
     await vi.advanceTimersByTimeAsync(ALL_DISCONNECT_RETRIES_MS);
 
     expect(countLogged("room_disconnect_failed")).toBe(1);

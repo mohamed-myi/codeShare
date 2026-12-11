@@ -16,11 +16,11 @@ import { createLogger } from "../../lib/logger.js";
 import { globalCounters } from "../../lib/rateLimitCounters.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
 import { Room } from "../../models/Room.js";
-import { roomManager } from "../../models/RoomManager.js";
 import type { RoomStore } from "../../models/RoomStore.js";
 import { setupSocketIO } from "../../ws/socketio.js";
 import { wrapStoreForPurity } from "../helpers/frozenStoreHelper.js";
 import { roomDocsFrom } from "../helpers/roomDocsHelper.js";
+import { createRoomHandle } from "../helpers/roomHandle.js";
 import { createTestClient, createTestServer, waitForEvent } from "../helpers/socketTestHelper.js";
 
 const VALID_UUID = "00000000-0000-4000-8000-000000000001";
@@ -162,7 +162,6 @@ function mockJudge0Success(
 describe("Execution handler", () => {
   let cleanup: (() => Promise<void>) | undefined;
   const clients: ClientSocket[] = [];
-  const roomCodes: string[] = [];
   const yjsDocs = new Map<string, Y.Doc>();
 
   function getDoc(roomCode: string): Y.Doc | undefined {
@@ -193,8 +192,6 @@ describe("Execution handler", () => {
   afterEach(async () => {
     for (const c of clients) c.disconnect();
     clients.length = 0;
-    for (const code of roomCodes) roomManager.destroyRoom(code);
-    roomCodes.length = 0;
     for (const [, doc] of yjsDocs) doc.destroy();
     yjsDocs.clear();
     if (cleanup) {
@@ -210,8 +207,8 @@ describe("Execution handler", () => {
     maxCodeBytes?: number;
     roomStore?: RoomStore;
   }) {
-    const room = roomManager.createRoom("collaboration");
-    roomCodes.push(room.roomCode);
+    const store = opts?.roomStore ?? wrapStoreForPurity(new MemoryRoomStore());
+    const room = await createRoomHandle(store, "collaboration");
 
     const doc = new Y.Doc();
     yjsDocs.set(room.roomCode, doc);
@@ -224,7 +221,7 @@ describe("Execution handler", () => {
 
     setupSocketIO(server.io, logger, {
       roomDocs: roomDocsFrom(getDoc),
-      roomStore: opts?.roomStore ?? wrapStoreForPurity(new MemoryRoomStore()),
+      roomStore: store,
       judge0Client: { submit: mockSubmit },
       dailyLimit: opts?.dailyLimit ?? 100,
       ipRateLimiter: opts?.ipRateLimiter,
@@ -252,7 +249,9 @@ describe("Execution handler", () => {
   describe("CODE_RUN", () => {
     it("happy path: both clients receive EXECUTION_STARTED then EXECUTION_RESULT (RunResult)", async () => {
       const { server, room } = await setup();
-      room.problemId = VALID_UUID;
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+      });
 
       mockSubmit.mockImplementation(mockJudge0Success([makeOkHarnessResult(0, [0, 1])]));
 
@@ -282,8 +281,10 @@ describe("Execution handler", () => {
 
     it("run includes visible + custom test cases", async () => {
       const { server, room } = await setup();
-      room.problemId = VALID_UUID;
-      room.customTestCases = [{ input: { nums: [1, 3], target: 4 }, expectedOutput: [0, 1] }];
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+        draft.customTestCases = [{ input: { nums: [1, 3], target: 4 }, expectedOutput: [0, 1] }];
+      });
 
       mockSubmit.mockImplementation(
         mockJudge0Success([makeOkHarnessResult(0, [0, 1]), makeOkHarnessResult(1, [0, 1], 5)]),
@@ -302,7 +303,9 @@ describe("Execution handler", () => {
 
     it("execution locking: executionInProgress true during, false after", async () => {
       const { server, room } = await setup();
-      room.problemId = VALID_UUID;
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+      });
 
       let resolveSubmit!: (value: unknown) => void;
       let capturedNonce = "unknown";
@@ -321,7 +324,7 @@ describe("Execution handler", () => {
       const executionStartedPromise = waitForEvent(alice, SocketEvents.EXECUTION_STARTED);
       alice.emit(SocketEvents.CODE_RUN);
       await executionStartedPromise;
-      expect(room.executionInProgress).toBe(true);
+      expect((await room.read()).executionInProgress).toBe(true);
 
       resolveSubmit({
         stdout: makeSuccessStdout([makeOkHarnessResult(0, [0, 1])], capturedNonce),
@@ -332,14 +335,16 @@ describe("Execution handler", () => {
       });
 
       await executionResultPromise;
-      expect(room.executionInProgress).toBe(false);
+      expect((await room.read()).executionInProgress).toBe(false);
     });
   });
 
   describe("CODE_SUBMIT", () => {
     it("does not leak hidden testcase input in the first failure payload", async () => {
       const { server, room } = await setup();
-      room.problemId = VALID_UUID;
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+      });
 
       mockSubmit.mockImplementation(
         mockJudge0Success([makeOkHarnessResult(0, [0, 1]), makeOkHarnessResult(1, [0, 2], 9)]),
@@ -366,7 +371,9 @@ describe("Execution handler", () => {
   describe("CODE_SUBMIT", () => {
     it("happy path: all DB test cases used, SubmitResult returned", async () => {
       const { server, room } = await setup();
-      room.problemId = VALID_UUID;
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+      });
 
       mockSubmit.mockImplementation(
         mockJudge0Success([makeOkHarnessResult(0, [0, 1]), makeOkHarnessResult(1, [1, 2], 8)]),
@@ -388,8 +395,10 @@ describe("Execution handler", () => {
 
     it("custom test cases NOT included in submit", async () => {
       const { server, room } = await setup();
-      room.problemId = VALID_UUID;
-      room.customTestCases = [{ input: { nums: [99], target: 99 }, expectedOutput: 99 }];
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+        draft.customTestCases = [{ input: { nums: [99], target: 99 }, expectedOutput: 99 }];
+      });
 
       mockSubmit.mockImplementation(
         mockJudge0Success([makeOkHarnessResult(0, [0, 1]), makeOkHarnessResult(1, [1, 2], 8)]),
@@ -409,7 +418,9 @@ describe("Execution handler", () => {
 
     it("sends only test case inputs to Judge0 when submitting hidden cases", async () => {
       const { server, room } = await setup();
-      room.problemId = VALID_UUID;
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+      });
 
       mockFindByProblemId.mockResolvedValueOnce([
         { ...allTestCases[0], expectedOutput: "visible-secret-expected" },
@@ -443,9 +454,11 @@ describe("Execution handler", () => {
 
   describe("error handling", () => {
     it("rejects execution when the code exceeds the configured size limit", async () => {
-      const room = roomManager.createRoom("collaboration");
-      roomCodes.push(room.roomCode);
-      room.problemId = VALID_UUID;
+      const store = wrapStoreForPurity(new MemoryRoomStore());
+      const room = await createRoomHandle(store, "collaboration");
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+      });
 
       const doc = new Y.Doc();
       yjsDocs.set(room.roomCode, doc);
@@ -456,7 +469,7 @@ describe("Execution handler", () => {
 
       setupSocketIO(server.io, logger, {
         roomDocs: roomDocsFrom(getDoc),
-        roomStore: wrapStoreForPurity(new MemoryRoomStore()),
+        roomStore: store,
         judge0Client: { submit: mockSubmit },
         dailyLimit: 100,
         maxCodeBytes: 32,
@@ -477,7 +490,9 @@ describe("Execution handler", () => {
 
     it("Judge0 API error (non-200 throw) -> EXECUTION_ERROR api_error", async () => {
       const { server, room } = await setup();
-      room.problemId = VALID_UUID;
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+      });
 
       mockSubmit.mockRejectedValue(new Error("Judge0 API error: 429"));
 
@@ -496,7 +511,9 @@ describe("Execution handler", () => {
 
     it("logs Judge0 dependency metadata once at the execution ownership layer", async () => {
       const { server, room } = await setup();
-      room.problemId = VALID_UUID;
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+      });
 
       const dependencyError = Object.assign(new Error("Judge0 API error: 429"), {
         dependency: "judge0",
@@ -532,7 +549,9 @@ describe("Execution handler", () => {
 
     it("Judge0 timeout (AbortError) -> api_timeout", async () => {
       const { server, room } = await setup();
-      room.problemId = VALID_UUID;
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+      });
 
       const abortError = new DOMException("The operation was aborted", "AbortError");
       mockSubmit.mockRejectedValue(abortError);
@@ -549,7 +568,9 @@ describe("Execution handler", () => {
 
     it("Judge0 compilation error (status.id === 6) -> compilation_error with stderr", async () => {
       const { server, room } = await setup();
-      room.problemId = VALID_UUID;
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+      });
 
       mockSubmit.mockResolvedValue({
         stdout: null,
@@ -572,7 +593,9 @@ describe("Execution handler", () => {
 
     it("accepted response with a harness compilation marker -> compilation_error", async () => {
       const { server, room } = await setup();
-      room.problemId = VALID_UUID;
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+      });
 
       mockSubmit.mockImplementation((harnessSource: string) => {
         const nonce = extractNonceFromHarness(harnessSource);
@@ -599,7 +622,9 @@ describe("Execution handler", () => {
 
     it("Judge0 TLE (status.id === 5) -> timeout", async () => {
       const { server, room } = await setup();
-      room.problemId = VALID_UUID;
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+      });
 
       mockSubmit.mockResolvedValue({
         stdout: null,
@@ -621,7 +646,9 @@ describe("Execution handler", () => {
 
     it("Judge0 runtime error (status.id === 11) -> runtime_error with stderr", async () => {
       const { server, room } = await setup();
-      room.problemId = VALID_UUID;
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+      });
 
       mockSubmit.mockResolvedValue({
         stdout: null,
@@ -644,7 +671,9 @@ describe("Execution handler", () => {
 
     it("accepted response with a harness runtime marker -> runtime_error", async () => {
       const { server, room } = await setup();
-      room.problemId = VALID_UUID;
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+      });
 
       mockSubmit.mockImplementation((harnessSource: string) => {
         const nonce = extractNonceFromHarness(harnessSource);
@@ -671,7 +700,9 @@ describe("Execution handler", () => {
 
     it("harness parse failure (no markers) -> parse_error", async () => {
       const { server, room } = await setup();
-      room.problemId = VALID_UUID;
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+      });
 
       mockSubmit.mockResolvedValue({
         stdout: "some unexpected output without markers",
@@ -693,7 +724,9 @@ describe("Execution handler", () => {
 
     it("oversized harness payload -> output_limit before schema validation", async () => {
       const { server, room } = await setup();
-      room.problemId = VALID_UUID;
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+      });
 
       mockSubmit.mockImplementation((harnessSource: string) => {
         const nonce = extractNonceFromHarness(harnessSource);
@@ -720,7 +753,9 @@ describe("Execution handler", () => {
 
     it("emits run result metadata for capped user stdout", async () => {
       const { server, room } = await setup();
-      room.problemId = VALID_UUID;
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+      });
 
       mockSubmit.mockImplementation((harnessSource: string) => {
         const nonce = extractNonceFromHarness(harnessSource);
@@ -750,8 +785,10 @@ describe("Execution handler", () => {
 
     it("does not count a failed pre-submit configuration check as a submission", async () => {
       const { server, room } = await setup();
-      room.problemId = VALID_UUID;
-      room.submissionsUsed = 0;
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+        draft.submissionsUsed = 0;
+      });
       mockFindByProblemAndLanguage.mockResolvedValueOnce(null);
 
       const alice = connectClient(server.port, room.roomCode);
@@ -764,13 +801,15 @@ describe("Execution handler", () => {
 
       expect(errPayload.errorType).toBe("api_error");
       expect(mockSubmit).not.toHaveBeenCalled();
-      expect(room.submissionsUsed).toBe(0);
+      expect((await room.read()).submissionsUsed).toBe(0);
     });
 
     it("counts a submission after reservation even when Judge0 returns a compilation error", async () => {
       const { server, room } = await setup();
-      room.problemId = VALID_UUID;
-      room.submissionsUsed = 0;
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+        draft.submissionsUsed = 0;
+      });
 
       mockSubmit.mockResolvedValue({
         stdout: null,
@@ -789,12 +828,14 @@ describe("Execution handler", () => {
       const errPayload = await error;
 
       expect(errPayload.errorType).toBe(ExecutionErrorType.COMPILATION_ERROR);
-      expect(room.submissionsUsed).toBe(1);
+      expect((await room.read()).submissionsUsed).toBe(1);
     });
 
     it("returns parse_error when harness output fails schema validation", async () => {
       const { server, room } = await setup();
-      room.problemId = VALID_UUID;
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+      });
 
       mockSubmit.mockImplementation((harnessSource: string) => {
         const nonce = extractNonceFromHarness(harnessSource);
@@ -821,7 +862,9 @@ describe("Execution handler", () => {
 
     it("returns parse_error when Judge0 returns the legacy Python-graded harness shape", async () => {
       const { server, room } = await setup();
-      room.problemId = VALID_UUID;
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+      });
 
       mockSubmit.mockImplementation((harnessSource: string) => {
         const nonce = extractNonceFromHarness(harnessSource);
@@ -859,7 +902,9 @@ describe("Execution handler", () => {
         ipRateLimiter,
         judge0ExecPerHour: 1,
       });
-      room.problemId = VALID_UUID;
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+      });
 
       const alice = connectClient(server.port, room.roomCode);
       await waitForEvent(alice, "connect");
@@ -882,7 +927,9 @@ describe("Execution handler", () => {
             : Promise.resolve({ allowed: true, retryAfterSeconds: 0 }),
       };
       const { server, room } = await setup({ ipRateLimiter });
-      room.problemId = VALID_UUID;
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+      });
 
       const alice = connectClient(server.port, room.roomCode);
       await waitForEvent(alice, "connect");
@@ -896,7 +943,7 @@ describe("Execution handler", () => {
       expect(errPayload.message).toBe(
         "Code execution is unavailable right now. Try again shortly.",
       );
-      expect(room.executionInProgress).toBe(false);
+      expect((await room.read()).executionInProgress).toBe(false);
       expect(mockSubmit).not.toHaveBeenCalled();
     });
 
@@ -906,8 +953,10 @@ describe("Execution handler", () => {
     ])("rejects a %s while the editor reset is pending and spends nothing", async (_, event) => {
       const consume = vi.fn(async (_bucket: string) => ({ allowed: true, retryAfterSeconds: 0 }));
       const { server, room } = await setup({ ipRateLimiter: { consume } });
-      room.problemId = VALID_UUID;
-      room.isEditorResetPending = true;
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+        draft.isEditorResetPending = true;
+      });
       const alice = connectClient(server.port, room.roomCode);
       await waitForEvent(alice, "connect");
       await joinUser(alice, "Alice");
@@ -918,8 +967,8 @@ describe("Execution handler", () => {
 
       expect(payload.errorType).toBe(ExecutionErrorType.EDITOR_RESET_PENDING);
       expect(payload.message).toMatch(/reset the editor/i);
-      expect(room.submissionsUsed).toBe(0);
-      expect(room.executionClaim).toBeNull();
+      expect((await room.read()).submissionsUsed).toBe(0);
+      expect((await room.read()).executionClaim).toBeNull();
       expect(consume.mock.calls.map(([bucket]) => bucket)).not.toContain("judge0-exec");
       expect(mockSubmit).not.toHaveBeenCalled();
     });
@@ -940,8 +989,10 @@ describe("Execution handler", () => {
         },
       };
       const { server, room } = await setup({ roomStore: staleReads });
-      room.problemId = VALID_UUID;
-      room.isEditorResetPending = true;
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+        draft.isEditorResetPending = true;
+      });
       const alice = connectClient(server.port, room.roomCode);
       await waitForEvent(alice, "connect");
       await joinUser(alice, "Alice");
@@ -950,14 +1001,16 @@ describe("Execution handler", () => {
       alice.emit(SocketEvents.CODE_SUBMIT);
 
       expect((await error).errorType).toBe(ExecutionErrorType.EDITOR_RESET_PENDING);
-      expect(room.submissionsUsed).toBe(0);
-      expect(room.executionClaim).toBeNull();
+      expect((await room.read()).submissionsUsed).toBe(0);
+      expect((await room.read()).executionClaim).toBeNull();
       expect(mockSubmit).not.toHaveBeenCalled();
     });
 
     it("global daily limit -> EXECUTION_ERROR global_limit (no STARTED)", async () => {
       const { server, room } = await setup();
-      room.problemId = VALID_UUID;
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+      });
 
       // Exhaust global limit
       vi.spyOn(globalCounters, "reserveSubmission").mockResolvedValue(false);
@@ -976,8 +1029,10 @@ describe("Execution handler", () => {
 
     it("room limit -> EVENT_REJECTED by auth middleware (no STARTED)", async () => {
       const { server, room } = await setup();
-      room.problemId = VALID_UUID;
-      room.submissionsUsed = room.submissionLimit;
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+        draft.submissionsUsed = draft.submissionLimit;
+      });
 
       const alice = connectClient(server.port, room.roomCode);
       await waitForEvent(alice, "connect");
@@ -1001,10 +1056,12 @@ describe("Execution handler", () => {
 
     it("a stale run still counts toward the room limit", async () => {
       const { server, room } = await setup();
-      room.problemId = VALID_UUID;
-      room.submissionLimit = 1;
-      room.startExecution();
-      room.executionStartedAt = new Date(Date.now() - room.executionStaleMs - 1_000);
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+        draft.submissionLimit = 1;
+        draft.startExecution();
+        draft.executionStartedAt = new Date(Date.now() - draft.executionStaleMs - 1_000);
+      });
 
       const alice = connectClient(server.port, room.roomCode);
       await waitForEvent(alice, "connect");
@@ -1019,7 +1076,9 @@ describe("Execution handler", () => {
 
     it("drops a run that lost its claim before Judge0 and keeps the newer claim", async () => {
       const { server, room } = await setup();
-      room.problemId = VALID_UUID;
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+      });
       let releaseBoilerplate!: () => void;
       mockFindByProblemAndLanguage.mockReturnValueOnce(
         new Promise((resolve) => {
@@ -1034,20 +1093,22 @@ describe("Execution handler", () => {
       const started = waitForEvent(alice, SocketEvents.EXECUTION_STARTED);
       alice.emit(SocketEvents.CODE_RUN);
       await started;
-      const newer = room.startExecution();
+      const newer = await room.edit((draft) => draft.startExecution());
       const error = waitForEvent<ExecutionError>(alice, SocketEvents.EXECUTION_ERROR);
       releaseBoilerplate();
 
       expect((await error).errorType).toBe(ExecutionErrorType.API_ERROR);
       await vi.waitFor(() => expect(hasLog("execution_claim_lost")).toBe(true));
       expect(mockSubmit).not.toHaveBeenCalled();
-      expect(room.executionClaim).toBe(newer);
-      expect(room.submissionsUsed).toBe(2);
+      expect((await room.read()).executionClaim).toBe(newer);
+      expect((await room.read()).submissionsUsed).toBe(2);
     });
 
     it("a late finish sends its requester an error and doesn't clear the newer claim", async () => {
       const { server, room } = await setup();
-      room.problemId = VALID_UUID;
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+      });
       let finishSubmit!: () => void;
       mockSubmit.mockImplementation(
         (harnessSource: string) =>
@@ -1063,7 +1124,7 @@ describe("Execution handler", () => {
 
       alice.emit(SocketEvents.CODE_RUN);
       await vi.waitFor(() => expect(mockSubmit).toHaveBeenCalled());
-      const newer = room.startExecution();
+      const newer = await room.edit((draft) => draft.startExecution());
       const onResult = vi.fn();
       alice.on(SocketEvents.EXECUTION_RESULT, onResult);
       const error = waitForEvent<ExecutionError>(alice, SocketEvents.EXECUTION_ERROR);
@@ -1076,9 +1137,9 @@ describe("Execution handler", () => {
       });
       expect(onResult).not.toHaveBeenCalled();
       await vi.waitFor(() => expect(hasLog("execution_claim_lost")).toBe(true));
-      expect(room.executionInProgress).toBe(true);
-      expect(room.executionClaim).toBe(newer);
-      expect(room.submissionsUsed).toBe(2);
+      expect((await room.read()).executionInProgress).toBe(true);
+      expect((await room.read()).executionClaim).toBe(newer);
+      expect((await room.read()).submissionsUsed).toBe(2);
     });
   });
 });

@@ -1,14 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { scheduleReleaseRetry } from "../../handlers/releaseRetries.js";
-import { roomManager } from "../../models/RoomManager.js";
+import { RoomTimers } from "../../lib/roomTimers.js";
 
 describe("release retries", () => {
+  let timers: RoomTimers;
+
   beforeEach(() => {
     vi.useFakeTimers();
+    timers = new RoomTimers();
   });
 
   afterEach(() => {
-    roomManager.resetRooms();
+    timers.clearAll();
     vi.useRealTimers();
   });
 
@@ -17,7 +20,8 @@ describe("release retries", () => {
     const delays: Array<number | null> = [];
 
     for (let attempt = 0; attempt < 6; attempt += 1) {
-      delays.push(scheduleReleaseRetry({ roomCode: "abc-xyz", key: `k${attempt}`, attempt }, run));
+      const retry = { roomCode: "abc-xyz", key: `k${attempt}`, attempt };
+      delays.push(scheduleReleaseRetry(timers, retry, run));
     }
     vi.advanceTimersByTime(8_000);
 
@@ -29,22 +33,25 @@ describe("release retries", () => {
     const first = vi.fn();
     const second = vi.fn();
 
-    scheduleReleaseRetry({ roomCode: "abc-xyz", key: "disconnect:s1", attempt: 0 }, first);
-    scheduleReleaseRetry({ roomCode: "abc-xyz", key: "disconnect:s1", attempt: 0 }, second);
+    scheduleReleaseRetry(timers, { roomCode: "abc-xyz", key: "disconnect:s1", attempt: 0 }, first);
+    scheduleReleaseRetry(timers, { roomCode: "abc-xyz", key: "disconnect:s1", attempt: 0 }, second);
     vi.advanceTimersByTime(500);
 
     expect(first).not.toHaveBeenCalled();
     expect(second).toHaveBeenCalledTimes(1);
   });
 
-  it("drops the retries of a room destroyed on this instance", () => {
-    const room = roomManager.createRoom("collaboration");
+  it("drops the retries of a room this instance cleans up", () => {
     const destroyed = vi.fn();
     const other = vi.fn();
-    scheduleReleaseRetry({ roomCode: room.roomCode, key: "disconnect:s1", attempt: 0 }, destroyed);
-    scheduleReleaseRetry({ roomCode: "abc-xyz", key: "disconnect:s2", attempt: 0 }, other);
+    scheduleReleaseRetry(
+      timers,
+      { roomCode: "abc-def", key: "disconnect:s1", attempt: 0 },
+      destroyed,
+    );
+    scheduleReleaseRetry(timers, { roomCode: "abc-xyz", key: "disconnect:s2", attempt: 0 }, other);
 
-    roomManager.destroyRoom(room.roomCode);
+    timers.clearRoom("abc-def");
     vi.advanceTimersByTime(500);
 
     expect(destroyed).not.toHaveBeenCalled();

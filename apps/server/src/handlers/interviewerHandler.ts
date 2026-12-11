@@ -13,8 +13,9 @@ import type { RateLimitConsumer } from "../lib/ipRateLimiter.js";
 import { getClientIp } from "../lib/ipUtils.js";
 import type { OperationLimiter } from "../lib/operationLimiter.js";
 import type { RateLimitCheckResult } from "../lib/reliabilityStore.js";
-import { createHandlerSession } from "../lib/sessionFactory.js";
-import type { Room } from "../models/Room.js";
+import { createStoreHandlerSession, type StoreHandlerSession } from "../lib/sessionFactory.js";
+import { setInterviewerEnabled } from "../models/interviewerBudget.js";
+import type { RoomStore } from "../models/RoomStore.js";
 import {
   destroyAgent,
   findAgent,
@@ -23,12 +24,8 @@ import {
 import type { TriggerConfig } from "../services/interviewer/triggerEngine.js";
 import type { RoomDocs } from "../ws/roomDocs.js";
 
-interface RoomLookup {
-  getRoom(roomCode: string): Room | undefined;
-}
-
 export interface InterviewerHandlerDeps {
-  roomLookup: RoomLookup;
+  store: RoomStore;
   retainDoc: RoomDocs["retainDoc"];
   openaiComplete?: (messages: OpenAIMessage[], options?: OpenAICompleteOptions) => Promise<string>;
   findProblem: (problemId: string) => Promise<Problem | null>;
@@ -53,27 +50,60 @@ const IP_LIMIT_MESSAGES: Record<LimitedAction, string> = {
   end: "Too many End interview requests.",
 };
 
-interface InterviewerSession {
+const UNAVAILABLE_MESSAGE = "The AI interviewer is unavailable right now. Try again shortly.";
+
+interface InterviewerContext {
   io: Server;
   socket: Socket;
   logger: Logger;
   deps: InterviewerHandlerDeps;
-  room: Room;
-  roomCode: string;
 }
 
-function createSession(
-  io: Server,
-  socket: Socket,
-  logger: Logger,
-  deps: InterviewerHandlerDeps,
-): InterviewerSession | null {
-  return createHandlerSession(socket, io, logger, deps.roomLookup, () => ({
-    io,
-    socket,
-    logger,
-    deps,
-  }));
+type InterviewerSession = StoreHandlerSession<InterviewerContext>;
+
+async function createSession(context: InterviewerContext): Promise<InterviewerSession | null> {
+  try {
+    return await createStoreHandlerSession({
+      socket: context.socket,
+      store: context.deps.store,
+      buildContext: () => context,
+    });
+  } catch (error) {
+    context.logger.error(
+      {
+        event: "interviewer_room_read_failed",
+        err: error,
+        ...handlerLogContext(context.socket.data.roomCode as string | undefined, context.socket),
+      },
+      "Failed to read the room for an interviewer request",
+    );
+    emitMessageEvent(
+      { socket: context.socket },
+      SocketEvents.INTERVIEWER_ERROR,
+      UNAVAILABLE_MESSAGE,
+    );
+    return null;
+  }
+}
+
+/** Saves the toggle. Emits an error and returns undefined when it can't. */
+async function saveToggle(session: InterviewerSession, enabled: boolean) {
+  try {
+    const saved = await session.updateRoom((room) => setInterviewerEnabled(room, enabled));
+    if (saved) return saved;
+  } catch (error) {
+    session.logger.error(
+      {
+        event: "interviewer_toggle_failed",
+        err: error,
+        ...handlerLogContext(session.roomCode, session.socket),
+        enabled,
+      },
+      "Failed to save the interviewer toggle",
+    );
+  }
+  emitMessageEvent({ socket: session.socket }, SocketEvents.INTERVIEWER_ERROR, UNAVAILABLE_MESSAGE);
+  return undefined;
 }
 
 function canControlInterviewer(session: InterviewerSession): boolean {
@@ -115,7 +145,7 @@ async function checkIpLimit(session: InterviewerSession, action: LimitedAction):
     emitMessageEvent(
       { socket: session.socket },
       SocketEvents.INTERVIEWER_ERROR,
-      "The AI interviewer is unavailable right now. Try again shortly.",
+      UNAVAILABLE_MESSAGE,
     );
     return false;
   }
@@ -138,7 +168,7 @@ async function checkIpLimit(session: InterviewerSession, action: LimitedAction):
   return false;
 }
 
-function enableAgent(session: InterviewerSession): void {
+async function enableAgent(session: InterviewerSession): Promise<void> {
   if (!session.deps.openaiComplete) {
     emitMessageEvent(
       { socket: session.socket },
@@ -148,12 +178,16 @@ function enableAgent(session: InterviewerSession): void {
     return;
   }
 
-  session.room.interviewerEnabled = true;
+  const saved = await saveToggle(session, true);
+  if (!saved) {
+    return;
+  }
   const complete = session.deps.openaiComplete;
   const agent = getOrCreateAgent(session.roomCode, {
     io: session.io,
     logger: session.logger,
-    room: session.room,
+    roomCode: session.roomCode,
+    store: session.deps.store,
     retainDoc: session.deps.retainDoc,
     findProblem: session.deps.findProblem,
     complete,
@@ -163,27 +197,31 @@ function enableAgent(session: InterviewerSession): void {
     evaluationIntervalMs: session.deps.evaluationIntervalMs,
     maxScorecards: session.deps.maxScorecards,
   });
+  agent.observeRoom(saved.view);
 
   session.logger.info({
     event: "interviewer_enabled",
     ...handlerLogContext(session.roomCode, session.socket),
   });
-  session.io.to(session.roomCode).emit(SocketEvents.ROOM_SYNC, session.room.toSyncPayload());
+  session.io.to(session.roomCode).emit(SocketEvents.ROOM_SYNC, saved.sync);
   session.io.to(session.roomCode).emit(SocketEvents.INTERVIEWER_STATE, agent.getStatePayload());
 }
 
-function disableAgent(session: InterviewerSession): void {
-  session.room.interviewerEnabled = false;
+async function disableAgent(session: InterviewerSession): Promise<void> {
+  const saved = await saveToggle(session, false);
+  if (!saved) {
+    return;
+  }
   destroyAgent(session.roomCode);
   session.logger.info({
     event: "interviewer_disabled",
     ...handlerLogContext(session.roomCode, session.socket),
   });
-  session.io.to(session.roomCode).emit(SocketEvents.ROOM_SYNC, session.room.toSyncPayload());
+  session.io.to(session.roomCode).emit(SocketEvents.ROOM_SYNC, saved.sync);
   session.io.to(session.roomCode).emit(SocketEvents.INTERVIEWER_STATE, {
     enabled: false,
     phase: "awaiting_approach",
-    interventionsUsed: session.room.interviewerInterventionsUsed,
+    interventionsUsed: saved.view.interviewerInterventionsUsed,
     interventionLimit: 0,
     transcript: [],
   });
@@ -219,11 +257,11 @@ async function handleToggle(session: InterviewerSession, payload: unknown): Prom
     return;
   }
   if (parsed.data.enabled) {
-    enableAgent(session);
+    await enableAgent(session);
     return;
   }
   if (session.room.interviewerEnabled) {
-    disableAgent(session);
+    await disableAgent(session);
   }
 }
 
@@ -276,22 +314,23 @@ export function registerInterviewerHandler(
   logger: Logger,
   deps: InterviewerHandlerDeps,
 ): void {
+  const context: InterviewerContext = { io, socket, logger, deps };
   socket.on(SocketEvents.INTERVIEWER_TOGGLE, async (payload: unknown) => {
-    const session = createSession(io, socket, logger, deps);
+    const session = await createSession(context);
     if (session) {
       await handleToggle(session, payload);
     }
   });
 
   socket.on(SocketEvents.INTERVIEWER_USER_MESSAGE, async (payload: unknown) => {
-    const session = createSession(io, socket, logger, deps);
+    const session = await createSession(context);
     if (session) {
       await handleUserMessage(session, payload);
     }
   });
 
   socket.on(SocketEvents.INTERVIEWER_END, async () => {
-    const session = createSession(io, socket, logger, deps);
+    const session = await createSession(context);
     if (session) {
       await handleEnd(session);
     }

@@ -86,6 +86,7 @@ async function runUndo(context: RoomHandlerContext, undo: JoinUndo): Promise<voi
   };
   let result: DropRelease | undefined;
   try {
+    // A retry is safe: once committed, the issued token no longer matches and nothing changes.
     result = await context.store.update(roomCode, (room) => releaseDroppedJoin(room, drop));
   } catch (err) {
     retryUndo(context, undo, { err, ...fields });
@@ -110,6 +111,7 @@ function retryUndo(
   fields: Record<string, unknown>,
 ): void {
   const delayMs = scheduleReleaseRetry(
+    context.deps.timers,
     { roomCode: undo.roomCode, key: `drop:${context.socket.id}`, attempt: undo.attempt },
     () => {
       void runUndo(context, { ...undo, attempt: undo.attempt + 1 });

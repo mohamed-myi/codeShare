@@ -5,9 +5,7 @@ import type { FastifyBaseLogger } from "fastify";
 import Fastify from "fastify";
 import type { Logger } from "pino";
 import { type Config, loadConfig } from "./config.js";
-import { createDeadlineScheduler } from "./lib/deadlines/createDeadlineScheduler.js";
 import { createGracefulShutdown, registerProcessErrorHandlers } from "./lib/gracefulShutdown.js";
-import { startIdleRoomSweep } from "./lib/idleRoomSweep.js";
 import { IpRateLimiter } from "./lib/ipRateLimiter.js";
 import { createLogger } from "./lib/logger.js";
 import { registerProcessGauges } from "./lib/metrics/appMetrics.js";
@@ -20,10 +18,11 @@ import {
   type RedisClients,
   redisErrorLogFields,
 } from "./lib/redis/clients.js";
+import { announceReleasedUsers } from "./lib/releasedUsers.js";
 import { createReliabilityStore } from "./lib/reliabilityStore.js";
 import { createRoomBus } from "./lib/roomBus.js";
-import { MemoryRoomStore } from "./models/MemoryRoomStore.js";
-import { roomManager } from "./models/RoomManager.js";
+import { createRoomRuntime } from "./lib/roomRuntime.js";
+import { startRoomUpkeep } from "./lib/roomUpkeep.js";
 import { registerCors } from "./plugins/cors.js";
 import { registerPrivateAccessProtection } from "./plugins/privateAccess.js";
 import { registerRateLimit } from "./plugins/rateLimit.js";
@@ -77,18 +76,24 @@ const reliabilityStore = createReliabilityStore(
     : { kind: "memory", logger },
 );
 globalCounters.configure(reliabilityStore);
-// Not used by handlers yet; created here so its lifecycle follows the Redis clients.
 const roomBus = createRoomBus(
   redisClients
     ? { kind: "redis", clients: redisClients, keyPrefix, logger }
     : { kind: "memory", keyPrefix, logger },
 );
-// Started by setupSocketIO with a handler for every deadline kind. Its kind must match the room
-// store below, which is still memory: the store switch passes config.STATE_STORE here.
-const deadlineScheduler = createDeadlineScheduler(
-  { roomStoreKind: "memory", REDIS_KEY_PREFIX: config.REDIS_KEY_PREFIX },
-  { logger, redisClients },
-);
+const instanceId = randomUUID();
+const rooms = createRoomRuntime({ config, logger, bus: roomBus, instanceId, redis: redisClients });
+const roomStore = rooms.store;
+await rooms.closures.listen();
+// Peers judge this instance by its heartbeat, so it beats before any socket arrives.
+if (rooms.heartbeat && !(await rooms.heartbeat.start())) {
+  logger.warn(
+    { event: "instance_heartbeat_not_ready" },
+    "First heartbeat failed; not ready until a beat lands",
+  );
+}
+// Started by setupSocketIO with a handler for every deadline kind.
+const deadlineScheduler = rooms.deadlines;
 
 const ipRateLimiter = new IpRateLimiter(reliabilityStore);
 const operationLimiters = {
@@ -121,19 +126,18 @@ await registerSecurityHeaders(app, config);
 
 let resources: import("./server.js").ServerResources | null = null;
 let shutdownState: ReturnType<typeof createGracefulShutdown> | null = null;
-const roomStore = new MemoryRoomStore();
-const stopRoomSweep = startIdleRoomSweep({
-  store: roomStore,
-  listRoomCodes: () => roomManager.roomCodes(),
-  idleRoomTtlMs: config.ROOM_IDLE_TTL_MS,
-  intervalMs: config.ROOM_SWEEP_INTERVAL_MS,
+const stopRoomUpkeep = startRoomUpkeep({
+  rooms,
+  config,
   logger,
+  getIo: () => resources?.io,
+  heldRooms: () => resources?.localRooms.held() ?? [],
 });
 
 const serverStartedAt = new Date();
-const instanceId = randomUUID();
 const disposeProcessGauges = registerProcessGauges({
-  getActiveRooms: () => roomManager.getCapacitySnapshot().activeRooms,
+  // Rooms held here, so the sum across instances in the status history stays right.
+  getActiveRooms: () => resources?.localRooms.held().length ?? 0,
   getSocketConnections: () => resources?.io.engine.clientsCount ?? 0,
   getYjsConnections: () => resources?.yjsDocs.docCount() ?? 0,
 });
@@ -192,6 +196,10 @@ const accessService = config.ENABLE_PRIVATE_ACCESS
   : undefined;
 await app.register(healthRoutes, {
   deps: {
+    getRoomCapacity: async () => ({
+      activeRooms: await roomStore.count(),
+      maxActiveRooms: config.MAX_ACTIVE_ROOMS,
+    }),
     getJudge0State: () => resources?.judge0Client.getCircuitState(),
     getGroqState: () => resources?.groqClient?.getCircuitState(),
     getReliabilityStoreHealth: () => reliabilityStore.health(),
@@ -201,6 +209,7 @@ await app.register(healthRoutes, {
     getOperationLimiterSnapshots: () =>
       Object.values(operationLimiters).map((limiter) => limiter.snapshot()),
     isShuttingDown: () => shutdownState?.isShuttingDown() ?? false,
+    isInstanceBeating: () => rooms.instance.isBeating(),
   },
 });
 await app.register(statusRoutes, {
@@ -227,7 +236,7 @@ if (config.NODE_ENV === "test") {
     event: "test_routes_enabled",
     environment: config.NODE_ENV,
   });
-  await app.register(testRoutes);
+  await app.register(testRoutes, { roomStore });
 }
 await registerStaticAssets(app, {
   staticAssetDir: config.STATIC_ASSET_DIR ?? resolveDefaultStaticAssetDir(),
@@ -245,6 +254,10 @@ const httpServer = app.server;
 resources = await setupUpgradeRouting(httpServer, config, logger, accessService, {
   roomStore,
   deadlines: deadlineScheduler,
+  roomTimers: rooms.timers,
+  instance: rooms.instance,
+  onRoomDestroy: rooms.closures.onRoomDestroy,
+  onHeartbeatLapse: rooms.heartbeat?.onLapse.bind(rooms.heartbeat),
   ipRateLimiter,
   operationLimiters,
   redis: redisClients ? { clients: redisClients, keyPrefix } : undefined,
@@ -256,17 +269,25 @@ shutdownState = createGracefulShutdown({
   wss: resources.wss,
   logger,
   destroyAllDocs: () => resources?.yjsDocs.close() ?? Promise.resolve(),
-  resetRooms: () => roomManager.resetRooms(),
+  // Rooms in Redis outlive this instance; only its users are released.
+  resetRooms: () => rooms.shutDown(),
   closePool: () => pool.end(),
   stopBackgroundTasks: () => {
-    stopRoomSweep();
+    stopRoomUpkeep();
     metricsSampler.stop();
     disposeProcessGauges();
     destroyAllAgents();
+    rooms.timers.clearAll();
+  },
+  releaseUsers: async () => {
+    await rooms.releaseUsers(
+      announceReleasedUsers({ getIo: () => resources?.io, deadlines: rooms.deadlines, logger }),
+    );
   },
   stopDeadlines: () => deadlineScheduler.stop(),
   closeReliabilityStore: () => reliabilityStore.close(),
   closeRedis: async () => {
+    await rooms.closures.close();
     await roomBus.close();
     await redisClients?.close();
   },

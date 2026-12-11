@@ -157,6 +157,21 @@ describe("GET /api/health (extended)", () => {
     expect(body.reliabilityStore).toEqual({ available: true, kind: "redis" });
   });
 
+  it("returns 503 ready until this instance's heartbeat lands, then 200", async () => {
+    mockPool.query.mockResolvedValue({});
+    let isBeating = false;
+    app = buildApp({ getJudge0State: () => "closed", isInstanceBeating: () => isBeating });
+
+    const before = await app.inject({ method: "GET", url: "/api/ready" });
+    isBeating = true;
+    const after = await app.inject({ method: "GET", url: "/api/ready" });
+    const health = await app.inject({ method: "GET", url: "/api/health" });
+
+    expect(before.statusCode).toBe(503);
+    expect(after.statusCode).toBe(200);
+    expect(health.json<HealthResponse>().status).toBe("ok");
+  });
+
   it("returns 503 ready when shutting down", async () => {
     mockPool.query.mockResolvedValueOnce({});
     app = buildApp({
@@ -214,5 +229,59 @@ describe("GET /api/health (extended)", () => {
     expect(body.status).toBe("degraded");
     expect(body.reliabilityStore).toEqual({ available: false, kind: "redis" });
     expect(body).not.toHaveProperty("dailyUsage");
+  });
+
+  it("reports room capacity from the room store", async () => {
+    mockPool.query.mockResolvedValueOnce({});
+    app = buildApp({
+      getJudge0State: () => "closed",
+      getRoomCapacity: async () => ({ activeRooms: 3, maxActiveRooms: 8 }),
+    });
+
+    const res = await app.inject({ method: "GET", url: "/api/ready" });
+    const body = res.json<HealthResponse>();
+
+    expect(res.statusCode).toBe(200);
+    expect(body).toMatchObject({ roomCount: 3, maxActiveRooms: 8, roomCapacityUsed: 0.375 });
+  });
+
+  it("returns 503 ready when the room store can't count rooms", async () => {
+    mockPool.query.mockResolvedValueOnce({});
+    app = buildApp({
+      getJudge0State: () => "closed",
+      getRoomCapacity: async () => {
+        throw new Error("room store unavailable");
+      },
+    });
+
+    const res = await app.inject({ method: "GET", url: "/api/ready" });
+    const body = res.json<HealthResponse>();
+
+    expect(res.statusCode).toBe(503);
+    expect(body).toMatchObject({ status: "degraded", roomCount: 0 });
+    expect(body).not.toHaveProperty("maxActiveRooms");
+  });
+
+  it("keeps the last room count through 1 failed count, but not past a short window", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const counts = vi
+      .fn<() => Promise<{ activeRooms: number; maxActiveRooms: number }>>()
+      .mockResolvedValueOnce({ activeRooms: 3, maxActiveRooms: 8 })
+      .mockRejectedValue(new Error("count timed out"));
+    app = buildApp({ getJudge0State: () => "closed", getRoomCapacity: counts });
+    const ready = () => app.inject({ method: "GET", url: "/api/ready" });
+
+    try {
+      expect((await ready()).statusCode).toBe(200);
+      const reused = await ready();
+      vi.advanceTimersByTime(31_000);
+      const stale = await ready();
+
+      expect(reused.statusCode).toBe(200);
+      expect(reused.json<HealthResponse>()).toMatchObject({ roomCount: 3, maxActiveRooms: 8 });
+      expect(stale.statusCode).toBe(503);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

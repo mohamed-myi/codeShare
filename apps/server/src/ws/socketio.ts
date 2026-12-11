@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   boilerplateRepository,
   hintRepository,
@@ -23,10 +24,12 @@ import { roomCodeLogFields } from "../lib/logger.js";
 import { extractClientIp, isOriginAllowed } from "../lib/networkSecurity.js";
 import type { OperationLimiter } from "../lib/operationLimiter.js";
 import { globalCounters } from "../lib/rateLimitCounters.js";
+import type { RoomDestroySource } from "../lib/roomClosures.js";
 import { normalizeRoomCode } from "../lib/roomCode.js";
+import { RoomTimers } from "../lib/roomTimers.js";
 import { createAuthMiddleware } from "../middleware/authMiddleware.js";
+import { type InstanceIdentity, soloInstance } from "../models/connectionOwner.js";
 import { MemoryRoomStore } from "../models/MemoryRoomStore.js";
-import { roomManager } from "../models/RoomManager.js";
 import type { RoomStore } from "../models/RoomStore.js";
 import type { AccessService } from "../services/AccessService.js";
 import type { GenerationContext } from "../services/TestCaseGeneratorService.js";
@@ -52,6 +55,12 @@ export interface SocketIODeps {
   // Not started yet. setupSocketIO starts it with the room deadline handlers.
   deadlines?: DeadlineScheduler;
   roomDocs?: RoomDocs;
+  // Release retry timers for this instance; defaults to a fresh set.
+  roomTimers?: RoomTimers;
+  /** Room destroys this instance sees. Each one cancels the room's deadlines. */
+  onRoomDestroy?: RoomDestroySource;
+  // Defaults to a server with no peers.
+  instance?: InstanceIdentity;
   judge0Client?: Judge0Client;
   dailyLimit?: number;
   groqClient?: {
@@ -114,9 +123,11 @@ export interface SocketIODeps {
 }
 
 interface SocketIOConfig {
-  // Read by the room handler and the auth middleware. Other handlers still use roomManager.
+  // Every handler and the auth middleware read rooms from here.
   roomStore: RoomStore;
   deadlines: DeadlineScheduler;
+  roomTimers: RoomTimers;
+  instance: InstanceIdentity;
   ipRateLimiter: RateLimitConsumer;
   wsConnectionsPerMinute: number;
   joinAttemptsPerHour: number;
@@ -156,11 +167,20 @@ export function createSocketIOServer(options: {
 export function setupSocketIO(io: Server, logger: Logger, deps?: SocketIODeps): void {
   const config = resolveSocketIOConfig(logger, deps);
   activeIpRateLimiter = config.ipRateLimiter;
-  startRoomDeadlines({ io, store: config.roomStore, logger, deadlines: config.deadlines });
+  startRoomDeadlines({
+    io,
+    store: config.roomStore,
+    logger,
+    deadlines: config.deadlines,
+    onRoomDestroy: deps?.onRoomDestroy,
+  });
 
   io.use(createHandshakeMiddleware(logger, config));
 
-  const authMiddleware = createAuthMiddleware(config.roomStore, logger);
+  const authMiddleware = createAuthMiddleware(config.roomStore, {
+    logger,
+    instanceId: config.instance.id,
+  });
 
   io.on("connection", (socket) => {
     logger.info(
@@ -188,6 +208,8 @@ function resolveSocketIOConfig(logger: Logger, deps?: SocketIODeps): SocketIOCon
   return {
     roomStore: deps?.roomStore ?? new MemoryRoomStore(),
     deadlines: deps?.deadlines ?? new MemoryDeadlineScheduler({ logger }),
+    roomTimers: deps?.roomTimers ?? new RoomTimers(),
+    instance: deps?.instance ?? soloInstance(randomUUID()),
     ipRateLimiter: deps?.ipRateLimiter ?? new IpRateLimiter(),
     wsConnectionsPerMinute: deps?.rateLimits?.wsConnectionsPerMinute ?? 20,
     joinAttemptsPerHour: deps?.rateLimits?.joinAttemptsPerHour ?? 30,
@@ -404,6 +426,8 @@ function registerSocketHandlers(
     ipRateLimiter: config.ipRateLimiter,
     joinAttemptsPerHour: config.joinAttemptsPerHour,
     deadlines: config.deadlines,
+    timers: config.roomTimers,
+    instance: config.instance,
   });
 
   if (deps?.roomDocs) {
@@ -457,7 +481,7 @@ function registerSocketHandlers(
   });
 
   registerInterviewerHandler(io, socket, logger, {
-    roomLookup: roomManager,
+    store: config.roomStore,
     retainDoc: (deps?.roomDocs ?? emptyRoomDocs).retainDoc,
     openaiComplete: deps?.openaiComplete,
     findProblem: (problemId) => problemRepository.findById(problemId),

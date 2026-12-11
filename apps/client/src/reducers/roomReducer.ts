@@ -10,6 +10,7 @@ import type {
   InterviewerStatePayload,
   Problem,
   ProblemLoadedPayload,
+  RoomClosedPayload,
   RoomState,
   Scorecard,
   SolutionRevealedPayload,
@@ -38,6 +39,7 @@ export type RoomAction =
   | { type: "TESTCASE_ERROR"; payload: { message: string } }
   | { type: "SOLUTION_REVEALED"; payload: SolutionRevealedPayload }
   | { type: "EVENT_REJECTED"; payload: { event: string; reason: string } }
+  | { type: "ROOM_CLOSED"; payload: RoomClosedPayload }
   | { type: "YJS_TOKEN_ROTATED" }
   | { type: "INTERVIEWER_STATE"; payload: InterviewerStatePayload }
   | { type: "INTERVIEWER_MESSAGE"; payload: InterviewerMessage }
@@ -54,6 +56,8 @@ export interface ClientRoomState extends Omit<RoomState, "executionStaleInMs"> {
   visibleTestCases: TestCase[];
   parameterNames: string[];
   lastError: string | null;
+  /** The server destroyed the room, so nothing reconnects to it. */
+  roomClosed: boolean;
   executionResult: ExecutionResult | null;
   importStatus: { status: ImportStatus; message?: string } | null;
   hintText: string;
@@ -91,6 +95,7 @@ export const initialRoomState: ClientRoomState = {
   visibleTestCases: [],
   parameterNames: [],
   lastError: null,
+  roomClosed: false,
   executionResult: null,
   importStatus: null,
   hintText: "",
@@ -256,6 +261,9 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
 
     case "EVENT_REJECTED":
       return { ...state, lastError: action.payload.reason };
+
+    case "ROOM_CLOSED":
+      return { ...state, roomClosed: true, lastError: action.payload.reason };
 
     // Forces a re-render so YjsProvider picks up the rotated yjsToken from sessionStorage.
     // Returning a new object reference (even with identical data) triggers React's state update.

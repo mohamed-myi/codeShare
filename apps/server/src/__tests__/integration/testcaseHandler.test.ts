@@ -4,10 +4,10 @@ import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createLogger } from "../../lib/logger.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
-import { roomManager } from "../../models/RoomManager.js";
 import { emptyRoomDocs } from "../../ws/roomDocs.js";
 import { setupSocketIO } from "../../ws/socketio.js";
 import { wrapStoreForPurity } from "../helpers/frozenStoreHelper.js";
+import { createRoomHandle } from "../helpers/roomHandle.js";
 import { createTestClient, createTestServer, waitForEvent } from "../helpers/socketTestHelper.js";
 
 const VALID_UUID = "00000000-0000-4000-8000-000000000001";
@@ -42,7 +42,6 @@ const logger = createLogger("silent");
 describe("Testcase handler", () => {
   let cleanup: (() => Promise<void>) | undefined;
   const clients: ClientSocket[] = [];
-  const roomCodes: string[] = [];
 
   beforeEach(() => {
     mockGetById.mockReset();
@@ -53,8 +52,6 @@ describe("Testcase handler", () => {
   afterEach(async () => {
     for (const c of clients) c.disconnect();
     clients.length = 0;
-    for (const code of roomCodes) roomManager.destroyRoom(code);
-    roomCodes.length = 0;
     if (cleanup) {
       await cleanup();
       cleanup = undefined;
@@ -62,15 +59,15 @@ describe("Testcase handler", () => {
   });
 
   async function setup() {
-    const room = roomManager.createRoom("collaboration");
-    roomCodes.push(room.roomCode);
+    const store = wrapStoreForPurity(new MemoryRoomStore());
+    const room = await createRoomHandle(store, "collaboration");
 
     const server = await createTestServer();
     cleanup = server.cleanup;
 
     setupSocketIO(server.io, logger, {
       roomDocs: emptyRoomDocs,
-      roomStore: wrapStoreForPurity(new MemoryRoomStore()),
+      roomStore: store,
     });
 
     return { server, room };
@@ -89,9 +86,11 @@ describe("Testcase handler", () => {
   }
 
   describe("valid test case", () => {
-    it("both clients receive TESTCASE_ADDED and room.customTestCases grows", async () => {
+    it("both clients receive TESTCASE_ADDED and (await room.read()).customTestCases grows", async () => {
       const { server, room } = await setup();
-      room.problemId = VALID_UUID;
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+      });
 
       const alice = connectClient(server.port, room.roomCode);
       const bob = connectClient(server.port, room.roomCode);
@@ -117,14 +116,16 @@ describe("Testcase handler", () => {
       expect(alicePayload.testCase.input).toEqual({ nums: [1, 2], target: 3 });
       expect(alicePayload.testCase.expectedOutput).toEqual([0, 1]);
       expect(bobPayload.testCase).toEqual(alicePayload.testCase);
-      expect(room.customTestCases).toHaveLength(1);
+      expect((await room.read()).customTestCases).toHaveLength(1);
     });
   });
 
   describe("invalid input keys", () => {
     it("sender gets TESTCASE_ERROR for wrong keys vs parameterNames", async () => {
       const { server, room } = await setup();
-      room.problemId = VALID_UUID;
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+      });
 
       const alice = connectClient(server.port, room.roomCode);
       await waitForEvent(alice, "connect");
@@ -144,10 +145,14 @@ describe("Testcase handler", () => {
   describe("10-case limit", () => {
     it("11th case rejected", async () => {
       const { server, room } = await setup();
-      room.problemId = VALID_UUID;
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+      });
       // Pre-fill 10 custom test cases
       for (let i = 0; i < 10; i++) {
-        room.customTestCases.push({ input: { nums: [i], target: i }, expectedOutput: i });
+        await room.edit((draft) => {
+          draft.customTestCases.push({ input: { nums: [i], target: i }, expectedOutput: i });
+        });
       }
 
       const alice = connectClient(server.port, room.roomCode);
@@ -168,7 +173,9 @@ describe("Testcase handler", () => {
   describe("10KB size limit", () => {
     it("oversized payload rejected", async () => {
       const { server, room } = await setup();
-      room.problemId = VALID_UUID;
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+      });
 
       const alice = connectClient(server.port, room.roomCode);
       await waitForEvent(alice, "connect");
@@ -189,7 +196,7 @@ describe("Testcase handler", () => {
   describe("no problem selected", () => {
     it("rejected when no problem selected", async () => {
       const { server, room } = await setup();
-      // room.problemId is null by default
+      // (await room.read()).problemId is null by default
 
       const alice = connectClient(server.port, room.roomCode);
       await waitForEvent(alice, "connect");
@@ -209,7 +216,9 @@ describe("Testcase handler", () => {
   describe("invalid payload", () => {
     it("missing fields rejected", async () => {
       const { server, room } = await setup();
-      room.problemId = VALID_UUID;
+      await room.edit((draft) => {
+        draft.problemId = VALID_UUID;
+      });
 
       const alice = connectClient(server.port, room.roomCode);
       await waitForEvent(alice, "connect");

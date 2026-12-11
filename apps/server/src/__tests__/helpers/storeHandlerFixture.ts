@@ -12,7 +12,6 @@ import * as Y from "yjs";
 import type { RateLimitConsumer } from "../../lib/ipRateLimiter.js";
 import { createLogger } from "../../lib/logger.js";
 import type { Room, SerializedRoom } from "../../models/Room.js";
-import { roomManager } from "../../models/RoomManager.js";
 import type { RoomStore } from "../../models/RoomStore.js";
 import { type SocketIODeps, setupSocketIO } from "../../ws/socketio.js";
 import { roomDocsFrom } from "./roomDocsHelper.js";
@@ -146,8 +145,8 @@ export interface StoreFixtureOptions {
 export interface StoreFixture {
   roomCode: string;
   doc: Y.Doc;
-  /** The stored room. Read it again after each step: a cloning store replaces it on update. */
-  room(): Room;
+  /** A copy of the stored room. Read it again after each step. */
+  room(): Promise<Room>;
   setRoom(mutate: (room: Room) => void): Promise<void>;
   /** A connected client that hasn't joined, so a test can listen before the join. */
   connect(): Promise<ClientSocket>;
@@ -170,8 +169,9 @@ export async function createStoreFixture(options: StoreFixtureOptions): Promise<
     roomDocs: roomDocsFrom((code) => (code === roomCode ? doc : undefined)),
   });
 
-  const room = (): Room => {
-    const stored = roomManager.getRoom(roomCode);
+  const base = options.createWith ?? options.store;
+  const room = async (): Promise<Room> => {
+    const stored = await base.get(roomCode);
     if (!stored) throw new Error(`room ${roomCode} is gone`);
     return stored;
   };
@@ -188,7 +188,7 @@ export async function createStoreFixture(options: StoreFixtureOptions): Promise<
     doc,
     room,
     setRoom: async (mutate) => {
-      await (options.createWith ?? options.store).update(roomCode, mutate);
+      await base.update(roomCode, mutate);
     },
     connect,
     join: async (displayName) => {
@@ -198,10 +198,12 @@ export async function createStoreFixture(options: StoreFixtureOptions): Promise<
       await joined;
       return client;
     },
-    destroyRoom: () => (options.createWith ?? options.store).destroy(roomCode),
+    destroyRoom: async () => {
+      await base.destroy(roomCode);
+    },
     cleanup: async () => {
       for (const client of clients) client.disconnect();
-      roomManager.destroyRoom(roomCode);
+      await base.destroy(roomCode);
       doc.destroy();
       await server.cleanup();
     },

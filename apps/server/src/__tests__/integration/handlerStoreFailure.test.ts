@@ -5,6 +5,12 @@ import { globalCounters } from "../../lib/rateLimitCounters.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
 import type { Room } from "../../models/Room.js";
 import type { RoomStore } from "../../models/RoomStore.js";
+import {
+  RoomSchemaTooNewError,
+  RoomStateInvalidError,
+  RoomStoreUnavailableError,
+  RoomUpdateConflictError,
+} from "../../models/roomStoreErrors.js";
 import { waitForEvent } from "../helpers/socketTestHelper.js";
 import {
   collect,
@@ -44,8 +50,16 @@ interface StoreFailures {
   updateCalls?: number[];
 }
 
+// Each error a shared store can reject with.
+const STORE_ERRORS: Array<{ name: string; make: () => Error }> = [
+  { name: "RoomStoreUnavailableError", make: () => new RoomStoreUnavailableError("EVALSHA") },
+  { name: "RoomUpdateConflictError", make: () => new RoomUpdateConflictError(5) },
+  { name: "RoomStateInvalidError", make: () => new RoomStateInvalidError(["users"]) },
+  { name: "RoomSchemaTooNewError", make: () => new RoomSchemaTooNewError(1) },
+];
+
 /** Store whose chosen reads or updates reject once armed, like a shared store during an outage. */
-function failingStore(inner: RoomStore) {
+function failingStore(inner: RoomStore, makeError: () => Error = () => new Error("store down")) {
   let failures: StoreFailures = {};
   let gets = 0;
   let updates = 0;
@@ -53,12 +67,12 @@ function failingStore(inner: RoomStore) {
     create: (mode) => inner.create(mode),
     async get(code) {
       gets += 1;
-      if (failures.getCalls?.includes(gets)) throw new Error("store unavailable");
+      if (failures.getCalls?.includes(gets)) throw makeError();
       return inner.get(code);
     },
     async update<T>(code: string, mutate: (room: Room) => T) {
       updates += 1;
-      if (failures.updateCalls?.includes(updates)) throw new Error("store unavailable");
+      if (failures.updateCalls?.includes(updates)) throw makeError();
       return inner.update(code, mutate);
     },
     destroyIf: (code, shouldDestroy) => inner.destroyIf(code, shouldDestroy),
@@ -141,9 +155,10 @@ describe("handlers when the room store fails", () => {
     failures: StoreFailures;
     mode?: RoomMode;
     deps?: Parameters<typeof createStoreFixture>[0]["deps"];
+    makeError?: () => Error;
   }) {
-    const inner = new MemoryRoomStore({ cloneOnRead: true });
-    const failing = failingStore(inner);
+    const inner = new MemoryRoomStore();
+    const failing = failingStore(inner, options.makeError);
     fixture = await createStoreFixture({
       store: failing.store,
       createWith: inner,
@@ -169,6 +184,36 @@ describe("handlers when the room store fails", () => {
     alice.emit(...request.send);
 
     expect(await reply).toEqual(request.expected);
+  });
+
+  describe.each(STORE_ERRORS)("when the store rejects with $name", ({ make }) => {
+    it.each(REQUESTS)("answers a $name read with an error", async (request) => {
+      const { client: alice } = await setup({
+        failures: { getCalls: [2] },
+        deps: { judge0Client: createHeldJudge0() },
+        makeError: make,
+      });
+
+      const reply = waitForEvent(alice, request.reply);
+      alice.emit(...request.send);
+
+      expect(await reply).toEqual(request.expected);
+    });
+
+    it.each(
+      REQUESTS.filter((request) => request.name !== "problem import"),
+    )("answers a $name write with an error", async (request) => {
+      const { client: alice } = await setup({
+        failures: { updateCalls: [1] },
+        deps: { judge0Client: createHeldJudge0() },
+        makeError: make,
+      });
+
+      const reply = waitForEvent(alice, request.reply);
+      alice.emit(...request.send);
+
+      expect(await reply).toEqual(request.expected);
+    });
   });
 
   it.each(
@@ -201,7 +246,7 @@ describe("handlers when the room store fails", () => {
     });
     expect(importProblem).not.toHaveBeenCalled();
     expect((await globalCounters.getStore().getUsageSnapshot()).imports).toBe(0);
-    expect(f.room().importsUsed).toBe(0);
+    expect((await f.room()).importsUsed).toBe(0);
   });
 
   it("fails an import for the room and keeps its quota when the switch write fails", async () => {
@@ -216,7 +261,7 @@ describe("handlers when the room store fails", () => {
     await vi.waitFor(() => expect(statuses.at(-1)?.status).toBe("failed"));
     expect(statuses.at(-1)?.message).toBe("Failed to load the imported problem. Please try again.");
     expect((await globalCounters.getStore().getUsageSnapshot()).imports).toBe(1);
-    expect(f.room().problemId).toBe(OLD_PROBLEM_ID);
+    expect((await f.room()).problemId).toBe(OLD_PROBLEM_ID);
   });
 
   it("sends a failed claim renewal to the whole room so nobody stays locked", async () => {
@@ -249,7 +294,7 @@ describe("handlers when the room store fails", () => {
 
     expect((await result).type).toBe("run");
     // The claim stays until it goes stale.
-    expect(f.room().executionClaim).not.toBeNull();
+    expect((await f.room()).executionClaim).not.toBeNull();
   });
 
   describe("when a claim lost at renewal can't be finished", () => {
@@ -331,7 +376,7 @@ describe("handlers when the room is destroyed during a request", () => {
   });
 
   async function setup(deps: Parameters<typeof createStoreFixture>[0]["deps"] = {}) {
-    const f = await createStoreFixture({ store: new MemoryRoomStore({ cloneOnRead: true }), deps });
+    const f = await createStoreFixture({ store: new MemoryRoomStore(), deps });
     fixture = f;
     const alice = await f.join("Alice");
     await f.setRoom((room) => {

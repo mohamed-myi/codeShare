@@ -14,7 +14,14 @@ import {
   recorder,
 } from "../../__tests__/helpers/roomBusFixtures.js";
 import { connectRedisClients, type RedisClients } from "../redis/clients.js";
-import { createRoomBus, type RoomBus, type RoomEvent, roomBusChannel } from "../roomBus.js";
+import {
+  createRoomBus,
+  type RoomBus,
+  type RoomEvent,
+  type RoomNotice,
+  roomBusChannel,
+  roomNoticeChannel,
+} from "../roomBus.js";
 
 interface BusHarness {
   createBus(): Promise<RoomBus>;
@@ -22,6 +29,9 @@ interface BusHarness {
   injectRaw(roomCode: string, raw: string): Promise<void>;
   /** Transport-level subscriptions for the room (Redis: PUBSUB NUMSUB). */
   subscriptionCount(roomCode: string): Promise<number>;
+  /** Sends a raw string on the notice channel. */
+  injectRawNotice(raw: string): Promise<void>;
+  noticeSubscriptionCount(): Promise<number>;
   cleanup(): Promise<void>;
 }
 
@@ -168,6 +178,71 @@ function defineRoomBusContract(makeHarness: (logger: Logger) => Promise<BusHarne
       expect.objectContaining({ reason: "invalid_event" }),
     ]);
   });
+
+  it("delivers a notice to every bus, the publisher's included", async () => {
+    const publisher = await harness.createBus();
+    const other = await harness.createBus();
+    const own = noticeRecorder();
+    const remote = noticeRecorder();
+    await publisher.subscribeNotices(own.handler);
+    await other.subscribeNotices(remote.handler);
+
+    const arrived = Promise.all([own.next(), remote.next()]);
+    await expect(publisher.publishNotice(destroyedNotice)).resolves.toBe(true);
+
+    await expect(arrived).resolves.toEqual([destroyedNotice, destroyedNotice]);
+  });
+
+  it("drops a malformed notice and refuses to send one", async () => {
+    const bus = await harness.createBus();
+    const received = noticeRecorder();
+    await bus.subscribeNotices(received.handler);
+    const invalid = { ...destroyedNotice, roomCode: "not a room" };
+
+    await expect(bus.publishNotice(invalid)).resolves.toBe(false);
+    await harness.injectRawNotice(JSON.stringify(invalid));
+    const valid = received.next();
+    await bus.publishNotice(destroyedNotice);
+
+    await expect(valid).resolves.toEqual(destroyedNotice);
+    expect(received.notices).toEqual([destroyedNotice]);
+    expect(logs.byEvent("room_bus_message_dropped")).toEqual([
+      expect.objectContaining({ reason: "invalid_event" }),
+    ]);
+  });
+
+  it("removes the notice subscription when its last handler leaves", async () => {
+    const bus = await harness.createBus();
+    const unsubscribe = await bus.subscribeNotices(noticeRecorder().handler);
+    expect(await harness.noticeSubscriptionCount()).toBe(1);
+
+    await unsubscribe();
+
+    expect(await harness.noticeSubscriptionCount()).toBe(0);
+  });
+}
+
+const destroyedNotice: RoomNotice = {
+  type: "room_destroyed",
+  roomCode: ROOM,
+  from: "11111111-1111-4111-8111-111111111111",
+};
+
+function noticeRecorder() {
+  const notices: RoomNotice[] = [];
+  let waiter: ((notice: RoomNotice) => void) | undefined;
+  return {
+    notices,
+    handler: (notice: RoomNotice) => {
+      notices.push(notice);
+      waiter?.(notice);
+      waiter = undefined;
+    },
+    next: () =>
+      new Promise<RoomNotice>((resolve) => {
+        waiter = resolve;
+      }),
+  };
 }
 
 describe("memory RoomBus", () => {
@@ -185,6 +260,10 @@ describe("memory RoomBus", () => {
         hub.emit(roomBusChannel(keyPrefix, roomCode), raw);
       },
       subscriptionCount: async (roomCode) => hub.listenerCount(roomBusChannel(keyPrefix, roomCode)),
+      injectRawNotice: async (raw) => {
+        hub.emit(roomNoticeChannel(keyPrefix), raw);
+      },
+      noticeSubscriptionCount: async () => hub.listenerCount(roomNoticeChannel(keyPrefix)),
       cleanup: async () => {
         for (const bus of buses) await bus.close();
       },
@@ -215,6 +294,14 @@ describeWithRedis("Redis RoomBus", (redis) => {
       },
       subscriptionCount: async (roomCode) => {
         const channel = roomBusChannel(keyPrefix, roomCode);
+        const counts = await inspector.command.pubSubNumSub(channel);
+        return counts[channel] ?? 0;
+      },
+      injectRawNotice: async (raw) => {
+        await inspector.command.publish(roomNoticeChannel(keyPrefix), raw);
+      },
+      noticeSubscriptionCount: async () => {
+        const channel = roomNoticeChannel(keyPrefix);
         const counts = await inspector.command.pubSubNumSub(channel);
         return counts[channel] ?? 0;
       },

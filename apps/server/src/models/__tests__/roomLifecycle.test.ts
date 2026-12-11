@@ -30,6 +30,9 @@ function request(overrides: Partial<JoinRequest> = {}): JoinRequest {
     newUserId: "user-1",
     newReconnectToken: TOKEN_A,
     nowMs: T0,
+    instanceId: "instance-1",
+    isBeating: true,
+    deadInstanceIds: [],
     ...overrides,
   };
 }

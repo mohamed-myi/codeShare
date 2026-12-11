@@ -177,7 +177,7 @@ describe("runs that lose their claim", () => {
 
     alice.emit(SocketEvents.CODE_RUN);
 
-    const staleMs = f.room().executionStaleMs;
+    const staleMs = (await f.room()).executionStaleMs;
     for (const started of await Promise.all(starts)) {
       expect(started.executionType).toBe("run");
       expect(started.executionStaleInMs).toBeGreaterThan(staleMs - 2_000);
@@ -201,7 +201,7 @@ describe("runs that lose their claim", () => {
     );
     releaseBoilerplate();
 
-    const staleMs = f.room().executionStaleMs;
+    const staleMs = (await f.room()).executionStaleMs;
     for (const renewed of await Promise.all(renewals)) {
       expect(renewed.executionStaleInMs).toBeGreaterThan(staleMs - 2_000);
       expect(renewed.executionStaleInMs).toBeLessThanOrEqual(staleMs);
@@ -276,7 +276,7 @@ describe("room sync during a run", () => {
 
   it("tells a joining client how long until the active run goes stale", async () => {
     const sync = await syncOnJoin(() => 10_000);
-    const remainingMs = (fixture?.room().executionStaleMs ?? 0) - 10_000;
+    const remainingMs = ((await fixture?.room())?.executionStaleMs ?? 0) - 10_000;
 
     expect(sync.executionInProgress).toBe(true);
     expect(sync.executionStaleInMs).toBeGreaterThan(remainingMs - 2_000);

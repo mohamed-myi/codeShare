@@ -191,7 +191,7 @@ describe("execution claim renewal", () => {
     expect(errors).toEqual([[CLAIM_EXPIRED], [CLAIM_EXPIRED]]);
     expect(results).toEqual([[], []]);
     expect(judge0).not.toHaveBeenCalled();
-    expect(f.room().submissionsUsed).toBe(1);
+    expect((await f.room()).submissionsUsed).toBe(1);
     expect((await globalCounters.getStore().getUsageSnapshot()).judge0).toBe(0);
   });
 

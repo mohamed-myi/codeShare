@@ -1,6 +1,7 @@
 import type { RoomMode } from "@codeshare/shared";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { RoomStore } from "../RoomStore.js";
+import { RoomStateInvalidError } from "../roomStoreErrors.js";
 
 export interface RoomStoreContractOptions {
   makeStore: () => RoomStore;
@@ -57,14 +58,14 @@ function registerBasicTests(getStore: () => RoomStore, createRoom: CreateRoom): 
     expect(await getStore().get(MISSING_CODE)).toBeUndefined();
   });
 
-  it("destroy removes the room", async () => {
+  it("destroy removes the room and reports it", async () => {
     const code = await createRoom();
-    await getStore().destroy(code);
+    await expect(getStore().destroy(code)).resolves.toBe(true);
     expect(await getStore().get(code)).toBeUndefined();
   });
 
-  it("destroy on an unknown code resolves", async () => {
-    await expect(getStore().destroy(MISSING_CODE)).resolves.toBeUndefined();
+  it("destroy on an unknown code resolves false", async () => {
+    await expect(getStore().destroy(MISSING_CODE)).resolves.toBe(false);
   });
 
   it("count follows create and destroy", async () => {
@@ -156,6 +157,17 @@ function registerDestroyIfTests(getStore: () => RoomStore, createRoom: CreateRoo
 }
 
 function registerIsolationTests(getStore: () => RoomStore, createRoom: CreateRoom): void {
+  it("an update that leaves the room invalid rejects and writes nothing", async () => {
+    const code = await createRoom();
+
+    const update = getStore().update(code, (room) => {
+      for (const name of ["A", "B", "C"]) room.addUser(name, "peer", `socket-${name}`);
+    });
+
+    await expect(update).rejects.toBeInstanceOf(RoomStateInvalidError);
+    expect((await getStore().get(code))?.users).toEqual([]);
+  });
+
   it("a throwing mutator rejects and leaves the room unchanged", async () => {
     const code = await createRoom();
     const before = (await getStore().get(code))?.toJSON();
