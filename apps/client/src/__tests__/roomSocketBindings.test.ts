@@ -15,16 +15,17 @@ const RUNNING_SYNC: RoomState = {
 function setup() {
   const dispatch = vi.fn<(action: RoomAction) => void>();
   const logger = { warn: vi.fn(), error: vi.fn() };
+  const reconnection = vi.fn();
   const handlers = createRoomSocketHandlers({
     dispatch,
     logger,
     roomCode: "abc-xyz",
-    socket: { id: "socket-1" } as Socket,
+    socket: { id: "socket-1", io: { reconnection } } as unknown as Socket,
     logSessionPersistFailure: vi.fn(),
   });
   const expiries = () =>
     dispatch.mock.calls.filter(([action]) => action.type === "EXECUTION_LOCK_EXPIRED").length;
-  return { dispatch, logger, handlers, expiries };
+  return { dispatch, logger, handlers, expiries, reconnection };
 }
 
 type Handlers = ReturnType<typeof setup>["handlers"];
@@ -221,3 +222,32 @@ describe("room socket bindings: solution reveal", () => {
 function runResult() {
   return { type: "run" as const, passed: 1, total: 1, cases: [], userStdout: "" };
 }
+
+describe("room socket bindings: room closed", () => {
+  it("stops reconnecting and marks the room closed", () => {
+    const { handlers, dispatch, reconnection } = setup();
+
+    handlers.onRoomClosed({ reason: "This room has closed." });
+
+    expect(reconnection).toHaveBeenCalledWith(false);
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "ROOM_CLOSED",
+      payload: { reason: "This room has closed." },
+    });
+  });
+
+  it("logs and drops an invalid notice", () => {
+    const { handlers, dispatch, reconnection, logger } = setup();
+
+    handlers.onRoomClosed({ reason: "" });
+
+    expect(reconnection).not.toHaveBeenCalled();
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: CLIENT_LOG_EVENTS.CLIENT_SOCKET_PAYLOAD_INVALID,
+        context: { socket_event: SocketEvents.ROOM_CLOSED },
+      }),
+    );
+  });
+});

@@ -190,4 +190,23 @@ describe("YjsProvider", () => {
 
     expect(providerInstances).toHaveLength(1);
   });
+
+  it("destroys the editor provider once the room has closed and makes no new one", () => {
+    sessionStorage.setItem("yjsToken", "yjs-token-1");
+    mockUseRoom.mockReturnValue({ state: { currentUserId: "user-1", roomClosed: false } });
+    const { rerender } = renderWithRoute(<YjsProvider>child</YjsProvider>);
+    expect(providerInstances).toHaveLength(1);
+
+    mockUseRoom.mockReturnValue({ state: { currentUserId: "user-1", roomClosed: true } });
+    rerender(
+      <MemoryRouter initialEntries={["/room/abc-xyz/session"]}>
+        <Routes>
+          <Route path="/room/:roomCode/session" element={<YjsProvider>child</YjsProvider>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(providerInstances).toHaveLength(1);
+    expect(providerInstances[0].destroy).toHaveBeenCalledTimes(1);
+  });
 });

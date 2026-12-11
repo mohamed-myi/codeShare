@@ -7,6 +7,7 @@ import {
   harnessResultSchema,
   hintResponseSchema,
   problemImportSchema,
+  roomClosedPayloadSchema,
   roomCodeSchema,
   roomCreateSchema,
   solutionRevealedPayloadSchema,
@@ -276,5 +277,16 @@ describe("executionRenewedPayloadSchema", () => {
     null,
   ])("rejects %j", (payload) => {
     expect(executionRenewedPayloadSchema.safeParse(payload).success).toBe(false);
+  });
+});
+
+describe("roomClosedPayloadSchema", () => {
+  it("accepts the reason the room closed", () => {
+    const payload = { reason: "This room has closed." };
+    expect(roomClosedPayloadSchema.safeParse(payload).data).toEqual(payload);
+  });
+
+  it.each([{}, { reason: "" }, { reason: 5 }, null])("rejects %j", (payload) => {
+    expect(roomClosedPayloadSchema.safeParse(payload).success).toBe(false);
   });
 });

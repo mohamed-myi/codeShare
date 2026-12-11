@@ -19,6 +19,7 @@ import {
   CLIENT_LOG_EVENTS,
   executionRenewedPayloadSchema,
   executionStartedPayloadSchema,
+  roomClosedPayloadSchema,
   SocketEvents,
   solutionRevealedPayloadSchema,
 } from "@codeshare/shared";
@@ -86,6 +87,7 @@ interface RoomSocketHandlers {
   onTestcaseAdded: (payload: { testCase: CustomTestCase }) => void;
   onTestcaseError: (payload: { message: string }) => void;
   onSolutionRevealed: (payload: unknown) => void;
+  onRoomClosed: (payload: unknown) => void;
   onYjsTokenRotated: (payload: YjsTokenRotatedPayload) => void;
   onInterviewerState: (payload: InterviewerStatePayload) => void;
   onInterviewerMessage: (payload: InterviewerMessage) => void;
@@ -323,6 +325,18 @@ export function createRoomSocketHandlers({
       );
       if (revealed) dispatch({ type: "SOLUTION_REVEALED", payload: revealed });
     },
+    onRoomClosed: (payload) => {
+      const closed = parseServerPayload(
+        roomClosedPayloadSchema,
+        payload,
+        checkFor(SocketEvents.ROOM_CLOSED),
+      );
+      if (!closed) return;
+      // The room is gone; each retry would only be refused.
+      socket.io.reconnection(false);
+      lockTimer.clear();
+      dispatch({ type: "ROOM_CLOSED", payload: closed });
+    },
     onYjsTokenRotated: (payload) => {
       storeSessionValue(payload.yjsToken, "yjsToken", logSessionPersistFailure);
       dispatch({ type: "YJS_TOKEN_ROTATED" });
@@ -383,6 +397,7 @@ export function bindSocketHandlers(socket: Socket, handlers: RoomSocketHandlers)
   socket.on(SocketEvents.TESTCASE_ADDED, handlers.onTestcaseAdded);
   socket.on(SocketEvents.TESTCASE_ERROR, handlers.onTestcaseError);
   socket.on(SocketEvents.SOLUTION_REVEALED, handlers.onSolutionRevealed);
+  socket.on(SocketEvents.ROOM_CLOSED, handlers.onRoomClosed);
   socket.on(SocketEvents.YJS_TOKEN_ROTATED, handlers.onYjsTokenRotated);
   socket.on(SocketEvents.INTERVIEWER_STATE, handlers.onInterviewerState);
   socket.on(SocketEvents.INTERVIEWER_MESSAGE, handlers.onInterviewerMessage);
@@ -412,6 +427,7 @@ export function bindSocketHandlers(socket: Socket, handlers: RoomSocketHandlers)
     socket.off(SocketEvents.TESTCASE_ADDED, handlers.onTestcaseAdded);
     socket.off(SocketEvents.TESTCASE_ERROR, handlers.onTestcaseError);
     socket.off(SocketEvents.SOLUTION_REVEALED, handlers.onSolutionRevealed);
+    socket.off(SocketEvents.ROOM_CLOSED, handlers.onRoomClosed);
     socket.off(SocketEvents.YJS_TOKEN_ROTATED, handlers.onYjsTokenRotated);
     socket.off(SocketEvents.INTERVIEWER_STATE, handlers.onInterviewerState);
     socket.off(SocketEvents.INTERVIEWER_MESSAGE, handlers.onInterviewerMessage);

@@ -1,4 +1,4 @@
-import { type EventRejectedPayload, SocketEvents } from "@codeshare/shared";
+import { type EventRejectedPayload, type RoomClosedPayload, SocketEvents } from "@codeshare/shared";
 import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -31,19 +31,24 @@ describe("closeRoomSockets", () => {
     return client;
   }
 
-  it("tells the room's sockets it closed, then disconnects them", async () => {
+  it("tells the room's sockets it closed, old clients too, then disconnects them", async () => {
     const inRoom = await connect("abc-def");
     const elsewhere = await connect("ghi-jkm");
+    const order: string[] = [];
+    inRoom.onAny((event: string) => order.push(event));
+    const closed = waitForEvent<RoomClosedPayload>(inRoom, SocketEvents.ROOM_CLOSED);
     const rejected = waitForEvent<EventRejectedPayload>(inRoom, SocketEvents.EVENT_REJECTED);
     const disconnected = new Promise<string>((resolve) => inRoom.once("disconnect", resolve));
 
     closeRoomSockets(server.io, "abc-def");
 
+    await expect(closed).resolves.toEqual({ reason: ROOM_CLOSED_REASON });
     await expect(rejected).resolves.toEqual({
       event: SocketEvents.USER_JOIN,
       reason: ROOM_CLOSED_REASON,
     });
     await expect(disconnected).resolves.toBe("io server disconnect");
+    expect(order).toEqual([SocketEvents.ROOM_CLOSED, SocketEvents.EVENT_REJECTED]);
     expect(elsewhere.connected).toBe(true);
   });
 });
