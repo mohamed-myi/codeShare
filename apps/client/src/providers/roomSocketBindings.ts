@@ -1,10 +1,11 @@
 import type {
   ClientLogEvent,
-  CustomTestCase,
   EventRejectedPayload,
   ExecutionError,
-  ExecutionResult,
+  ExecutionResultPayload,
+  HintDeniedPayload,
   HintDonePayload,
+  HintErrorPayload,
   HintPendingPayload,
   ImportStatusPayload,
   InterviewerMessage,
@@ -12,7 +13,9 @@ import type {
   ProblemLoadedPayload,
   RoomState,
   Scorecard,
+  TestCaseAddedPayload,
   UserJoinedPayload,
+  UserLeftPayload,
   YjsTokenRotatedPayload,
 } from "@codeshare/shared";
 import {
@@ -29,15 +32,10 @@ import type { Socket } from "socket.io-client";
 import type { BrowserLogInput } from "../lib/logger.ts";
 import { getJoinAckDelayMs } from "../lib/testControls.ts";
 import type { RoomAction } from "../reducers/roomReducer.ts";
-import {
-  type AppliedRoomSync,
-  appliedRoomSyncAfter,
-  isOlderRoomSync,
-  stateVersionOf,
-} from "../reducers/roomSyncOrder.ts";
 import { createExecutionLockTimer } from "./executionLockTimer.ts";
 import { createJoinRetry } from "./joinRetry.ts";
 import { parseServerPayload } from "./parseServerPayload.ts";
+import { createRoomStateOrder, stateVersionOf } from "./roomStateOrder.ts";
 
 const JOIN_MARKER = "__codeshareJoinedSocketId";
 
@@ -81,22 +79,23 @@ interface RoomSocketHandlers {
   onConnect: () => void;
   onDisconnect: () => void;
   onUserJoined: (payload: UserJoinedPayload) => void;
-  onUserLeft: (payload: { userId: string }) => void;
+  onUserLeft: (payload: UserLeftPayload) => void;
   onRoomSync: (payload: RoomState) => void;
   onExecutionStarted: (payload: unknown) => void;
   onExecutionRenewed: (payload: unknown) => void;
-  onExecutionResult: (payload: ExecutionResult) => void;
+  onExecutionResult: (payload: ExecutionResultPayload) => void;
   onExecutionError: (payload: ExecutionError) => void;
   onHintPending: (payload: HintPendingPayload) => void;
   onHintChunk: (payload: { text: string }) => void;
   onHintDone: (payload: HintDonePayload) => void;
-  onHintDenied: () => void;
+  // Older servers send no payload.
+  onHintDenied: (payload?: HintDeniedPayload) => void;
   onEventRejected: (payload: EventRejectedPayload) => void;
   onProblemLoaded: (payload: ProblemLoadedPayload) => void;
   onProblemError: (payload: { message: string }) => void;
   onImportStatus: (payload: ImportStatusPayload) => void;
-  onHintError: (payload: { message: string }) => void;
-  onTestcaseAdded: (payload: { testCase: CustomTestCase }) => void;
+  onHintError: (payload: HintErrorPayload) => void;
+  onTestcaseAdded: (payload: TestCaseAddedPayload) => void;
   onTestcaseError: (payload: { message: string }) => void;
   onSolutionRevealed: (payload: unknown) => void;
   onRoomClosed: (payload: unknown) => void;
@@ -213,8 +212,8 @@ export function createRoomSocketHandlers({
   const lockTimer = createExecutionLockTimer(() => dispatch({ type: "EXECUTION_LOCK_EXPIRED" }));
   const checkFor = (socketEvent: string) => ({ logger, roomCode, socket, socketEvent });
   let lastJoin: JoinSent | null = null;
-  // Also checked here, so a dropped sync can't change the run lock timer.
-  let appliedSync: AppliedRoomSync | null = null;
+  // Checked before dispatch, so a dropped sync can't change the run lock timer.
+  const order = createRoomStateOrder();
   const sendJoin = () => {
     lastJoin = emitJoin({ socket, roomCode, logger, logSessionPersistFailure }) ?? lastJoin;
   };
@@ -246,7 +245,8 @@ export function createRoomSocketHandlers({
     onUserJoined: (payload) => {
       joinRetry.stop();
       // Only this user's own join carries a token.
-      if (payload.reconnectToken) appliedSync = null;
+      if (payload.reconnectToken) order.restart(payload);
+      else order.recordPartial(payload);
       storeSessionValue(payload.reconnectToken, "reconnectToken", logSessionPersistFailure);
       storeSessionValue(payload.yjsToken, "yjsToken", logSessionPersistFailure);
       if (joinAckDelayMs <= 0) {
@@ -261,22 +261,23 @@ export function createRoomSocketHandlers({
       pendingTimers.add(timer);
     },
     onUserLeft: (payload) => {
+      order.recordPartial(payload);
       dispatch({ type: "USER_LEFT", payload });
     },
     onRoomSync: (payload) => {
-      if (isOlderRoomSync(appliedSync, payload)) {
+      const appliedVersion = order.highestVersion();
+      if (!order.acceptSync(payload)) {
         void logger.debug({
           event: CLIENT_LOG_EVENTS.CLIENT_ROOM_SYNC_STALE_IGNORED,
           roomCode,
           socketId: socket.id,
           context: {
             state_version: stateVersionOf(payload),
-            applied_state_version: appliedSync?.stateVersion,
+            applied_state_version: appliedVersion,
           },
         });
         return;
       }
-      appliedSync = appliedRoomSyncAfter(appliedSync, payload);
       dispatch({ type: "ROOM_SYNC", payload });
       lockTimer.arm(payload.executionInProgress ? payload.executionStaleInMs : undefined);
     },
@@ -287,6 +288,7 @@ export function createRoomSocketHandlers({
         checkFor(SocketEvents.EXECUTION_STARTED),
       );
       if (!started) return;
+      order.recordPartial(started);
       lockTimer.arm(started.executionStaleInMs);
       dispatch({ type: "EXECUTION_STARTED", payload: started });
     },
@@ -296,27 +298,36 @@ export function createRoomSocketHandlers({
         payload,
         checkFor(SocketEvents.EXECUTION_RENEWED),
       );
-      if (renewed) lockTimer.arm(renewed.executionStaleInMs);
+      if (!renewed) return;
+      order.recordPartial(renewed);
+      lockTimer.arm(renewed.executionStaleInMs);
     },
     onExecutionResult: (payload) => {
+      order.recordPartial(payload);
       lockTimer.clear();
-      dispatch({ type: "EXECUTION_RESULT", payload });
+      // The result is kept for display, so it doesn't keep the version.
+      const { stateVersion: _stateVersion, ...result } = payload;
+      dispatch({ type: "EXECUTION_RESULT", payload: result });
     },
     onExecutionError: (payload) => {
+      order.recordPartial(payload);
       // The newer run's timer still applies.
       if (payload.isRunStillActive !== true) lockTimer.clear();
       dispatch({ type: "EXECUTION_ERROR", payload });
     },
     onHintPending: (payload) => {
+      if (order.recordPartial(payload, ["hint"])) return;
       dispatch({ type: "HINT_PENDING", payload });
     },
     onHintChunk: (payload) => {
       dispatch({ type: "HINT_CHUNK", payload });
     },
     onHintDone: (payload) => {
-      dispatch({ type: "HINT_DONE", payload });
+      const isStale = order.recordPartial(payload, ["hint"]);
+      dispatch({ type: "HINT_DONE", payload, isStale });
     },
-    onHintDenied: () => {
+    onHintDenied: (payload) => {
+      if (order.recordPartial(payload, ["hint"])) return;
       dispatch({ type: "HINT_DENIED" });
     },
     onEventRejected: (payload) => {
@@ -336,12 +347,15 @@ export function createRoomSocketHandlers({
       dispatch({ type: "EVENT_REJECTED", payload });
     },
     onProblemLoaded: (payload) => {
-      dispatch({ type: "PROBLEM_LOADED", payload });
+      // A load also clears the hint request.
+      const isStale = order.recordPartial(payload, ["problem", "hint"]);
+      dispatch({ type: "PROBLEM_LOADED", payload, isStale });
     },
     onProblemError: (payload) => {
       dispatch({ type: "PROBLEM_ERROR", payload });
     },
     onImportStatus: (payload) => {
+      order.recordPartial(payload);
       if (payload.status === "failed") {
         void logger.error({
           event: CLIENT_LOG_EVENTS.CLIENT_PROBLEM_IMPORT_FAILED,
@@ -364,9 +378,11 @@ export function createRoomSocketHandlers({
           message: payload.message,
         },
       });
-      dispatch({ type: "HINT_ERROR", payload });
+      const isStale = order.recordPartial(payload, ["hint"]);
+      dispatch({ type: "HINT_ERROR", payload, isStale });
     },
     onTestcaseAdded: (payload) => {
+      order.recordPartial(payload);
       dispatch({ type: "TESTCASE_ADDED", payload });
     },
     onTestcaseError: (payload) => {
@@ -386,7 +402,9 @@ export function createRoomSocketHandlers({
         payload,
         checkFor(SocketEvents.SOLUTION_REVEALED),
       );
-      if (revealed) dispatch({ type: "SOLUTION_REVEALED", payload: revealed });
+      if (!revealed) return;
+      order.recordPartial(revealed);
+      dispatch({ type: "SOLUTION_REVEALED", payload: revealed });
     },
     onRoomClosed: (payload) => {
       const closed = parseServerPayload(
@@ -402,10 +420,12 @@ export function createRoomSocketHandlers({
       dispatch({ type: "ROOM_CLOSED", payload: closed });
     },
     onYjsTokenRotated: (payload) => {
+      order.recordPartial(payload);
       storeSessionValue(payload.yjsToken, "yjsToken", logSessionPersistFailure);
       dispatch({ type: "YJS_TOKEN_ROTATED" });
     },
     onInterviewerState: (payload) => {
+      if (order.recordPartial(payload, ["interviewer"])) return;
       dispatch({ type: "INTERVIEWER_STATE", payload });
     },
     onInterviewerMessage: (payload) => {

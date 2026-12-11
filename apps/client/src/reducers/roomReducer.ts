@@ -18,13 +18,13 @@ import type {
   UserJoinedPayload,
 } from "@codeshare/shared";
 import { HINT_LIMIT_BY_DIFFICULTY, SocketEvents } from "@codeshare/shared";
-import { type AppliedRoomSync, appliedRoomSyncAfter, isOlderRoomSync } from "./roomSyncOrder.ts";
 
 export type RoomAction =
   | { type: "USER_JOINED"; payload: UserJoinedPayload }
   | { type: "USER_LEFT"; payload: { userId: string } }
   | { type: "ROOM_SYNC"; payload: RoomState }
-  | { type: "PROBLEM_LOADED"; payload: ProblemLoadedPayload }
+  // Stale: a newer state already set the fields it would change.
+  | { type: "PROBLEM_LOADED"; payload: ProblemLoadedPayload; isStale?: boolean }
   | { type: "PROBLEM_ERROR"; payload: { message: string } }
   | { type: "EXECUTION_STARTED"; payload: ExecutionStartedPayload }
   | { type: "EXECUTION_RESULT"; payload: ExecutionResult }
@@ -32,9 +32,9 @@ export type RoomAction =
   | { type: "EXECUTION_LOCK_EXPIRED" }
   | { type: "HINT_PENDING"; payload: HintPendingPayload }
   | { type: "HINT_CHUNK"; payload: { text: string } }
-  | { type: "HINT_DONE"; payload: HintDonePayload }
+  | { type: "HINT_DONE"; payload: HintDonePayload; isStale?: boolean }
   | { type: "HINT_DENIED" }
-  | { type: "HINT_ERROR"; payload: { message: string } }
+  | { type: "HINT_ERROR"; payload: { message: string }; isStale?: boolean }
   | { type: "IMPORT_STATUS"; payload: { status: ImportStatus; message?: string } }
   | { type: "TESTCASE_ADDED"; payload: { testCase: CustomTestCase } }
   | { type: "TESTCASE_ERROR"; payload: { message: string } }
@@ -58,8 +58,6 @@ export interface ClientRoomState
     RoomState,
     "executionStaleInMs" | "isInterviewerSessionEnded" | "isScorecardPending" | "stateVersion"
   > {
-  /** Version of the last full state applied, so an older one that arrives late is ignored. */
-  lastStateVersion: number | null;
   currentUserId: string | null;
   currentProblem: Problem | null;
   visibleTestCases: TestCase[];
@@ -105,7 +103,6 @@ export const initialRoomState: ClientRoomState = {
   interviewerEnabled: false,
   createdAt: "",
   lastActivityAt: "",
-  lastStateVersion: null,
   currentUserId: null,
   currentProblem: null,
   visibleTestCases: [],
@@ -134,14 +131,6 @@ const INTERVIEWER_REQUESTS = new Set<string>([
   SocketEvents.INTERVIEWER_END,
 ]);
 
-function appliedSyncOf(state: ClientRoomState): AppliedRoomSync {
-  return {
-    roomCode: state.roomCode,
-    createdAt: state.createdAt,
-    stateVersion: state.lastStateVersion,
-  };
-}
-
 /** A client that joins after End gets no interviewer state, only the room sync. */
 function interviewerFromSync(
   isSessionEnded: boolean,
@@ -157,11 +146,26 @@ function interviewerFromSync(
   return isScorecardPending === false ? { scorecardPending: false } : {};
 }
 
+/** A sync has no problem detail, so an older load still fills it in for the same problem. */
+function withProblemDetail(state: ClientRoomState, loaded: ProblemLoadedPayload): ClientRoomState {
+  if (loaded.problem.id !== state.problemId) return state;
+  return {
+    ...state,
+    currentProblem: loaded.problem,
+    visibleTestCases: loaded.visibleTestCases,
+    parameterNames: loaded.parameterNames ?? [],
+  };
+}
+
+/** A sync has no hint text. Older servers don't name the problem, so their text is dropped. */
+function withOlderHintText(state: ClientRoomState, done: HintDonePayload): ClientRoomState {
+  if (done.problemId === undefined || done.problemId !== state.problemId) return state;
+  return { ...state, hintText: done.fullHint };
+}
+
 export function roomReducer(state: ClientRoomState, action: RoomAction): ClientRoomState {
   switch (action.type) {
     case "ROOM_SYNC": {
-      const applied = appliedSyncOf(state);
-      if (isOlderRoomSync(applied, action.payload)) return state;
       const {
         executionStaleInMs: _staleInMs,
         isInterviewerSessionEnded,
@@ -173,7 +177,6 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       return {
         ...state,
         ...sync,
-        lastStateVersion: appliedRoomSyncAfter(applied, action.payload).stateVersion,
         isHintStreaming: sync.hintStreamActive,
         lastError: null,
         ...interviewerFromSync(isInterviewerSessionEnded ?? false, isScorecardPending),
@@ -189,15 +192,8 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       };
       const isOwnJoin = Boolean(action.payload.reconnectToken);
       const currentUserId = isOwnJoin ? action.payload.userId : state.currentUserId;
-      // A new seat orders full states afresh, from the sync that follows the join.
       const joined = isOwnJoin
-        ? {
-            ...state,
-            currentUserId,
-            isRejoining: false,
-            isReloadNeeded: false,
-            lastStateVersion: null,
-          }
+        ? { ...state, currentUserId, isRejoining: false, isReloadNeeded: false }
         : { ...state, currentUserId };
       const existingIndex = state.users.findIndex((u) => u.id === action.payload.userId);
       if (existingIndex >= 0) {
@@ -217,6 +213,7 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       };
 
     case "PROBLEM_LOADED":
+      if (action.isStale) return withProblemDetail(state, action.payload);
       return {
         ...state,
         // A switch ends any run. The join sends the current problem again after the sync.
@@ -255,6 +252,7 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       };
 
     case "HINT_ERROR":
+      if (action.isStale) return { ...state, lastError: action.payload.message };
       return {
         ...state,
         lastError: action.payload.message,
@@ -293,6 +291,7 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       return { ...state, hintText: state.hintText + action.payload.text, isHintStreaming: true };
 
     case "HINT_DONE":
+      if (action.isStale) return withOlderHintText(state, action.payload);
       return {
         ...state,
         hintText: action.payload.fullHint,
