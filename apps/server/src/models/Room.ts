@@ -294,7 +294,8 @@ export class Room {
     this.hintHistory = [];
     this.pendingHintRequest = null;
     this.customTestCases = [];
-    // Only a stale stream can be here. Its late finish must not touch the new problem's counts.
+    // Callers check canSwitchProblem() in the same tick, so a claim here is stale.
+    // Its late finish must not touch the new problem's counts.
     this.hintStreaming = false;
     this.hintStreamStartedAt = null;
     this.hintStreamClaim = null;

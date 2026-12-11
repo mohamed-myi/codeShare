@@ -108,7 +108,22 @@ function logProblemImportRejection(
   session.logger.info(payload);
 }
 
-function loadProblemIntoRoom(session: ProblemSession, detail: ProblemDetail): void {
+function loadProblemIntoRoom(
+  session: ProblemSession,
+  detail: ProblemDetail,
+): { allowed: boolean; reason?: string } {
+  // Same tick as the switch: a run or hint may have started during the lookup or import.
+  const check = session.room.canSwitchProblem();
+  if (!check.allowed) {
+    session.logger.info({
+      event: "problem_switch_rejected",
+      ...handlerLogContext(session.roomCode, session.socket),
+      problem_id: detail.id,
+      reason: check.reason,
+    });
+    return check;
+  }
+
   session.room.switchProblem(detail.id, HINT_LIMIT_BY_DIFFICULTY[detail.difficulty]);
 
   const boilerplateText = detail.boilerplate?.template ?? "";
@@ -131,6 +146,7 @@ function loadProblemIntoRoom(session: ProblemSession, detail: ProblemDetail): vo
   };
 
   session.io.to(session.roomCode).emit(SocketEvents.PROBLEM_LOADED, payload);
+  return check;
 }
 
 async function handleProblemSelect(session: ProblemSession, data: unknown): Promise<void> {
@@ -158,7 +174,11 @@ async function handleProblemSelect(session: ProblemSession, data: unknown): Prom
       return;
     }
 
-    loadProblemIntoRoom(session, detail);
+    const switched = loadProblemIntoRoom(session, detail);
+    if (!switched.allowed) {
+      emitProblemLoadError(session, switched.reason ?? "Cannot switch problems right now.");
+      return;
+    }
     session.logger.info(
       {
         event: "problem_loaded",
@@ -398,7 +418,14 @@ async function handleProblemImport(session: ProblemSession, data: unknown): Prom
       throw new Error("Imported problem could not be loaded.");
     }
 
-    loadProblemIntoRoom(session, detail);
+    const switched = loadProblemIntoRoom(session, detail);
+    if (!switched.allowed) {
+      emitImportStatusToRoom(session, {
+        status: "failed",
+        message: switched.reason ?? "Cannot switch problems right now.",
+      });
+      return;
+    }
     session.room.importsUsed += 1;
     emitImportStatusToRoom(session, { status: "saved" });
 
