@@ -125,6 +125,7 @@ The clients are shared by:
 - The reliability store.
 - The Socket.io Redis adapter, so `io.to(room).emit` reaches sockets on every instance.
 - The room bus (`apps/server/src/lib/roomBus.ts`), a typed publish and subscribe channel for server-to-server room events. Each message is validated with Zod when it arrives, and invalid messages are dropped with a warning. With `memory`, the bus stays in the process.
+- The deadline scheduler (`apps/server/src/lib/deadlines`). It keeps timed room events, such as the end of a grace period, in a sorted set, so any instance can fire them. Delivery is at least once, so a handler re-checks the room state before it acts. Handlers don't use it yet. With `memory`, it uses one timer per deadline.
 
 When Redis is down, the clients log a `redis_client_error` event and reconnect with backoff. Commands fail at once while the client is disconnected. Every Redis call goes through `withDeadline` (`apps/server/src/lib/redis/deadline.ts`), so a caller waits at most 1 second for a reply and then gets a `RedisDeadlineError`. The late command stays queued and may still run on Redis. New code that calls Redis should use the same wrapper with `RedisClients.commandTimeoutMs`. Socket.io still delivers to sockets on the same instance. A room bus publish logs the failure and resolves `false`. If a room bus unsubscribe fails during an outage, it's sent again when the subscriber reconnects.
 

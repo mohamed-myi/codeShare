@@ -5,6 +5,7 @@ import type { FastifyBaseLogger } from "fastify";
 import Fastify from "fastify";
 import type { Logger } from "pino";
 import { type Config, loadConfig } from "./config.js";
+import { createDeadlineScheduler } from "./lib/deadlines/createDeadlineScheduler.js";
 import { createGracefulShutdown, registerProcessErrorHandlers } from "./lib/gracefulShutdown.js";
 import { IpRateLimiter } from "./lib/ipRateLimiter.js";
 import { createLogger } from "./lib/logger.js";
@@ -81,6 +82,9 @@ const roomBus = createRoomBus(
     ? { kind: "redis", clients: redisClients, keyPrefix, logger }
     : { kind: "memory", keyPrefix, logger },
 );
+// Not started until handlers use it: an instance without real handlers would claim and drop
+// deadlines scheduled by newer instances during a rolling deploy.
+const deadlineScheduler = createDeadlineScheduler(config, { logger, redisClients });
 
 const ipRateLimiter = new IpRateLimiter(reliabilityStore);
 const operationLimiters = {
@@ -257,6 +261,7 @@ shutdownState = createGracefulShutdown({
     disposeProcessGauges();
     destroyAllAgents();
   },
+  stopDeadlines: () => deadlineScheduler.stop(),
   closeReliabilityStore: () => reliabilityStore.close(),
   closeRedis: async () => {
     await roomBus.close();
