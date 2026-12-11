@@ -21,7 +21,7 @@ import {
 } from "../helpers/storeHandlerFixture.js";
 
 const HEARTBEAT_TTL_MS = 900;
-// Outlives the crash steps, and still expires within the wait.
+// Expires within the wait.
 const LEASE_TTL_MS = 1_500;
 const WAIT = { timeout: 5_000, interval: 50 };
 const TEST_TIMEOUT_MS = 15_000;
@@ -110,10 +110,19 @@ describeWithRedis("the AI interviewer on 2 instances with the Redis room store",
       // Only states sent after this, so the first one comes from the takeover.
       await barrier(bob.client, roomCode, [first, second]);
       const states = collectEvents(bob.client, SocketEvents.INTERVIEWER_STATE);
+      let resumedAt = 0;
+      bob.client.once(SocketEvents.INTERVIEWER_STATE, () => {
+        resumedAt = Date.now();
+      });
+      const askedAt = Date.now();
+      const leaseTtl = await second.redis.command.pTTL(interviewerLeaseKey(keyPrefix, roomCode));
+      expect(leaseTtl).toBeGreaterThan(0);
+      // The earliest expiry: a renewal before the crash only moves it later.
+      const leaseExpiresAt = askedAt + leaseTtl;
       await first.crash();
-      // No release landed: the second instance must wait for the lease to expire.
-      expect(await second.redis.command.exists(interviewerLeaseKey(keyPrefix, roomCode))).toBe(1);
       await vi.waitFor(() => expect(states).toHaveLength(1), WAIT);
+      // No release landed: the second instance waited for the lease to expire.
+      expect(resumedAt).toBeGreaterThanOrEqual(leaseExpiresAt);
       const resumed = states[0] as InterviewerStatePayload;
       expect(second.interviewers?.isRunning(roomCode)).toBe(true);
       expect(resumed.transcript.map((message) => message.role)).toEqual([
