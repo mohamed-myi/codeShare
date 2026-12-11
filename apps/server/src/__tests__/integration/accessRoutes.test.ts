@@ -159,6 +159,18 @@ describe("private access routes", () => {
     expect(gated.statusCode).toBe(401);
   });
 
+  it("gates a protected route when its path is percent-encoded or upper-cased", async () => {
+    const app = await buildApp();
+
+    const encoded = await app.inject({ method: "GET", url: "/%61pi/protected" });
+    const encodedSlash = await app.inject({ method: "GET", url: "/api%2Fprotected" });
+    const upperCased = await app.inject({ method: "GET", url: "/API/protected" });
+
+    expect(encoded.statusCode).toBe(401);
+    expect(encodedSlash.statusCode).not.toBe(200);
+    expect(upperCased.statusCode).not.toBe(200);
+  });
+
   it("sets a session cookie for a valid invite and allows protected requests", async () => {
     const app = await buildApp();
 

@@ -12,7 +12,9 @@ export function registerPrivateAccessProtection(
   }
 
   app.addHook("onRequest", async (request, reply) => {
-    if (isPublicAccessPath(request.url)) {
+    // Use the matched route pattern: the router decodes the path, so the raw
+    // URL can hide an /api/ route behind percent-encoding.
+    if (isPublicAccessPath(request.routeOptions.url ?? request.url)) {
       return;
     }
 
