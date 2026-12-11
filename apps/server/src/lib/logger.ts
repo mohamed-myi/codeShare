@@ -127,6 +127,7 @@ export function buildBootstrapLogEntry(context: BootstrapLogContext): Record<str
     timestamp: new Date().toISOString(),
     ...rest,
     level,
+    ...(environment === "production" ? { severity: CLOUD_LOGGING_SEVERITY[level] } : {}),
     service: LOG_SERVICES.SERVER,
     environment,
   };

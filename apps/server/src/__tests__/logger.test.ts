@@ -1,6 +1,6 @@
 import { Writable } from "node:stream";
 import { afterEach, describe, expect, it } from "vitest";
-import { createLogger, roomCodeLogFields } from "../lib/logger.js";
+import { buildBootstrapLogEntry, createLogger, roomCodeLogFields } from "../lib/logger.js";
 
 function createMemoryStream(chunks: string[]): Writable {
   return new Writable({
@@ -205,6 +205,36 @@ describe("createLogger output for Cloud Logging", () => {
       expect(entry).not.toHaveProperty("stack_trace");
       expect(entry).not.toHaveProperty("serviceContext");
     }
+  });
+});
+
+describe("buildBootstrapLogEntry", () => {
+  it.each([
+    ["error", "ERROR"],
+    ["warn", "WARNING"],
+    ["info", "INFO"],
+  ] as const)("adds a Cloud Logging severity to %s entries in production", (level, severity) => {
+    const entry = buildBootstrapLogEntry({
+      environment: "production",
+      level,
+      event: "bootstrap_validation_failed",
+    });
+
+    expect(entry.severity).toBe(severity);
+    expect(entry.level).toBe(level);
+    expect(entry.event).toBe("bootstrap_validation_failed");
+  });
+
+  it.each(["development", "test"])("keeps the %s entry unchanged", (environment) => {
+    const entry = buildBootstrapLogEntry({
+      environment,
+      level: "error",
+      event: "bootstrap_validation_failed",
+    });
+
+    expect(Object.keys(entry).sort()).toEqual(
+      ["environment", "event", "level", "service", "timestamp"].sort(),
+    );
   });
 });
 

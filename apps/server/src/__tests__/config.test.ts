@@ -141,6 +141,24 @@ describe("loadConfig", () => {
     expect(logEntry.invalid_fields).toContain("JUDGE0_API_KEY");
   });
 
+  it("marks the startup failure with severity ERROR in production", () => {
+    setEnv({ NODE_ENV: "production", JUDGE0_API_KEY: undefined });
+
+    const stderrWrites: string[] = [];
+    vi.spyOn(process.stderr, "write").mockImplementation(((chunk: string | Uint8Array) => {
+      stderrWrites.push(String(chunk));
+      return true;
+    }) as typeof process.stderr.write);
+    vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+      throw new Error(`process.exit:${code}`);
+    }) as never);
+
+    expect(() => loadConfig()).toThrow("process.exit:1");
+    const logEntry = JSON.parse(stderrWrites.join("").trim()) as Record<string, unknown>;
+    expect(logEntry.event).toBe("bootstrap_validation_failed");
+    expect(logEntry.severity).toBe("ERROR");
+  });
+
   it("rejects empty JUDGE0_API_KEY", () => {
     setEnv({ JUDGE0_API_KEY: "" });
 
