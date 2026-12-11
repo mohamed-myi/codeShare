@@ -21,8 +21,8 @@ import {
 } from "../helpers/storeHandlerFixture.js";
 
 const HEARTBEAT_TTL_MS = 900;
-// Short, so a crashed instance's lease expires within the wait.
-const LEASE_TTL_MS = 600;
+// Outlives the crash steps, and still expires within the wait.
+const LEASE_TTL_MS = 1_500;
 const WAIT = { timeout: 5_000, interval: 50 };
 const TEST_TIMEOUT_MS = 15_000;
 
@@ -111,6 +111,8 @@ describeWithRedis("the AI interviewer on 2 instances with the Redis room store",
       await barrier(bob.client, roomCode, [first, second]);
       const states = collectEvents(bob.client, SocketEvents.INTERVIEWER_STATE);
       await first.crash();
+      // No release landed: the second instance must wait for the lease to expire.
+      expect(await second.redis.command.exists(interviewerLeaseKey(keyPrefix, roomCode))).toBe(1);
       await vi.waitFor(() => expect(states).toHaveLength(1), WAIT);
       const resumed = states[0] as InterviewerStatePayload;
       expect(second.interviewers?.isRunning(roomCode)).toBe(true);
