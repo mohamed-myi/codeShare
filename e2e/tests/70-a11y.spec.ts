@@ -69,6 +69,24 @@ test.describe("MVP accessibility smoke", () => {
     await joinCtx.close();
   });
 
+  test("privacy and terms pages are free of obvious axe violations and fit a narrow screen", async ({
+    page,
+  }) => {
+    for (const path of ["/privacy", "/terms"]) {
+      await page.setViewportSize({ width: 1280, height: 720 });
+      await page.goto(path);
+      await page.getByRole("heading", { level: 1 }).waitFor();
+      await waitForAnimations(page);
+      expect((await scanPage(page)).violations).toEqual([]);
+
+      await page.setViewportSize({ width: 320, height: 640 });
+      const overflows = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      );
+      expect(overflows).toBe(false);
+    }
+  });
+
   test("keeps hint consent UI accessible when it appears", async ({ browser, page }) => {
     const roomCode = await createRoom(page, { displayName: "Alice" });
     const bobCtx = await browser.newContext();

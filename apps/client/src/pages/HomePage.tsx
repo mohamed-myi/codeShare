@@ -15,6 +15,12 @@ import {
 
 type Tab = "create" | "join";
 
+const FOOTER_LINKS = [
+  { to: "/status", label: "System status" },
+  { to: "/privacy", label: "Privacy" },
+  { to: "/terms", label: "Terms" },
+] as const;
+
 export function HomePage() {
   const navigate = useNavigate();
   const logger = getBrowserLogger(window.location.pathname);
@@ -247,13 +253,16 @@ export function HomePage() {
             </div>
           </section>
         </div>
-        <footer className="mt-8 flex justify-center">
-          <Link
-            to="/status"
-            className="text-xs text-[var(--color-text-tertiary)] transition-colors hover:text-[var(--color-text-secondary)]"
-          >
-            System status
-          </Link>
+        <footer className="mt-8 flex flex-wrap justify-center gap-x-6 gap-y-2">
+          {FOOTER_LINKS.map((link) => (
+            <Link
+              key={link.to}
+              to={link.to}
+              className="text-xs text-[var(--color-text-tertiary)] transition-colors hover:text-[var(--color-text-secondary)]"
+            >
+              {link.label}
+            </Link>
+          ))}
         </footer>
       </div>
     </main>
