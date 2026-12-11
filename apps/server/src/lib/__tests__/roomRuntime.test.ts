@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestConfig } from "../../__tests__/helpers/configHelper.js";
 import { createCapturingLogger } from "../../__tests__/helpers/logCaptureHelper.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
+import { MemoryDeadlineScheduler } from "../deadlines/memoryDeadlineScheduler.js";
+import { RedisDeadlineScheduler } from "../deadlines/redisDeadlineScheduler.js";
 import { appMetrics } from "../metrics/appMetrics.js";
 import { metricsRegistry } from "../metrics/registry.js";
 import { createRoomBus, type RoomBus } from "../roomBus.js";
@@ -38,6 +40,23 @@ describe("createRoomRuntime", () => {
     expect(runtime.instance.id).toBe(INSTANCE_ID);
     expect(runtime.instance.isBeating()).toBe(true);
     await expect(runtime.instance.liveness("another-instance")).resolves.toBe("unknown");
+  });
+
+  it("keeps deadlines where the rooms are", () => {
+    const redis = {
+      command: { sendCommand: vi.fn(), on: vi.fn(), off: vi.fn() },
+      commandTimeoutMs: 100,
+    };
+    const shared = createRoomRuntime({
+      config: createTestConfig({ STATE_STORE: "redis" }),
+      logger: createCapturingLogger().logger,
+      bus,
+      instanceId: INSTANCE_ID,
+      redis,
+    });
+
+    expect(runtime.deadlines).toBeInstanceOf(MemoryDeadlineScheduler);
+    expect(shared.deadlines).toBeInstanceOf(RedisDeadlineScheduler);
   });
 
   it("uses the configured room cap", async () => {

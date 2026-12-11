@@ -14,6 +14,8 @@ import { observeRoomStore } from "../models/observedRoomStore.js";
 import type { ManagedRoomStore } from "../models/RoomStore.js";
 import type { InstanceHeartbeat } from "../models/redisRoomStore/instanceHeartbeat.js";
 import { destroyAgent } from "../services/interviewer/agentRegistry.js";
+import { createDeadlineScheduler } from "./deadlines/createDeadlineScheduler.js";
+import type { DeadlineScheduler } from "./deadlines/deadline.js";
 import { roomCodeLogFields } from "./logger.js";
 import { appMetrics } from "./metrics/appMetrics.js";
 import type { RoomBus } from "./roomBus.js";
@@ -37,6 +39,8 @@ export interface RoomRuntime {
   store: ManagedRoomStore;
   closures: RoomClosures;
   timers: RoomTimers;
+  /** In Redis exactly when the rooms are, so any instance that claims one can read its room. */
+  deadlines: DeadlineScheduler;
   instance: InstanceIdentity;
   /** Started before sockets are accepted. Undefined in memory mode, which has 1 instance. */
   heartbeat: InstanceHeartbeat | undefined;
@@ -68,6 +72,13 @@ export function createRoomRuntime(options: RoomRuntimeOptions): RoomRuntime {
       },
     },
   );
+  const deadlines = createDeadlineScheduler(
+    {
+      roomStoreKind: options.config.STATE_STORE,
+      REDIS_KEY_PREFIX: options.config.REDIS_KEY_PREFIX,
+    },
+    { logger, redisClients: options.redis },
+  );
   const instance = heartbeat ? heartbeatInstance(heartbeat) : soloInstance(instanceId);
   const shutDown = async () => {
     if (!heartbeat) return destroyAllRooms(store);
@@ -77,7 +88,7 @@ export function createRoomRuntime(options: RoomRuntimeOptions): RoomRuntime {
       await heartbeat.close();
     }
   };
-  return { store, closures, timers, instance, heartbeat, shutDown };
+  return { store, closures, timers, deadlines, instance, heartbeat, shutDown };
 }
 
 function heartbeatInstance(heartbeat: InstanceHeartbeat): InstanceIdentity {

@@ -1,6 +1,6 @@
 import type { Logger } from "pino";
 import type { Config } from "../../config.js";
-import type { RedisClients } from "../redis/clients.js";
+import type { RedisCommandClient } from "../reliabilityStore.js";
 import type { DeadlineScheduler } from "./deadline.js";
 import { MemoryDeadlineScheduler } from "./memoryDeadlineScheduler.js";
 import { RedisDeadlineScheduler } from "./redisDeadlineScheduler.js";
@@ -18,7 +18,7 @@ export interface DeadlineSchedulerConfig {
 export interface DeadlineSchedulerDeps {
   logger: Logger;
   /** Required for a Redis room store. */
-  redisClients?: RedisClients;
+  redisClients?: { command: RedisCommandClient; commandTimeoutMs: number };
 }
 
 export function createDeadlineScheduler(

@@ -5,7 +5,6 @@ import type { FastifyBaseLogger } from "fastify";
 import Fastify from "fastify";
 import type { Logger } from "pino";
 import { type Config, loadConfig } from "./config.js";
-import { createDeadlineScheduler } from "./lib/deadlines/createDeadlineScheduler.js";
 import { createGracefulShutdown, registerProcessErrorHandlers } from "./lib/gracefulShutdown.js";
 import { IpRateLimiter } from "./lib/ipRateLimiter.js";
 import { createLogger } from "./lib/logger.js";
@@ -92,12 +91,8 @@ if (rooms.heartbeat && !(await rooms.heartbeat.start())) {
     "First heartbeat failed; not ready until a beat lands",
   );
 }
-// Started by setupSocketIO with a handler for every deadline kind. Its kind must match the room
-// store below, which is still memory: the store switch passes config.STATE_STORE here.
-const deadlineScheduler = createDeadlineScheduler(
-  { roomStoreKind: "memory", REDIS_KEY_PREFIX: config.REDIS_KEY_PREFIX },
-  { logger, redisClients },
-);
+// Started by setupSocketIO with a handler for every deadline kind.
+const deadlineScheduler = rooms.deadlines;
 
 const ipRateLimiter = new IpRateLimiter(reliabilityStore);
 const operationLimiters = {
