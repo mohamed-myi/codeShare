@@ -9,10 +9,19 @@ interface HeaderProps {
   mode: RoomMode;
   users: RoomUser[];
   connected: boolean;
+  /** A closed room never reconnects. */
+  isRoomClosed?: boolean;
   currentUserId?: string | null;
 }
 
-export function Header({ roomCode, mode, users, connected, currentUserId }: HeaderProps) {
+export function Header({
+  roomCode,
+  mode,
+  users,
+  connected,
+  isRoomClosed = false,
+  currentUserId,
+}: HeaderProps) {
   const navigate = useNavigate();
   const location = useLocation();
   const { roomCode: routeRoomCode } = useParams<{ roomCode: string }>();
@@ -56,7 +65,9 @@ export function Header({ roomCode, mode, users, connected, currentUserId }: Head
       <div className="flex-1" />
 
       <div className="flex min-w-0 items-center gap-5 text-xs">
-        {!connected && <span className="text-[var(--color-warning-text)]">Reconnecting...</span>}
+        {!connected && !isRoomClosed && (
+          <span className="text-[var(--color-warning-text)]">Reconnecting...</span>
+        )}
         {users.length < 2 && connected && (
           <div className="flex items-center gap-3 text-[var(--color-text-tertiary)]">
             {users.map((user) => (
