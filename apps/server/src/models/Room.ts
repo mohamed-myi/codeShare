@@ -8,8 +8,14 @@ import type {
   SupportedLanguage,
   UserRole,
 } from "@codeshare/shared";
-import { ROOM_LIMITS } from "@codeshare/shared";
+import { ROOM_LIMITS, TIMEOUTS } from "@codeshare/shared";
 import { generateReconnectToken } from "../lib/reconnectToken.js";
+
+// Added to a provider timeout before a lock flag counts as stale.
+export const STALE_LOCK_MARGIN_MS = 15_000;
+const DEFAULT_EXECUTION_STALE_MS = TIMEOUTS.JUDGE0_REQUEST_MS + STALE_LOCK_MARGIN_MS;
+// 15s is the default Groq request timeout.
+const DEFAULT_HINT_STREAM_STALE_MS = 15_000 + STALE_LOCK_MARGIN_MS;
 
 interface RoomUserInternal extends RoomUser {
   reconnectToken: string;
@@ -21,6 +27,8 @@ export interface RoomOptions {
   importLimit?: number;
   customTestCaseLimit?: number;
   gracePeriodMs?: number;
+  executionStaleMs?: number;
+  hintStreamStaleMs?: number;
 }
 
 export class Room {
@@ -39,7 +47,9 @@ export class Room {
   submissionsUsed = 0;
   submissionLimit: number;
   executionInProgress = false;
+  executionStartedAt: Date | null = null;
   hintStreaming = false;
+  hintStreamStartedAt: Date | null = null;
   interviewerEnabled = false;
   // Kept on the room so toggling the interviewer or switching problems can't reset spend caps.
   interviewerInterventionsUsed = 0;
@@ -50,6 +60,8 @@ export class Room {
   importLimit: number;
   customTestCaseLimit: number;
   gracePeriodMs: number;
+  executionStaleMs: number;
+  hintStreamStaleMs: number;
   private _yjsToken: string;
   createdAt: Date;
   lastActivityAt: Date;
@@ -62,6 +74,8 @@ export class Room {
     this.importLimit = options.importLimit ?? ROOM_LIMITS.MAX_IMPORTS;
     this.customTestCaseLimit = options.customTestCaseLimit ?? ROOM_LIMITS.MAX_CUSTOM_TEST_CASES;
     this.gracePeriodMs = options.gracePeriodMs ?? 5 * 60 * 1000;
+    this.executionStaleMs = options.executionStaleMs ?? DEFAULT_EXECUTION_STALE_MS;
+    this.hintStreamStaleMs = options.hintStreamStaleMs ?? DEFAULT_HINT_STREAM_STALE_MS;
     this._yjsToken = crypto.randomBytes(16).toString("hex");
     this.createdAt = new Date();
     this.lastActivityAt = new Date();
@@ -142,11 +156,39 @@ export class Room {
     }
   }
 
+  startExecution(): void {
+    this.executionInProgress = true;
+    this.executionStartedAt = new Date();
+  }
+
+  finishExecution(): void {
+    this.executionInProgress = false;
+    this.executionStartedAt = null;
+  }
+
+  startHintStream(): void {
+    this.hintStreaming = true;
+    this.hintStreamStartedAt = new Date();
+  }
+
+  finishHintStream(): void {
+    this.hintStreaming = false;
+    this.hintStreamStartedAt = null;
+  }
+
+  isExecutionActive(): boolean {
+    return this.executionInProgress && !isStale(this.executionStartedAt, this.executionStaleMs);
+  }
+
+  isHintStreamActive(): boolean {
+    return this.hintStreaming && !isStale(this.hintStreamStartedAt, this.hintStreamStaleMs);
+  }
+
   canExecute(): { allowed: boolean; reason?: string } {
     if (!this.problemId) {
       return { allowed: false, reason: "Select a problem before running code." };
     }
-    if (this.executionInProgress) {
+    if (this.isExecutionActive()) {
       return { allowed: false, reason: "Execution already in progress." };
     }
     if (this.submissionsUsed >= this.submissionLimit) {
@@ -159,10 +201,10 @@ export class Room {
   }
 
   canSwitchProblem(): { allowed: boolean; reason?: string } {
-    if (this.executionInProgress) {
+    if (this.isExecutionActive()) {
       return { allowed: false, reason: "Cannot switch problems while code is running." };
     }
-    if (this.hintStreaming) {
+    if (this.isHintStreamActive()) {
       return { allowed: false, reason: "Cannot switch problems while a hint is being delivered." };
     }
     return { allowed: true };
@@ -210,4 +252,9 @@ export class Room {
       lastActivityAt: this.lastActivityAt.toISOString(),
     };
   }
+}
+
+// A flag set without a start time never goes stale.
+function isStale(startedAt: Date | null, limitMs: number): boolean {
+  return startedAt !== null && Date.now() - startedAt.getTime() > limitMs;
 }

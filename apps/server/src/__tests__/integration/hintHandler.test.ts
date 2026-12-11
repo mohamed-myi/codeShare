@@ -180,6 +180,41 @@ describe("Hint handler guards", () => {
 
     expect(payload.message).toBe("A hint is currently being delivered.");
   });
+
+  it("ignores an execution flag older than the stale limit", async () => {
+    const { room, client } = await setup();
+    room.problemId = VALID_UUID;
+    room.hintLimit = 3;
+    room.executionInProgress = true;
+    room.executionStartedAt = new Date(Date.now() - room.executionStaleMs - 1_000);
+    room.pendingHintRequest = {
+      requestedBy: "someone",
+      requestedAt: new Date().toISOString(),
+    };
+
+    const error = waitForEvent<{ message: string }>(client, SocketEvents.HINT_ERROR);
+    client.emit(SocketEvents.HINT_REQUEST);
+    const payload = await error;
+
+    expect(payload.message).toBe("A hint request is already pending.");
+  });
+
+  it("ignores a hint streaming flag older than the stale limit", async () => {
+    const { room, client } = await setup();
+    room.problemId = VALID_UUID;
+    room.hintLimit = 3;
+    room.hintStreaming = true;
+    room.hintStreamStartedAt = new Date(Date.now() - room.hintStreamStaleMs - 1_000);
+    mockFindHintsByProblemId.mockResolvedValueOnce([
+      { id: "h1", problemId: VALID_UUID, hintText: "Use a hash map", orderIndex: 1 },
+    ]);
+
+    const doneP = waitForEvent<HintDonePayload>(client, SocketEvents.HINT_DONE);
+    client.emit(SocketEvents.HINT_REQUEST);
+    const payload = await doneP;
+
+    expect(payload.fullHint).toBe("Use a hash map");
+  });
 });
 
 describe("Hint handler - single user stored hint delivery", () => {

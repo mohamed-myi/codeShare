@@ -169,7 +169,7 @@ function getHintRequestRejection(
     };
   }
 
-  if (session.room.executionInProgress) {
+  if (session.room.isExecutionActive()) {
     return {
       reason: "execution_in_progress",
       message: "Cannot request hints while code is executing.",
@@ -183,7 +183,7 @@ function getHintRequestRejection(
     };
   }
 
-  if (session.room.hintStreaming) {
+  if (session.room.isHintStreamActive()) {
     return {
       reason: "hint_streaming_in_progress",
       message: "A hint is currently being delivered.",
@@ -445,7 +445,7 @@ async function reserveLLMQuota(session: HintSession): Promise<boolean> {
 }
 
 async function streamLLMHint(session: HintSession, request: PreparedLLMHintRequest): Promise<void> {
-  session.room.hintStreaming = true;
+  session.room.startHintStream();
   let generatedHint = "";
   const maxAccumulateChars = session.deps.maxLLMHintChars * 2;
   const groqStart = Date.now();
@@ -493,7 +493,7 @@ async function streamLLMHint(session: HintSession, request: PreparedLLMHintReque
     );
     emitMessageEvent({ socket: session.socket }, SocketEvents.HINT_ERROR, failure.clientMessage);
   } finally {
-    session.room.hintStreaming = false;
+    session.room.finishHintStream();
   }
 }
 

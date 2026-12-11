@@ -429,7 +429,7 @@ async function handleExecution(session: ExecutionSession): Promise<void> {
     return;
   }
 
-  session.room.executionInProgress = true;
+  session.room.startExecution();
   appMetrics.executionsStarted.inc();
   session.io.to(session.roomCode).emit(SocketEvents.EXECUTION_STARTED, {
     executionType: session.executionType,
@@ -493,7 +493,7 @@ async function handleExecution(session: ExecutionSession): Promise<void> {
       "room",
     );
   } finally {
-    session.room.executionInProgress = false;
+    session.room.finishExecution();
     if (submissionReserved) {
       session.room.submissionsUsed += 1;
     }
