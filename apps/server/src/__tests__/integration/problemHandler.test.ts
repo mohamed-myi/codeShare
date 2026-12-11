@@ -754,7 +754,8 @@ describe("Problem handler", () => {
 
       expect(aliceStatuses[1]?.message).toBe("Imported problem could not be loaded.");
       expect(bobStatuses[1]?.message).toBe("Imported problem could not be loaded.");
-      expect(room.importsUsed).toBe(0);
+      // The scrape ran, so the room import slot stays used.
+      expect(room.importsUsed).toBe(1);
       expect(recordImportSpy).not.toHaveBeenCalled();
     });
 
@@ -960,7 +961,8 @@ describe("Problem handler", () => {
       await vi.waitFor(() => expect(statuses.at(-1)?.status).toBe("failed"));
       expect(statuses.at(-1)?.message).toBe(BLOCKED_MESSAGE);
       expect(room.problemId).toBe(CURRENT_PROBLEM_ID);
-      expect(room.importsUsed).toBe(0);
+      // The scrape ran, so the room import slot stays used.
+      expect(room.importsUsed).toBe(1);
       expect(room.hintStreamClaim).toBe(claim);
       expect(room.startHintStream({ problemId: CURRENT_PROBLEM_ID, llmCallLimit: 15 })).toEqual({
         ok: false,

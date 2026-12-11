@@ -174,16 +174,11 @@ describe("handlers when the room store fails", () => {
     expect(judge0.submit).not.toHaveBeenCalled();
   });
 
-  it("answers an import with no scrape or quota when the read before the scrape fails", async () => {
-    const ip = createGatedIpLimiter("problem-import");
-    const failures: StoreFailures = {};
-    const { client: alice } = await setup({ failures, deps: { ipRateLimiter: ip.limiter } });
+  it("answers an import with no scrape or quota when the room slot write fails", async () => {
+    const { f, client: alice } = await setup({ failures: { updateCalls: [1] } });
     const failed = waitForEvent(alice, SocketEvents.PROBLEM_IMPORT_STATUS);
 
     alice.emit(SocketEvents.PROBLEM_IMPORT, { leetcodeUrl: LEETCODE_URL });
-    await vi.waitFor(() => expect(ip.gatedCalls()).toBe(1));
-    failures.get = true;
-    ip.open();
 
     expect(await failed).toEqual({
       status: "failed",
@@ -191,10 +186,11 @@ describe("handlers when the room store fails", () => {
     });
     expect(importProblem).not.toHaveBeenCalled();
     expect((await globalCounters.getStore().getUsageSnapshot()).imports).toBe(0);
+    expect(f.room().importsUsed).toBe(0);
   });
 
   it("fails an import for the room and keeps its quota when the switch write fails", async () => {
-    const { f, client: alice } = await setup({ failures: { updateCalls: [1] } });
+    const { f, client: alice } = await setup({ failures: { updateCalls: [2] } });
     const statuses = collect<{ status: string; message?: string }>(
       alice,
       SocketEvents.PROBLEM_IMPORT_STATUS,

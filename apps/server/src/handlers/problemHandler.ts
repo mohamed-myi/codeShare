@@ -50,6 +50,14 @@ type ProblemSession = StoreHandlerSession<ProblemContext>;
 
 type SwitchCheck = { allowed: true } | { allowed: false; reason: string };
 
+type SlotCheck =
+  | { allowed: true }
+  | { allowed: false; reason: "room_import_limit_reached" | "switch_blocked"; message: string };
+
+interface ImportProgress {
+  scrapeStarted: boolean;
+}
+
 type SwitchResult =
   | { status: "switched" }
   | { status: "rejected"; reason: string }
@@ -148,16 +156,26 @@ function importLimitMessage(importLimit: number): string {
   return `Session import limit reached (${importLimit}/${importLimit}).`;
 }
 
-/** Mutator: switches to an imported problem and counts it against the room limit. */
-function switchToImportedProblem(room: Room, detail: ProblemDetail): SwitchCheck {
+/** Mutator: takes 1 room import slot, only while the room could switch problems. */
+function takeImportSlot(room: Room): SlotCheck {
   if (room.importsUsed >= room.importLimit) {
-    return { allowed: false, reason: importLimitMessage(room.importLimit) };
+    return {
+      allowed: false,
+      reason: "room_import_limit_reached",
+      message: importLimitMessage(room.importLimit),
+    };
   }
-  const switched = switchProblem(room, detail);
-  if (switched.allowed) {
-    room.importsUsed += 1;
+  const check = room.canSwitchProblem();
+  if (!check.allowed) {
+    return { allowed: false, reason: "switch_blocked", message: check.reason ?? SWITCH_BLOCKED };
   }
-  return switched;
+  room.importsUsed += 1;
+  return { allowed: true };
+}
+
+/** Mutator: gives back a slot whose import never reached the scrape. */
+function returnImportSlot(room: Room): void {
+  room.importsUsed = Math.max(0, room.importsUsed - 1);
 }
 
 function resetCodeDocument(session: ProblemSession, boilerplateText: string): void {
@@ -177,9 +195,8 @@ function resetCodeDocument(session: ProblemSession, boilerplateText: string): vo
 async function loadProblemIntoRoom(
   session: ProblemSession,
   detail: ProblemDetail,
-  mutate: (room: Room, detail: ProblemDetail) => SwitchCheck,
 ): Promise<SwitchResult> {
-  const check = await session.updateRoom((room) => mutate(room, detail));
+  const check = await session.updateRoom((room) => switchProblem(room, detail));
   if (!check) {
     return { status: "room_gone" };
   }
@@ -230,7 +247,7 @@ async function handleProblemSelect(session: ProblemSession, data: unknown): Prom
       return;
     }
 
-    const switched = await loadProblemIntoRoom(session, detail, switchProblem);
+    const switched = await loadProblemIntoRoom(session, detail);
     if (switched.status !== "switched") {
       emitProblemLoadError(
         session.socket,
@@ -332,7 +349,7 @@ async function validateProblemImport(
     return null;
   }
 
-  // Fails fast on the snapshot. The switch mutator checks the limit again before counting.
+  // Fails fast on the snapshot. The slot mutator checks the limit again before counting.
   if (session.room.importsUsed >= session.room.importLimit) {
     const message = importLimitMessage(session.room.importLimit);
     logProblemImportRejection(session, {
@@ -389,40 +406,51 @@ async function isDailyImportAllowed(session: ProblemSession): Promise<boolean> {
   return false;
 }
 
-/**
- * Rejects an import before any quota or scrape when the room can't switch now.
- * Only fails fast: the switch mutator checks again.
- */
-async function canStartImport(session: ProblemSession): Promise<boolean> {
-  let room: Room | undefined;
+/** Takes a room import slot before any quota or scrape. The switch mutator checks again. */
+async function reserveImportSlot(session: ProblemSession): Promise<boolean> {
+  let check: SlotCheck | undefined;
   try {
-    room = await session.store.get(session.roomCode);
+    check = await session.updateRoom(takeImportSlot);
   } catch (err) {
     session.logger.error(
-      {
-        event: "problem_room_read_failed",
-        err,
-        ...handlerLogContext(session.roomCode, session.socket),
-        event_type: "problem_import",
-      },
-      "Failed to read the room before an import",
+      { event: "import_slot_failed", err, ...handlerLogContext(session.roomCode, session.socket) },
+      "Failed to reserve a room import slot",
     );
     emitImportStatusToSender(session.socket, { status: "failed", message: IMPORT_UNAVAILABLE });
     return false;
   }
-  if (!room) {
+  if (!check) {
     emitImportStatusToSender(session.socket, { status: "failed", message: ROOM_NOT_FOUND });
     return false;
   }
-
-  const check = room.canSwitchProblem();
   if (check.allowed) {
     return true;
   }
-  const message = check.reason ?? SWITCH_BLOCKED;
-  logProblemImportRejection(session, { reason: "switch_blocked", message });
-  emitImportStatusToSender(session.socket, { status: "failed", message });
+  logProblemImportRejection(session, { reason: check.reason, message: check.message });
+  emitImportStatusToSender(session.socket, { status: "failed", message: check.message });
   return false;
+}
+
+/** Gives back the room slot only when no outside work started. */
+async function releaseUnusedImportSlot(
+  session: ProblemSession,
+  progress: ImportProgress,
+): Promise<void> {
+  if (progress.scrapeStarted) {
+    return;
+  }
+  try {
+    await session.updateRoom(returnImportSlot);
+  } catch (err) {
+    session.logger.error(
+      {
+        event: "import_slot_release_failed",
+        err,
+        ...handlerLogContext(session.roomCode, session.socket),
+      },
+      "Failed to give back a room import slot",
+    );
+  }
 }
 
 async function reserveImportQuota(session: ProblemSession): Promise<boolean> {
@@ -448,14 +476,15 @@ async function reserveImportQuota(session: ProblemSession): Promise<boolean> {
 /** Reserves the daily quota, then imports. Returns null when the quota is used up. */
 async function importWithQuota(
   session: ProblemSession,
-  leetcodeUrl: string,
+  options: { leetcodeUrl: string; progress: ImportProgress },
 ): Promise<ImportedProblem | null> {
   if (!(await reserveImportQuota(session))) {
     return null;
   }
+  options.progress.scrapeStarted = true;
   const imported = session.deps.importProblem
-    ? await session.deps.importProblem(leetcodeUrl)
-    : await scraperService.importFromUrl(leetcodeUrl);
+    ? await session.deps.importProblem(options.leetcodeUrl)
+    : await scraperService.importFromUrl(options.leetcodeUrl);
   return { id: imported.id, sourceUrl: imported.sourceUrl };
 }
 
@@ -489,7 +518,7 @@ function startBackgroundTestCaseGeneration(session: ProblemSession, detail: Prob
     });
 }
 
-/** Answers an import whose switch didn't happen. Its quota stays used: the scrape ran. */
+/** Answers an import whose switch didn't happen. Its quota and slot stay used: the scrape ran. */
 function rejectImportedSwitch(
   session: ProblemSession,
   switched: Exclude<SwitchResult, { status: "switched" }>,
@@ -506,7 +535,7 @@ async function switchToImport(
   detail: ProblemDetail,
 ): Promise<SwitchResult | null> {
   try {
-    return await loadProblemIntoRoom(session, detail, switchToImportedProblem);
+    return await loadProblemIntoRoom(session, detail);
   } catch (err) {
     session.logger.error(
       {
@@ -596,7 +625,7 @@ function handleImportError(session: ProblemSession, err: unknown): void {
 
 async function handleProblemImport(session: ProblemSession, data: unknown): Promise<void> {
   const parsed = await validateProblemImport(session, data);
-  if (!parsed || !(await canStartImport(session))) {
+  if (!parsed || !(await reserveImportSlot(session))) {
     return;
   }
 
@@ -612,15 +641,18 @@ async function handleProblemImport(session: ProblemSession, data: unknown): Prom
     "Problem import started",
   );
 
+  const progress: ImportProgress = { scrapeStarted: false };
   try {
     const imported = await runImportOperation(session, () =>
-      importWithQuota(session, parsed.leetcodeUrl),
+      importWithQuota(session, { leetcodeUrl: parsed.leetcodeUrl, progress }),
     );
     if (!imported) {
+      await releaseUnusedImportSlot(session, progress);
       return;
     }
     await loadImportedProblem(session, imported, importStart);
   } catch (err) {
+    await releaseUnusedImportSlot(session, progress);
     handleImportError(session, err);
   }
 }

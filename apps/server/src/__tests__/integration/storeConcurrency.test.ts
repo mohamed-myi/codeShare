@@ -7,6 +7,7 @@ import type {
 } from "@codeshare/shared";
 import { ExecutionErrorType, SocketEvents } from "@codeshare/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { OperationLimiter } from "../../lib/operationLimiter.js";
 import { globalCounters } from "../../lib/rateLimitCounters.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
 import type { RoomStore } from "../../models/RoomStore.js";
@@ -267,7 +268,7 @@ describe.each(STORES)("handlers on the room store: %s", (_name, makeStore) => {
     expect(f.room().customTestCases).toEqual([]);
   });
 
-  it("imports exactly 1 of 2 concurrent imports at the room limit minus 1", async () => {
+  it("starts exactly 1 scrape for 2 concurrent imports at the room limit minus 1", async () => {
     const imported = createDeferred<{ id: string; sourceUrl: string | null }>();
     const importProblem = vi.fn(() => imported.promise);
     mockGetById.mockResolvedValue(makeProblemDetail(NEW_PROBLEM_ID));
@@ -279,23 +280,57 @@ describe.each(STORES)("handlers on the room store: %s", (_name, makeStore) => {
       room.importLimit = 2;
       room.importsUsed = 1;
     });
-    const statuses = collect<{ status: string; message?: string }>(
-      alice,
-      SocketEvents.PROBLEM_IMPORT_STATUS,
+    const statuses = [alice, bob].map((client) =>
+      collect<{ status: string; message?: string }>(client, SocketEvents.PROBLEM_IMPORT_STATUS),
     );
+    const withStatus = (status: string) =>
+      statuses.flat().filter((payload) => payload.status === status);
 
     alice.emit(SocketEvents.PROBLEM_IMPORT, { leetcodeUrl: LEETCODE_URL });
     bob.emit(SocketEvents.PROBLEM_IMPORT, { leetcodeUrl: LEETCODE_URL });
-    await vi.waitFor(() => expect(importProblem).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(withStatus("failed")).toHaveLength(1));
+    expect(withStatus("failed")[0]?.message).toBe("Session import limit reached (2/2).");
     imported.resolve({ id: NEW_PROBLEM_ID, sourceUrl: LEETCODE_URL });
 
-    const finished = () => statuses.filter((payload) => payload.status !== "scraping");
-    await vi.waitFor(() => expect(finished()).toHaveLength(2));
-    expect(finished().map((payload) => payload.status)).toEqual(["saved", "failed"]);
-    expect(finished()[1]?.message).toBe("Session import limit reached (2/2).");
+    await vi.waitFor(() => expect(withStatus("saved")).toHaveLength(2));
+    expect(importProblem).toHaveBeenCalledTimes(1);
     expect(f.room().importsUsed).toBe(2);
-    // Both scrapes ran, so both keep their daily quota.
-    expect((await globalCounters.getStore().getUsageSnapshot()).imports).toBe(2);
+    expect((await globalCounters.getStore().getUsageSnapshot()).imports).toBe(1);
+  });
+
+  it("gives back the room import slot when the import limiter rejects before the scrape", async () => {
+    const imported = createDeferred<{ id: string; sourceUrl: string | null }>();
+    const importProblem = vi.fn(() => imported.promise);
+    mockGetById.mockResolvedValue(makeProblemDetail(NEW_PROBLEM_ID));
+    const imports = new OperationLimiter({ name: "imports", maxInFlight: 1, maxQueue: 0 });
+    const {
+      f,
+      clients: [alice, bob],
+    } = await setup(["Alice", "Bob"], {
+      enableProblemImport: true,
+      importProblem,
+      operationLimiters: { imports },
+    });
+    const saved = waitForEvent(alice, SocketEvents.PROBLEM_IMPORT_STATUS, {
+      accept: (payload: { status: string }) => payload.status === "saved",
+    });
+    const busy = waitForEvent<{ status: string; message?: string }>(
+      bob,
+      SocketEvents.PROBLEM_IMPORT_STATUS,
+      { accept: (payload) => payload.status === "failed" },
+    );
+
+    alice.emit(SocketEvents.PROBLEM_IMPORT, { leetcodeUrl: LEETCODE_URL });
+    await vi.waitFor(() => expect(importProblem).toHaveBeenCalledTimes(1));
+    bob.emit(SocketEvents.PROBLEM_IMPORT, { leetcodeUrl: LEETCODE_URL });
+
+    expect((await busy).message).toBe("Import service is busy. Try again in 1s.");
+    expect(f.room().importsUsed).toBe(1);
+    imported.resolve({ id: NEW_PROBLEM_ID, sourceUrl: LEETCODE_URL });
+    await saved;
+    expect(importProblem).toHaveBeenCalledTimes(1);
+    expect(f.room().importsUsed).toBe(1);
+    expect((await globalCounters.getStore().getUsageSnapshot()).imports).toBe(1);
   });
 
   it("ends 2 concurrent selects on 1 problem and tells both clients that problem", async () => {
@@ -365,11 +400,12 @@ describe.each(STORES)("handlers on the room store: %s", (_name, makeStore) => {
     expect((await failed).message).toBe(message);
     expect(importProblem).not.toHaveBeenCalled();
     expect((await globalCounters.getStore().getUsageSnapshot()).imports).toBe(0);
+    expect(f.room().importsUsed).toBe(0);
     expect(f.room().problemId).toBe(OLD_PROBLEM_ID);
     judge0.releaseAll();
   });
 
-  it("keeps the daily import quota when the switch is rejected after the scrape", async () => {
+  it("keeps the daily quota and room slot when the switch is rejected after the scrape", async () => {
     const judge0 = createHeldJudge0();
     const imported = createDeferred<{ id: string; sourceUrl: string | null }>();
     const importProblem = vi.fn(() => imported.promise);
@@ -393,7 +429,7 @@ describe.each(STORES)("handlers on the room store: %s", (_name, makeStore) => {
     await vi.waitFor(() => expect(statuses.at(-1)?.status).toBe("failed"));
     expect(statuses.at(-1)?.message).toBe(RUNNING_MESSAGE);
     expect((await globalCounters.getStore().getUsageSnapshot()).imports).toBe(1);
-    expect(f.room().importsUsed).toBe(0);
+    expect(f.room().importsUsed).toBe(1);
     expect(f.room().problemId).toBe(OLD_PROBLEM_ID);
     judge0.releaseAll();
     await waitForEvent(alice, SocketEvents.EXECUTION_RESULT);
@@ -414,6 +450,9 @@ describe.each(STORES)("handlers on the room store: %s", (_name, makeStore) => {
       clients: [alice],
     } = await setup(["Alice"], { enableProblemImport: true, importProblem, importsDailyLimit: 2 });
     startRun.resolve(f);
+    await f.setRoom((room) => {
+      room.importLimit = 10;
+    });
 
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const failed = waitForEvent<{ status: string }>(alice, SocketEvents.PROBLEM_IMPORT_STATUS, {
@@ -428,6 +467,7 @@ describe.each(STORES)("handlers on the room store: %s", (_name, makeStore) => {
 
     expect(importProblem).toHaveBeenCalledTimes(2);
     expect((await globalCounters.getStore().getUsageSnapshot()).imports).toBe(2);
+    expect(f.room().importsUsed).toBe(2);
     expect(f.room().problemId).toBe(OLD_PROBLEM_ID);
   });
 
