@@ -154,7 +154,12 @@ describe.each(HINT_STORE_VARIANTS)("hint delivery on the store ($name)", ({ make
     gated.release();
     await vi.waitFor(() => expect(bobUi.done).toHaveLength(1));
 
-    expect(bobUi.done[0]).toEqual({ fullHint: "Think about complements.", hintsRemaining: 1 });
+    expect(bobUi.done[0]).toEqual({
+      fullHint: "Think about complements.",
+      hintsRemaining: 1,
+      // The disconnect's own commits may land after the finish.
+      stateVersion: expect.any(Number),
+    });
     expect(isLocked(bobUi)).toBe(false);
     expect((await room.readRoom()).hintHistory).toEqual(["Think about complements."]);
     expect((await room.readRoom()).hintStreaming).toBe(false);

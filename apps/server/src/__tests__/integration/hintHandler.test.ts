@@ -1,5 +1,5 @@
 import { Writable } from "node:stream";
-import type { HintDonePayload, HintPendingPayload } from "@codeshare/shared";
+import type { HintDonePayload, HintErrorPayload, HintPendingPayload } from "@codeshare/shared";
 import { SocketEvents, TIMEOUTS } from "@codeshare/shared";
 import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -142,11 +142,13 @@ describe("Hint handler guards", () => {
       draft.hintLimit = 2;
     });
 
-    const error = waitForEvent<{ message: string }>(client, SocketEvents.HINT_ERROR);
+    const error = waitForEvent<HintErrorPayload>(client, SocketEvents.HINT_ERROR);
     client.emit(SocketEvents.HINT_REQUEST);
     const payload = await error;
 
     expect(payload.message).toBe("No more hints available.");
+    // The rejection comes from a committed check.
+    expect(payload.stateVersion).toBe((await room.read()).version);
   });
 
   it("rejects hint request when execution is in progress", async () => {
@@ -308,6 +310,7 @@ describe("Hint handler - single user stored hint delivery", () => {
     expect(payload.fullHint).toBe("Use a hash map");
     expect(payload.hintsRemaining).toBe(1);
     expect((await room.read()).hintsUsed).toBe(1);
+    expect(payload.stateVersion).toBe((await room.read()).version);
     expect(chunks).toHaveLength(0);
   });
 
