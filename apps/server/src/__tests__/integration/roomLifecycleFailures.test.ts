@@ -9,7 +9,7 @@ import { setupSocketIO } from "../../ws/socketio.js";
 import { type CapturedLogs, captureLogs } from "../helpers/roomLifecycleTestHelper.js";
 import { createTestClient, createTestServer, waitForEvent } from "../helpers/socketTestHelper.js";
 
-const GRACE_MS = 1_000;
+const GRACE_MS = 10_000;
 const JOIN_UNAVAILABLE = "Joining is unavailable right now. Try again shortly.";
 const ROOM_UNAVAILABLE = "The room is unavailable right now. Try again shortly.";
 

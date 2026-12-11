@@ -15,7 +15,7 @@ import {
 import { createTestClient, createTestServer, waitForEvent } from "../helpers/socketTestHelper.js";
 
 const logger = createLogger("silent");
-const GRACE_MS = 1_000;
+const GRACE_MS = 10_000;
 
 describe.each(LIFECYCLE_STORE_VARIANTS)("room lifecycle grace period: $name", ({ make }) => {
   let store: RoomStore;
