@@ -38,6 +38,7 @@ const reliabilityStore = await createReliabilityStore({
   kind: config.RELIABILITY_STORE,
   redisUrl: config.REDIS_URL,
   redisConnectTimeoutMs: config.REDIS_CONNECT_TIMEOUT_MS,
+  logger,
 });
 globalCounters.configure(reliabilityStore);
 

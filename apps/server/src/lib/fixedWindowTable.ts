@@ -11,21 +11,33 @@ interface BucketWindows {
   overflow?: FixedWindow;
 }
 
+interface WarnLogger {
+  warn(fields: Record<string, unknown>, message: string): void;
+}
+
 export interface FixedWindowTableOptions {
   /** Windows kept per bucket; new keys past this share one overflow counter. */
   maxWindowsPerBucket?: number;
   /** Expired windows are removed after this many new keys. */
   sweepEveryInserts?: number;
+  logger?: WarnLogger;
 }
 
+/** The shared overflow counter allows this many times the per-client limit. */
+export const OVERFLOW_LIMIT_MULTIPLIER = 50;
+
 const ALLOWED: RateLimitCheckResult = { allowed: true, retryAfterSeconds: 0 };
+
+function isLive(window: FixedWindow | undefined, now: number): window is FixedWindow {
+  return window !== undefined && window.resetAt > now;
+}
 
 function advanceWindow(
   window: FixedWindow | undefined,
   options: Pick<FixedWindowLimitOptions, "limit" | "windowMs">,
   now: number,
 ): { window: FixedWindow; result: RateLimitCheckResult } {
-  if (!window || window.resetAt <= now) {
+  if (!isLive(window, now)) {
     return { window: { count: 1, resetAt: now + options.windowMs }, result: ALLOWED };
   }
 
@@ -57,23 +69,24 @@ export class FixedWindowTable {
   private readonly buckets = new Map<string, BucketWindows>();
   private readonly maxWindowsPerBucket: number;
   private readonly sweepEveryInserts: number;
+  private readonly logger?: WarnLogger;
   private insertsSinceSweep = 0;
 
   constructor(options: FixedWindowTableOptions = {}) {
     this.maxWindowsPerBucket = Math.max(1, options.maxWindowsPerBucket ?? 10_000);
     this.sweepEveryInserts = Math.max(1, options.sweepEveryInserts ?? 1_000);
+    this.logger = options.logger;
   }
 
   consume(options: FixedWindowLimitOptions, now: number): RateLimitCheckResult {
     const bucket = this.bucketFor(options.bucket);
     const key = this.resolveKey(bucket, options.key, now);
-    const current = key === null ? bucket.overflow : bucket.keys.get(key);
-    const { window, result } = advanceWindow(current, options, now);
     if (key === null) {
-      bucket.overflow = window;
-    } else {
-      bucket.keys.set(key, window);
+      return this.consumeOverflow(bucket, options, now);
     }
+
+    const { window, result } = advanceWindow(bucket.keys.get(key), options, now);
+    bucket.keys.set(key, window);
     return result;
   }
 
@@ -88,6 +101,30 @@ export class FixedWindowTable {
   clear(): void {
     this.buckets.clear();
     this.insertsSinceSweep = 0;
+  }
+
+  private consumeOverflow(
+    bucket: BucketWindows,
+    options: FixedWindowLimitOptions,
+    now: number,
+  ): RateLimitCheckResult {
+    const overflowLimit = options.limit * OVERFLOW_LIMIT_MULTIPLIER;
+    if (!isLive(bucket.overflow, now)) {
+      this.logger?.warn(
+        {
+          event: "rate_limit_bucket_saturated",
+          bucket: options.bucket,
+          max_windows_per_bucket: this.maxWindowsPerBucket,
+          overflow_limit: overflowLimit,
+        },
+        "Rate limit bucket is full; new clients share the overflow counter",
+      );
+    }
+
+    const overflowOptions = { limit: overflowLimit, windowMs: options.windowMs };
+    const { window, result } = advanceWindow(bucket.overflow, overflowOptions, now);
+    bucket.overflow = window;
+    return result;
   }
 
   /** Returns the key to count against, or null for the bucket's overflow counter. */

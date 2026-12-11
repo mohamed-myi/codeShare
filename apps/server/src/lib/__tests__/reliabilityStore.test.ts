@@ -217,7 +217,10 @@ describe("MemoryReliabilityStore fixed-window cleanup", () => {
     }
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(
-      expect.objectContaining({ event: "rate_limit_bucket_saturated", bucket: "http:GET:/limited" }),
+      expect.objectContaining({
+        event: "rate_limit_bucket_saturated",
+        bucket: "http:GET:/limited",
+      }),
       expect.any(String),
     );
 

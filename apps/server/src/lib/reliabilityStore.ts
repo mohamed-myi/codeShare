@@ -310,9 +310,10 @@ export async function createReliabilityStore(options: {
   kind: ReliabilityStoreKind;
   redisUrl?: string;
   redisConnectTimeoutMs: number;
+  logger?: FixedWindowTableOptions["logger"];
 }): Promise<ReliabilityStore> {
   if (options.kind === "memory") {
-    return new MemoryReliabilityStore();
+    return new MemoryReliabilityStore({ logger: options.logger });
   }
 
   if (!options.redisUrl) {
