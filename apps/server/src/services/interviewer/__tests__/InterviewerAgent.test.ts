@@ -3,6 +3,7 @@ import { SocketEvents } from "@codeshare/shared";
 import type { Server } from "socket.io";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
+import { createDeferredCompletion } from "../../../__tests__/helpers/deferredCompletion.js";
 import { createLogger } from "../../../lib/logger.js";
 import { metricsRegistry } from "../../../lib/metrics/registry.js";
 import { Room } from "../../../models/Room.js";
@@ -390,6 +391,47 @@ describe("scorecard cap", () => {
     expect(harness.room.interviewerScorecardsUsed).toBe(1);
     const errors = harness.messagesOf(SocketEvents.INTERVIEWER_ERROR);
     expect(errors.at(-1)?.payload).toMatchObject({ message: expect.stringContaining("limit") });
+  });
+});
+
+describe("concurrent requests", () => {
+  it("generates 1 scorecard when End interview is called twice without waiting", async () => {
+    const { complete, resolveAll } = createDeferredCompletion();
+    const harness = createHarness({ complete });
+    await harness.agent.tick();
+
+    const first = harness.agent.endInterview();
+    const second = harness.agent.endInterview();
+    await vi.waitFor(() => {
+      expect(complete).toHaveBeenCalledTimes(1);
+    });
+    resolveAll(scorecardResponse);
+    await Promise.all([first, second]);
+
+    expect(complete).toHaveBeenCalledTimes(1);
+    expect(harness.room.interviewerScorecardsUsed).toBe(1);
+    expect(harness.messagesOf(SocketEvents.SCORECARD_READY)).toHaveLength(1);
+  });
+
+  it("keeps the cap when a new agent starts while a reply is still pending", async () => {
+    const { complete, resolveAll } = createDeferredCompletion();
+    const harness = createHarness({ complete, triggerConfig: { maxInterventions: 1 } });
+    await harness.agent.tick();
+
+    const pendingReply = harness.agent.handleUserMessage("Alice", "Hash map.");
+    harness.agent.destroy();
+    const next = new InterviewerAgent(harness.deps);
+    await next.tick();
+    await next.handleUserMessage("Alice", "Still a hash map.");
+
+    await vi.waitFor(() => {
+      expect(complete).toHaveBeenCalledTimes(1);
+    });
+    resolveAll(askResponse);
+    await pendingReply;
+
+    expect(complete).toHaveBeenCalledTimes(1);
+    expect(harness.room.interviewerInterventionsUsed).toBe(1);
   });
 });
 

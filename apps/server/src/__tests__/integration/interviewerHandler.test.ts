@@ -9,6 +9,7 @@ import { metricsRegistry } from "../../lib/metrics/registry.js";
 import { roomManager } from "../../models/RoomManager.js";
 import { destroyAllAgents } from "../../services/interviewer/agentRegistry.js";
 import { type SocketIODeps, setupSocketIO } from "../../ws/socketio.js";
+import { createDeferredCompletion } from "../helpers/deferredCompletion.js";
 import { createTestClient, createTestServer, waitForEvent } from "../helpers/socketTestHelper.js";
 
 const VALID_UUID = "00000000-0000-4000-8000-000000000001";
@@ -58,6 +59,16 @@ const askResponse = JSON.stringify({
   action: "ask",
   message: "Why a nested loop?",
   lineRef: null,
+});
+
+const scorecardResponse = JSON.stringify({
+  complexity: { score: 3, evidence: [] },
+  codeQuality: { score: 3, evidence: [] },
+  edgeCases: { score: 3, evidence: [] },
+  communication: { score: 3, evidence: [] },
+  summary: "Solid.",
+  strengths: [],
+  improvements: [],
 });
 
 function collectEvents<T>(client: ClientSocket, event: string): T[] {
@@ -397,6 +408,87 @@ describe("interviewer handler", () => {
 
     expect((await errorP).message).toContain("unavailable");
     expect(room.interviewerEnabled).toBe(false);
+  });
+
+  it("sends 1 scorecard when both collaboration peers end at the same time", async () => {
+    const { complete, resolveAll } = createDeferredCompletion();
+    const { client, room, server } = await setup({ deps: { openaiComplete: complete } });
+    await enableAndWaitForIntro(client);
+    const peer = await joinPeer(server.port, room.roomCode, "Bob");
+
+    const pending = collectEvents(client, SocketEvents.SCORECARD_PENDING);
+    const readyP = waitForEvent(client, SocketEvents.SCORECARD_READY);
+    client.emit(SocketEvents.INTERVIEWER_END);
+    peer.emit(SocketEvents.INTERVIEWER_END);
+    await vi.waitFor(() => {
+      expect(complete).toHaveBeenCalledTimes(1);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    resolveAll(scorecardResponse);
+    await readyP;
+
+    expect(pending).toHaveLength(1);
+    expect(complete).toHaveBeenCalledTimes(1);
+    expect(room.interviewerScorecardsUsed).toBe(1);
+  });
+
+  it("keeps the room counters when 2 sockets toggle at the same time", async () => {
+    const openaiComplete = vi.fn().mockResolvedValue(askResponse);
+    const { client, room, server } = await setup({
+      deps: { openaiComplete, interviewerTriggerConfig: { maxInterventions: 1 } },
+    });
+    const messages = collectEvents<InterviewerMessage>(client, SocketEvents.INTERVIEWER_MESSAGE);
+    await enableAndWaitForIntro(client);
+    client.emit(SocketEvents.INTERVIEWER_USER_MESSAGE, { text: "I'll sort first." });
+    await waitForCount(messages, 3); // intro + echo + reply
+    const lastInterventionAt = room.interviewerLastInterventionAt;
+    const peer = await joinPeer(server.port, room.roomCode, "Bob");
+
+    const states = collectEvents<InterviewerStatePayload>(client, SocketEvents.INTERVIEWER_STATE);
+    client.emit(SocketEvents.INTERVIEWER_TOGGLE, { enabled: false });
+    peer.emit(SocketEvents.INTERVIEWER_TOGGLE, { enabled: true });
+    await waitForCount(states, 2);
+    client.emit(SocketEvents.INTERVIEWER_TOGGLE, { enabled: true });
+    await waitForCount(messages, 4); // intro from the agent created after the disable
+
+    client.emit(SocketEvents.INTERVIEWER_USER_MESSAGE, { text: "Still sorting." });
+    await waitForCount(messages, 5); // echo only
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    expect(openaiComplete).toHaveBeenCalledTimes(1);
+    expect(messages).toHaveLength(5);
+    expect(room.interviewerInterventionsUsed).toBe(1);
+    expect(room.interviewerLastInterventionAt).toBe(lastInterventionAt);
+    expect(room.interviewerScorecardsUsed).toBe(0);
+  });
+
+  it("rejects an invalid toggle payload without using the toggle limit", async () => {
+    const { client, room } = await setup({
+      deps: { rateLimits: { interviewerTogglesPerHour: 1 } },
+    });
+
+    const errorP = waitForEvent<{ message: string }>(client, SocketEvents.INTERVIEWER_ERROR);
+    client.emit(SocketEvents.INTERVIEWER_TOGGLE, { enabled: "yes" });
+    expect((await errorP).message).toBe("Invalid interviewer toggle.");
+    expect(room.interviewerEnabled).toBe(false);
+
+    await enableAndWaitForIntro(client);
+    expect(room.interviewerEnabled).toBe(true);
+  });
+
+  it("rejects a blank message without using the message limit", async () => {
+    const { client } = await setup({ deps: { rateLimits: { interviewerMessagesPerHour: 1 } } });
+    const messages = collectEvents<InterviewerMessage>(client, SocketEvents.INTERVIEWER_MESSAGE);
+    await enableAndWaitForIntro(client);
+
+    const errorP = waitForEvent<{ message: string }>(client, SocketEvents.INTERVIEWER_ERROR);
+    client.emit(SocketEvents.INTERVIEWER_USER_MESSAGE, { text: "   " });
+    expect((await errorP).message).toBe("Invalid message.");
+
+    client.emit(SocketEvents.INTERVIEWER_USER_MESSAGE, { text: "I'll sort first." });
+    await waitForCount(messages, 3); // intro + echo + reply
+    expect(messages[1]).toMatchObject({ role: "user", text: "I'll sort first." });
+    expect(messages[2]).toMatchObject({ role: "interviewer", text: "Why a nested loop?" });
   });
 
   it("disables the interviewer and clears state", async () => {
