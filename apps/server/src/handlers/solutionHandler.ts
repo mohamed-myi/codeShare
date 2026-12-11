@@ -57,6 +57,22 @@ export function registerSolutionHandler(
       }
 
       const problem = await deps.findProblem(room.problemId);
+      const current = await deps.roomStore.get(roomCode);
+      if (current?.problemId !== room.problemId) {
+        logger.info({
+          event: "solution_reveal_rejected",
+          ...handlerLogContext(roomCode, socket),
+          problem_id: room.problemId,
+          reason: "problem_changed",
+        });
+        emitMessageEvent(
+          { socket },
+          SocketEvents.HINT_ERROR,
+          "The problem changed. Reveal the solution again.",
+        );
+        return;
+      }
+
       if (!problem) {
         logger.warn({
           event: "solution_reveal_rejected",
@@ -94,6 +110,7 @@ export function registerSolutionHandler(
 
       io.to(roomCode).emit(SocketEvents.SOLUTION_REVEALED, {
         solution: problem.solution,
+        problemId: room.problemId,
       });
     } catch (err) {
       logger.error(
