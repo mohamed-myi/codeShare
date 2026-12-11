@@ -43,10 +43,11 @@ export async function runScenario(ctx, watched) {
   );
   await step("B asks for a hint, A approves, both get it", () => approvedHint(room));
   await step("An unanswered hint request times out exactly once", () => unansweredHint(ctx, room));
-  await step("SIGKILL p1: A moves to p2 unchanged, B stays, C is removed once", () =>
-    killFirstInstance(ctx, room),
+  await step(
+    "SIGKILL p1, start a new p1: A moves to p2 unchanged, B stays, C is removed once",
+    () => killFirstInstance(ctx, room),
   );
-  await step("New p1, SIGTERM p2: A and B move to p1 unchanged, E is removed once", () =>
+  await step("SIGTERM p2: A and B move to the new p1 at once, E is removed once", () =>
     terminateSecondInstance(ctx, room),
   );
   await step("p1 stops cleanly and no process logged an unexpected error", async () => {

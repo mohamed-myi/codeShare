@@ -8,6 +8,7 @@ const { createClient } = requireServer("redis");
 /**
  * @typedef {{
  *   exists: (key: string) => Promise<boolean>,
+ *   pttl: (key: string) => Promise<number>,
  *   deletePrefix: (prefix: string) => Promise<number>,
  *   close: () => Promise<void>,
  * }} RedisProbe
@@ -24,6 +25,8 @@ export async function connectRedisProbe(url) {
   await client.connect();
   return {
     exists: async (key) => (await client.exists(key)) === 1,
+    // Milliseconds left, -1 with no TTL, -2 when the key is missing.
+    pttl: (key) => client.pTTL(key),
     deletePrefix: async (prefix) => {
       let deleted = 0;
       for await (const batch of client.scanIterator({ MATCH: `${prefix}*`, COUNT: 200 })) {

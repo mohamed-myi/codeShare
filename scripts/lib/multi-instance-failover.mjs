@@ -21,27 +21,29 @@ import { expect, pause, waitUntil } from "./wait.mjs";
  * @typedef {{userIds: string[], problemId: string | null, hintsUsed: number, text: string}} RoomSnapshot
  */
 
-// The server's force-exit timer.
-const FORCE_EXIT_MS = 10_000;
-// The dead key outlives the kill by at least the TTL minus 1 beat interval (TTL / 3), less 1s of slack.
-const EARLIEST_TAKEOVER_MS = HEARTBEAT_TTL_MS - HEARTBEAT_TTL_MS / 3 - 1_000;
+// The server's shutdown budget, which its force-exit timer enforces.
+const FORCE_EXIT_MS = 8_000;
+// Time between the PTTL read and the kill, and timer jitter.
+const KEY_EXPIRY_SLACK_MS = 500;
 
 /**
- * The server must refuse every reconnect with session_active until the dead key can expire.
+ * The server must refuse every reconnect with session_active until the dead key expires.
  * @param {number} seatedAfterMs
+ * @param {number} keyTtlMs p1's heartbeat key PTTL just before the kill.
  * @param {string[]} refusals
  */
-function expectSeatHeldUntilExpiry(seatedAfterMs, refusals) {
+function expectSeatHeldUntilExpiry(seatedAfterMs, keyTtlMs, refusals) {
   expect(
-    seatedAfterMs >= EARLIEST_TAKEOVER_MS,
-    `A took the seat ${seatedAfterMs} ms after the kill, before p1's heartbeat key could expire`,
+    seatedAfterMs >= keyTtlMs - KEY_EXPIRY_SLACK_MS,
+    `A took the seat ${seatedAfterMs} ms after the kill, but p1's heartbeat key had ${keyTtlMs} ms left`,
   );
   const others = refusals.filter((refusal) => refusal !== JOIN_REJECTION_CODES.SESSION_ACTIVE);
   expect(others.length === 0, `A's reconnect was refused for another reason: ${others.join(", ")}`);
 }
 
 /**
- * SIGKILL p1: A moves to p2 with its token, B stays, and C (only on p1) is removed once.
+ * SIGKILL p1 and start a new p1: A moves to p2 with its token, B stays, and C (only on
+ * the old p1) is removed once while 2 live instances race to release and remove it.
  * @param {ScenarioContext} ctx
  * @param {SharedRoom} room
  */
@@ -56,18 +58,23 @@ export async function killFirstInstance(ctx, room) {
   const sinceB = b.mark();
   const sinceD = leaving.stayer.mark();
   const before = await snapshot(ctx, room, a, "A before the kill");
+  const keyTtlMs = await ctx.redis.pttl(`${ctx.keyPrefix}instance:${p1.instanceId}`);
+  expect(keyTtlMs > 0, `p1's heartbeat key has PTTL ${keyTtlMs} before the kill`);
   signalProcess(p1, "SIGKILL");
+  const killedAt = Date.now();
   await waitForExit(p1, 5_000);
   a.close();
   leaving.leaver.close();
-  const started = Date.now();
+  ctx.servers.p1 = await ctx.startServer("p1-restarted", p1.port);
   const { attempts, refusals } = await a.enter(p2.url, {
     useToken: true,
     timeoutMs: HEARTBEAT_TTL_MS + 15_000,
   });
-  const seatedAfterMs = Date.now() - started;
-  ctx.report(`  A seated on p2 ${seatedAfterMs} ms after the kill (${attempts} joins)`);
-  expectSeatHeldUntilExpiry(seatedAfterMs, refusals);
+  const seatedAfterMs = Date.now() - killedAt;
+  ctx.report(
+    `  A seated on p2 ${seatedAfterMs} ms after the kill (key had ${keyTtlMs} ms left, ${attempts} joins)`,
+  );
+  expectSeatHeldUntilExpiry(seatedAfterMs, keyTtlMs, refusals);
   await expectSameRoom(ctx, room, [a], before);
   expect(b.count("disconnect", { since: sinceB }) === 0, "B was disconnected");
   expect(!b.editor?.isClosed(), "B's editor connection closed");
@@ -82,16 +89,14 @@ export async function killFirstInstance(ctx, room) {
 }
 
 /**
- * Starts a new p1, then SIGTERMs p2: its users move to p1 and nobody is removed,
+ * SIGTERMs p2: its users move to the new p1 at once and nobody is removed,
  * except E, who never comes back.
  * @param {ScenarioContext} ctx
  * @param {SharedRoom} room
  */
 export async function terminateSecondInstance(ctx, room) {
   const { a, b } = room;
-  const p1 = await ctx.startServer("p1-restarted", ctx.servers.p1.port);
-  ctx.servers.p1 = p1;
-  const { p2 } = ctx.servers;
+  const { p1, p2 } = ctx.servers;
   const leaving = await seatLeaver(ctx, {
     leaverUrl: p2.url,
     stayerUrl: p1.url,
@@ -107,7 +112,14 @@ export async function terminateSecondInstance(ctx, room) {
     await client.waitFor("disconnect", { since: marks[index], timeoutMs: FORCE_EXIT_MS + 2_000 });
   }
   leaving.leaver.close();
-  for (const client of [a, b]) await client.enter(p1.url, { useToken: true });
+  for (const client of [a, b]) {
+    // A graceful stop releases the seat before the socket closes.
+    const { refusals } = await client.enter(p1.url, { useToken: true });
+    expect(
+      refusals.length === 0,
+      `${client.name} was refused after SIGTERM: ${refusals.join(", ")}`,
+    );
+  }
   await expectCleanExit(ctx, p2, signalledAt);
   expect(await ctx.redis.exists(`${ctx.keyPrefix}room:${room.roomCode}`), "Room key is gone");
   await expectSameRoom(ctx, room, [a, b], before);

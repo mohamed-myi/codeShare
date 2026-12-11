@@ -123,7 +123,10 @@ export async function seatLeaver(ctx, { leaverUrl, stayerUrl, names }) {
  * @param {SharedRoom} room
  */
 export async function selectProblem(ctx, { a, b }) {
-  const response = await fetch(`${ctx.servers.p1.url}/api/problems?difficulty=medium`);
+  const response = await fetch(`${ctx.servers.p1.url}/api/problems?difficulty=medium`, {
+    signal: AbortSignal.timeout(5_000),
+  });
+  expect(response.ok, `The problem list answered ${response.status}`);
   /** @type {{problems: {id: string, slug: string}[]}} */
   const body = await response.json();
   const problem = body.problems.find((candidate) => candidate.slug === "group-anagrams");
@@ -244,7 +247,8 @@ export async function unansweredHint(ctx, { a, b }) {
 }
 
 /**
- * The stayer is told once that the leaver left and once that the leaver was removed.
+ * The stayer is told once that the leaver left and, after the grace period, once that
+ * the leaver was removed.
  * @param {ScenarioContext} ctx
  * @param {LeaverRoom & {since: number, serverUrl: string, releaseWithinMs: number}} options
  */
@@ -260,6 +264,13 @@ export async function expectRemovedOnce(ctx, options) {
     since,
     timeoutMs: ctx.timing.gracePeriodMs + 10_000,
   });
+  const leftAt = stayer.find(SocketEvents.USER_LEFT, { since, accept: isLeaver })?.atMs ?? 0;
+  const removedAt = stayer.find(SocketEvents.YJS_TOKEN_ROTATED, { since })?.atMs ?? 0;
+  const gapMs = removedAt - leftAt;
+  ctx.report(`  ${leaver.name} removed ${gapMs} ms after it left`);
+  // USER_LEFT can reach the stayer late, so allow 1 sweep interval.
+  const earliestMs = ctx.timing.gracePeriodMs - ctx.timing.sweepIntervalMs;
+  expect(gapMs >= earliestMs, `${leaver.name} was removed only ${gapMs} ms after it left`);
   await pause(QUIET_MS, ctx.signal);
   const left = stayer.count(SocketEvents.USER_LEFT, { since, accept: isLeaver });
   const removed = stayer.count(SocketEvents.YJS_TOKEN_ROTATED, { since });
