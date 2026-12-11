@@ -460,7 +460,7 @@ function registerSocketHandlers(
   }
 
   registerExecutionHandler(io, socket, logger, {
-    roomLookup: roomManager,
+    roomStore: config.roomStore,
     getDoc: deps.getDoc,
     judge0Client: deps.judge0Client,
     dailyLimit: deps.dailyLimit ?? 100,
