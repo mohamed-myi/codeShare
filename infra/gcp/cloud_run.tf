@@ -75,6 +75,11 @@ resource "google_cloud_run_v2_service" "app" {
         name  = "RELIABILITY_STORE"
         value = "redis"
       }
+      # Google's front end appends the client IP as the last X-Forwarded-For entry.
+      env {
+        name  = "TRUSTED_PROXY_HOPS"
+        value = "1"
+      }
       env {
         name  = "REDIS_URL"
         value = local.redis_url
