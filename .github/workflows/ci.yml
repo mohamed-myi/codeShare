@@ -16,7 +16,7 @@ concurrency:
 jobs:
   benchmark:
     name: Benchmark baseline
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
@@ -60,7 +60,7 @@ jobs:
 
   container:
     name: Container Build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: benchmark
     steps:
       - uses: actions/checkout@v6
