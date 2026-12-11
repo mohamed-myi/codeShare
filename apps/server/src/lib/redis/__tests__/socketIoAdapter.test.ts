@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCapturingLogger } from "../../../__tests__/helpers/logCaptureHelper.js";
 import {
   describeWithRedis,
+  nextEvent,
   startRedisProxy,
   trackProcessFailures,
 } from "../../../__tests__/helpers/redisTestHelper.js";
@@ -15,6 +16,7 @@ import {
 } from "../../../__tests__/helpers/socketTestHelper.js";
 import { createLogger } from "../../logger.js";
 import { connectRedisClients } from "../clients.js";
+import { RedisDeadlineError } from "../deadline.js";
 import { attachRedisAdapter, withCaughtRejections } from "../socketIoAdapter.js";
 
 const logger = createLogger("silent");
@@ -106,6 +108,60 @@ describeWithRedis("Socket.io Redis adapter", (redis) => {
     expect(logs.byEvent("socketio_redis_adapter_command_failed")).toContainEqual(
       expect.objectContaining({ method: "publish" }),
     );
+  });
+
+  it("rejects at the deadline when Redis stops answering during attach", async () => {
+    const unhandled = trackProcessFailures();
+    cleanups.push(async () => unhandled.dispose());
+    const proxy = await startRedisProxy(redis.url);
+    cleanups.push(() => proxy.stop());
+    const clients = await connectRedisClients({
+      url: proxy.url,
+      connectTimeoutMs: 1_000,
+      commandTimeoutMs: 300,
+      logger,
+    });
+    cleanups.push(() => clients.close());
+    // Runs before clients.close(), so close() doesn't wait for held replies.
+    cleanups.push(async () => proxy.resume());
+    const server = await createTestServer();
+    cleanups.push(server.cleanup);
+    proxy.pause();
+    const started = Date.now();
+
+    await expect(
+      attachRedisAdapter(server.io, { clients, keyPrefix: redis.uniqueKeyPrefix(), logger }),
+    ).rejects.toBeInstanceOf(RedisDeadlineError);
+
+    expect(Date.now() - started).toBeLessThan(800);
+    await unhandled.settle();
+    expect(unhandled.failures).toEqual([]);
+  });
+
+  it("delivers room emits from another server again after a reconnect", async () => {
+    const keyPrefix = redis.uniqueKeyPrefix();
+    const proxy = await startRedisProxy(redis.url);
+    cleanups.push(() => proxy.stop());
+    const serverA = await startServer(keyPrefix, proxy.url);
+    const serverB = await startServer(keyPrefix);
+    joinOnConnect(serverA.io, "room-a");
+    const client = createTestClient(serverA.port, "abc-xyz");
+    sockets.push(client);
+    await waitForEvent(client, "test:joined");
+
+    const { command, subscriber } = serverA.clients;
+    const lost = Promise.all([nextEvent(command, "error"), nextEvent(subscriber, "error")]);
+    await proxy.stop();
+    await lost;
+    // node-redis emits ready after its resubscribe replies.
+    const ready = Promise.all([nextEvent(command, "ready"), nextEvent(subscriber, "ready")]);
+    await proxy.restore();
+    await ready;
+
+    const received = waitForEvent(client, "test:broadcast");
+    serverB.io.to("room-a").emit("test:broadcast", { text: "after reconnect" });
+
+    await expect(received).resolves.toEqual({ text: "after reconnect" });
   });
 });
 

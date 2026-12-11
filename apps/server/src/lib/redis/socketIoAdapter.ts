@@ -2,6 +2,7 @@ import { createAdapter } from "@socket.io/redis-adapter";
 import type { Logger } from "pino";
 import type { Server } from "socket.io";
 import { type RedisClients, redisErrorLogFields } from "./clients.js";
+import { withDeadline } from "./deadline.js";
 
 export interface AttachRedisAdapterOptions {
   clients: RedisClients;
@@ -44,7 +45,7 @@ export function withCaughtRejections<T extends object>(
 
 /**
  * Makes `io.to(room).emit` reach sockets on every instance that shares the Redis.
- * Resolves once this instance's adapter subscriptions are active.
+ * Resolves once this instance's adapter subscriptions are active; rejects if Redis is late.
  */
 export async function attachRedisAdapter(
   io: Server,
@@ -68,6 +69,19 @@ export async function attachRedisAdapter(
 // Redis answers one connection in order, so this ack follows the adapter's own.
 async function waitForEarlierSubscriptions(clients: RedisClients, channel: string): Promise<void> {
   const listener = () => undefined;
-  await clients.subscriber.subscribe(channel, listener);
-  await clients.subscriber.unsubscribe(channel, listener);
+  const timeoutMs = clients.commandTimeoutMs;
+  try {
+    await withDeadline(clients.subscriber.subscribe(channel, listener), {
+      operation: "SUBSCRIBE",
+      timeoutMs,
+    });
+  } catch (error) {
+    // A late SUBSCRIBE reply would still add the listener.
+    clients.subscriber.unsubscribe(channel, listener).catch(() => undefined);
+    throw error;
+  }
+  await withDeadline(clients.subscriber.unsubscribe(channel, listener), {
+    operation: "UNSUBSCRIBE",
+    timeoutMs,
+  });
 }
