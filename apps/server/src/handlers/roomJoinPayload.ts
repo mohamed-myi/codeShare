@@ -62,7 +62,9 @@ export function emitPresenceBroadcast(socket: Socket, roomCode: string, view: Jo
     reconnectToken: "",
     yjsToken: "",
   };
-  socket.to(roomCode).emit(SocketEvents.USER_JOINED, withStateVersion(joined, view.sync.stateVersion));
+  socket
+    .to(roomCode)
+    .emit(SocketEvents.USER_JOINED, withStateVersion(joined, view.sync.stateVersion));
 }
 
 async function emitRoomHydration(
