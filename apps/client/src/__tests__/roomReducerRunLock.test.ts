@@ -94,6 +94,15 @@ describe("roomReducer solution reveal", () => {
     expect(next.solution).toBe("def solve(): pass");
   });
 
+  it("shows a solution with no problem id from an older server", () => {
+    const next = roomReducer(locked, {
+      type: "SOLUTION_REVEALED",
+      payload: { solution: "def solve(): pass" },
+    });
+
+    expect(next.solution).toBe("def solve(): pass");
+  });
+
   it("drops a solution for a problem that is no longer current", () => {
     const switched = roomReducer(locked, { type: "PROBLEM_LOADED", payload: problemLoaded("p2") });
 

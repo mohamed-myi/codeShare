@@ -2,7 +2,7 @@ import type {
   CustomTestCase,
   ExecutionError,
   ExecutionResult,
-  ExecutionType,
+  ExecutionStartedPayload,
   HintDonePayload,
   HintPendingPayload,
   ImportStatus,
@@ -24,7 +24,7 @@ export type RoomAction =
   | { type: "ROOM_SYNC"; payload: RoomState }
   | { type: "PROBLEM_LOADED"; payload: ProblemLoadedPayload }
   | { type: "PROBLEM_ERROR"; payload: { message: string } }
-  | { type: "EXECUTION_STARTED"; payload: { executionType: ExecutionType } }
+  | { type: "EXECUTION_STARTED"; payload: ExecutionStartedPayload }
   | { type: "EXECUTION_RESULT"; payload: ExecutionResult }
   | { type: "EXECUTION_ERROR"; payload: ExecutionError }
   | { type: "EXECUTION_LOCK_EXPIRED" }
@@ -247,10 +247,12 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
     case "TESTCASE_ERROR":
       return { ...state, lastError: action.payload.message };
 
-    case "SOLUTION_REVEALED":
-      // A reveal can arrive after a switch.
-      if (action.payload.problemId !== state.problemId) return state;
+    case "SOLUTION_REVEALED": {
+      // A reveal can arrive after a switch. Older servers send no problemId.
+      const { problemId } = action.payload;
+      if (problemId !== undefined && problemId !== state.problemId) return state;
       return { ...state, solution: action.payload.solution };
+    }
 
     case "EVENT_REJECTED":
       return { ...state, lastError: action.payload.reason };

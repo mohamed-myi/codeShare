@@ -105,20 +105,102 @@ describe("room socket bindings: run lock timer", () => {
   });
 });
 
+describe("room socket bindings: run start and renewal timers", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("unlocks when a started run goes stale", () => {
+    const { handlers, expiries, dispatch } = setup();
+
+    handlers.onExecutionStarted({ executionType: "run", executionStaleInMs: 5_000 });
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "EXECUTION_STARTED",
+      payload: { executionType: "run", executionStaleInMs: 5_000 },
+    });
+    vi.advanceTimersByTime(4_999);
+    expect(expiries()).toBe(0);
+
+    vi.advanceTimersByTime(1);
+    expect(expiries()).toBe(1);
+  });
+
+  it("restarts the unlock time on each claim renewal", () => {
+    const { handlers, expiries } = setup();
+
+    handlers.onExecutionStarted({ executionType: "run", executionStaleInMs: 5_000 });
+    vi.advanceTimersByTime(3_000);
+    handlers.onExecutionRenewed({ executionStaleInMs: 5_000 });
+    vi.advanceTimersByTime(4_999);
+    expect(expiries()).toBe(0);
+
+    vi.advanceTimersByTime(1);
+    expect(expiries()).toBe(1);
+  });
+
+  it("keeps the newer run's unlock time on an error while that run is active", () => {
+    const { handlers, expiries } = setup();
+
+    handlers.onExecutionStarted({ executionType: "run", executionStaleInMs: 5_000 });
+    handlers.onExecutionError({
+      errorType: "api_error",
+      message: "Execution was cancelled because another run started.",
+      isRunStillActive: true,
+    });
+    vi.advanceTimersByTime(5_000);
+
+    expect(expiries()).toBe(1);
+  });
+
+  it.each<[string, (handlers: Handlers) => void, string]>([
+    [
+      "start",
+      (h) => h.onExecutionStarted({ executionType: "debug" }),
+      SocketEvents.EXECUTION_STARTED,
+    ],
+    [
+      "renewal",
+      (h) => h.onExecutionRenewed({ executionStaleInMs: -1 }),
+      SocketEvents.EXECUTION_RENEWED,
+    ],
+  ])("logs and drops an invalid %s and keeps the timer", (_name, event, socketEvent) => {
+    const { handlers, dispatch, logger, expiries } = setup();
+
+    handlers.onRoomSync(RUNNING_SYNC);
+    dispatch.mockClear();
+    event(handlers);
+    vi.advanceTimersByTime(5_000);
+
+    expect(dispatch.mock.calls).toEqual([[{ type: "EXECUTION_LOCK_EXPIRED" }]]);
+    expect(expiries()).toBe(1);
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: CLIENT_LOG_EVENTS.CLIENT_SOCKET_PAYLOAD_INVALID,
+        context: { socket_event: socketEvent },
+      }),
+    );
+  });
+});
+
 describe("room socket bindings: solution reveal", () => {
-  it("dispatches a valid reveal", () => {
+  it.each([
+    { solution: "def solve(): pass", problemId: "p1" },
+    // Older servers send no problemId.
+    { solution: "def solve(): pass" },
+  ])("dispatches a valid reveal %j", (payload) => {
     const { handlers, dispatch } = setup();
 
-    handlers.onSolutionRevealed({ solution: "def solve(): pass", problemId: "p1" });
+    handlers.onSolutionRevealed(payload);
 
-    expect(dispatch).toHaveBeenCalledWith({
-      type: "SOLUTION_REVEALED",
-      payload: { solution: "def solve(): pass", problemId: "p1" },
-    });
+    expect(dispatch).toHaveBeenCalledWith({ type: "SOLUTION_REVEALED", payload });
   });
 
   it.each([
-    { solution: "def solve(): pass" },
+    { problemId: "p1" },
     { solution: 42, problemId: "p1" },
     null,
   ])("logs and drops an invalid reveal %j", (payload) => {
