@@ -30,11 +30,21 @@ After the first run, `pnpm db:up` and `pnpm dev` are enough.
 | `GROQ_API_KEY` | No | LLM hint fallback, with `ENABLE_LLM_HINT_FALLBACK=true` |
 | `RELIABILITY_STORE` | No | `memory` (default) or `redis` for rate limits that survive restarts |
 | `REDIS_URL` | With `redis` | Redis connection string |
+| `TRUSTED_PROXY_HOPS` | Behind a proxy | Number of proxies that append to `X-Forwarded-For`. See [Client IPs behind a proxy](#client-ips-behind-a-proxy). `0` (default) uses `TRUSTED_PROXY_IPS` |
 | `ENABLE_PRIVATE_ACCESS` | No | Puts the app behind invite codes |
 | `ACCESS_SESSION_SECRET` | With private access | Signs invite sessions |
 | `ENABLE_PROBLEM_IMPORT` | No | Turns on LeetCode import |
 
 Never commit `.env`. Keys must not appear in code or logs.
+
+### Client IPs behind a proxy
+
+With `TRUSTED_PROXY_HOPS=N`, the server uses the Nth `X-Forwarded-For` entry from the right as the client IP. Set N to the number of proxies that append an entry:
+
+- Use `1` for direct `run.app` traffic. Google's front end appends the client IP as the last entry.
+- Behind an external Application Load Balancer, use `2`. In the same change, set the Cloud Run ingress to internal and load balancer (`INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER`). If you don't, a caller can reach `run.app` directly and choose its own IP.
+
+After the first deploy, log the raw header once to confirm its format.
 
 ## Commands
 

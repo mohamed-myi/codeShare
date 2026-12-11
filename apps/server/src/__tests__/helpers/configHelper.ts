@@ -30,6 +30,7 @@ export function createTestConfig(overrides?: Partial<Config>): Config {
     REDIS_CONNECT_TIMEOUT_MS: 1_000,
     STATIC_ASSET_DIR: undefined,
     TRUSTED_PROXY_IPS: [],
+    TRUSTED_PROXY_HOPS: 0,
     ENABLE_PRIVATE_ACCESS: false,
     ACCESS_SESSION_SECRET: undefined,
     ACCESS_SESSION_TTL_DAYS: 30,

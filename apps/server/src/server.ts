@@ -115,6 +115,7 @@ export function setupUpgradeRouting(
     operationLimiters: runtimeDeps.operationLimiters,
     allowedOrigins: config.ALLOWED_ORIGINS,
     trustedProxyIps: config.TRUSTED_PROXY_IPS,
+    trustedProxyHops: config.TRUSTED_PROXY_HOPS,
     maxCodeBytes: config.MAX_CODE_BYTES,
     judge0ExecPerHour: config.JUDGE0_EXEC_PER_HOUR_PER_IP,
     enableProblemImport: config.ENABLE_PROBLEM_IMPORT,

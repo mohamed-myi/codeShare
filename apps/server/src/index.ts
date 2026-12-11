@@ -38,6 +38,7 @@ const reliabilityStore = await createReliabilityStore({
   kind: config.RELIABILITY_STORE,
   redisUrl: config.REDIS_URL,
   redisConnectTimeoutMs: config.REDIS_CONNECT_TIMEOUT_MS,
+  logger,
 });
 globalCounters.configure(reliabilityStore);
 
@@ -66,8 +67,8 @@ const app = Fastify({
 });
 
 await registerCors(app, config);
-await registerRateLimit(app, config);
-await registerRequestLogging(app);
+await registerRateLimit(app, { config, limiter: ipRateLimiter });
+await registerRequestLogging(app, config);
 await registerSecurityHeaders(app, config);
 
 let resources: import("./server.js").ServerResources | null = null;

@@ -679,6 +679,32 @@ describe("Hint handler - single user LLM streaming fallback", () => {
     expect(mockGroqClient.streamCompletion).not.toHaveBeenCalled();
   });
 
+  it("rejects fallback when the IP limiter fails", async () => {
+    const ipRateLimiter: RateLimitConsumer = {
+      consume: (bucket: string) =>
+        bucket === "llm-hint"
+          ? Promise.reject(new Error("redis unavailable"))
+          : Promise.resolve({ allowed: true, retryAfterSeconds: 0 }),
+    };
+    const mockGroqClient = createMockGroqClient(mockStream(["Hello"]));
+    const { room, client } = await setup({
+      groqClient: mockGroqClient,
+      enableLLMHintFallback: true,
+      ipRateLimiter,
+    });
+    room.problemId = VALID_UUID;
+    room.hintsUsed = 0;
+    room.hintLimit = 2;
+    mockFindHintsByProblemId.mockResolvedValue([]);
+
+    const errorP = waitForEvent<{ message: string }>(client, SocketEvents.HINT_ERROR);
+    client.emit(SocketEvents.HINT_REQUEST);
+    const payload = await errorP;
+
+    expect(payload.message).toBe("AI hints are unavailable right now. Try again shortly.");
+    expect(mockGroqClient.streamCompletion).not.toHaveBeenCalled();
+  });
+
   it("rejects LLM hint when per-room LLM call limit is reached", async () => {
     const mockGroqClient = createMockGroqClient(mockStream(["Hello"]));
     const { room, client } = await setup({

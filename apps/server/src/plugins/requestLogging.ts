@@ -1,8 +1,10 @@
 import type { FastifyInstance } from "fastify";
+import type { Config } from "../config.js";
+import { clientIpFromRequest } from "../lib/networkSecurity.js";
 
 const CLIENT_LOG_INGEST_URL = "/api/dev/logs/client";
 
-export async function registerRequestLogging(app: FastifyInstance): Promise<void> {
+export async function registerRequestLogging(app: FastifyInstance, config: Config): Promise<void> {
   app.addHook("onRequest", async (request, reply) => {
     reply.header("X-Request-Id", request.id);
   });
@@ -19,7 +21,7 @@ export async function registerRequestLogging(app: FastifyInstance): Promise<void
       method: request.method,
       route,
       status_code: reply.statusCode,
-      client_ip: request.ip,
+      client_ip: clientIpFromRequest(request, config),
       duration_ms: Math.round(reply.elapsedTime),
     };
 

@@ -1,4 +1,5 @@
 import { createClient } from "redis";
+import { FixedWindowTable, type FixedWindowTableOptions } from "./fixedWindowTable.js";
 
 export type ReliabilityStoreKind = "memory" | "redis";
 export type DailyQuotaResource = "judge0" | "imports" | "llm";
@@ -49,11 +50,6 @@ export interface ReliabilityStore {
   close(): Promise<void>;
 }
 
-interface FixedWindowEntry {
-  count: number;
-  resetAt: number;
-}
-
 type DailyCounterMap = Record<DailyQuotaResource, number>;
 
 const DAILY_RESOURCES: DailyQuotaResource[] = ["judge0", "imports", "llm"];
@@ -87,31 +83,19 @@ function retryAfterSeconds(ms: number): number {
 export class MemoryReliabilityStore implements ReliabilityStore {
   readonly kind = "memory" as const;
 
-  private readonly fixedWindows = new Map<string, FixedWindowEntry>();
+  private readonly fixedWindows: FixedWindowTable;
   private readonly dailyCounters = new Map<string, DailyCounterMap>();
 
+  constructor(options: FixedWindowTableOptions = {}) {
+    this.fixedWindows = new FixedWindowTable(options);
+  }
+
+  fixedWindowCount(): number {
+    return this.fixedWindows.size();
+  }
+
   async consumeFixedWindow(options: FixedWindowLimitOptions): Promise<RateLimitCheckResult> {
-    const now = options.now ?? Date.now();
-    const key = `${options.bucket}:${options.key}`;
-    const existing = this.fixedWindows.get(key);
-
-    if (!existing || existing.resetAt <= now) {
-      this.fixedWindows.set(key, {
-        count: 1,
-        resetAt: now + options.windowMs,
-      });
-      return { allowed: true, retryAfterSeconds: 0 };
-    }
-
-    if (existing.count >= options.limit) {
-      return {
-        allowed: false,
-        retryAfterSeconds: retryAfterSeconds(existing.resetAt - now),
-      };
-    }
-
-    existing.count += 1;
-    return { allowed: true, retryAfterSeconds: 0 };
+    return this.fixedWindows.consume(options, options.now ?? Date.now());
   }
 
   async reserveDailyQuota(options: DailyQuotaOptions): Promise<DailyQuotaReservation> {
@@ -326,9 +310,10 @@ export async function createReliabilityStore(options: {
   kind: ReliabilityStoreKind;
   redisUrl?: string;
   redisConnectTimeoutMs: number;
+  logger?: FixedWindowTableOptions["logger"];
 }): Promise<ReliabilityStore> {
   if (options.kind === "memory") {
-    return new MemoryReliabilityStore();
+    return new MemoryReliabilityStore({ logger: options.logger });
   }
 
   if (!options.redisUrl) {

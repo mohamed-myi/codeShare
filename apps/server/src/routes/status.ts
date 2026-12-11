@@ -62,9 +62,9 @@ export async function statusRoutes(
   options: { deps: StatusRouteDeps },
 ): Promise<void> {
   const { deps } = options;
-  const routeConfig = deps.rateLimitPerMinute
-    ? { config: { rateLimit: { max: deps.rateLimitPerMinute, timeWindow: "1 minute" } } }
-    : {};
+  // Fail open, so the status page still loads when the limiter store is down.
+  const rateLimit = { max: deps.rateLimitPerMinute, timeWindow: "1 minute", skipOnError: true };
+  const routeConfig = deps.rateLimitPerMinute ? { config: { rateLimit } } : {};
   const historyCache = createHistoryCache({
     load: () => deps.loadHistory(new Date(Date.now() - HISTORY_WINDOW_MS)),
     fallback: () => deps.sampler.getHistory(),

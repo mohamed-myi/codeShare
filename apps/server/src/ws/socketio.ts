@@ -15,7 +15,7 @@ import { registerProblemHandler } from "../handlers/problemHandler.js";
 import { registerRoomHandler } from "../handlers/roomHandler.js";
 import { registerSolutionHandler } from "../handlers/solutionHandler.js";
 import { registerTestcaseHandler } from "../handlers/testcaseHandler.js";
-import { IpRateLimiter, type RateLimitConsumer } from "../lib/ipRateLimiter.js";
+import { checkRateLimit, IpRateLimiter, type RateLimitConsumer } from "../lib/ipRateLimiter.js";
 import { roomCodeLogFields } from "../lib/logger.js";
 import { extractClientIp, isOriginAllowed } from "../lib/networkSecurity.js";
 import type { OperationLimiter } from "../lib/operationLimiter.js";
@@ -84,6 +84,7 @@ export interface SocketIODeps {
   };
   allowedOrigins?: string[];
   trustedProxyIps?: string[];
+  trustedProxyHops?: number;
   maxCodeBytes?: number;
   judge0ExecPerHour?: number;
   enableProblemImport?: boolean;
@@ -112,6 +113,7 @@ interface SocketIOConfig {
   interviewerTogglesPerHour: number;
   allowedOrigins?: string[];
   trustedProxyIps: string[];
+  trustedProxyHops: number;
   accessService?: AccessService;
   accessRevalidationIntervalMs: number;
 }
@@ -160,9 +162,53 @@ function resolveSocketIOConfig(deps?: SocketIODeps): SocketIOConfig {
     interviewerTogglesPerHour: deps?.rateLimits?.interviewerTogglesPerHour ?? 10,
     allowedOrigins: deps?.allowedOrigins,
     trustedProxyIps: deps?.trustedProxyIps ?? [],
+    trustedProxyHops: deps?.trustedProxyHops ?? 0,
     accessService: deps?.accessService,
     accessRevalidationIntervalMs: deps?.accessRevalidationIntervalMs ?? 15_000,
   };
+}
+
+interface ConnectionLimitCheck {
+  socket: Socket;
+  logger: Logger;
+  config: SocketIOConfig;
+  roomCode: string;
+  clientIp: string;
+}
+
+/** Returns the handshake error when the connection is rate limited or the limiter fails. */
+async function connectionLimitError(check: ConnectionLimitCheck): Promise<Error | null> {
+  const logContext = {
+    socket_id: check.socket.id,
+    ...roomCodeLogFields(check.roomCode),
+    client_ip: check.clientIp,
+  };
+  const result = await checkRateLimit({
+    limiter: check.config.ipRateLimiter,
+    bucket: "ws-connect",
+    key: check.clientIp,
+    limit: check.config.wsConnectionsPerMinute,
+    windowMs: 60_000,
+    logger: check.logger,
+    logContext,
+  });
+  if (!result) {
+    return new Error("Connections are unavailable right now. Try again shortly.");
+  }
+  if (result.allowed) {
+    return null;
+  }
+
+  check.logger.warn(
+    {
+      event: "socket_handshake_rejected",
+      ...logContext,
+      retry_after_seconds: result.retryAfterSeconds,
+      reason: "rate_limited",
+    },
+    "Socket handshake rejected: rate limited",
+  );
+  return new Error(`Too many websocket connections. Try again in ${result.retryAfterSeconds}s.`);
 }
 
 function createHandshakeMiddleware(logger: Logger, config: SocketIOConfig) {
@@ -230,30 +276,11 @@ function createHandshakeMiddleware(logger: Logger, config: SocketIOConfig) {
       remoteAddress: socket.request.socket.remoteAddress ?? socket.handshake.address,
       forwardedForHeader: socket.handshake.headers["x-forwarded-for"],
       trustedProxyIps: config.trustedProxyIps,
+      trustedProxyHops: config.trustedProxyHops,
     });
-    const connectionCheck = await config.ipRateLimiter.consume(
-      "ws-connect",
-      clientIp,
-      config.wsConnectionsPerMinute,
-      60_000,
-    );
-    if (!connectionCheck.allowed) {
-      logger.warn(
-        {
-          event: "socket_handshake_rejected",
-          socket_id: socket.id,
-          ...roomCodeLogFields(roomCode),
-          client_ip: clientIp,
-          retry_after_seconds: connectionCheck.retryAfterSeconds,
-          reason: "rate_limited",
-        },
-        "Socket handshake rejected: rate limited",
-      );
-      return next(
-        new Error(
-          `Too many websocket connections. Try again in ${connectionCheck.retryAfterSeconds}s.`,
-        ),
-      );
+    const limitError = await connectionLimitError({ socket, logger, config, roomCode, clientIp });
+    if (limitError) {
+      return next(limitError);
     }
 
     socket.data.roomCode = normalizeRoomCode(roomCode);

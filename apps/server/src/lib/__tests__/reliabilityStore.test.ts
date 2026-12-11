@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { OVERFLOW_LIMIT_MULTIPLIER } from "../fixedWindowTable.js";
 import { MemoryReliabilityStore } from "../reliabilityStore.js";
 
 describe("MemoryReliabilityStore", () => {
@@ -116,5 +117,131 @@ describe("MemoryReliabilityStore", () => {
 
   it("reports healthy memory-store status", async () => {
     await expect(store.health()).resolves.toEqual({ available: true, kind: "memory" });
+  });
+});
+
+describe("MemoryReliabilityStore fixed-window cleanup", () => {
+  const consume = (
+    store: MemoryReliabilityStore,
+    key: string,
+    now: number,
+    options: { bucket?: string; limit?: number } = {},
+  ) =>
+    store.consumeFixedWindow({
+      bucket: options.bucket ?? "http:GET:/limited",
+      key,
+      limit: options.limit ?? 1,
+      windowMs: 1_000,
+      now,
+    });
+
+  it("removes expired windows on the periodic sweep", async () => {
+    const store = new MemoryReliabilityStore({ sweepEveryInserts: 3 });
+    await consume(store, "198.51.100.1", 1_000);
+    await consume(store, "198.51.100.2", 1_000);
+    expect(store.fixedWindowCount()).toBe(2);
+
+    await consume(store, "198.51.100.3", 5_000);
+
+    expect(store.fixedWindowCount()).toBe(1);
+  });
+
+  it("keeps live windows through a sweep", async () => {
+    const store = new MemoryReliabilityStore({ sweepEveryInserts: 2 });
+    await consume(store, "198.51.100.1", 1_000);
+
+    await consume(store, "198.51.100.2", 1_500);
+
+    expect(store.fixedWindowCount()).toBe(2);
+    await expect(consume(store, "198.51.100.1", 1_600)).resolves.toMatchObject({
+      allowed: false,
+    });
+  });
+
+  it("keeps an existing key's count when its bucket is full", async () => {
+    const store = new MemoryReliabilityStore({ maxWindowsPerBucket: 2 });
+    await consume(store, "198.51.100.1", 1_000);
+    await consume(store, "198.51.100.2", 1_000);
+    for (let index = 3; index <= 10; index += 1) {
+      await consume(store, `198.51.100.${index}`, 1_000);
+    }
+
+    expect(store.fixedWindowCount()).toBe(2);
+    await expect(consume(store, "198.51.100.1", 1_100)).resolves.toMatchObject({
+      allowed: false,
+    });
+  });
+
+  it("doesn't let a flood in one bucket change counts in another", async () => {
+    const store = new MemoryReliabilityStore({ maxWindowsPerBucket: 2 });
+    const login = { bucket: "http:POST:/api/access/login" };
+    await consume(store, "198.51.100.1", 1_000, login);
+
+    for (let index = 0; index < 20; index += 1) {
+      await consume(store, `203.0.113.${index}`, 1_000);
+    }
+
+    await expect(consume(store, "198.51.100.1", 1_100, login)).resolves.toMatchObject({
+      allowed: false,
+    });
+    await expect(consume(store, "198.51.100.2", 1_100, login)).resolves.toMatchObject({
+      allowed: true,
+    });
+  });
+
+  it("limits keys beyond capacity together, up to the aggregate overflow limit", async () => {
+    const store = new MemoryReliabilityStore({ maxWindowsPerBucket: 1 });
+    const limit = { limit: 2 };
+    const aggregateLimit = 2 * OVERFLOW_LIMIT_MULTIPLIER;
+    await consume(store, "198.51.100.1", 1_000, limit);
+
+    const overflowResults: boolean[] = [];
+    for (let index = 0; index < aggregateLimit; index += 1) {
+      overflowResults.push((await consume(store, `203.0.113.${index}`, 1_000, limit)).allowed);
+    }
+    const pastLimitNewKey = await consume(store, "192.0.2.1", 1_000, limit);
+    const pastLimitRepeatKey = await consume(store, "203.0.113.0", 1_000, limit);
+
+    expect(overflowResults.every(Boolean)).toBe(true);
+    expect(pastLimitNewKey.allowed).toBe(false);
+    expect(pastLimitRepeatKey.allowed).toBe(false);
+    expect(store.fixedWindowCount()).toBe(1);
+  });
+
+  it("logs one warning per overflow window when a bucket saturates", async () => {
+    const warn = vi.fn();
+    const store = new MemoryReliabilityStore({ maxWindowsPerBucket: 1, logger: { warn } });
+    await consume(store, "198.51.100.1", 1_000);
+    for (const key of ["198.51.100.2", "198.51.100.3", "198.51.100.4"]) {
+      await consume(store, key, 1_000);
+    }
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: "rate_limit_bucket_saturated",
+        bucket: "http:GET:/limited",
+      }),
+      expect.any(String),
+    );
+
+    await consume(store, "198.51.100.5", 5_000);
+    await consume(store, "198.51.100.6", 5_000);
+
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+
+  it("frees capacity when a bucket's windows expire", async () => {
+    const store = new MemoryReliabilityStore({ maxWindowsPerBucket: 1 });
+    await consume(store, "198.51.100.1", 1_000);
+
+    await consume(store, "198.51.100.2", 5_000);
+
+    expect(store.fixedWindowCount()).toBe(1);
+    await expect(consume(store, "198.51.100.2", 5_100)).resolves.toMatchObject({
+      allowed: false,
+    });
+    await expect(consume(store, "198.51.100.3", 5_100)).resolves.toMatchObject({
+      allowed: true,
+    });
   });
 });

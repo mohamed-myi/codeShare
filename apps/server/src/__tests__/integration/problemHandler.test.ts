@@ -642,6 +642,62 @@ describe("Problem handler", () => {
       expect(mockImportFromUrl).toHaveBeenCalledOnce();
     });
 
+    it("fails the import when the import limiter fails", async () => {
+      const { server, room } = await setupWithOptions({
+        ipRateLimiter: {
+          consume: (bucket: string) =>
+            bucket === "problem-import"
+              ? Promise.reject(new Error("redis unavailable"))
+              : Promise.resolve({ allowed: true, retryAfterSeconds: 0 }),
+        },
+      });
+      const alice = connectClient(server.port, room.roomCode);
+      await waitForEvent(alice, "connect");
+      await joinUser(alice, "Alice");
+
+      const statusPromise = waitForEvent<{ status: string; message?: string }>(
+        alice,
+        SocketEvents.PROBLEM_IMPORT_STATUS,
+      );
+      alice.emit(SocketEvents.PROBLEM_IMPORT, {
+        leetcodeUrl: "https://leetcode.com/problems/two-sum/",
+      });
+      const status = await statusPromise;
+
+      expect(status).toEqual({
+        status: "failed",
+        message: "Problem import is unavailable right now. Try again shortly.",
+      });
+      expect(mockImportFromUrl).not.toHaveBeenCalled();
+    });
+
+    it("fails the import when the daily import check fails", async () => {
+      vi.spyOn(globalCounters, "canImport").mockRejectedValue(new Error("redis unavailable"));
+      const { server, room } = await setup();
+      const alice = connectClient(server.port, room.roomCode);
+      await waitForEvent(alice, "connect");
+      await joinUser(alice, "Alice");
+
+      const statusPromise = waitForEvent<{ status: string; message?: string }>(
+        alice,
+        SocketEvents.PROBLEM_IMPORT_STATUS,
+      );
+      alice.emit(SocketEvents.PROBLEM_IMPORT, {
+        leetcodeUrl: "https://leetcode.com/problems/two-sum/",
+      });
+      const status = await statusPromise;
+      await new Promise((resolve) => logger.flush(resolve));
+
+      expect(status).toEqual({
+        status: "failed",
+        message: "Problem import is unavailable right now. Try again shortly.",
+      });
+      expect(mockImportFromUrl).not.toHaveBeenCalled();
+      expect(parseLogEntries(logChunks)).toContainEqual(
+        expect.objectContaining({ event: "daily_limit_check_failed", counter: "imports" }),
+      );
+    });
+
     it("broadcasts failed status when the imported problem cannot be reloaded", async () => {
       const importedProblem = {
         id: VALID_UUID,

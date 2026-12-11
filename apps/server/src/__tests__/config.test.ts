@@ -292,4 +292,30 @@ describe("loadConfig", () => {
     expect(logEntry.event).toBe("bootstrap_configuration_rejected");
     expect(logEntry.invalid_fields).toEqual(["REDIS_URL"]);
   });
+
+  it("defaults TRUSTED_PROXY_HOPS to 0 and parses a whole number", () => {
+    setEnv({ TRUSTED_PROXY_HOPS: undefined });
+    expect(loadConfig().TRUSTED_PROXY_HOPS).toBe(0);
+
+    setEnv({ TRUSTED_PROXY_HOPS: "2" });
+    expect(loadConfig().TRUSTED_PROXY_HOPS).toBe(2);
+  });
+
+  it.each(["-1", "1.5", "two"])("rejects TRUSTED_PROXY_HOPS=%s", (value) => {
+    setEnv({ TRUSTED_PROXY_HOPS: value });
+
+    const stderrWrites: string[] = [];
+    vi.spyOn(process.stderr, "write").mockImplementation(((chunk: string | Uint8Array) => {
+      stderrWrites.push(String(chunk));
+      return true;
+    }) as typeof process.stderr.write);
+    vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+      throw new Error(`process.exit:${code}`);
+    }) as never);
+
+    expect(() => loadConfig()).toThrow("process.exit:1");
+    const logEntry = JSON.parse(stderrWrites.join("").trim()) as Record<string, unknown>;
+    expect(logEntry.event).toBe("bootstrap_validation_failed");
+    expect(logEntry.invalid_fields).toEqual(["TRUSTED_PROXY_HOPS"]);
+  });
 });

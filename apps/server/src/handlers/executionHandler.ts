@@ -6,7 +6,7 @@ import type * as Y from "yjs";
 import { dependencyErrorLogFields } from "../lib/dependencyError.js";
 import { emitExecutionError } from "../lib/errorEmitter.js";
 import { handlerLogContext } from "../lib/handlerContext.js";
-import type { RateLimitConsumer } from "../lib/ipRateLimiter.js";
+import { checkRateLimit, type RateLimitConsumer } from "../lib/ipRateLimiter.js";
 import { getClientIp } from "../lib/ipUtils.js";
 import { appMetrics } from "../lib/metrics/appMetrics.js";
 import { isOperationLimitExceededError, type OperationLimiter } from "../lib/operationLimiter.js";
@@ -109,12 +109,24 @@ async function checkIpExecutionLimit(session: ExecutionSession): Promise<boolean
   }
 
   const clientIp = getClientIp(session.socket);
-  const ipCheck = await session.deps.ipRateLimiter.consume(
-    "judge0-exec",
-    clientIp,
-    session.deps.judge0ExecPerHour ?? 30,
-    3_600_000,
-  );
+  const ipCheck = await checkRateLimit({
+    limiter: session.deps.ipRateLimiter,
+    bucket: "judge0-exec",
+    key: clientIp,
+    limit: session.deps.judge0ExecPerHour ?? 30,
+    windowMs: 3_600_000,
+    logger: session.logger,
+    logContext: handlerLogContext(session.roomCode, session.socket),
+  });
+  if (!ipCheck) {
+    emitExecutionError(
+      { io: session.io, socket: session.socket, roomCode: session.roomCode },
+      ExecutionErrorType.IP_LIMIT,
+      "Code execution is unavailable right now. Try again shortly.",
+      "socket",
+    );
+    return false;
+  }
   if (ipCheck.allowed) {
     return true;
   }

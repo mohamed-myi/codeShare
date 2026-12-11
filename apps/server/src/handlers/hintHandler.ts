@@ -6,7 +6,7 @@ import type * as Y from "yjs";
 import { dependencyErrorLogFields } from "../lib/dependencyError.js";
 import { emitMessageEvent } from "../lib/errorEmitter.js";
 import { handlerLogContext } from "../lib/handlerContext.js";
-import type { RateLimitConsumer } from "../lib/ipRateLimiter.js";
+import { checkRateLimit, type RateLimitConsumer } from "../lib/ipRateLimiter.js";
 import { getClientIp } from "../lib/ipUtils.js";
 import { appMetrics } from "../lib/metrics/appMetrics.js";
 import { isOperationLimitExceededError, type OperationLimiter } from "../lib/operationLimiter.js";
@@ -312,6 +312,43 @@ function classifyHintStreamFailure(streamErr: unknown): {
   };
 }
 
+/** Consumes 1 per-IP LLM hint request; sends HINT_ERROR and returns true when it's rejected. */
+async function isHintIpLimited(session: HintSession): Promise<boolean> {
+  if (!session.deps.ipRateLimiter) {
+    return false;
+  }
+
+  const clientIp = getClientIp(session.socket);
+  const ipCheck = await checkRateLimit({
+    limiter: session.deps.ipRateLimiter,
+    bucket: "llm-hint",
+    key: clientIp,
+    limit: session.deps.llmCallsPerHourPerIp ?? 20,
+    windowMs: 3_600_000,
+    logger: session.logger,
+    logContext: handlerLogContext(session.roomCode, session.socket),
+  });
+  if (!ipCheck) {
+    emitMessageEvent(
+      { socket: session.socket },
+      SocketEvents.HINT_ERROR,
+      "AI hints are unavailable right now. Try again shortly.",
+    );
+    return true;
+  }
+  if (ipCheck.allowed) {
+    return false;
+  }
+
+  rejectHintRequest(session, {
+    reason: "ip_limit_reached",
+    message: `Too many hint requests. Try again in ${ipCheck.retryAfterSeconds}s.`,
+    extra: { client_ip: clientIp, retry_after_seconds: ipCheck.retryAfterSeconds },
+    level: "warn",
+  });
+  return true;
+}
+
 async function prepareLLMHintRequest(session: HintSession): Promise<PreparedLLMHintRequest | null> {
   if (!session.deps.enableLLMHintFallback) {
     return rejectLLMHintRequest(session, {
@@ -331,25 +368,8 @@ async function prepareLLMHintRequest(session: HintSession): Promise<PreparedLLMH
     });
   }
 
-  if (session.deps.ipRateLimiter) {
-    const clientIp = getClientIp(session.socket);
-    const ipCheck = await session.deps.ipRateLimiter.consume(
-      "llm-hint",
-      clientIp,
-      session.deps.llmCallsPerHourPerIp ?? 20,
-      3_600_000,
-    );
-    if (!ipCheck.allowed) {
-      return rejectLLMHintRequest(session, {
-        reason: "ip_limit_reached",
-        message: `Too many hint requests. Try again in ${ipCheck.retryAfterSeconds}s.`,
-        extra: {
-          client_ip: clientIp,
-          retry_after_seconds: ipCheck.retryAfterSeconds,
-        },
-        level: "warn",
-      });
-    }
+  if (await isHintIpLimited(session)) {
+    return null;
   }
 
   if (!(await globalCounters.canCallLLM(session.deps.llmDailyLimit ?? 500))) {

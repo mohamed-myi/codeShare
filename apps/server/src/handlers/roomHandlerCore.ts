@@ -8,7 +8,7 @@ import { SocketEvents, userJoinSchema } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server, Socket } from "socket.io";
 import { handlerLogContext } from "../lib/handlerContext.js";
-import type { RateLimitConsumer } from "../lib/ipRateLimiter.js";
+import { checkRateLimit, type RateLimitConsumer } from "../lib/ipRateLimiter.js";
 import { getClientIp } from "../lib/ipUtils.js";
 import { normalizeRoomCode } from "../lib/roomCode.js";
 import { validatePayloadOrReject } from "../lib/validation.js";
@@ -160,12 +160,19 @@ function emitJoinRejected(socket: Socket, clientReason: string, retryAfterSecond
 
 async function isJoinRateLimited(context: RoomHandlerContext, roomCode: string): Promise<boolean> {
   const clientIp = getClientIp(context.socket);
-  const joinCheck = await context.deps.ipRateLimiter.consume(
-    "join-attempt",
-    clientIp,
-    context.deps.joinAttemptsPerHour,
-    JOIN_ATTEMPT_WINDOW_MS,
-  );
+  const joinCheck = await checkRateLimit({
+    limiter: context.deps.ipRateLimiter,
+    bucket: "join-attempt",
+    key: clientIp,
+    limit: context.deps.joinAttemptsPerHour,
+    windowMs: JOIN_ATTEMPT_WINDOW_MS,
+    logger: context.logger,
+    logContext: handlerLogContext(roomCode, context.socket),
+  });
+  if (!joinCheck) {
+    emitJoinRejected(context.socket, "Joining is unavailable right now. Try again shortly.");
+    return true;
+  }
   if (joinCheck.allowed) {
     return false;
   }
