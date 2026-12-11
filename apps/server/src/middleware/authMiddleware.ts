@@ -3,11 +3,13 @@ import { SocketEvents } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Socket } from "socket.io";
 import { roomCodeLogFields } from "../lib/logger.js";
+import { runWithRequestId } from "../lib/requestContext.js";
 import type { Room } from "../models/Room.js";
+import type { RoomStore } from "../models/RoomStore.js";
 
-interface RoomLookup {
-  getRoom(roomCode: string): Room | undefined;
-}
+type RoomReader = Pick<RoomStore, "get">;
+type RoomMember = Room["users"][number];
+type Next = (err?: Error) => void;
 
 // Events that bypass membership check (pre-join)
 const BYPASS_EVENTS = new Set<string>([SocketEvents.USER_JOIN]);
@@ -34,19 +36,34 @@ const REQUIRES_SWITCHABLE_PROBLEM = new Set<string>([
 
 const HINT_RESPONSE_EVENTS = new Set<string>([SocketEvents.HINT_APPROVE, SocketEvents.HINT_DENY]);
 
+const ROOM_UNAVAILABLE_MESSAGE = "The room is unavailable right now. Try again shortly.";
+
+interface EventCheck {
+  socket: Socket;
+  logger?: Logger;
+  requestId: string;
+  eventName: string;
+  roomCode: string;
+}
+
 /**
  * Creates a per-event middleware factory.
- * Usage: socket.use(createAuthMiddleware(roomManager)(socket))
+ * Usage: socket.use(createAuthMiddleware(roomStore)(socket))
+ * Checks run on a snapshot. Handlers re-check state inside their own store updates.
  */
-export function createAuthMiddleware(roomLookup: RoomLookup, logger?: Logger) {
+export function createAuthMiddleware(store: RoomReader, logger?: Logger) {
   return (socket: Socket) => {
-    return (event: [string, ...unknown[]], next: (err?: Error) => void): void => {
+    return async (event: [string, ...unknown[]], next: Next): Promise<void> => {
       const requestId = crypto.randomUUID();
-      socket.data.requestId = requestId;
       const eventName = event[0];
+      // The handler chain runs in this event's context, so its logs keep this id after awaits.
+      const pass = () => {
+        socket.data.requestId = requestId;
+        runWithRequestId(requestId, () => next());
+      };
 
       if (BYPASS_EVENTS.has(eventName)) {
-        next();
+        pass();
         return;
       }
 
@@ -66,144 +83,174 @@ export function createAuthMiddleware(roomLookup: RoomLookup, logger?: Logger) {
         return;
       }
 
-      const room = roomLookup.getRoom(roomCode);
-      if (!room) {
-        logger?.warn(
-          {
-            event: "socket_event_rejected",
-            request_id: requestId,
-            socket_id: socket.id,
-            event_name: eventName,
-            ...roomCodeLogFields(roomCode),
-            reason: "room_not_found",
-          },
-          "Auth middleware: room not found",
-        );
-        next(new Error("silent"));
+      const check: EventCheck = { socket, logger, requestId, eventName, roomCode };
+      const room = await readRoom(store, check);
+      if (room === "unavailable") {
         return;
       }
-
-      const user = room.users.find((u) => u.socketId === socket.id);
-      if (!user) {
-        logger?.warn(
-          {
-            event: "socket_event_rejected",
-            request_id: requestId,
-            socket_id: socket.id,
-            event_name: eventName,
-            ...roomCodeLogFields(roomCode),
-            reason: "user_not_in_room",
-          },
-          "Auth middleware: user not in room",
-        );
-        next(new Error("silent"));
-        return;
+      if (passesRoomChecks(check, room, next)) {
+        pass();
       }
-
-      // Role-based checks for interview mode
-      if (eventName === SocketEvents.SOLUTION_REVEAL && room.mode !== "interview") {
-        logger?.info(
-          {
-            event: "socket_event_rejected",
-            request_id: requestId,
-            socket_id: socket.id,
-            event_name: eventName,
-            ...roomCodeLogFields(roomCode),
-            reason: "solution_reveal_outside_interview_mode",
-          },
-          "Auth middleware: solution reveal outside interview mode",
-        );
-        socket.emit(SocketEvents.EVENT_REJECTED, {
-          event: eventName,
-          reason: "Solutions can only be revealed in interview mode.",
-        });
-        return;
-      }
-
-      if (room.mode === "interview") {
-        if (INTERVIEWER_ONLY_EVENTS.has(eventName) && user.role !== "interviewer") {
-          logger?.info(
-            {
-              event: "socket_event_rejected",
-              request_id: requestId,
-              socket_id: socket.id,
-              event_name: eventName,
-              ...roomCodeLogFields(roomCode),
-              user_id: user.id,
-              role: user.role,
-              reason: "interviewer_only_event",
-            },
-            "Auth middleware: interviewer-only event rejected",
-          );
-          socket.emit(SocketEvents.EVENT_REJECTED, {
-            event: eventName,
-            reason: "Only the interviewer can perform this action.",
-          });
-          return;
-        }
-
-        if (BLOCKED_IN_INTERVIEW.has(eventName)) {
-          logger?.info(
-            {
-              event: "socket_event_rejected",
-              request_id: requestId,
-              socket_id: socket.id,
-              event_name: eventName,
-              ...roomCodeLogFields(roomCode),
-              reason: "blocked_in_interview_mode",
-            },
-            "Auth middleware: blocked in interview mode",
-          );
-          socket.emit(SocketEvents.EVENT_REJECTED, {
-            event: eventName,
-            reason: "Hints are not available in interview mode.",
-          });
-          return;
-        }
-      }
-
-      // State-based checks
-      if (REQUIRES_NO_EXECUTION.has(eventName)) {
-        const check = room.canExecute();
-        if (!check.allowed) {
-          socket.emit(SocketEvents.EVENT_REJECTED, {
-            event: eventName,
-            reason: check.reason as string,
-          });
-          return;
-        }
-      }
-
-      if (REQUIRES_SWITCHABLE_PROBLEM.has(eventName)) {
-        const check = room.canSwitchProblem();
-        if (!check.allowed) {
-          socket.emit(SocketEvents.EVENT_REJECTED, {
-            event: eventName,
-            reason: check.reason as string,
-          });
-          return;
-        }
-      }
-
-      if (HINT_RESPONSE_EVENTS.has(eventName)) {
-        if (!room.pendingHintRequest) {
-          socket.emit(SocketEvents.EVENT_REJECTED, {
-            event: eventName,
-            reason: "No hint request is pending.",
-          });
-          return;
-        }
-
-        if (room.pendingHintRequest.requestedBy === user.id) {
-          socket.emit(SocketEvents.EVENT_REJECTED, {
-            event: eventName,
-            reason: "Only the other participant can respond to a hint request.",
-          });
-          return;
-        }
-      }
-
-      next();
     };
   };
+}
+
+/** Reads the room. On a store failure, rejects the event and returns "unavailable". */
+async function readRoom(
+  store: RoomReader,
+  check: EventCheck,
+): Promise<Room | undefined | "unavailable"> {
+  try {
+    return await store.get(check.roomCode);
+  } catch (err) {
+    check.logger?.error(
+      {
+        event: "socket_event_rejected",
+        err,
+        request_id: check.requestId,
+        socket_id: check.socket.id,
+        event_name: check.eventName,
+        ...roomCodeLogFields(check.roomCode),
+        reason: "room_store_unavailable",
+      },
+      "Auth middleware: room store unavailable",
+    );
+    check.socket.emit(SocketEvents.EVENT_REJECTED, {
+      event: check.eventName,
+      reason: ROOM_UNAVAILABLE_MESSAGE,
+    });
+    return "unavailable";
+  }
+}
+
+/** Returns true when the event may reach its handler. Otherwise it has already been rejected. */
+function passesRoomChecks(check: EventCheck, room: Room | undefined, next: Next): boolean {
+  const { logger, requestId, socket, eventName, roomCode } = check;
+  if (!room) {
+    logger?.warn(
+      {
+        event: "socket_event_rejected",
+        request_id: requestId,
+        socket_id: socket.id,
+        event_name: eventName,
+        ...roomCodeLogFields(roomCode),
+        reason: "room_not_found",
+      },
+      "Auth middleware: room not found",
+    );
+    next(new Error("silent"));
+    return false;
+  }
+
+  const user = room.users.find((u) => u.socketId === socket.id);
+  if (!user) {
+    logger?.warn(
+      {
+        event: "socket_event_rejected",
+        request_id: requestId,
+        socket_id: socket.id,
+        event_name: eventName,
+        ...roomCodeLogFields(roomCode),
+        reason: "user_not_in_room",
+      },
+      "Auth middleware: user not in room",
+    );
+    next(new Error("silent"));
+    return false;
+  }
+
+  return passesRoleChecks(check, room, user) && passesStateChecks(check, room, user);
+}
+
+function passesRoleChecks(check: EventCheck, room: Room, user: RoomMember): boolean {
+  const { logger, requestId, socket, eventName, roomCode } = check;
+  if (eventName === SocketEvents.SOLUTION_REVEAL && room.mode !== "interview") {
+    logger?.info(
+      {
+        event: "socket_event_rejected",
+        request_id: requestId,
+        socket_id: socket.id,
+        event_name: eventName,
+        ...roomCodeLogFields(roomCode),
+        reason: "solution_reveal_outside_interview_mode",
+      },
+      "Auth middleware: solution reveal outside interview mode",
+    );
+    reject(check, "Solutions can only be revealed in interview mode.");
+    return false;
+  }
+
+  if (room.mode !== "interview") {
+    return true;
+  }
+
+  if (INTERVIEWER_ONLY_EVENTS.has(eventName) && user.role !== "interviewer") {
+    logger?.info(
+      {
+        event: "socket_event_rejected",
+        request_id: requestId,
+        socket_id: socket.id,
+        event_name: eventName,
+        ...roomCodeLogFields(roomCode),
+        user_id: user.id,
+        role: user.role,
+        reason: "interviewer_only_event",
+      },
+      "Auth middleware: interviewer-only event rejected",
+    );
+    reject(check, "Only the interviewer can perform this action.");
+    return false;
+  }
+
+  if (BLOCKED_IN_INTERVIEW.has(eventName)) {
+    logger?.info(
+      {
+        event: "socket_event_rejected",
+        request_id: requestId,
+        socket_id: socket.id,
+        event_name: eventName,
+        ...roomCodeLogFields(roomCode),
+        reason: "blocked_in_interview_mode",
+      },
+      "Auth middleware: blocked in interview mode",
+    );
+    reject(check, "Hints are not available in interview mode.");
+    return false;
+  }
+  return true;
+}
+
+function passesStateChecks(check: EventCheck, room: Room, user: RoomMember): boolean {
+  const { eventName } = check;
+  if (REQUIRES_NO_EXECUTION.has(eventName)) {
+    const result = room.canExecute();
+    if (!result.allowed) {
+      reject(check, result.reason as string);
+      return false;
+    }
+  }
+
+  if (REQUIRES_SWITCHABLE_PROBLEM.has(eventName)) {
+    const result = room.canSwitchProblem();
+    if (!result.allowed) {
+      reject(check, result.reason as string);
+      return false;
+    }
+  }
+
+  if (HINT_RESPONSE_EVENTS.has(eventName)) {
+    if (!room.pendingHintRequest) {
+      reject(check, "No hint request is pending.");
+      return false;
+    }
+    if (room.pendingHintRequest.requestedBy === user.id) {
+      reject(check, "Only the other participant can respond to a hint request.");
+      return false;
+    }
+  }
+  return true;
+}
+
+function reject(check: EventCheck, reason: string): void {
+  check.socket.emit(SocketEvents.EVENT_REJECTED, { event: check.eventName, reason });
 }

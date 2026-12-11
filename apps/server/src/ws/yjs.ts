@@ -3,41 +3,31 @@ import type { Logger } from "pino";
 import { WebSocketServer } from "ws";
 import type * as Y from "yjs";
 import { roomCodeLogFields } from "../lib/logger.js";
-import { isOriginAllowed } from "../lib/networkSecurity.js";
 import { normalizeRoomCode } from "../lib/roomCode.js";
 import { roomManager } from "../models/RoomManager.js";
 import type { AccessService } from "../services/AccessService.js";
-import { extractRoomName, extractToken, setupWSConnection } from "./yjsConnection.js";
+import { extractRoomName, setupWSConnection } from "./yjsConnection.js";
 import { destroyAllSharedDocs, destroySharedDoc, findSharedDoc } from "./yjsDocRegistry.js";
 
 let roomCleanupRegistered = false;
-
-interface RoomLookup {
-  getRoom(roomCode: string): { yjsToken: string } | undefined;
-}
 
 interface YjsServerResult {
   wss: WebSocketServer;
   getDoc: (roomCode: string) => Y.Doc | undefined;
 }
 
+// Origin and first access checks run before the upgrade, in upgrade.ts.
 interface YjsServerOptions {
-  allowedOrigins?: string[];
   maxMessageBytes?: number;
   maxDocBytes?: number;
   accessService?: AccessService;
   accessRevalidationIntervalMs?: number;
 }
 
-export function setupYjsServer(
-  logger: Logger,
-  roomLookup: RoomLookup,
-  options: YjsServerOptions = {},
-): YjsServerResult {
+export function setupYjsServer(logger: Logger, options: YjsServerOptions = {}): YjsServerResult {
   registerRoomCleanupHook();
   const maxMessageBytes = options.maxMessageBytes ?? 32_768;
   const maxDocBytes = options.maxDocBytes ?? 65_536;
-  const allowedOrigins = options.allowedOrigins;
   const accessRevalidationIntervalMs = options.accessRevalidationIntervalMs ?? 15_000;
   const wss = new WebSocketServer({
     noServer: true,
@@ -50,8 +40,6 @@ export function setupYjsServer(
 
   wss.on("connection", async (ws, req) => {
     const roomName = extractRoomName(req.url);
-    const token = extractToken(req.url);
-    const origin = req.headers.origin;
 
     const validateAccess = async () => {
       if (!options.accessService) return { allowed: true as const };
@@ -65,7 +53,7 @@ export function setupYjsServer(
         {
           event: "yjs_connection_rejected",
           ...roomCodeLogFields(roomName),
-          origin,
+          origin: req.headers.origin,
           reason: "private_access_required",
           access_reason: reason,
         },
@@ -73,50 +61,6 @@ export function setupYjsServer(
       );
       ws.close(4401, "Access required");
     };
-
-    if (options.accessService) {
-      const validation = await validateAccess();
-      if (!validation.allowed) {
-        closeForAccess(validation.reason);
-        return;
-      }
-    }
-
-    if (
-      allowedOrigins !== undefined &&
-      !isOriginAllowed({
-        origin,
-        allowedOrigins,
-        host: req.headers.host,
-        forwardedProto: req.headers["x-forwarded-proto"],
-      })
-    ) {
-      logger.warn(
-        {
-          event: "yjs_connection_rejected",
-          ...roomCodeLogFields(roomName),
-          origin,
-          reason: "origin_not_allowed",
-        },
-        "Yjs connection rejected: origin not allowed",
-      );
-      ws.close(4403, "Forbidden");
-      return;
-    }
-
-    const room = roomLookup.getRoom(roomName);
-    if (!room || !token || room.yjsToken !== token) {
-      logger.warn(
-        {
-          event: "yjs_connection_rejected",
-          ...roomCodeLogFields(roomName),
-          reason: "invalid_or_missing_token",
-        },
-        "Yjs connection rejected: invalid or missing token",
-      );
-      ws.close(4401, "Unauthorized");
-      return;
-    }
 
     const connectionId = crypto.randomUUID();
     logger.info(

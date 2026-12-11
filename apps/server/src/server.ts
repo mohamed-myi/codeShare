@@ -13,9 +13,9 @@ import { roomCodeLogFields } from "./lib/logger.js";
 import type { OperationLimiter } from "./lib/operationLimiter.js";
 import type { RedisClients } from "./lib/redis/clients.js";
 import { attachRedisAdapter } from "./lib/redis/socketIoAdapter.js";
-import { MemoryRoomStore } from "./models/MemoryRoomStore.js";
 import { STALE_LOCK_MARGIN_MS } from "./models/Room.js";
 import { roomManager } from "./models/RoomManager.js";
+import type { RoomStore } from "./models/RoomStore.js";
 import type { AccessService } from "./services/AccessService.js";
 import { destroyAgent } from "./services/interviewer/agentRegistry.js";
 import { createScraperService } from "./services/ScraperService.js";
@@ -33,6 +33,7 @@ export interface ServerResources {
 }
 
 export interface ServerRuntimeDeps {
+  roomStore: RoomStore;
   ipRateLimiter?: RateLimitConsumer;
   operationLimiters?: {
     judge0?: OperationLimiter;
@@ -52,8 +53,8 @@ export async function setupUpgradeRouting(
   httpServer: http.Server,
   config: Config,
   logger: Logger,
-  accessService?: AccessService,
-  runtimeDeps: ServerRuntimeDeps = {},
+  accessService: AccessService | undefined,
+  runtimeDeps: ServerRuntimeDeps,
 ): Promise<ServerResources> {
   roomManager.configureDefaults({
     submissionLimit: config.ROOM_MAX_SUBMISSIONS,
@@ -63,7 +64,6 @@ export async function setupUpgradeRouting(
     executionStaleMs: config.JUDGE0_REQUEST_TIMEOUT_MS + STALE_LOCK_MARGIN_MS,
     hintStreamStaleMs: config.GROQ_REQUEST_TIMEOUT_MS + STALE_LOCK_MARGIN_MS,
     maxActiveRooms: config.MAX_ACTIVE_ROOMS,
-    idleRoomTtlMs: config.ROOM_IDLE_TTL_MS,
   });
 
   const io = createSocketIOServer({
@@ -76,8 +76,7 @@ export async function setupUpgradeRouting(
   }
   io.attach(httpServer, { path: SOCKET_IO_PATH });
 
-  const { wss, getDoc } = setupYjsServer(logger, roomManager, {
-    allowedOrigins: config.ALLOWED_ORIGINS,
+  const { wss, getDoc } = setupYjsServer(logger, {
     maxMessageBytes: config.MAX_YJS_MESSAGE_BYTES,
     maxDocBytes: config.MAX_YJS_DOC_BYTES,
     accessService,
@@ -108,7 +107,7 @@ export async function setupUpgradeRouting(
       : undefined;
 
   setupSocketIO(io, logger, {
-    roomStore: new MemoryRoomStore(),
+    roomStore: runtimeDeps.roomStore,
     getDoc,
     judge0Client,
     dailyLimit: config.JUDGE0_DAILY_LIMIT,
@@ -167,7 +166,14 @@ export async function setupUpgradeRouting(
 
   // Replace Socket.io's default upgrade listener with our unified router
   httpServer.removeAllListeners("upgrade");
-  registerUpgradeHandler(httpServer, wss, io, logger);
+  registerUpgradeHandler(httpServer, {
+    yjsWss: wss,
+    io,
+    logger,
+    roomStore: runtimeDeps.roomStore,
+    accessService,
+    allowedOrigins: config.ALLOWED_ORIGINS,
+  });
 
   logger.info(
     {

@@ -1,12 +1,12 @@
 import { SocketEvents } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server, Socket } from "socket.io";
+import type { RoomStore } from "../models/RoomStore.js";
 import { handleDisconnect } from "./roomDisconnectHandler.js";
 import {
   handleUserJoin,
   type RoomHandlerContext,
   type RoomHandlerDeps,
-  type RoomLookup,
 } from "./roomHandlerCore.js";
 
 /**
@@ -17,16 +17,16 @@ export function registerRoomHandler(
   io: Server,
   socket: Socket,
   logger: Logger,
-  roomLookup: RoomLookup,
+  store: RoomStore,
   deps: RoomHandlerDeps,
 ): void {
-  const context: RoomHandlerContext = { io, socket, logger, roomLookup, deps };
+  const context: RoomHandlerContext = { io, socket, logger, store, deps };
 
   socket.on(SocketEvents.USER_JOIN, async (rawPayload: unknown) => {
     await handleUserJoin(context, rawPayload);
   });
 
   socket.on("disconnect", () => {
-    handleDisconnect(context);
+    void handleDisconnect(context);
   });
 }

@@ -36,19 +36,24 @@ vi.mock("@codeshare/db", () => ({
   hintRepository: { findByProblemId: vi.fn().mockResolvedValue([]) },
 }));
 
+// Calls are counted from when the failures are armed, after the join.
 interface StoreFailures {
-  get?: boolean;
+  // 1-based numbers of the read calls that reject. Read 1 is the auth middleware's.
+  getCalls?: number[];
   // 1-based numbers of the update calls that reject.
   updateCalls?: number[];
 }
 
-/** Store whose reads or chosen updates reject, like a shared store during an outage. */
-function failingStore(inner: RoomStore, failures: StoreFailures): RoomStore {
+/** Store whose chosen reads or updates reject once armed, like a shared store during an outage. */
+function failingStore(inner: RoomStore) {
+  let failures: StoreFailures = {};
+  let gets = 0;
   let updates = 0;
-  return {
+  const store: RoomStore = {
     create: (mode) => inner.create(mode),
     async get(code) {
-      if (failures.get) throw new Error("store unavailable");
+      gets += 1;
+      if (failures.getCalls?.includes(gets)) throw new Error("store unavailable");
       return inner.get(code);
     },
     async update<T>(code: string, mutate: (room: Room) => T) {
@@ -56,9 +61,16 @@ function failingStore(inner: RoomStore, failures: StoreFailures): RoomStore {
       if (failures.updateCalls?.includes(updates)) throw new Error("store unavailable");
       return inner.update(code, mutate);
     },
+    destroyIf: (code, shouldDestroy) => inner.destroyIf(code, shouldDestroy),
     destroy: (code) => inner.destroy(code),
     count: () => inner.count(),
   };
+  const arm = (next: StoreFailures) => {
+    failures = next;
+    gets = 0;
+    updates = 0;
+  };
+  return { store, arm };
 }
 
 interface FailureCase {
@@ -131,8 +143,9 @@ describe("handlers when the room store fails", () => {
     deps?: Parameters<typeof createStoreFixture>[0]["deps"];
   }) {
     const inner = new MemoryRoomStore({ cloneOnRead: true });
+    const failing = failingStore(inner);
     fixture = await createStoreFixture({
-      store: failingStore(inner, options.failures),
+      store: failing.store,
       createWith: inner,
       mode: options.mode,
       deps: { enableProblemImport: true, importProblem, ...options.deps },
@@ -141,12 +154,14 @@ describe("handlers when the room store fails", () => {
     await fixture.setRoom((room) => {
       room.problemId = OLD_PROBLEM_ID;
     });
+    // The join reads and writes through the store too, so fail only the calls after it.
+    failing.arm(options.failures);
     return { f: fixture, client };
   }
 
   it.each(REQUESTS)("answers a $name with an error when the store read fails", async (request) => {
     const { client: alice } = await setup({
-      failures: { get: true },
+      failures: { getCalls: [2] },
       deps: { judge0Client: createHeldJudge0() },
     });
 
@@ -207,7 +222,8 @@ describe("handlers when the room store fails", () => {
   it("sends a failed claim renewal to the whole room so nobody stays locked", async () => {
     const judge0 = createHeldJudge0();
     const { f, client: alice } = await setup({
-      failures: { updateCalls: [2] },
+      // Update 1 is Bob's join, 2 the claim and 3 the renewal.
+      failures: { updateCalls: [3] },
       deps: { judge0Client: judge0 },
     });
     const bob = await f.join("Bob");
@@ -237,7 +253,7 @@ describe("handlers when the room store fails", () => {
   });
 
   it("answers a solution reveal with an error when the store read fails", async () => {
-    const { client: interviewer } = await setup({ failures: { get: true }, mode: "interview" });
+    const { client: interviewer } = await setup({ failures: { getCalls: [2] }, mode: "interview" });
 
     const reply = waitForEvent(interviewer, SocketEvents.HINT_ERROR);
     interviewer.emit(SocketEvents.SOLUTION_REVEAL);

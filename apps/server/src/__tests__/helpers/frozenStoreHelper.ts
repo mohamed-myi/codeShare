@@ -1,61 +1,72 @@
 import { Room } from "../../models/Room.js";
 import type { RoomStore } from "../../models/RoomStore.js";
 
-function cloneRoom(room: Room): Room {
+/**
+ * Wraps a store for tests. Rooms from `get` and `create` are deeply frozen copies, so a write
+ * outside `update` throws. Each mutator and destroy check runs twice and the first result is
+ * dropped, as a shared store does after a write conflict.
+ */
+export function wrapStoreForPurity(store: RoomStore): RoomStore {
+  return {
+    create: async (mode) => frozenCopy(await store.create(mode)),
+    get: async (code) => {
+      const room = await store.get(code);
+      return room ? frozenCopy(room) : undefined;
+    },
+    update: (code, mutate) =>
+      store.update(code, (room) => {
+        mutate(copyRoom(room));
+        return mutate(room);
+      }),
+    destroyIf: (code, shouldDestroy) =>
+      store.destroyIf(code, (room) => {
+        shouldDestroy(frozenCopy(room));
+        return shouldDestroy(frozenCopy(room));
+      }),
+    destroy: (code) => store.destroy(code),
+    count: () => store.count(),
+  };
+}
+
+function copyRoom(room: Room): Room {
   return Room.fromJSON(room.toJSON());
+}
+
+function frozenCopy(room: Room): Room {
+  return deepFreeze(copyRoom(room));
 }
 
 const DATE_SETTERS = Object.getOwnPropertyNames(Date.prototype).filter((name) =>
   name.startsWith("set"),
 );
 
-function blockMethods(value: object, names: string[]): void {
-  for (const name of names) {
-    Object.defineProperty(value, name, {
-      value: () => {
-        throw new TypeError(`Cannot call ${name} on a frozen room snapshot.`);
-      },
-    });
+/** Freezes a value and everything it holds. Map, Set and Date writes throw too. */
+export function deepFreeze<T>(value: T, seen = new WeakSet<object>()): T {
+  if (typeof value !== "object" || value === null || seen.has(value)) return value;
+  seen.add(value);
+  if (value instanceof Map) {
+    for (const entry of value.values()) deepFreeze(entry, seen);
+    lockMethods(value, ["set", "delete", "clear"]);
   }
-}
-
-// Object.freeze doesn't stop Map, Set or Date methods from changing them.
-function blockBuiltInMutators(value: object): void {
-  if (value instanceof Map) blockMethods(value, ["set", "delete", "clear"]);
-  if (value instanceof Set) blockMethods(value, ["add", "delete", "clear"]);
-  if (value instanceof Date) blockMethods(value, DATE_SETTERS);
-}
-
-function deepFreeze<T>(value: T): T {
-  if (value === null || typeof value !== "object" || Object.isFrozen(value)) {
-    return value;
+  if (value instanceof Set) {
+    for (const member of value) deepFreeze(member, seen);
+    lockMethods(value, ["add", "delete", "clear"]);
   }
-  blockBuiltInMutators(value);
-  Object.freeze(value);
+  if (value instanceof Date) {
+    lockMethods(value, DATE_SETTERS);
+  }
   for (const key of Reflect.ownKeys(value)) {
-    deepFreeze((value as Record<PropertyKey, unknown>)[key]);
+    deepFreeze(Reflect.get(value, key), seen);
   }
-  return value;
+  return Object.freeze(value);
 }
 
-/**
- * Wraps a store so tests catch handlers that break the RoomStore contract.
- * Snapshots from `get` are deeply frozen copies, so changing one throws.
- * Each `mutate` runs once on a discarded copy before the real run, like a store that retries.
- */
-export function wrapStoreForPurity(store: RoomStore): RoomStore {
-  return {
-    create: (mode) => store.create(mode),
-    async get(code) {
-      const room = await store.get(code);
-      return room ? deepFreeze(cloneRoom(room)) : undefined;
-    },
-    update: (code, mutate) =>
-      store.update(code, (room) => {
-        mutate(cloneRoom(room));
-        return mutate(room);
-      }),
-    destroy: (code) => store.destroy(code),
-    count: () => store.count(),
+// Object.freeze doesn't stop writes through Map, Set or Date methods.
+function lockMethods(target: object, methods: readonly string[]): void {
+  const reject = () => {
+    throw new TypeError("Cannot change a frozen room snapshot");
   };
+  for (const method of methods) {
+    Object.defineProperty(target, method, { value: reject });
+  }
 }

@@ -1,12 +1,20 @@
-import { type RoomInfoResponse, roomCreateSchema } from "@codeshare/shared";
-import type { FastifyInstance } from "fastify";
+import { type RoomInfoResponse, roomCodeSchema, roomCreateSchema } from "@codeshare/shared";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Config } from "../config.js";
 import { roomCodeLogFields } from "../lib/logger.js";
 import { clientIpFromRequest } from "../lib/networkSecurity.js";
 import type { Room } from "../models/Room.js";
-import { roomManager } from "../models/RoomManager.js";
+import type { RoomStore } from "../models/RoomStore.js";
+import { RoomCapacityError } from "../models/roomStoreErrors.js";
 
-export async function roomRoutes(app: FastifyInstance, opts: { config: Config }): Promise<void> {
+interface RoomRouteOptions {
+  config: Config;
+  roomStore: RoomStore;
+}
+
+const STORE_UNAVAILABLE_MESSAGE = "Rooms are unavailable right now. Try again shortly.";
+
+export async function roomRoutes(app: FastifyInstance, opts: RoomRouteOptions): Promise<void> {
   app.post(
     "/rooms",
     {
@@ -24,19 +32,9 @@ export async function roomRoutes(app: FastifyInstance, opts: { config: Config })
       }
       let room: Room;
       try {
-        room = roomManager.createRoom(result.data.mode);
-      } catch {
-        request.log.warn(
-          {
-            event: "room_create_rejected",
-            reason: "max_active_rooms_reached",
-            max_active_rooms: opts.config.MAX_ACTIVE_ROOMS,
-            mode: result.data.mode,
-            client_ip: clientIpFromRequest(request, opts.config),
-          },
-          "Room creation rejected",
-        );
-        return reply.status(503).send({ error: "Server is at capacity. Please try again later." });
+        room = await opts.roomStore.create(result.data.mode);
+      } catch (err) {
+        return rejectCreate({ request, reply, opts, mode: result.data.mode, err });
       }
       request.log.info(
         {
@@ -61,8 +59,19 @@ export async function roomRoutes(app: FastifyInstance, opts: { config: Config })
         },
       },
     },
-    async (request) => {
-      const room = roomManager.getRoom(request.params.roomCode);
+    async (request, reply) => {
+      const roomCode = roomCodeSchema.safeParse(request.params.roomCode);
+      let room: Room | undefined;
+      try {
+        room = roomCode.success ? await opts.roomStore.get(roomCode.data) : undefined;
+      } catch (err) {
+        request.log.error({
+          event: "room_lookup_failed",
+          err,
+          ...roomCodeLogFields(request.params.roomCode, opts.config.NODE_ENV),
+        });
+        return reply.status(503).send({ error: STORE_UNAVAILABLE_MESSAGE });
+      }
       request.log.info({
         event: "room_lookup_completed",
         ...roomCodeLogFields(request.params.roomCode, opts.config.NODE_ENV),
@@ -79,4 +88,35 @@ export async function roomRoutes(app: FastifyInstance, opts: { config: Config })
       } satisfies RoomInfoResponse;
     },
   );
+}
+
+interface CreateRejection {
+  request: FastifyRequest;
+  reply: FastifyReply;
+  opts: RoomRouteOptions;
+  mode: string;
+  err: unknown;
+}
+
+function rejectCreate({ request, reply, opts, mode, err }: CreateRejection): FastifyReply {
+  const clientIp = clientIpFromRequest(request, opts.config);
+  if (err instanceof RoomCapacityError) {
+    request.log.warn(
+      {
+        event: "room_create_rejected",
+        reason: "max_active_rooms_reached",
+        max_active_rooms: opts.config.MAX_ACTIVE_ROOMS,
+        mode,
+        client_ip: clientIp,
+      },
+      "Room creation rejected",
+    );
+    return reply.status(503).send({ error: "Server is at capacity. Please try again later." });
+  }
+
+  request.log.error(
+    { event: "room_create_failed", err, mode, client_ip: clientIp },
+    "Room creation failed",
+  );
+  return reply.status(503).send({ error: STORE_UNAVAILABLE_MESSAGE });
 }

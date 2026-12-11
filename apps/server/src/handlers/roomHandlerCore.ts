@@ -1,24 +1,19 @@
-import type {
-  EventRejectedPayload,
-  ProblemLoadedPayload,
-  UserJoinPayload,
-  UserRole,
-} from "@codeshare/shared";
+import crypto from "node:crypto";
+import type { EventRejectedPayload, UserJoinPayload } from "@codeshare/shared";
 import { SocketEvents, userJoinSchema } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server, Socket } from "socket.io";
 import { handlerLogContext } from "../lib/handlerContext.js";
 import { checkRateLimit, type RateLimitConsumer } from "../lib/ipRateLimiter.js";
 import { getClientIp } from "../lib/ipUtils.js";
+import { generateReconnectToken } from "../lib/reconnectToken.js";
 import { normalizeRoomCode } from "../lib/roomCode.js";
 import { validatePayloadOrReject } from "../lib/validation.js";
-import type { Room } from "../models/Room.js";
-import { problemService } from "../services/ProblemService.js";
-
-export interface RoomLookup {
-  getRoom(roomCode: string): Room | undefined;
-  destroyRoom(roomCode: string): void;
-}
+import type { RoomStore } from "../models/RoomStore.js";
+import { applyJoin, type JoinRequest, joinViewForSocket } from "../models/roomLifecycle.js";
+import { cancelGraceTimer } from "./roomDisconnectHandler.js";
+import { emitJoinedPayload, emitPresenceBroadcast, viewAfterRoomJoin } from "./roomJoinPayload.js";
+import { fetchLiveSocketIds, type SeatedJoin, undoDroppedJoin } from "./roomJoinRecovery.js";
 
 export interface RoomHandlerDeps {
   ipRateLimiter: RateLimitConsumer;
@@ -29,14 +24,16 @@ export interface RoomHandlerContext {
   io: Server;
   socket: Socket;
   logger: Logger;
-  roomLookup: RoomLookup;
+  store: RoomStore;
   deps: RoomHandlerDeps;
 }
 
-type JoinedRoomUser = ReturnType<Room["addUser"]>;
+type SeatedOutcome = SeatedJoin["outcome"];
 
 const JOIN_ATTEMPT_WINDOW_MS = 60 * 60 * 1000;
 const RECONNECT_TOKEN_PATTERN = /^[0-9a-f]{32}$/;
+const JOIN_UNAVAILABLE_MESSAGE = "Joining is unavailable right now. Try again shortly.";
+const SESSION_ACTIVE_MESSAGE = "This session is already open in another tab.";
 
 export async function handleUserJoin(
   context: RoomHandlerContext,
@@ -58,36 +55,51 @@ export async function handleUserJoin(
   }
 
   const roomCode = getSocketRoomCode(context.socket);
-  const room = context.roomLookup.getRoom(roomCode);
-  const { displayName, reconnectToken } = parsed as UserJoinPayload;
-
+  const payload = parsed as UserJoinPayload;
   context.logger.debug(
     {
       event: "room_join_processing",
       socket_id: context.socket.id,
       ...handlerLogContext(roomCode, context.socket),
-      reconnecting: Boolean(reconnectToken),
+      reconnecting: Boolean(payload.reconnectToken),
     },
     "Processing user join",
   );
 
-  if (!room) {
+  try {
+    await joinRoom(context, roomCode, payload);
+  } catch (err) {
+    context.logger.error(
+      {
+        event: "room_join_failed",
+        err,
+        socket_id: context.socket.id,
+        ...handlerLogContext(roomCode, context.socket),
+      },
+      "User join failed",
+    );
+    emitJoinRejected(context.socket, JOIN_UNAVAILABLE_MESSAGE);
+  }
+}
+
+async function joinRoom(
+  context: RoomHandlerContext,
+  roomCode: string,
+  payload: UserJoinPayload,
+): Promise<void> {
+  const snapshot = await context.store.get(roomCode);
+  if (!snapshot) {
     rejectJoin(context, roomCode, "room_not_found", "Room not found.");
     return;
   }
 
-  const existingSocketUser = room.findBySocketId(context.socket.id);
-  if (existingSocketUser) {
-    await emitJoinedPayload(context.socket, context.logger, room, existingSocketUser);
-    context.logger.info(
-      {
-        event: "room_join_duplicate_ignored",
-        ...handlerLogContext(roomCode, context.socket),
-        user_id: existingSocketUser.id,
-        socket_id: context.socket.id,
-      },
-      "Duplicate join ignored for existing socket",
-    );
+  // A socket that already joined skips the rate limit. The mutator checks this again.
+  const current = joinViewForSocket(snapshot, context.socket.id);
+  if (current) {
+    await finishJoin(context, roomCode, {
+      outcome: { kind: "duplicate", ...current },
+      presentedToken: null,
+    });
     return;
   }
 
@@ -95,40 +107,126 @@ export async function handleUserJoin(
     return;
   }
 
-  if (reconnectToken && (await tryReconnectUser(context, room, reconnectToken))) {
+  const request = await buildJoinRequest(context, roomCode, payload);
+  const outcome = await context.store.update(roomCode, (room) => applyJoin(room, request));
+  if (!outcome) {
+    rejectJoin(context, roomCode, "room_not_found", "Room not found.");
     return;
   }
-
-  if (room.isFull()) {
-    context.logger.warn(
-      {
-        event: "room_join_rejected",
-        socket_id: context.socket.id,
-        ...handlerLogContext(roomCode, context.socket),
-        reason: "room_full",
-      },
-      "Rejected user join: room full",
-    );
-    context.socket.emit(SocketEvents.ROOM_FULL, {});
-    context.socket.disconnect(true);
+  if (outcome.kind === "full") {
+    rejectFullRoom(context, roomCode);
     return;
   }
+  if (outcome.kind === "session_active") {
+    rejectJoin(context, roomCode, "session_active", SESSION_ACTIVE_MESSAGE);
+    return;
+  }
+  await finishJoin(context, roomCode, { outcome, presentedToken: request.reconnectToken });
+}
 
-  const role = determineRole(room);
-  const user = room.addUser(displayName, role, context.socket.id);
+async function buildJoinRequest(
+  context: RoomHandlerContext,
+  roomCode: string,
+  payload: UserJoinPayload,
+): Promise<JoinRequest> {
+  const reconnectToken = validReconnectToken(context, roomCode, payload.reconnectToken);
+  return {
+    socketId: context.socket.id,
+    displayName: payload.displayName,
+    reconnectToken,
+    // Only a reconnect can reclaim a seat, so only a reconnect needs the live sockets.
+    liveSocketIds: reconnectToken ? await fetchLiveSocketIds(context, roomCode) : null,
+    newUserId: crypto.randomUUID(),
+    newReconnectToken: generateReconnectToken(),
+    nowMs: Date.now(),
+  };
+}
 
-  await emitJoinedPayload(context.socket, context.logger, room, user);
-  emitPresenceBroadcast(context.socket, room, user);
-
-  context.logger.info(
+function validReconnectToken(
+  context: RoomHandlerContext,
+  roomCode: string,
+  token: string | undefined,
+): string | null {
+  if (!token) {
+    return null;
+  }
+  if (RECONNECT_TOKEN_PATTERN.test(token)) {
+    return token;
+  }
+  context.logger.debug(
     {
-      event: "room_user_joined",
+      event: "room_reconnect_token_invalid",
+      socket_id: context.socket.id,
       ...handlerLogContext(roomCode, context.socket),
-      user_id: user.id,
-      role,
     },
+    "Invalid reconnect token format",
+  );
+  return null;
+}
+
+async function finishJoin(
+  context: RoomHandlerContext,
+  roomCode: string,
+  seated: SeatedJoin,
+): Promise<void> {
+  const { socket } = context;
+  // Only a seated socket joins the Socket.io room, so a turned-away one gets no broadcasts.
+  // A closed socket isn't joined: the adapter would keep it in the room.
+  if (socket.connected) await socket.join(roomCode);
+  const view = socket.connected ? await viewAfterRoomJoin(context, roomCode, seated.outcome) : null;
+  if (!socket.connected) {
+    // The socket closed during the join, so its disconnect may have found no user to release.
+    await undoDroppedJoin(context, roomCode, seated);
+    return;
+  }
+  if (!view) {
+    await socket.leave(roomCode);
+    rejectJoin(context, roomCode, "seat_lost", JOIN_UNAVAILABLE_MESSAGE);
+    return;
+  }
+  // Only while the socket is open, so a timer from its own disconnect is never cancelled.
+  if (seated.outcome.kind === "reconnected") {
+    cancelGraceTimer(roomCode, view.user.id);
+  }
+
+  await emitJoinedPayload(context, roomCode, view);
+  if (seated.outcome.kind !== "duplicate") {
+    emitPresenceBroadcast(socket, roomCode, view);
+  }
+  logSeated(context, roomCode, { ...view, kind: seated.outcome.kind });
+}
+
+function logSeated(context: RoomHandlerContext, roomCode: string, outcome: SeatedOutcome): void {
+  const fields = { ...handlerLogContext(roomCode, context.socket), user_id: outcome.user.id };
+  if (outcome.kind === "duplicate") {
+    context.logger.info(
+      { event: "room_join_duplicate_ignored", ...fields, socket_id: context.socket.id },
+      "Duplicate join ignored for existing socket",
+    );
+    return;
+  }
+  if (outcome.kind === "reconnected") {
+    context.logger.info({ event: "room_user_reconnected", ...fields }, "User reconnected");
+    return;
+  }
+  context.logger.info(
+    { event: "room_user_joined", ...fields, role: outcome.user.role },
     "User joined room",
   );
+}
+
+function rejectFullRoom(context: RoomHandlerContext, roomCode: string): void {
+  context.logger.warn(
+    {
+      event: "room_join_rejected",
+      socket_id: context.socket.id,
+      ...handlerLogContext(roomCode, context.socket),
+      reason: "room_full",
+    },
+    "Rejected user join: room full",
+  );
+  context.socket.emit(SocketEvents.ROOM_FULL, {});
+  context.socket.disconnect(true);
 }
 
 function rejectJoin(
@@ -170,7 +268,7 @@ async function isJoinRateLimited(context: RoomHandlerContext, roomCode: string):
     logContext: handlerLogContext(roomCode, context.socket),
   });
   if (!joinCheck) {
-    emitJoinRejected(context.socket, "Joining is unavailable right now. Try again shortly.");
+    emitJoinRejected(context.socket, JOIN_UNAVAILABLE_MESSAGE);
     return true;
   }
   if (joinCheck.allowed) {
@@ -194,125 +292,6 @@ async function isJoinRateLimited(context: RoomHandlerContext, roomCode: string):
     joinCheck.retryAfterSeconds,
   );
   return true;
-}
-
-async function tryReconnectUser(
-  context: RoomHandlerContext,
-  room: Room,
-  reconnectToken: string,
-): Promise<boolean> {
-  const roomCode = room.roomCode;
-  if (!RECONNECT_TOKEN_PATTERN.test(reconnectToken)) {
-    context.logger.debug(
-      {
-        event: "room_reconnect_token_invalid",
-        socket_id: context.socket.id,
-        ...handlerLogContext(roomCode, context.socket),
-      },
-      "Invalid reconnect token format",
-    );
-    return false;
-  }
-
-  const existingUser = room.findByReconnectToken(reconnectToken);
-  if (!existingUser) {
-    return false;
-  }
-
-  const reconnectedUser = room.reconnectUser(existingUser.id, context.socket.id);
-  if (!reconnectedUser) {
-    return false;
-  }
-
-  await emitJoinedPayload(context.socket, context.logger, room, reconnectedUser);
-  emitPresenceBroadcast(context.socket, room, reconnectedUser);
-
-  context.logger.info(
-    {
-      event: "room_user_reconnected",
-      ...handlerLogContext(roomCode, context.socket),
-      user_id: reconnectedUser.id,
-    },
-    "User reconnected",
-  );
-  return true;
-}
-
-async function emitJoinedPayload(
-  socket: Socket,
-  logger: Logger,
-  room: Room,
-  user: JoinedRoomUser,
-): Promise<void> {
-  socket.join(room.roomCode);
-  socket.emit(SocketEvents.USER_JOINED, {
-    userId: user.id,
-    displayName: user.displayName,
-    role: user.role,
-    mode: room.mode,
-    reconnectToken: user.reconnectToken,
-    yjsToken: room.yjsToken,
-  });
-
-  await emitRoomHydration(socket, logger, room);
-}
-
-async function emitRoomHydration(socket: Socket, logger: Logger, room: Room): Promise<void> {
-  socket.emit(SocketEvents.ROOM_SYNC, room.toSyncPayload());
-  if (!room.problemId) {
-    return;
-  }
-
-  try {
-    const detail = await problemService.getById(room.problemId);
-    if (!detail) {
-      logger.warn(
-        {
-          event: "room_hydration_problem_missing",
-          ...handlerLogContext(room.roomCode, socket),
-          problem_id: room.problemId,
-        },
-        "Active problem could not be loaded during room hydration",
-      );
-      return;
-    }
-
-    const payload: ProblemLoadedPayload = {
-      problem: detail,
-      visibleTestCases: detail.visibleTestCases,
-      boilerplate: detail.boilerplate?.template ?? "",
-      parameterNames: detail.boilerplate?.parameterNames ?? [],
-    };
-    socket.emit(SocketEvents.PROBLEM_LOADED, payload);
-  } catch (err) {
-    logger.error(
-      {
-        event: "room_hydration_failed",
-        err,
-        ...handlerLogContext(room.roomCode, socket),
-        problem_id: room.problemId,
-      },
-      "Failed to hydrate active problem during room join",
-    );
-  }
-}
-
-function emitPresenceBroadcast(socket: Socket, room: Room, user: JoinedRoomUser): void {
-  socket.to(room.roomCode).emit(SocketEvents.USER_JOINED, {
-    userId: user.id,
-    displayName: user.displayName,
-    role: user.role,
-    mode: room.mode,
-    reconnectToken: "",
-    yjsToken: "",
-  });
-}
-
-function determineRole(room: Room): UserRole {
-  if (room.mode !== "interview") {
-    return "peer";
-  }
-  return room.users.length === 0 ? "interviewer" : "candidate";
 }
 
 function getSocketRoomCode(socket: Socket): string {

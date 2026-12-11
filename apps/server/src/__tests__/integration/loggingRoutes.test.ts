@@ -8,6 +8,7 @@ import Fastify from "fastify";
 import type pino from "pino";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLogger } from "../../lib/logger.js";
+import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
 import { roomManager } from "../../models/RoomManager.js";
 import { registerRateLimit } from "../../plugins/rateLimit.js";
 import { registerRequestLogging } from "../../plugins/requestLogging.js";
@@ -68,7 +69,7 @@ async function buildApp(options?: {
 
   await registerRateLimit(app, { config });
   await registerRequestLogging(app, config);
-  await app.register(roomRoutes, { prefix: "/api", config });
+  await app.register(roomRoutes, { prefix: "/api", config, roomStore: new MemoryRoomStore() });
   await app.register(healthRoutes);
 
   if (environment !== "production") {

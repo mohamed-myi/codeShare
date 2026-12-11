@@ -16,14 +16,14 @@ type YWebsocketProvider = import("y-websocket").WebsocketProvider;
 
 const logger = createLogger("silent");
 
-async function startServer(options?: Parameters<typeof setupYjsServer>[2]): Promise<{
+async function startServer(options?: Parameters<typeof setupYjsServer>[1]): Promise<{
   httpServer: http.Server;
   port: number;
   getDoc: (room: string) => YDoc | undefined;
   cleanup: () => Promise<void>;
 }> {
   const httpServer = http.createServer();
-  const { wss, getDoc } = setupYjsServer(logger, roomManager, options);
+  const { wss, getDoc } = setupYjsServer(logger, options);
 
   httpServer.on("upgrade", (req, socket, head) => {
     wss.handleUpgrade(req, socket, head, (ws) => {
@@ -67,9 +67,9 @@ describe("y-websocket server", () => {
   const providers: YWebsocketProvider[] = [];
   const createdRoomCodes: string[] = [];
 
-  it("observes empty code with the browser origin required by the server", async () => {
+  it("observes empty code when the observer sends a browser origin", async () => {
     const origin = "http://client.test";
-    const server = await startServer({ allowedOrigins: [origin] });
+    const server = await startServer();
     cleanup = server.cleanup;
     const { roomCode, yjsToken } = createTestRoom();
     await expect(
@@ -113,20 +113,6 @@ describe("y-websocket server", () => {
     await waitForSync(client.provider);
     client.doc.getText("monaco").insert(0, "updated");
     await expect(observed).resolves.toBeUndefined();
-  });
-
-  it("rejects an editor observer with an invalid token", async () => {
-    const server = await startServer();
-    cleanup = server.cleanup;
-    const { roomCode } = createTestRoom();
-    await expect(
-      waitForSharedCode({
-        url: `ws://${TEST_HOST}:${server.port}`,
-        roomCode,
-        token: "invalid",
-        code: "",
-      }),
-    ).rejects.toThrow("connection closed");
   });
 
   afterEach(async () => {
@@ -229,69 +215,6 @@ describe("y-websocket server", () => {
     createdRoomCodes.splice(createdRoomCodes.indexOf(roomCode), 1);
 
     expect(server.getDoc(roomCode)).toBeUndefined();
-  });
-
-  it("rejects connection with no token", async () => {
-    const server = await startServer();
-    cleanup = server.cleanup;
-    const { roomCode } = createTestRoom();
-
-    const ws = new WebSocket(`ws://${TEST_HOST}:${server.port}/${roomCode}`);
-
-    const closeCode = await new Promise<number>((resolve) => {
-      ws.on("close", (code) => resolve(code));
-      ws.on("error", () => {});
-    });
-
-    expect(closeCode).toBe(4401);
-  });
-
-  it("rejects connection with wrong token", async () => {
-    const server = await startServer();
-    cleanup = server.cleanup;
-    const { roomCode } = createTestRoom();
-
-    const ws = new WebSocket(`ws://${TEST_HOST}:${server.port}/${roomCode}?token=wrong-token`);
-
-    const closeCode = await new Promise<number>((resolve) => {
-      ws.on("close", (code) => resolve(code));
-      ws.on("error", () => {});
-    });
-
-    expect(closeCode).toBe(4401);
-  });
-
-  it("rejects connection to nonexistent room", async () => {
-    const server = await startServer();
-    cleanup = server.cleanup;
-
-    const ws = new WebSocket(`ws://${TEST_HOST}:${server.port}/nop-nop?token=anything`);
-
-    const closeCode = await new Promise<number>((resolve) => {
-      ws.on("close", (code) => resolve(code));
-      ws.on("error", () => {});
-    });
-
-    expect(closeCode).toBe(4401);
-  });
-
-  it("rejects Yjs connections from disallowed origins", async () => {
-    const server = await startServer({
-      allowedOrigins: ["http://localhost:5173"],
-    });
-    cleanup = server.cleanup;
-    const { roomCode, yjsToken } = createTestRoom();
-
-    const ws = new WebSocket(`ws://${TEST_HOST}:${server.port}/${roomCode}?token=${yjsToken}`, {
-      origin: "https://evil.example",
-    });
-
-    const closeCode = await new Promise<number>((resolve) => {
-      ws.on("close", (code) => resolve(code));
-      ws.on("error", () => {});
-    });
-
-    expect(closeCode).toBe(4403);
   });
 
   it("rejects oversized websocket messages", async () => {

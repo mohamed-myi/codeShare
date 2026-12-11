@@ -108,7 +108,7 @@ export interface SocketIODeps {
 }
 
 interface SocketIOConfig {
-  // Not read by handlers yet. They move onto it in later pull requests.
+  // Read by the room handler and the auth middleware. Other handlers still use roomManager.
   roomStore: RoomStore;
   ipRateLimiter: RateLimitConsumer;
   wsConnectionsPerMinute: number;
@@ -152,7 +152,7 @@ export function setupSocketIO(io: Server, logger: Logger, deps?: SocketIODeps): 
 
   io.use(createHandshakeMiddleware(logger, config));
 
-  const authMiddleware = createAuthMiddleware(roomManager, logger);
+  const authMiddleware = createAuthMiddleware(config.roomStore, logger);
 
   io.on("connection", (socket) => {
     logger.info(
@@ -391,7 +391,7 @@ function registerSocketHandlers(
   deps: SocketIODeps | undefined,
   config: SocketIOConfig,
 ): void {
-  registerRoomHandler(io, socket, logger, roomManager, {
+  registerRoomHandler(io, socket, logger, config.roomStore, {
     ipRateLimiter: config.ipRateLimiter,
     joinAttemptsPerHour: config.joinAttemptsPerHour,
   });

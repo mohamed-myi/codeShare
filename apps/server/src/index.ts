@@ -7,6 +7,7 @@ import type { Logger } from "pino";
 import { type Config, loadConfig } from "./config.js";
 import { createDeadlineScheduler } from "./lib/deadlines/createDeadlineScheduler.js";
 import { createGracefulShutdown, registerProcessErrorHandlers } from "./lib/gracefulShutdown.js";
+import { startIdleRoomSweep } from "./lib/idleRoomSweep.js";
 import { IpRateLimiter } from "./lib/ipRateLimiter.js";
 import { createLogger } from "./lib/logger.js";
 import { registerProcessGauges } from "./lib/metrics/appMetrics.js";
@@ -21,6 +22,7 @@ import {
 } from "./lib/redis/clients.js";
 import { createReliabilityStore } from "./lib/reliabilityStore.js";
 import { createRoomBus } from "./lib/roomBus.js";
+import { MemoryRoomStore } from "./models/MemoryRoomStore.js";
 import { roomManager } from "./models/RoomManager.js";
 import { registerCors } from "./plugins/cors.js";
 import { registerPrivateAccessProtection } from "./plugins/privateAccess.js";
@@ -117,17 +119,14 @@ await registerSecurityHeaders(app, config);
 
 let resources: import("./server.js").ServerResources | null = null;
 let shutdownState: ReturnType<typeof createGracefulShutdown> | null = null;
-const roomSweepTimer = setInterval(() => {
-  const destroyedRooms = roomManager.destroyIdleRooms(config.ROOM_IDLE_TTL_MS);
-  if (destroyedRooms > 0) {
-    logger.info({
-      event: "idle_rooms_destroyed",
-      destroyed_rooms: destroyedRooms,
-      idle_room_ttl_ms: config.ROOM_IDLE_TTL_MS,
-    });
-  }
-}, config.ROOM_SWEEP_INTERVAL_MS);
-roomSweepTimer.unref();
+const roomStore = new MemoryRoomStore();
+const stopRoomSweep = startIdleRoomSweep({
+  store: roomStore,
+  listRoomCodes: () => roomManager.roomCodes(),
+  idleRoomTtlMs: config.ROOM_IDLE_TTL_MS,
+  intervalMs: config.ROOM_SWEEP_INTERVAL_MS,
+  logger,
+});
 
 const serverStartedAt = new Date();
 const instanceId = randomUUID();
@@ -216,7 +215,7 @@ await app.register(statusRoutes, {
 });
 await app.register(accessRoutes, { prefix: "/api", config, accessService });
 registerPrivateAccessProtection(app, config, accessService);
-await app.register(roomRoutes, { prefix: "/api", config });
+await app.register(roomRoutes, { prefix: "/api", config, roomStore });
 await app.register(problemRoutes, { prefix: "/api" });
 if (config.NODE_ENV !== "production") {
   await app.register(devLogRoutes);
@@ -242,6 +241,7 @@ logger.info({
 
 const httpServer = app.server;
 resources = await setupUpgradeRouting(httpServer, config, logger, accessService, {
+  roomStore,
   ipRateLimiter,
   operationLimiters,
   redis: redisClients ? { clients: redisClients, keyPrefix } : undefined,
@@ -256,7 +256,7 @@ shutdownState = createGracefulShutdown({
   resetRooms: () => roomManager.resetRooms(),
   closePool: () => pool.end(),
   stopBackgroundTasks: () => {
-    clearInterval(roomSweepTimer);
+    stopRoomSweep();
     metricsSampler.stop();
     disposeProcessGauges();
     destroyAllAgents();

@@ -15,9 +15,12 @@ function buildBusyRoom(): Room {
     hintStreamStaleMs: 12_000,
   });
   const interviewer = room.addUser("Ivy", "interviewer", "socket-1");
-  room.addUser("Cal", "candidate", "socket-2");
+  const candidate = room.addUser("Cal", "candidate", "socket-2");
   interviewer.connected = false;
   interviewer.socketId = null;
+  interviewer.disconnectedAt = Date.now() - 2_000;
+  candidate.previousReconnectToken = "c".repeat(32);
+  candidate.previousTokenRotatedAt = Date.now() - 1_000;
   room.rotateYjsToken();
   room.version = 4;
   room.problemId = PROBLEM_ID;
@@ -99,6 +102,34 @@ describe("Room serialization", () => {
     expect(restored.findBySocketId("socket-2")?.id).toBe(candidate.id);
   });
 
+  it("keeps when a user disconnected and the reconnect token they replaced", () => {
+    const room = buildBusyRoom();
+
+    const [interviewer, candidate] = roundTrip(room).users;
+
+    expect(interviewer.disconnectedAt).toBe(Date.now() - 2_000);
+    expect(candidate.disconnectedAt).toBeNull();
+    expect(candidate.previousReconnectToken).toBe("c".repeat(32));
+    expect(candidate.previousTokenRotatedAt).toBe(Date.now() - 1_000);
+    expect(interviewer.previousReconnectToken).toBeNull();
+    expect(interviewer.previousTokenRotatedAt).toBeNull();
+  });
+
+  it("loads a room stored before users had disconnectedAt or previousReconnectToken", () => {
+    const json = JSON.parse(JSON.stringify(buildBusyRoom().toJSON()));
+    for (const user of json.users) {
+      delete user.disconnectedAt;
+      delete user.previousReconnectToken;
+      delete user.previousTokenRotatedAt;
+    }
+
+    const users = Room.fromJSON(json).users;
+
+    expect(users.map((user) => user.disconnectedAt)).toEqual([null, null]);
+    expect(users.map((user) => user.previousReconnectToken)).toEqual([null, null]);
+    expect(users.map((user) => user.previousTokenRotatedAt)).toEqual([null, null]);
+  });
+
   it("writes dates as ISO strings", () => {
     const json = buildBusyRoom().toJSON();
 
@@ -154,6 +185,10 @@ describe("Room.fromJSON validation", () => {
     ],
     ["a cooldown time that is not a number", (json) => (json.lastHintRequestAt = { u1: "now" })],
     ["custom test input that is not an object", (json) => (json.customTestCases = [{ input: 1 }])],
+    [
+      "a disconnect time that is not a number",
+      (json) => ((json.users as Array<{ disconnectedAt: unknown }>)[0].disconnectedAt = "now"),
+    ],
   ])("rejects %s", (_label, corrupt) => {
     const json = validJson();
     corrupt(json);

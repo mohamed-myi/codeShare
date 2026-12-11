@@ -49,6 +49,13 @@ export class MemoryRoomStore implements RoomStore {
     return result;
   }
 
+  async destroyIf(code: string, shouldDestroy: (room: Room) => boolean): Promise<boolean> {
+    const live = roomManager.getRoom(code);
+    if (!live || !shouldDestroy(this.read(live))) return false;
+    roomManager.destroyRoom(code);
+    return true;
+  }
+
   async destroy(code: string): Promise<void> {
     roomManager.destroyRoom(code);
   }

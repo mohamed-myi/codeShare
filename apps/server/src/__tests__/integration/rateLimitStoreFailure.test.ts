@@ -6,6 +6,7 @@ import type { RateLimitConsumer } from "../../lib/ipRateLimiter.js";
 import { createLogger } from "../../lib/logger.js";
 import { metricsRegistry } from "../../lib/metrics/registry.js";
 import { createMetricsSampler } from "../../lib/metrics/sampler.js";
+import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
 import { registerRateLimit } from "../../plugins/rateLimit.js";
 import { accessRoutes } from "../../routes/access.js";
 import { healthRoutes } from "../../routes/health.js";
@@ -63,7 +64,7 @@ async function buildApp(): Promise<FastifyInstance> {
     },
   });
   await instance.register(accessRoutes, { prefix: "/api", config });
-  await instance.register(roomRoutes, { prefix: "/api", config });
+  await instance.register(roomRoutes, { prefix: "/api", config, roomStore: new MemoryRoomStore() });
   await instance.register(healthRoutes, { deps: {} });
   await instance.ready();
   return instance;

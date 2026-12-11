@@ -19,6 +19,10 @@ const serializedUserSchema = z.object({
   connected: z.boolean(),
   reconnectToken: z.string().min(1),
   socketId: z.string().min(1).nullable(),
+  // Defaults let rooms stored before these fields existed still load.
+  disconnectedAt: countSchema.nullable().default(null),
+  previousReconnectToken: z.string().min(1).nullable().default(null),
+  previousTokenRotatedAt: countSchema.nullable().default(null),
 });
 
 /** Stored form of a Room. Validated on read because it will come from Redis. */
