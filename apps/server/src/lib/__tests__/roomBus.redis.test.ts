@@ -147,6 +147,31 @@ describeWithRedis("Redis RoomBus when Redis fails", (redis) => {
     await expectNoUnhandledFailures();
   });
 
+  it("keeps a room subscribed when a user rejoins it as the unsubscribe retry runs", async () => {
+    const unsubscribe = await bus.subscribe(ROOM, recorder().handler);
+    proxy.pause();
+    await unsubscribe();
+    // Dropping the connection rejects the unanswered UNSUBSCRIBE, so it's retried on ready.
+    await cutConnection();
+    proxy.resume();
+    const received = recorder();
+    let rejoin: Promise<unknown> = Promise.resolve();
+    // Runs before the retry, so the rejoin's SUBSCRIBE is queued first and still unanswered.
+    clients.subscriber.prependOnceListener("ready", () => {
+      rejoin = bus.subscribe(ROOM, received.handler);
+    });
+
+    await restoreConnection();
+    await rejoin;
+    await subscriberRoundTrip();
+
+    expect(await subscriberCount(ROOM)).toBe(1);
+    const delivered = received.next();
+    await expect(bus.publish(ROOM, executionEvent)).resolves.toBe(true);
+    await expect(delivered).resolves.toEqual(executionEvent);
+    await expectNoUnhandledFailures();
+  });
+
   it("delivers events again after a reconnect", async () => {
     const publisher = createRoomBus({
       kind: "redis",
