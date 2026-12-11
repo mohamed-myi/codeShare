@@ -43,6 +43,8 @@ The client opens two connections to the same server:
 
 The split keeps each protocol simple. Yjs merges concurrent edits without a central lock, and Socket.io gives named events and rooms for everything else. One HTTP `upgrade` handler routes each connection by path (`apps/server/src/ws/upgrade.ts`).
 
+Socket.io uses the websocket transport only, on the client and the server. HTTP long-polling sends each request of a session separately, and Cloud Run doesn't route them all to one instance.
+
 Code is never sent in a Socket.io event. The server keeps its own Yjs document for each room and reads the code from it when it runs a solution or builds an LLM prompt. A client can't run code that differs from what both people see.
 
 ## Rooms
@@ -110,9 +112,21 @@ The status page and `GET /api/status` are public, also when private access is on
 | Circuit breakers | Calls to Judge0, Groq and OpenAI stop for a short time after repeated failures |
 | Private access | With `ENABLE_PRIVATE_ACCESS=true`, all `/api` routes and WebSockets need an invite session cookie |
 
-Rate limits and daily quotas go through a reliability store (`apps/server/src/lib/reliabilityStore.ts`). It runs in memory by default. With `RELIABILITY_STORE=redis` the counts are kept in Redis, so they survive restarts and are shared between instances. This includes the HTTP route limits.
+Rate limits and daily quotas go through a reliability store (`apps/server/src/lib/reliabilityStore.ts`). It runs in memory by default. With `STATE_STORE=redis` the counts are kept in Redis, so they survive restarts and are shared between instances. This includes the HTTP route limits.
 
 The client IP for limits and logs comes from `extractClientIp` in `apps/server/src/lib/networkSecurity.ts`. It uses the peer address unless a proxy is trusted. With `TRUSTED_PROXY_HOPS=N`, it takes the Nth `X-Forwarded-For` entry from the right. With `TRUSTED_PROXY_IPS`, it reads the header from the right when the peer is a listed proxy. It never uses the first entry, because the client controls it. If the chosen entry isn't a valid IP, it uses the peer address. Rate limits key IPv6 clients by their /64, and logs keep the full address.
+
+## Shared state in Redis
+
+`STATE_STORE` picks where state shared between instances lives: `memory` (default) or `redis`. With `redis`, the server opens two clients at startup (`apps/server/src/lib/redis/clients.ts`): one for commands and one for subscriptions. It exits if Redis isn't ready within 3 times `REDIS_CONNECT_TIMEOUT_MS`. Every key and channel starts with `REDIS_KEY_PREFIX` (default `codeshare:`).
+
+The clients are shared by:
+
+- The reliability store.
+- The Socket.io Redis adapter, so `io.to(room).emit` reaches sockets on every instance.
+- The room bus (`apps/server/src/lib/roomBus.ts`), a typed publish and subscribe channel for server-to-server room events. Each message is validated with Zod when it arrives, and invalid messages are dropped with a warning. With `memory`, the bus stays in the process.
+
+When Redis is down, the clients log a `redis_client_error` event and reconnect with backoff. Commands fail at once while the client is disconnected, and a command can't wait more than 1 second to be sent. Socket.io still delivers to sockets on the same instance. A room bus publish logs the failure and returns.
 
 ## Data model
 
@@ -138,7 +152,7 @@ Migrations are plain SQL files in `packages/db/src/migrations`, applied in order
 
 ## Limits of the current design
 
-- **One server instance.** Rooms, Yjs documents, hint timers and interviewer agents are in memory. More than one instance would split the users of a room across instances.
+- **One server instance.** Rooms, Yjs documents, hint timers and interviewer agents are in memory. More than one instance would split the users of a room across instances. The Redis adapter and the room bus are the first steps toward more than one instance.
 - **No persistence for sessions.** A restart or deploy ends active rooms, and nothing about a finished session is stored.
 - **No accounts.** Users are anonymous, and limits are per IP address or per room.
 - **Python only**, and each room holds 2 users.

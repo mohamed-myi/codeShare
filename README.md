@@ -20,7 +20,7 @@ CodeShare is a shared coding room for pair programming and interview practice. T
 | Client | React, Vite, Tailwind, Monaco Editor |
 | Server | Node.js, Fastify, Socket.io |
 | Live editing | Yjs |
-| Data | PostgreSQL, Redis (optional, for shared rate limits) |
+| Data | PostgreSQL, Redis (optional, for state shared between instances) |
 | Code execution | Judge0 |
 | LLM providers | Groq (hints), OpenAI (AI interviewer) |
 
