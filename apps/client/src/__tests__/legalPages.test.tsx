@@ -4,7 +4,7 @@ import type { ComponentType } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { App } from "../App.js";
-import { CONTACT_EMAIL, LEGAL_LAST_UPDATED } from "../lib/siteConfig.js";
+import { CONTACT_EMAIL, LEGAL_LAST_UPDATED, LOG_RETENTION_NOTE } from "../lib/siteConfig.js";
 import { PrivacyPage } from "../pages/PrivacyPage.js";
 import { TermsPage } from "../pages/TermsPage.js";
 import { server } from "./mocks/server.js";
@@ -94,5 +94,22 @@ describe.each(LEGAL_PAGES)("$heading page", ({ heading, Page }) => {
       "href",
       `mailto:${CONTACT_EMAIL}`,
     );
+  });
+});
+
+describe("Privacy page details", () => {
+  it("states the log retention from the site config", () => {
+    renderPage(PrivacyPage);
+
+    expect(
+      screen.getByText(`Server logs are kept for ${LOG_RETENTION_NOTE}.`, { exact: false }),
+    ).toBeInTheDocument();
+  });
+
+  it("discloses Google Fonts and that hosting logs can show room codes", () => {
+    renderPage(PrivacyPage);
+
+    expect(screen.getByText(/Google Fonts, which sends your IP address to Google/)).toBeVisible();
+    expect(screen.getByText(/request logs can still show them/)).toBeVisible();
   });
 });
