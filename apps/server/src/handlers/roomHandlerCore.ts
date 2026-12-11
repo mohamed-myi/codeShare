@@ -15,7 +15,12 @@ import { validatePayloadOrReject } from "../lib/validation.js";
 import type { InstanceIdentity } from "../models/connectionOwner.js";
 import type { Room } from "../models/Room.js";
 import type { RoomStore } from "../models/RoomStore.js";
-import { applyJoin, type JoinRequest, joinViewForSocket } from "../models/roomLifecycle.js";
+import {
+  applyJoin,
+  isConnectedUsersToken,
+  type JoinRequest,
+  joinViewForSocket,
+} from "../models/roomLifecycle.js";
 import { cancelGraceExpiry } from "./roomDisconnectHandler.js";
 import { emitJoinedPayload, emitPresenceBroadcast, viewAfterRoomJoin } from "./roomJoinPayload.js";
 import { fetchLiveSocketIds, type SeatedJoin, undoDroppedJoin } from "./roomJoinRecovery.js";
@@ -114,7 +119,9 @@ async function joinRoom(
     return;
   }
 
-  if (await isJoinRateLimited(context, roomCode)) {
+  // A retry for a held seat is answered session_active without counting; its token is real.
+  const isSeatRetry = isConnectedUsersToken(snapshot, payload.reconnectToken);
+  if (!isSeatRetry && (await isJoinRateLimited(context, roomCode))) {
     return;
   }
 
@@ -134,6 +141,8 @@ async function joinRoom(
     rejectJoin(context, roomCode, JOIN_REJECTION_CODES.SESSION_ACTIVE, SESSION_ACTIVE_MESSAGE);
     return;
   }
+  // Any other outcome counts, after the fact, since the join already happened.
+  if (isSeatRetry) await consumeJoinAttempt(context, roomCode);
   await finishJoin(context, roomCode, { outcome, presentedToken: request.reconnectToken });
 }
 
@@ -310,17 +319,21 @@ function emitJoinRejected(
   socket.emit(SocketEvents.EVENT_REJECTED, payload);
 }
 
-async function isJoinRateLimited(context: RoomHandlerContext, roomCode: string): Promise<boolean> {
-  const clientIp = getClientIp(context.socket);
-  const joinCheck = await checkRateLimit({
+function consumeJoinAttempt(context: RoomHandlerContext, roomCode: string) {
+  return checkRateLimit({
     limiter: context.deps.ipRateLimiter,
     bucket: "join-attempt",
-    key: clientIp,
+    key: getClientIp(context.socket),
     limit: context.deps.joinAttemptsPerHour,
     windowMs: JOIN_ATTEMPT_WINDOW_MS,
     logger: context.logger,
     logContext: handlerLogContext(roomCode, context.socket),
   });
+}
+
+async function isJoinRateLimited(context: RoomHandlerContext, roomCode: string): Promise<boolean> {
+  const clientIp = getClientIp(context.socket);
+  const joinCheck = await consumeJoinAttempt(context, roomCode);
   if (!joinCheck) {
     emitJoinRejected(context.socket, JOIN_UNAVAILABLE_MESSAGE);
     return true;

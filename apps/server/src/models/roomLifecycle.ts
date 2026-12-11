@@ -73,6 +73,12 @@ export function applyJoin(room: Room, request: JoinRequest): JoinOutcome {
   return { kind: "joined", ...joinView(room, seatNewUser(room, request)) };
 }
 
+/** True when the token is a connected user's current one, so only a real token holder gets here. */
+export function isConnectedUsersToken(room: Room, token: string | undefined): boolean {
+  if (!token) return false;
+  return room.users.some((user) => user.connected && hexTokensMatch(user.reconnectToken, token));
+}
+
 /** What a socket that already joined is sent again. Null when it hasn't joined. */
 export function joinViewForSocket(room: Room, socketId: string): JoinView | null {
   const user = room.findBySocketId(socketId);
