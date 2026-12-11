@@ -51,6 +51,8 @@ async function buildApp(): Promise<FastifyInstance> {
   await instance.register(statusRoutes, {
     deps: {
       sampler: createMetricsSampler({ registry: metricsRegistry, intervalMs: 60_000 }),
+      loadHistory: async () => [],
+      historyRefreshMs: 60_000,
       version: "test",
       startedAt: new Date(),
       getDependencyStates: () => [],
