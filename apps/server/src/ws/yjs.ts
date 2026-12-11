@@ -12,12 +12,9 @@ import type { AccessService } from "../services/AccessService.js";
 import { DocUnavailableError, type RoomDocs } from "./roomDocs.js";
 import { extractRoomName, setupWSConnection } from "./yjsConnection.js";
 import { type RoomDestroySource, YjsDocRegistry } from "./yjsDocRegistry.js";
-import {
-  createRedisReplication,
-  type RedisReplicationTuning,
-  type ReplicationTestHooks,
-} from "./yjsRedisReplication.js";
+import { createRedisReplication } from "./yjsRedisReplication.js";
 import { createMemoryReplication } from "./yjsReplication.js";
+import type { RedisReplicationTuning, ReplicationTestHooks } from "./yjsReplicationTuning.js";
 
 type RoomLookup = Pick<RoomStore, "get">;
 

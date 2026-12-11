@@ -1,9 +1,7 @@
-import { randomUUID } from "node:crypto";
-import type { Logger } from "pino";
 import * as Y from "yjs";
 import { roomCodeLogFields } from "../lib/logger.js";
 import { type BinaryPubSub, createBinaryPubSub } from "../lib/redis/binaryPubSub.js";
-import { type RedisClients, redisErrorLogFields } from "../lib/redis/clients.js";
+import { redisErrorLogFields } from "../lib/redis/clients.js";
 import { createYjsSnapshotStore, type YjsSnapshotStore } from "../lib/redis/yjsSnapshotStore.js";
 import { DocUnavailableError } from "./roomDocs.js";
 import { AwarenessRelay } from "./yjsAwarenessRelay.js";
@@ -17,53 +15,15 @@ import type {
   ReplicationHost,
   ReplicationInspection,
 } from "./yjsReplication.js";
+import {
+  defaultReplicationTuning,
+  type RedisReplicationOptions,
+  type RedisReplicationTuning,
+} from "./yjsReplicationTuning.js";
+import { ResyncScheduler } from "./yjsResync.js";
 import { type AwarenessChange, isLocalOrigin, type WSSharedDoc } from "./yjsSharedDoc.js";
 import { SnapshotSync } from "./yjsSnapshotSync.js";
-
-export interface RedisReplicationTuning {
-  saveDebounceMs: number;
-  saveMaxDelayMs: number;
-  /** How long a load waits for other instances to send edits they hold but haven't saved. */
-  syncReplyTimeoutMs: number;
-  /** Retry period for rooms whose publish or save failed. */
-  resyncIntervalMs: number;
-  awarenessTimeoutMs: number;
-  /** Longer than the worst case inside the lease: a read plus every save attempt. */
-  switchLeaseMs: number;
-  switchLeaseWaitMs: number;
-}
-
-export interface ReplicationTestHooks {
-  afterSubscribe?: (roomCode: string) => Promise<void>;
-  afterSnapshotRead?: (roomCode: string) => Promise<void>;
-  insideSwitchLease?: (roomCode: string) => Promise<void>;
-}
-
-export interface RedisReplicationOptions {
-  clients: RedisClients;
-  keyPrefix: string;
-  logger: Logger;
-  maxDocBytes: number;
-  maxMessageBytes: number;
-  snapshotTtlMs: number;
-  tuning?: Partial<RedisReplicationTuning>;
-  testHooks?: ReplicationTestHooks;
-}
-
-const LEASE_RETRY_MS = 25;
-
-export function defaultReplicationTuning(commandTimeoutMs: number): RedisReplicationTuning {
-  const switchLeaseMs = commandTimeoutMs * 12;
-  return {
-    saveDebounceMs: 1_000,
-    saveMaxDelayMs: 5_000,
-    syncReplyTimeoutMs: commandTimeoutMs,
-    resyncIntervalMs: 2_000,
-    awarenessTimeoutMs: 30_000,
-    switchLeaseMs,
-    switchLeaseWaitMs: switchLeaseMs + commandTimeoutMs,
-  };
-}
+import { SwitchLease } from "./yjsSwitchLease.js";
 
 export function createRedisReplication(options: RedisReplicationOptions): CreateReplication {
   return (host) => new RedisReplication(options, host);
@@ -85,8 +45,9 @@ class RedisReplication implements DocReplication {
   private readonly snapshots: SnapshotSync;
   private readonly awareness: AwarenessRelay;
   private readonly frames: RemoteFrameHandler;
-  private readonly onSubscriberReady = () => this.resyncAll();
-  private resyncTimer: NodeJS.Timeout | undefined;
+  private readonly lease: SwitchLease;
+  private readonly resync: ResyncScheduler;
+  private readonly onSubscriberReady = () => this.resync.markAll();
   private isClosed = false;
 
   constructor(options: RedisReplicationOptions, host: ReplicationHost) {
@@ -100,6 +61,11 @@ class RedisReplication implements DocReplication {
       ttlMs: options.snapshotTtlMs,
       leaseMs: this.tuning.switchLeaseMs,
     });
+    this.lease = new SwitchLease({
+      store: this.store,
+      logger,
+      waitMs: this.tuning.switchLeaseWaitMs,
+    });
     this.snapshots = new SnapshotSync({
       store: this.store,
       logger,
@@ -107,27 +73,19 @@ class RedisReplication implements DocReplication {
       saveDebounceMs: this.tuning.saveDebounceMs,
       saveMaxDelayMs: this.tuning.saveMaxDelayMs,
       afterSnapshotRead: options.testHooks?.afterSnapshotRead,
-      onSaveFailed: (room) => this.markResync(room),
+      onSaveFailed: (room) => this.resync.mark(room),
     });
-    const ownInstanceId = this.instanceId.toString("hex");
-    this.awareness = new AwarenessRelay({
+    this.resync = new ResyncScheduler({
       logger,
-      ownInstanceId,
-      maxMessageBytes: options.maxMessageBytes,
-      awarenessTimeoutMs: this.tuning.awarenessTimeoutMs,
-      publish: (room, update) => this.publishLocal(room, FrameKind.Awareness, update),
-    });
-    this.frames = new RemoteFrameHandler({
-      logger,
-      ownInstanceId,
-      maxDocBytes: options.maxDocBytes,
-      maxMessageBytes: options.maxMessageBytes,
-      syncRetryMs: this.tuning.resyncIntervalMs,
-      reply: (room, kind, body) => this.publishLocal(room, kind, body),
+      intervalMs: this.tuning.resyncIntervalMs,
+      snapshots: this.snapshots,
+      rooms: () => this.rooms.values(),
+      publishFullState: (room) =>
+        this.publish(room, FrameKind.Update, Y.encodeStateAsUpdate(room.doc)),
       requestSync: (room) => this.requestSync(room, false),
-      publishAwareness: (room) => this.awareness.publishLocalStates(room),
-      onDestroyed: (room) => this.onRemoteDestroy(host, room),
     });
+    this.awareness = this.createAwarenessRelay();
+    this.frames = this.createFrameHandler(host);
     clients.subscriber.on("ready", this.onSubscriberReady);
   }
 
@@ -187,17 +145,13 @@ class RedisReplication implements DocReplication {
   async replaceText(doc: WSSharedDoc, write: () => void): Promise<void> {
     const room = this.roomFor(doc);
     if (!room) throw new DocUnavailableError("room_destroyed");
-    const token = randomUUID();
-    await this.acquireLease(room.code, token);
-    try {
+    await this.lease.run(room.code, async () => {
       await this.options.testHooks?.insideSwitchLease?.(room.code);
       // Catch up with the last switch, so its text is deleted rather than kept beside ours.
       await this.snapshots.applySnapshot(room);
       write();
       await this.snapshots.flush(room, "always");
-    } finally {
-      await this.releaseLease(room.code, token);
-    }
+    });
   }
 
   async destroy(roomCode: string): Promise<void> {
@@ -223,8 +177,7 @@ class RedisReplication implements DocReplication {
 
   close(): void {
     this.isClosed = true;
-    clearInterval(this.resyncTimer);
-    this.resyncTimer = undefined;
+    this.resync.close();
     this.awareness.close();
     this.options.clients.subscriber.off("ready", this.onSubscriberReady);
     this.pubsub.close();
@@ -238,8 +191,32 @@ class RedisReplication implements DocReplication {
       saveTimers: rooms.filter((room) => room.saveTimer !== undefined).length,
       pendingSyncs: rooms.reduce((sum, room) => sum + room.pendingSyncs.size, 0),
       remoteAwarenessInstances: this.awareness.trackedInstanceCount(),
-      backgroundTimers: Number(this.awareness.hasTimer()) + Number(this.resyncTimer !== undefined),
+      backgroundTimers: Number(this.awareness.hasTimer()) + Number(this.resync.hasTimer()),
     };
+  }
+
+  private createAwarenessRelay(): AwarenessRelay {
+    return new AwarenessRelay({
+      logger: this.options.logger,
+      ownInstanceId: this.instanceId.toString("hex"),
+      maxMessageBytes: this.options.maxMessageBytes,
+      awarenessTimeoutMs: this.tuning.awarenessTimeoutMs,
+      publish: (room, update) => this.publishLocal(room, FrameKind.Awareness, update),
+    });
+  }
+
+  private createFrameHandler(host: ReplicationHost): RemoteFrameHandler {
+    return new RemoteFrameHandler({
+      logger: this.options.logger,
+      ownInstanceId: this.instanceId.toString("hex"),
+      maxDocBytes: this.options.maxDocBytes,
+      maxMessageBytes: this.options.maxMessageBytes,
+      syncRetryMs: this.tuning.resyncIntervalMs,
+      reply: (room, kind, body) => this.publishLocal(room, kind, body),
+      requestSync: (room) => this.requestSync(room, false),
+      publishAwareness: (room) => this.awareness.publishLocalStates(room),
+      onDestroyed: (room) => this.onRemoteDestroy(host, room),
+    });
   }
 
   private roomFor(doc: WSSharedDoc): RoomReplica | undefined {
@@ -274,7 +251,7 @@ class RedisReplication implements DocReplication {
           "Yjs update publish failed; the room resyncs when Redis answers",
         );
       }
-      this.markResync(room);
+      this.resync.mark(room);
     });
   }
 
@@ -311,36 +288,6 @@ class RedisReplication implements DocReplication {
     });
   }
 
-  private async acquireLease(roomCode: string, token: string): Promise<void> {
-    const giveUpAt = Date.now() + this.tuning.switchLeaseWaitMs;
-    for (;;) {
-      try {
-        if (await this.store.acquireLease(roomCode, token)) return;
-      } catch (error) {
-        // The SET may still land later; a release by token after it is safe.
-        void this.releaseLease(roomCode, token);
-        throw new DocUnavailableError("lease_unavailable", { cause: error });
-      }
-      if (Date.now() >= giveUpAt) throw new DocUnavailableError("lease_unavailable");
-      await new Promise<void>((resolve) => setTimeout(resolve, LEASE_RETRY_MS).unref());
-    }
-  }
-
-  private async releaseLease(roomCode: string, token: string): Promise<void> {
-    try {
-      await this.store.releaseLease(roomCode, token);
-    } catch (error) {
-      this.options.logger.warn(
-        {
-          event: "yjs_switch_lease_release_failed",
-          ...roomCodeLogFields(roomCode),
-          ...redisErrorLogFields(error),
-        },
-        "Yjs switch lease release failed; it expires on its own",
-      );
-    }
-  }
-
   private unsubscribe(channel: string, listener: (message: Buffer) => void): void {
     this.pubsub.unsubscribe(channel, listener).catch((error: unknown) => {
       this.options.logger.warn(
@@ -348,58 +295,5 @@ class RedisReplication implements DocReplication {
         "Yjs channel unsubscribe failed; it's sent again on the next reconnect",
       );
     });
-  }
-
-  private markResync(room: RoomReplica): void {
-    room.needsResync = true;
-    if (this.resyncTimer || this.isClosed) return;
-    this.resyncTimer = setInterval(() => this.resyncPending(), this.tuning.resyncIntervalMs);
-    this.resyncTimer.unref();
-  }
-
-  private resyncAll(): void {
-    for (const room of this.rooms.values()) {
-      if (room.isLoaded) this.markResync(room);
-    }
-    this.resyncPending();
-  }
-
-  private resyncPending(): void {
-    const pending = [...this.rooms.values()].filter((room) => room.needsResync);
-    if (pending.length === 0) {
-      clearInterval(this.resyncTimer);
-      this.resyncTimer = undefined;
-      return;
-    }
-    for (const room of pending) void this.resync(room);
-  }
-
-  /** Converges after an outage: merge the snapshot, send our full state, ask for theirs. */
-  private async resync(room: RoomReplica): Promise<void> {
-    if (room.isResyncing || !room.isLoaded || room.isDestroyed) return;
-    room.isResyncing = true;
-    try {
-      await this.snapshots.applySnapshot(room);
-      await this.publish(room, FrameKind.Update, Y.encodeStateAsUpdate(room.doc));
-      await this.requestSync(room, false);
-      room.needsResync = false;
-      room.isDirty = true;
-      await this.snapshots.flush(room, "if_dirty");
-      this.options.logger.info(
-        { event: "yjs_room_resynced", ...roomCodeLogFields(room.code) },
-        "Yjs room resynced with Redis",
-      );
-    } catch (error) {
-      this.options.logger.debug(
-        {
-          event: "yjs_resync_failed",
-          ...roomCodeLogFields(room.code),
-          ...redisErrorLogFields(error),
-        },
-        "Yjs room resync failed; it's retried",
-      );
-    } finally {
-      room.isResyncing = false;
-    }
   }
 }
