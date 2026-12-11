@@ -157,6 +157,32 @@ resource "google_cloud_run_v2_service" "app" {
           }
         }
       }
+
+      dynamic "env" {
+        for_each = var.enable_openai_api_key_secret ? [1] : []
+        content {
+          name = "OPENAI_API_KEY"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.app["openai_api_key"].secret_id
+              version = var.openai_api_key_secret_version
+            }
+          }
+        }
+      }
+
+      dynamic "env" {
+        for_each = var.enable_metrics_auth_token_secret ? [1] : []
+        content {
+          name = "METRICS_AUTH_TOKEN"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.app["metrics_auth_token"].secret_id
+              version = var.metrics_auth_token_secret_version
+            }
+          }
+        }
+      }
     }
 
     vpc_access {

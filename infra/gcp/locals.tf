@@ -27,6 +27,8 @@ locals {
     groq_api_key          = "${var.service_name}-groq-api-key"
     access_session_secret = "${var.service_name}-access-session-secret"
     redis_url             = "${var.service_name}-redis-url"
+    openai_api_key        = "${var.service_name}-openai-api-key"
+    metrics_auth_token    = "${var.service_name}-metrics-auth-token"
   }
 
   database_url = "postgresql://${urlencode(var.database_user)}:${urlencode(random_password.database_password.result)}@${google_sql_database_instance.postgres.private_ip_address}:5432/${urlencode(var.database_name)}"

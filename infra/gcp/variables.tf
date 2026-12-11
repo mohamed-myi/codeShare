@@ -318,3 +318,27 @@ variable "access_session_secret_version" {
   type        = string
   default     = "latest"
 }
+
+variable "enable_openai_api_key_secret" {
+  description = "Inject OPENAI_API_KEY from Secret Manager. The AI interviewer is off without it. Add a secret version first."
+  type        = bool
+  default     = false
+}
+
+variable "openai_api_key_secret_version" {
+  description = "Secret Manager version for OPENAI_API_KEY."
+  type        = string
+  default     = "latest"
+}
+
+variable "enable_metrics_auth_token_secret" {
+  description = "Inject METRICS_AUTH_TOKEN from Secret Manager. /metrics answers 404 without it. Add a secret version first."
+  type        = bool
+  default     = false
+}
+
+variable "metrics_auth_token_secret_version" {
+  description = "Secret Manager version for METRICS_AUTH_TOKEN."
+  type        = string
+  default     = "latest"
+}
