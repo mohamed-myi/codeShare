@@ -99,3 +99,42 @@ jobs:
           name: client-dist
           path: apps/client/dist/
           retention-days: 7
+
+  container:
+    name: Container Build
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Build production image
+        run: docker build --tag codeshare-ci:${{ github.sha }} .
+
+      - name: Smoke test production image
+        run: |
+          docker run --detach --name codeshare-smoke --publish 8080:8080 \
+            --env NODE_ENV=production \
+            --env PORT=8080 \
+            --env DATABASE_URL=postgresql://codeshare:codeshare@127.0.0.1:5432/codeshare \
+            --env JUDGE0_API_URL=https://judge0-ce.p.rapidapi.com \
+            --env JUDGE0_API_KEY=ci-placeholder \
+            --env JUDGE0_DAILY_LIMIT=100 \
+            --env ALLOWED_ORIGINS= \
+            --env LOG_LEVEL=info \
+            --env RELIABILITY_STORE=memory \
+            codeshare-ci:${{ github.sha }}
+
+          for attempt in {1..30}; do
+            if curl --fail --silent --show-error http://127.0.0.1:8080/api/live \
+              && curl --fail --silent --show-error http://127.0.0.1:8080/ >/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+
+          docker logs codeshare-smoke
+          exit 1
+
+      - name: Stop smoke container
+        if: always()
+        run: docker rm --force codeshare-smoke || true
