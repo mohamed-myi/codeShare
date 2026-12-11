@@ -363,26 +363,23 @@ export class InterviewerAgent {
     return this.observedDoc.getText("monaco").toString();
   }
 
-  private async intervene(
-    trigger: InterviewerTrigger,
-    options?: { bypassCooldown?: boolean },
-  ): Promise<void> {
+  private canIntervene(options?: { bypassCooldown?: boolean }): boolean {
     const room = this.deps.room;
-    if (this.llmBusy || !this.problem || this.phase === "wrapped") {
-      return;
+    if (!this.problem || this.phase === "wrapped") {
+      return false;
     }
     if (room.interviewerInterventionsUsed >= this.triggerConfig.maxInterventions) {
-      return;
+      return false;
     }
-    if (
-      !options?.bypassCooldown &&
-      room.interviewerLastInterventionAt !== null &&
-      this.now() - room.interviewerLastInterventionAt < this.triggerConfig.cooldownMs
-    ) {
-      return;
-    }
+    return (
+      options?.bypassCooldown === true ||
+      room.interviewerLastInterventionAt === null ||
+      this.now() - room.interviewerLastInterventionAt >= this.triggerConfig.cooldownMs
+    );
+  }
 
-    this.llmBusy = true;
+  private spendIntervention(trigger: InterviewerTrigger): void {
+    const room = this.deps.room;
     // Every LLM attempt consumes budget and starts the cooldown, even if the
     // model chooses silence: the spend happened either way.
     room.interviewerInterventionsUsed += 1;
@@ -396,10 +393,27 @@ export class InterviewerAgent {
       this.phase = "coding";
       this.codingStartedAt = this.now();
     }
+  }
 
+  private async intervene(
+    trigger: InterviewerTrigger,
+    options?: { bypassCooldown?: boolean },
+  ): Promise<void> {
+    const problem = this.problem;
+    if (this.llmBusy || !problem || !this.canIntervene(options)) {
+      return;
+    }
+
+    this.llmBusy = true;
     const llmStart = Date.now();
     try {
+      // Read first, so code that can't load spends no budget and starts no cooldown.
       const code = await this.currentCode();
+      // Checked again: another agent on the room may have spent the budget during the read.
+      if (this.deps.room.interviewerInterventionsUsed >= this.triggerConfig.maxInterventions) {
+        return;
+      }
+      this.spendIntervention(trigger);
       if (!(await this.deps.reserveLLMCall())) {
         this.deps.logger.warn({
           event: "interviewer_llm_quota_exhausted",
@@ -410,7 +424,7 @@ export class InterviewerAgent {
       }
 
       const messages = buildInterventionMessages({
-        problem: this.problem,
+        problem,
         code,
         transcript: this.transcript,
         trigger,

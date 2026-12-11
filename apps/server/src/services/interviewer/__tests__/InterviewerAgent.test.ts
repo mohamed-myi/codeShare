@@ -482,6 +482,8 @@ describe("edit observation", () => {
 
     expect(harness.deps.reserveLLMCall).not.toHaveBeenCalled();
     expect(harness.deps.complete).not.toHaveBeenCalled();
+    expect(harness.room.interviewerInterventionsUsed).toBe(0);
+    expect(harness.room.interviewerLastInterventionAt).toBeNull();
   });
 
   it("releases its doc lease when destroyed", async () => {
