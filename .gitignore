@@ -50,3 +50,11 @@ load-tests/results*.json
 # Local Docker overrides
 docker-compose.override.yml
 
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+crash.log
+crash.*.log
