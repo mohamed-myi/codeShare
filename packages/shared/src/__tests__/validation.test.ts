@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   editorResetSchema,
+  executionRenewedPayloadSchema,
   executionResultSchema,
+  executionStartedPayloadSchema,
   harnessResultSchema,
   hintResponseSchema,
   problemImportSchema,
@@ -223,13 +225,15 @@ describe("executionResultSchema", () => {
 });
 
 describe("solutionRevealedPayloadSchema", () => {
-  it("accepts a solution with the problem it belongs to", () => {
-    const payload = { solution: "def solve(): pass", problemId: "p1" };
+  it.each([
+    { solution: "def solve(): pass", problemId: "p1" },
+    // Older servers send no problemId.
+    { solution: "def solve(): pass" },
+  ])("accepts %j", (payload) => {
     expect(solutionRevealedPayloadSchema.safeParse(payload).data).toEqual(payload);
   });
 
   it.each([
-    { solution: "def solve(): pass" },
     { problemId: "p1" },
     { solution: 42, problemId: "p1" },
     { solution: "def solve(): pass", problemId: "" },
@@ -237,4 +241,38 @@ describe("solutionRevealedPayloadSchema", () => {
   ])("rejects %j", (payload) => {
     expect(solutionRevealedPayloadSchema.safeParse(payload).success).toBe(false);
   });
+});
+
+describe("executionStartedPayloadSchema", () => {
+  it.each([
+    { executionType: "run" },
+    { executionType: "submit", executionStaleInMs: 0 },
+    { executionType: "run", executionStaleInMs: 45_000 },
+  ])("accepts %j", (payload) => {
+    expect(executionStartedPayloadSchema.safeParse(payload).data).toEqual(payload);
+  });
+
+  it.each([
+    {},
+    { executionType: "debug" },
+    { executionType: "run", executionStaleInMs: -1 },
+    { executionType: "run", executionStaleInMs: "45000" },
+    { executionType: "run", executionStaleInMs: Number.POSITIVE_INFINITY },
+  ])("rejects %j", (payload) => {
+    expect(executionStartedPayloadSchema.safeParse(payload).success).toBe(false);
+  });
+});
+
+describe("executionRenewedPayloadSchema", () => {
+  it("accepts the time left on the renewed claim", () => {
+    const payload = { executionStaleInMs: 45_000 };
+    expect(executionRenewedPayloadSchema.safeParse(payload).data).toEqual(payload);
+  });
+
+  it.each([{}, { executionStaleInMs: -1 }, { executionStaleInMs: null }, null])(
+    "rejects %j",
+    (payload) => {
+      expect(executionRenewedPayloadSchema.safeParse(payload).success).toBe(false);
+    },
+  );
 });
