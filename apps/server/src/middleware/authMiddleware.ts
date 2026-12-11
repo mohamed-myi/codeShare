@@ -12,12 +12,13 @@ interface RoomLookup {
 // Events that bypass membership check (pre-join)
 const BYPASS_EVENTS = new Set<string>([SocketEvents.USER_JOIN]);
 
-// Events that only interviewers can trigger
+// Events that only interviewers can trigger in interview mode
 const INTERVIEWER_ONLY_EVENTS = new Set<string>([
   SocketEvents.PROBLEM_SELECT,
   SocketEvents.PROBLEM_IMPORT,
   SocketEvents.SOLUTION_REVEAL,
   SocketEvents.INTERVIEWER_TOGGLE,
+  SocketEvents.INTERVIEWER_END,
 ]);
 
 // Events blocked in interview mode entirely

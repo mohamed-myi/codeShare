@@ -60,7 +60,7 @@ function createSession(
   }));
 }
 
-function canToggle(session: InterviewerSession): boolean {
+function canControlInterviewer(session: InterviewerSession): boolean {
   if (session.room.mode !== "interview") {
     return true;
   }
@@ -146,7 +146,7 @@ export function registerInterviewerHandler(
       return;
     }
 
-    if (!canToggle(session)) {
+    if (!canControlInterviewer(session)) {
       emitMessageEvent(
         { socket },
         SocketEvents.INTERVIEWER_ERROR,
@@ -188,6 +188,15 @@ export function registerInterviewerHandler(
   socket.on(SocketEvents.INTERVIEWER_END, async () => {
     const session = createSession(io, socket, logger, deps);
     if (!session?.room.interviewerEnabled) {
+      return;
+    }
+
+    if (!canControlInterviewer(session)) {
+      emitMessageEvent(
+        { socket },
+        SocketEvents.INTERVIEWER_ERROR,
+        "Only the interviewer can end the interview in interview mode.",
+      );
       return;
     }
 

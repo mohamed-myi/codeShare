@@ -2,6 +2,7 @@ import type { InterviewerMessage, InterviewerStatePayload, RoomState } from "@co
 import { SocketEvents } from "@codeshare/shared";
 import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { registerInterviewerHandler } from "../../handlers/interviewerHandler.js";
 import { createLogger } from "../../lib/logger.js";
 import { metricsRegistry } from "../../lib/metrics/registry.js";
 import { roomManager } from "../../models/RoomManager.js";
@@ -122,6 +123,22 @@ describe("interviewer handler", () => {
     return { room, client, server };
   }
 
+  async function joinPeer(port: number, roomCode: string, displayName: string) {
+    const peer = createTestClient(port, roomCode);
+    clients.push(peer);
+    await waitForEvent(peer, "connect");
+    const joinP = waitForEvent(peer, SocketEvents.USER_JOINED);
+    peer.emit(SocketEvents.USER_JOIN, { displayName });
+    await joinP;
+    return peer;
+  }
+
+  async function enableAndWaitForIntro(client: ClientSocket): Promise<void> {
+    const introP = waitForEvent(client, SocketEvents.INTERVIEWER_MESSAGE);
+    client.emit(SocketEvents.INTERVIEWER_TOGGLE, { enabled: true });
+    await introP;
+  }
+
   it("enables the interviewer, syncs room state, and sends the intro", async () => {
     const { room, client } = await setup();
 
@@ -222,6 +239,76 @@ describe("interviewer handler", () => {
     expect(messages).toHaveLength(5);
     expect(room.interviewerInterventionsUsed).toBe(1);
     expect(states.filter((state) => state.enabled).at(-1)?.interventionsUsed).toBe(1);
+  });
+
+  it("rejects End interview from the candidate in interview mode", async () => {
+    const { client, room, server } = await setup({ mode: "interview", displayName: "Ivy" });
+    await enableAndWaitForIntro(client);
+    const candidate = await joinPeer(server.port, room.roomCode, "Cam");
+
+    const pending = collectEvents(client, SocketEvents.SCORECARD_PENDING);
+    const rejectedP = waitForEvent<{ event: string; reason: string }>(
+      candidate,
+      SocketEvents.EVENT_REJECTED,
+    );
+    candidate.emit(SocketEvents.INTERVIEWER_END);
+    const rejected = await rejectedP;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    expect(rejected.event).toBe(SocketEvents.INTERVIEWER_END);
+    expect(pending).toHaveLength(0);
+  });
+
+  it("lets the interviewer end the interview in interview mode", async () => {
+    const { client, room, server } = await setup({ mode: "interview", displayName: "Ivy" });
+    await enableAndWaitForIntro(client);
+    await joinPeer(server.port, room.roomCode, "Cam");
+
+    const pendingP = waitForEvent(client, SocketEvents.SCORECARD_PENDING);
+    client.emit(SocketEvents.INTERVIEWER_END);
+
+    await expect(pendingP).resolves.toEqual({ requestedBy: "session_end" });
+  });
+
+  it("lets either peer end the interview in collaboration mode", async () => {
+    const { client, room, server } = await setup();
+    await enableAndWaitForIntro(client);
+    const peer = await joinPeer(server.port, room.roomCode, "Bob");
+
+    const pendingP = waitForEvent(peer, SocketEvents.SCORECARD_PENDING);
+    peer.emit(SocketEvents.INTERVIEWER_END);
+
+    await expect(pendingP).resolves.toEqual({ requestedBy: "session_end" });
+  });
+
+  it("re-checks the role inside the handler when End interview skips the middleware", async () => {
+    const room = roomManager.createRoom("interview");
+    roomCodes.push(room.roomCode);
+    room.problemId = VALID_UUID;
+    room.interviewerEnabled = true;
+    room.addUser("Ivy", "interviewer", "interviewer-socket");
+    const server = await createTestServer();
+    cleanup = server.cleanup;
+    server.io.on("connection", (socket) => {
+      socket.data.roomCode = room.roomCode;
+      room.addUser("Cam", "candidate", socket.id);
+      registerInterviewerHandler(server.io, socket, logger, {
+        roomLookup: roomManager,
+        getDoc: () => undefined,
+        openaiComplete: vi.fn().mockResolvedValue(askResponse),
+        findProblem: mockFindProblemById,
+        reserveLLMCall: vi.fn().mockResolvedValue(true),
+        enableInterviewer: true,
+      });
+    });
+
+    const candidate = createTestClient(server.port, room.roomCode);
+    clients.push(candidate);
+    await waitForEvent(candidate, "connect");
+    const errorP = waitForEvent<{ message: string }>(candidate, SocketEvents.INTERVIEWER_ERROR);
+    candidate.emit(SocketEvents.INTERVIEWER_END);
+
+    expect((await errorP).message).toContain("Only the interviewer");
   });
 
   it("disables the interviewer and clears state", async () => {
