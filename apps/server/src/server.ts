@@ -108,6 +108,8 @@ export function setupUpgradeRouting(
       wsConnectionsPerMinute: config.RATE_LIMIT_WS_CONNECT,
       joinAttemptsPerHour: config.RATE_LIMIT_JOIN,
       importsPerHour: config.RATE_LIMIT_IMPORT,
+      interviewerMessagesPerHour: config.RATE_LIMIT_INTERVIEWER_MESSAGE,
+      interviewerTogglesPerHour: config.RATE_LIMIT_INTERVIEWER_TOGGLE,
     },
     ipRateLimiter: runtimeDeps.ipRateLimiter,
     operationLimiters: runtimeDeps.operationLimiters,
@@ -139,6 +141,7 @@ export function setupUpgradeRouting(
       idleStallMs: config.INTERVIEWER_IDLE_STALL_MS,
       milestonePauseMs: config.INTERVIEWER_MILESTONE_PAUSE_MS,
     },
+    interviewerMaxScorecardsPerRoom: config.INTERVIEWER_MAX_SCORECARDS_PER_ROOM,
     importProblem: (url) => scraperService.importFromUrl(url),
     generateTestCases: testCaseGenerator
       ? (ctx) => {

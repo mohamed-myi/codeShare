@@ -3,6 +3,7 @@ import { SocketEvents } from "@codeshare/shared";
 import type { Server } from "socket.io";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
+import { createDeferredCompletion } from "../../../__tests__/helpers/deferredCompletion.js";
 import { createLogger } from "../../../lib/logger.js";
 import { metricsRegistry } from "../../../lib/metrics/registry.js";
 import { Room } from "../../../models/Room.js";
@@ -265,6 +266,172 @@ describe("review regressions", () => {
     await arming;
 
     expect(harness.messagesOf(SocketEvents.INTERVIEWER_MESSAGE)).toHaveLength(0);
+  });
+});
+
+describe("room-level budget", () => {
+  const otherProblemId = "00000000-0000-4000-8000-000000000002";
+  const earlyCode = "def twoSum(nums, target):\n    seen = {}\n";
+
+  it("keeps the used count and cooldown when a new agent starts on the same room", async () => {
+    const harness = createHarness();
+    await harness.agent.tick();
+    await harness.agent.handleUserMessage("Alice", "Hash map.");
+    harness.agent.destroy();
+
+    const next = new InterviewerAgent(harness.deps);
+    await next.tick();
+    expect(next.getStatePayload().interventionsUsed).toBe(1);
+
+    // Premature coding would fire here if the cooldown had been reset.
+    harness.doc.getText("monaco").insert(0, earlyCode);
+    harness.advance(5_000);
+    await next.tick();
+    expect(harness.deps.complete).toHaveBeenCalledTimes(1);
+
+    harness.advance(60_000);
+    await next.tick();
+    expect(harness.deps.complete).toHaveBeenCalledTimes(2);
+    expect(harness.room.interviewerInterventionsUsed).toBe(2);
+  });
+
+  it("keeps the used count and cooldown across a problem switch", async () => {
+    const harness = createHarness();
+    await harness.agent.tick();
+    await harness.agent.handleUserMessage("Alice", "Hash map.");
+
+    harness.room.problemId = otherProblemId;
+    await harness.agent.tick();
+    expect(harness.agent.getStatePayload().interventionsUsed).toBe(1);
+
+    harness.doc.getText("monaco").insert(0, earlyCode);
+    harness.advance(5_000);
+    await harness.agent.tick();
+    expect(harness.deps.complete).toHaveBeenCalledTimes(1);
+
+    harness.advance(60_000);
+    await harness.agent.tick();
+    expect(harness.deps.complete).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops interventions at the cap even after a new agent starts", async () => {
+    const harness = createHarness({ triggerConfig: { maxInterventions: 1 } });
+    await harness.agent.tick();
+    await harness.agent.handleUserMessage("Alice", "Hash map.");
+    harness.agent.destroy();
+
+    const next = new InterviewerAgent(harness.deps);
+    await next.tick();
+    await next.handleUserMessage("Alice", "Still a hash map.");
+
+    expect(harness.deps.complete).toHaveBeenCalledTimes(1);
+    expect(harness.room.interviewerInterventionsUsed).toBe(1);
+  });
+});
+
+describe("scorecard cap", () => {
+  const problemIds = [problem.id, "00000000-0000-4000-8000-000000000002"];
+
+  async function switchProblem(agent: InterviewerAgent, room: Room): Promise<void> {
+    room.problemId = problemIds.find((id) => id !== room.problemId) ?? null;
+    await agent.tick();
+  }
+
+  it("allows 3 scorecards per room by default, across problem switches and new agents", async () => {
+    const complete = vi.fn().mockResolvedValue(scorecardResponse);
+    const harness = createHarness({ complete });
+    await harness.agent.tick();
+    await harness.agent.endInterview();
+    await switchProblem(harness.agent, harness.room);
+    await harness.agent.endInterview();
+    harness.agent.destroy();
+
+    const next = new InterviewerAgent(harness.deps);
+    await next.tick();
+    await next.endInterview();
+    await switchProblem(next, harness.room);
+    await next.endInterview();
+
+    expect(complete).toHaveBeenCalledTimes(3);
+    expect(harness.messagesOf(SocketEvents.SCORECARD_READY)).toHaveLength(3);
+    expect(harness.messagesOf(SocketEvents.SCORECARD_PENDING)).toHaveLength(3);
+    expect(harness.room.interviewerScorecardsUsed).toBe(3);
+    expect(harness.messagesOf(SocketEvents.INTERVIEWER_ERROR).at(-1)?.payload).toMatchObject({
+      message: expect.stringContaining("limit"),
+    });
+    expect(next.getStatePayload().phase).not.toBe("wrapped");
+  });
+
+  it("rejects a solved scorecard past the cap without leaving the room pending", async () => {
+    const complete = vi.fn().mockResolvedValue(scorecardResponse);
+    const harness = createHarness({ complete, maxScorecards: 1 });
+    await harness.agent.tick();
+    await harness.agent.endInterview();
+    await switchProblem(harness.agent, harness.room);
+
+    const submit: SubmitResult = { type: "submit", passed: 10, total: 10, firstFailure: null };
+    harness.agent.handleExecutionResult(submit);
+    await vi.waitFor(() => {
+      expect(harness.messagesOf(SocketEvents.INTERVIEWER_ERROR)).toHaveLength(1);
+    });
+
+    expect(complete).toHaveBeenCalledTimes(1);
+    expect(harness.messagesOf(SocketEvents.SCORECARD_PENDING)).toHaveLength(1);
+    expect(harness.agent.getStatePayload().phase).not.toBe("wrapped");
+  });
+
+  it("counts a failed scorecard attempt against the cap", async () => {
+    const complete = vi.fn().mockRejectedValue(new Error("boom"));
+    const harness = createHarness({ complete, maxScorecards: 1 });
+    await harness.agent.tick();
+    await harness.agent.endInterview();
+    await harness.agent.endInterview();
+
+    expect(complete).toHaveBeenCalledTimes(1);
+    expect(harness.room.interviewerScorecardsUsed).toBe(1);
+    const errors = harness.messagesOf(SocketEvents.INTERVIEWER_ERROR);
+    expect(errors.at(-1)?.payload).toMatchObject({ message: expect.stringContaining("limit") });
+  });
+});
+
+describe("concurrent requests", () => {
+  it("generates 1 scorecard when End interview is called twice without waiting", async () => {
+    const { complete, resolveAll } = createDeferredCompletion();
+    const harness = createHarness({ complete });
+    await harness.agent.tick();
+
+    const first = harness.agent.endInterview();
+    const second = harness.agent.endInterview();
+    await vi.waitFor(() => {
+      expect(complete).toHaveBeenCalledTimes(1);
+    });
+    resolveAll(scorecardResponse);
+    await Promise.all([first, second]);
+
+    expect(complete).toHaveBeenCalledTimes(1);
+    expect(harness.room.interviewerScorecardsUsed).toBe(1);
+    expect(harness.messagesOf(SocketEvents.SCORECARD_READY)).toHaveLength(1);
+  });
+
+  it("keeps the cap when a new agent starts while a reply is still pending", async () => {
+    const { complete, resolveAll } = createDeferredCompletion();
+    const harness = createHarness({ complete, triggerConfig: { maxInterventions: 1 } });
+    await harness.agent.tick();
+
+    const pendingReply = harness.agent.handleUserMessage("Alice", "Hash map.");
+    harness.agent.destroy();
+    const next = new InterviewerAgent(harness.deps);
+    await next.tick();
+    await next.handleUserMessage("Alice", "Still a hash map.");
+
+    await vi.waitFor(() => {
+      expect(complete).toHaveBeenCalledTimes(1);
+    });
+    resolveAll(askResponse);
+    await pendingReply;
+
+    expect(complete).toHaveBeenCalledTimes(1);
+    expect(harness.room.interviewerInterventionsUsed).toBe(1);
   });
 });
 

@@ -41,6 +41,10 @@ export class Room {
   executionInProgress = false;
   hintStreaming = false;
   interviewerEnabled = false;
+  // Kept on the room so toggling the interviewer or switching problems can't reset spend caps.
+  interviewerInterventionsUsed = 0;
+  interviewerLastInterventionAt: number | null = null;
+  interviewerScorecardsUsed = 0;
   llmCallsUsed = 0;
   importsUsed = 0;
   importLimit: number;
