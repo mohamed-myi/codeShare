@@ -5,11 +5,12 @@ import {
   makeRedisRoomStore,
   roomKey,
   storedHintsUsed,
+  writeRivalVersion,
 } from "../../__tests__/helpers/redisRoomStoreFixtures.js";
 import { describeWithRedis } from "../../__tests__/helpers/redisTestHelper.js";
 import type { RedisClients } from "../../lib/redis/clients.js";
 import type { RedisRoomStore } from "../RedisRoomStore.js";
-import { Room } from "../Room.js";
+import type { Room } from "../Room.js";
 import { RoomUpdateConflictError } from "../roomStoreErrors.js";
 import { registerRoomStoreContract } from "./roomStoreContract.js";
 
@@ -42,21 +43,8 @@ describeWithRedis("RedisRoomStore", (redis) => {
       await deleteKeysUnder(clients, keyPrefix);
     });
 
-    /** Writes a newer version from outside, queued before the store's own write. */
     function writeAsRival(room: Room, change: (rival: Room) => void): void {
-      const rival = Room.fromJSON(room.toJSON());
-      change(rival);
-      rival.version = room.version + 1;
-      void clients.command
-        .sendCommand([
-          "HSET",
-          roomKey(keyPrefix, room.roomCode),
-          "version",
-          String(rival.version),
-          "data",
-          JSON.stringify(rival.toJSON()),
-        ])
-        .catch(() => undefined);
+      writeRivalVersion({ clients, keyPrefix, room, change });
     }
 
     function increment(room: Room): void {

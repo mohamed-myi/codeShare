@@ -48,6 +48,20 @@ return 1
 `,
 );
 
+/** ARGV: code, expectedVersion. Reply: 1 deleted, 0 version changed, -1 room gone. */
+export const DESTROY_ROOM_IF_VERSION = defineScript(
+  "room_destroy_if",
+  `
+if redis.call('TYPE', KEYS[1])['ok'] ~= 'hash' then return -1 end
+local current = redis.call('HGET', KEYS[1], 'version')
+if not current then return -1 end
+if current ~= ARGV[2] then return 0 end
+redis.call('DEL', KEYS[1])
+redis.call('ZREM', KEYS[2], ARGV[1])
+return 1
+`,
+);
+
 /** ARGV: code. Reply: number of room keys deleted. */
 export const DESTROY_ROOM = defineScript(
   "room_destroy",

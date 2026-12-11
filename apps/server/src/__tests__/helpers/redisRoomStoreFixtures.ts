@@ -2,6 +2,7 @@ import type { Logger } from "pino";
 import { createLogger } from "../../lib/logger.js";
 import { connectRedisClients, type RedisClients } from "../../lib/redis/clients.js";
 import { RedisRoomStore, type RedisRoomStoreOptions } from "../../models/RedisRoomStore.js";
+import { Room } from "../../models/Room.js";
 
 export const TEST_ROOM_TTL_MS = 60_000;
 export const TEST_MAX_ROOMS = 50;
@@ -57,4 +58,29 @@ export async function storedHintsUsed(store: RedisRoomStore, code: string): Prom
   const room = await store.get(code);
   if (!room) throw new Error("room missing");
   return room.hintsUsed;
+}
+
+/**
+ * Writes the next version of a room from outside the store, without waiting. Sent on the
+ * store's own connection, it lands before the store's next write.
+ */
+export function writeRivalVersion(options: {
+  clients: RedisClients;
+  keyPrefix: string;
+  room: Room;
+  change: (rival: Room) => void;
+}): void {
+  const rival = Room.fromJSON(options.room.toJSON());
+  options.change(rival);
+  rival.version = options.room.version + 1;
+  void options.clients.command
+    .sendCommand([
+      "HSET",
+      roomKey(options.keyPrefix, rival.roomCode),
+      "version",
+      String(rival.version),
+      "data",
+      JSON.stringify(rival.toJSON()),
+    ])
+    .catch(() => undefined);
 }
