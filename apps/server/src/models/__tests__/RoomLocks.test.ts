@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Room } from "../Room.js";
 
@@ -10,8 +11,17 @@ function storedHint(hintText: string, hintIndex = 0) {
   return { problemId: PROBLEM_ID, hintIndex, hintText };
 }
 
+function streamStart(target: Room, claim: string = crypto.randomUUID()) {
+  return {
+    problemId: PROBLEM_ID,
+    hintIndex: target.hintsUsed,
+    llmCallLimit: LLM_CALL_LIMIT,
+    claim,
+  };
+}
+
 function claimHintStream(target: Room): string {
-  const start = target.startHintStream({ problemId: PROBLEM_ID, llmCallLimit: LLM_CALL_LIMIT });
+  const start = target.startHintStream(streamStart(target));
   if (!start.ok) throw new Error(`hint stream blocked: ${start.reason}`);
   return start.claim;
 }
@@ -223,6 +233,25 @@ describe("Room lock flags", () => {
       vi.advanceTimersByTime(1);
       expect(defaults.isHintStreamActive()).toBe(false);
     });
+
+    it("sends whether a stream is active in the sync payload, false once it is stale", () => {
+      expect(room.toSyncPayload().hintStreamActive).toBe(false);
+
+      claimHintStream(room);
+      vi.advanceTimersByTime(HINT_STREAM_STALE_MS);
+      expect(room.toSyncPayload().hintStreamActive).toBe(true);
+
+      vi.advanceTimersByTime(1);
+      expect(room.hintStreaming).toBe(true);
+      expect(room.toSyncPayload().hintStreamActive).toBe(false);
+    });
+
+    it("sends false in the sync payload once the stream finishes", () => {
+      const claim = claimHintStream(room);
+      room.finishHintStream(claim);
+
+      expect(room.toSyncPayload().hintStreamActive).toBe(false);
+    });
   });
 
   describe("hint stream claims", () => {
@@ -245,7 +274,7 @@ describe("Room lock flags", () => {
       const first = claimHintStream(room);
       vi.advanceTimersByTime(HINT_STREAM_STALE_MS);
 
-      const second = room.startHintStream({ problemId: PROBLEM_ID, llmCallLimit: LLM_CALL_LIMIT });
+      const second = room.startHintStream(streamStart(room));
 
       expect(second).toEqual({ ok: false, reason: "hint_streaming_in_progress" });
       expect(room.hintStreamClaim).toBe(first);
@@ -256,7 +285,7 @@ describe("Room lock flags", () => {
     it("rejects a start when no hints are left", () => {
       room.hintsUsed = room.hintLimit;
 
-      const start = room.startHintStream({ problemId: PROBLEM_ID, llmCallLimit: LLM_CALL_LIMIT });
+      const start = room.startHintStream(streamStart(room));
 
       expect(start).toEqual({ ok: false, reason: "hint_limit_reached" });
       expect(room.hintStreaming).toBe(false);
@@ -266,7 +295,7 @@ describe("Room lock flags", () => {
     it("rejects a start when the LLM call cap is reached", () => {
       room.llmCallsUsed = LLM_CALL_LIMIT;
 
-      const start = room.startHintStream({ problemId: PROBLEM_ID, llmCallLimit: LLM_CALL_LIMIT });
+      const start = room.startHintStream(streamStart(room));
 
       expect(start).toEqual({ ok: false, reason: "room_llm_limit_reached" });
       expect(room.hintStreaming).toBe(false);
@@ -276,12 +305,52 @@ describe("Room lock flags", () => {
     it("rejects a start for a problem the room no longer has", () => {
       room.switchProblem("problem-2", 2);
 
-      const start = room.startHintStream({ problemId: PROBLEM_ID, llmCallLimit: LLM_CALL_LIMIT });
+      const start = room.startHintStream(streamStart(room));
 
       expect(start).toEqual({ ok: false, reason: "problem_changed" });
       expect(room.hintStreaming).toBe(false);
       expect(room.hintsUsed).toBe(0);
       expect(room.llmCallsUsed).toBe(0);
+    });
+
+    it("keeps the claim it is given", () => {
+      const start = room.startHintStream(streamStart(room, "claim-1"));
+
+      expect(start).toEqual({ ok: true, claim: "claim-1" });
+      expect(room.hintStreamClaim).toBe("claim-1");
+    });
+
+    it("rejects a start at a hint index that was already delivered", () => {
+      const stale = streamStart(room);
+      const first = claimHintStream(room);
+      room.finishHintStream(first, { deliveredHint: "first" });
+
+      expect(room.startHintStream(stale)).toEqual({ ok: false, reason: "hint_already_delivered" });
+      expect(room.hintStreaming).toBe(false);
+      expect(room.hintsUsed).toBe(1);
+      expect(room.llmCallsUsed).toBe(1);
+    });
+
+    it("reports the hint and LLM limits before an index mismatch", () => {
+      const stale = streamStart(room);
+      room.hintsUsed = 1;
+      room.llmCallsUsed = LLM_CALL_LIMIT;
+      expect(room.startHintStream(stale)).toEqual({ ok: false, reason: "room_llm_limit_reached" });
+
+      room.hintsUsed = room.hintLimit;
+      expect(room.startHintStream(stale)).toEqual({ ok: false, reason: "hint_limit_reached" });
+    });
+
+    it("records the delivered hint only for the claim owner", () => {
+      const first = claimHintStream(room);
+      vi.advanceTimersByTime(HINT_STREAM_STALE_MS + 1);
+      const second = claimHintStream(room);
+
+      expect(room.finishHintStream(first, { deliveredHint: "late" })).toBe(false);
+      expect(room.hintHistory).toEqual([]);
+      expect(room.finishHintStream(second, { deliveredHint: "fresh" })).toBe(true);
+      expect(room.hintHistory).toEqual(["fresh"]);
+      expect(room.hintsUsed).toBe(2);
     });
 
     it("a late finish with an old claim doesn't clear or refund the newer claim", () => {

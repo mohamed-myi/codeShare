@@ -46,6 +46,10 @@ export const hintChunkSchema = z.object({
   text: z.string(),
 });
 
+export const hintResponseSchema = z.object({
+  requestId: z.string().uuid(),
+});
+
 // --- Execution Result Schemas ---
 
 const caseResultSchema = z.object({

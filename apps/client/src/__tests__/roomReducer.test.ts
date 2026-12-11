@@ -1,6 +1,29 @@
-import { HINT_LIMIT_BY_DIFFICULTY } from "@codeshare/shared";
+import { HINT_LIMIT_BY_DIFFICULTY, type RoomState } from "@codeshare/shared";
 import { describe, expect, it } from "vitest";
 import { initialRoomState, roomReducer } from "../reducers/roomReducer.ts";
+
+function roomSync(overrides: Partial<RoomState> = {}): RoomState {
+  return {
+    roomCode: "abc-xyz",
+    mode: "collaboration",
+    maxUsers: 2,
+    users: [],
+    problemId: "p1",
+    language: "python",
+    hintsUsed: 1,
+    hintLimit: 2,
+    pendingHintRequest: null,
+    hintStreamActive: false,
+    customTestCases: [],
+    submissionsUsed: 0,
+    submissionLimit: 20,
+    executionInProgress: false,
+    interviewerEnabled: false,
+    createdAt: "2024-01-01T00:00:00.000Z",
+    lastActivityAt: "2024-01-01T00:00:00.000Z",
+    ...overrides,
+  };
+}
 
 describe("roomReducer", () => {
   it("handles EXECUTION_STARTED", () => {
@@ -22,7 +45,7 @@ describe("roomReducer", () => {
       hintsUsed: 2,
       hintText: "some old hint",
       customTestCases: [{ input: { x: 1 }, expectedOutput: 1 }],
-      pendingHintRequest: { requestedBy: "user1", requestedAt: "2024-01-01" },
+      pendingHintRequest: { requestedBy: "user1", requestedAt: "2024-01-01", requestId: "r1" },
       executionResult: { type: "run" as const, passed: 1, total: 1, cases: [], userStdout: "" },
       lastError: "old error",
       solution: "revealed solution from the previous problem",
@@ -111,10 +134,45 @@ describe("roomReducer", () => {
   it("handles HINT_PENDING", () => {
     const next = roomReducer(initialRoomState, {
       type: "HINT_PENDING",
-      payload: { requestedBy: "user1", displayName: "Alice", hintsUsed: 0, hintLimit: 2 },
+      payload: {
+        requestId: "r1",
+        requestedBy: "user1",
+        displayName: "Alice",
+        hintsUsed: 0,
+        hintLimit: 2,
+      },
     });
     expect(next.pendingHintRequest).toBeDefined();
     expect(next.pendingHintRequest?.requestedBy).toBe("user1");
+    expect(next.pendingHintRequest?.requestId).toBe("r1");
+  });
+
+  it("ROOM_SYNC clears a stream whose HINT_DONE was missed", () => {
+    const streaming = { ...initialRoomState, isHintStreaming: true, hintText: "Think " };
+
+    const next = roomReducer(streaming, { type: "ROOM_SYNC", payload: roomSync() });
+
+    expect(next.isHintStreaming).toBe(false);
+  });
+
+  it("ROOM_SYNC marks a stream that is still running", () => {
+    const next = roomReducer(initialRoomState, {
+      type: "ROOM_SYNC",
+      payload: roomSync({ hintStreamActive: true }),
+    });
+
+    expect(next.isHintStreaming).toBe(true);
+  });
+
+  it("ROOM_SYNC keeps the pending request id", () => {
+    const pendingHintRequest = { requestedBy: "u2", requestedAt: "2024-01-01", requestId: "r2" };
+
+    const next = roomReducer(initialRoomState, {
+      type: "ROOM_SYNC",
+      payload: roomSync({ pendingHintRequest }),
+    });
+
+    expect(next.pendingHintRequest).toEqual(pendingHintRequest);
   });
 
   it("handles HINT_ERROR", () => {
@@ -258,7 +316,7 @@ describe("roomReducer", () => {
   it("handles HINT_DENIED", () => {
     const withPending = {
       ...initialRoomState,
-      pendingHintRequest: { requestedBy: "u1", requestedAt: "2024-01-01" },
+      pendingHintRequest: { requestedBy: "u1", requestedAt: "2024-01-01", requestId: "r1" },
     };
     const next = roomReducer(withPending, { type: "HINT_DENIED" });
     expect(next.pendingHintRequest).toBeNull();
@@ -354,7 +412,7 @@ describe("roomReducer", () => {
       ...initialRoomState,
       isHintStreaming: true,
       hintText: "partial",
-      pendingHintRequest: { requestedBy: "u1", requestedAt: "2024-01-01" },
+      pendingHintRequest: { requestedBy: "u1", requestedAt: "2024-01-01", requestId: "r1" },
     };
     const next = roomReducer(streaming, {
       type: "HINT_DONE",
@@ -368,7 +426,7 @@ describe("roomReducer", () => {
     const streaming = {
       ...initialRoomState,
       isHintStreaming: true,
-      pendingHintRequest: { requestedBy: "u1", requestedAt: "2024-01-01" },
+      pendingHintRequest: { requestedBy: "u1", requestedAt: "2024-01-01", requestId: "r1" },
     };
     const next = roomReducer(streaming, {
       type: "HINT_ERROR",

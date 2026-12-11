@@ -212,6 +212,7 @@ describe("SolverPage", () => {
     mockRoomState.state.pendingHintRequest = {
       requestedBy: "u1",
       requestedAt: "2026-01-01T00:00:00Z",
+      requestId: "request-1",
     };
     mockRoomState.state.currentProblem = {
       id: "p1",

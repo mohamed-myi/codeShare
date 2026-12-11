@@ -896,9 +896,16 @@ describe("Problem handler", () => {
     const BLOCKED_MESSAGE = "Cannot switch problems while a hint is being delivered.";
     const CURRENT_PROBLEM_ID = "00000000-0000-4000-8000-000000000002";
 
+    const hintStart = (room: Room) => ({
+      problemId: CURRENT_PROBLEM_ID,
+      hintIndex: room.hintsUsed,
+      llmCallLimit: 15,
+      claim: "claim-1",
+    });
+
     function claimHintStream(room: Room): string {
       room.switchProblem(CURRENT_PROBLEM_ID, 2);
-      const start = room.startHintStream({ problemId: CURRENT_PROBLEM_ID, llmCallLimit: 15 });
+      const start = room.startHintStream(hintStart(room));
       if (!start.ok) throw new Error(`hint stream blocked: ${start.reason}`);
       return start.claim;
     }
@@ -924,7 +931,7 @@ describe("Problem handler", () => {
       expect((await error).message).toBe(BLOCKED_MESSAGE);
       expect(room.problemId).toBe(CURRENT_PROBLEM_ID);
       expect(room.hintStreamClaim).toBe(claim);
-      expect(room.startHintStream({ problemId: CURRENT_PROBLEM_ID, llmCallLimit: 15 })).toEqual({
+      expect(room.startHintStream(hintStart(room))).toEqual({
         ok: false,
         reason: "hint_streaming_in_progress",
       });
@@ -964,7 +971,7 @@ describe("Problem handler", () => {
       // The scrape ran, so the room import slot stays used.
       expect(room.importsUsed).toBe(1);
       expect(room.hintStreamClaim).toBe(claim);
-      expect(room.startHintStream({ problemId: CURRENT_PROBLEM_ID, llmCallLimit: 15 })).toEqual({
+      expect(room.startHintStream(hintStart(room))).toEqual({
         ok: false,
         reason: "hint_streaming_in_progress",
       });

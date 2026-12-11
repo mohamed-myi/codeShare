@@ -1,4 +1,4 @@
-import { SocketEvents } from "@codeshare/shared";
+import { type HintResponsePayload, SocketEvents } from "@codeshare/shared";
 import { useSocket } from "./useSocket.ts";
 
 export function useHints() {
@@ -8,12 +8,12 @@ export function useHints() {
     socket?.emit(SocketEvents.HINT_REQUEST);
   }
 
-  function approveHint() {
-    socket?.emit(SocketEvents.HINT_APPROVE);
+  function approveHint(requestId: string) {
+    socket?.emit(SocketEvents.HINT_APPROVE, { requestId } satisfies HintResponsePayload);
   }
 
-  function denyHint() {
-    socket?.emit(SocketEvents.HINT_DENY);
+  function denyHint(requestId: string) {
+    socket?.emit(SocketEvents.HINT_DENY, { requestId } satisfies HintResponsePayload);
   }
 
   return { requestHint, approveHint, denyHint };

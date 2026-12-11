@@ -192,6 +192,8 @@ describe("Auth middleware", () => {
     room.pendingHintRequest = {
       requestedBy: requesterUser.id,
       requestedAt: new Date().toISOString(),
+      requestId: "request-1",
+      expiresAt: new Date(Date.now() + 30_000).toISOString(),
     };
 
     const rejectionPromise4 = waitForEvent<{ event: string; reason: string }>(
@@ -222,6 +224,8 @@ describe("Auth middleware", () => {
     room.pendingHintRequest = {
       requestedBy: requesterUser.id,
       requestedAt: new Date().toISOString(),
+      requestId: "request-1",
+      expiresAt: new Date(Date.now() + 30_000).toISOString(),
     };
 
     const rejectionPromise5 = waitForEvent<{ event: string; reason: string }>(
