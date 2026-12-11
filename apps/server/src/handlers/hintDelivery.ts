@@ -67,6 +67,7 @@ async function deliverStoredHint(
     hintsRemaining: recorded.hintsRemaining,
     source: "stored",
     stateVersion,
+    problemId: delivery.target.problemId,
   });
 }
 

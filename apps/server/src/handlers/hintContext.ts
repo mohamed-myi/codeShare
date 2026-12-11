@@ -132,6 +132,7 @@ export function emitHintDelivered(
   const done: HintDonePayload = {
     fullHint: delivery.fullHint,
     hintsRemaining: delivery.hintsRemaining,
+    problemId: delivery.problemId,
   };
   ctx.io
     .to(ctx.roomCode)

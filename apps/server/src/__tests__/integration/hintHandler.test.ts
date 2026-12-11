@@ -311,6 +311,7 @@ describe("Hint handler - single user stored hint delivery", () => {
     expect(payload.hintsRemaining).toBe(1);
     expect((await room.read()).hintsUsed).toBe(1);
     expect(payload.stateVersion).toBe((await room.read()).version);
+    expect(payload.problemId).toBe(VALID_UUID);
     expect(chunks).toHaveLength(0);
   });
 

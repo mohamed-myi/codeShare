@@ -145,6 +145,7 @@ async function finishLLMHint(
     hintsRemaining: finished.hintsRemaining,
     source: "llm",
     stateVersion,
+    problemId: prepared.target.problemId,
   });
 }
 

@@ -205,6 +205,8 @@ export interface HintResponsePayload {
 export interface HintDonePayload extends StateVersioned {
   fullHint: string;
   hintsRemaining: number;
+  /** The problem the hint is for. Older servers don't send it. */
+  problemId?: string;
 }
 
 /** Sent to the requester. Older servers send no payload. */

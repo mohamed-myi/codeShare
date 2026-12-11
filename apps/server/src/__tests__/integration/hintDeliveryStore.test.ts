@@ -159,6 +159,7 @@ describe.each(HINT_STORE_VARIANTS)("hint delivery on the store ($name)", ({ make
       hintsRemaining: 1,
       // The disconnect's own commits may land after the finish.
       stateVersion: expect.any(Number),
+      problemId: HINT_PROBLEM_ID,
     });
     expect(isLocked(bobUi)).toBe(false);
     expect((await room.readRoom()).hintHistory).toEqual(["Think about complements."]);
