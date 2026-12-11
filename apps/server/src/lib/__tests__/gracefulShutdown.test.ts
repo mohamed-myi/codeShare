@@ -235,6 +235,77 @@ describe("createGracefulShutdown", () => {
     expect(deps.logger.info).toHaveBeenCalledWith({ event: "graceful_shutdown_complete" });
   });
 
+  it("runs every Redis-mode step once, in order, and closes Redis last", async () => {
+    const callOrder: string[] = [];
+    const record = (step: string) => () => {
+      callOrder.push(step);
+    };
+    const closeWith = (step: string) => ({
+      close: vi.fn((cb: () => void) => {
+        callOrder.push(step);
+        cb();
+      }),
+    });
+    const deps = createMockDeps({
+      httpServer: closeWith("httpServer.close") as unknown as ShutdownDeps["httpServer"],
+      io: closeWith("io.close") as unknown as ShutdownDeps["io"],
+      wss: {
+        clients: new Set(),
+        ...closeWith("wss.close"),
+      } as unknown as ShutdownDeps["wss"],
+      stopBackgroundTasks: vi.fn(record("stopBackgroundTasks")),
+      releaseUsers: vi.fn(async () => record("releaseUsers")()),
+      stopDeadlines: vi.fn(async () => record("stopDeadlines")()),
+      destroyAllDocs: vi.fn(record("destroyAllDocs")),
+      resetRooms: vi.fn(record("resetRooms")),
+      closePool: vi.fn(async () => record("closePool")()),
+      closeReliabilityStore: vi.fn(async () => record("closeReliabilityStore")()),
+      closeRedis: vi.fn(async () => record("closeRedis")()),
+    });
+
+    await createGracefulShutdown(deps).shutdown();
+
+    expect(callOrder).toEqual([
+      "stopBackgroundTasks",
+      "releaseUsers",
+      "stopDeadlines",
+      "httpServer.close",
+      "destroyAllDocs",
+      "wss.close",
+      "io.close",
+      "resetRooms",
+      "closePool",
+      "closeReliabilityStore",
+      "closeRedis",
+    ]);
+    expect(deps.logger.error).not.toHaveBeenCalled();
+    expect(deps.logger.info).toHaveBeenCalledWith({ event: "graceful_shutdown_complete" });
+  });
+
+  it("bounds a hung release and finishes before the force timer", async () => {
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation(() => undefined as never);
+    const deps = createMockDeps({
+      releaseUsers: vi.fn(() => new Promise<void>(() => undefined)),
+      stopDeadlines: vi.fn(async () => {}),
+      closeRedis: vi.fn(async () => {}),
+      forceTimeoutMs: 10_000,
+    });
+
+    const done = createGracefulShutdown(deps).shutdown();
+    await vi.advanceTimersByTimeAsync(2_500);
+    await done;
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(deps.stopDeadlines).toHaveBeenCalledTimes(1);
+    expect(deps.closeRedis).toHaveBeenCalledTimes(1);
+    expect(deps.logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ event: "graceful_shutdown_step_failed", step: "releaseUsers" }),
+      expect.any(String),
+    );
+    expect(exitSpy).not.toHaveBeenCalled();
+    exitSpy.mockRestore();
+  });
+
   it("httpServer.close() called before io.close()", async () => {
     const callOrder: string[] = [];
     const deps = createMockDeps({
