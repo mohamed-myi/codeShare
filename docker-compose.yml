@@ -39,7 +39,7 @@ services:
       NODE_ENV: production
       PORT: "8080"
       DATABASE_URL: postgresql://codeshare:codeshare@postgres:5432/codeshare_dev
-      RELIABILITY_STORE: redis
+      STATE_STORE: redis
       REDIS_URL: redis://redis:6379
       CORS_ORIGIN: http://localhost:8080
       ALLOWED_ORIGINS: http://localhost:8080
