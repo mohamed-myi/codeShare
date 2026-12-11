@@ -87,4 +87,12 @@ describe("HomePage", () => {
 
     expect(screen.getByRole("button", { name: "Create Room" })).toHaveProperty("disabled", false);
   });
+
+  it("links to the status, privacy and terms pages in the footer", () => {
+    renderHomePage();
+
+    expect(screen.getByRole("link", { name: "System status" })).toHaveAttribute("href", "/status");
+    expect(screen.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");
+    expect(screen.getByRole("link", { name: "Terms" })).toHaveAttribute("href", "/terms");
+  });
 });
