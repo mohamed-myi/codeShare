@@ -1,5 +1,4 @@
-import { setTimeout as sleep } from "node:timers/promises";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   connectTestClients,
   deleteKeysUnder,
@@ -19,13 +18,30 @@ import {
 import { storedState } from "./interviewerFixtures.js";
 import { registerInterviewerStoreContract } from "./interviewerStoreContract.js";
 
-const LEASE_TTL_MS = 150;
+// Long enough that no lease runs out by accident; tests that need one gone expire it.
+const LEASE_TTL_MS = 10_000;
 const STATE_TTL_MS = 60_000;
 const ROOM = "abc-xyz";
 
 describeWithRedis("Redis InterviewerStore", (redis) => {
   let clients: RedisClients;
+  // A 2nd connection, like another process ending the lease.
+  let admin: RedisClients;
   let keyPrefix: string;
+
+  beforeAll(async () => {
+    admin = await connectTestClients(redis.url);
+  });
+
+  afterAll(async () => {
+    await admin.close();
+  });
+
+  async function expireLease(): Promise<void> {
+    const leaseKey = interviewerLeaseKey(keyPrefix, ROOM);
+    await admin.command.pExpire(leaseKey, 1);
+    await vi.waitFor(async () => expect(await admin.command.exists(leaseKey)).toBe(0));
+  }
 
   async function openStore(url = redis.url, commandTimeoutMs = 1_000) {
     const storeClients = await connectTestClients(url, { commandTimeoutMs });
@@ -48,7 +64,7 @@ describeWithRedis("Redis InterviewerStore", (redis) => {
       clients = opened.clients;
       return opened.store;
     },
-    passLeaseTtl: () => sleep(LEASE_TTL_MS + 50),
+    passLeaseTtl: expireLease,
     writeRawState: async (roomCode, raw) => {
       await clients.command.set(interviewerStateKey(keyPrefix, roomCode), raw);
     },
