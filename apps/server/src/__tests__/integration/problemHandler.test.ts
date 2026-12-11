@@ -11,6 +11,7 @@ import type { Room } from "../../models/Room.js";
 import { roomManager } from "../../models/RoomManager.js";
 import { setupSocketIO } from "../../ws/socketio.js";
 import { wrapStoreForPurity } from "../helpers/frozenStoreHelper.js";
+import { roomDocsFrom } from "../helpers/roomDocsHelper.js";
 import { createTestClient, createTestServer, waitForEvent } from "../helpers/socketTestHelper.js";
 
 const VALID_UUID = "00000000-0000-4000-8000-000000000001";
@@ -134,7 +135,7 @@ describe("Problem handler", () => {
     cleanup = server.cleanup;
 
     setupSocketIO(server.io, logger, {
-      getDoc,
+      roomDocs: roomDocsFrom(getDoc),
       roomStore: wrapStoreForPurity(new MemoryRoomStore()),
     });
 
@@ -156,7 +157,7 @@ describe("Problem handler", () => {
     cleanup = server.cleanup;
 
     setupSocketIO(server.io, logger, {
-      getDoc,
+      roomDocs: roomDocsFrom(getDoc),
       rateLimits,
       roomStore: wrapStoreForPurity(new MemoryRoomStore()),
     });
@@ -175,7 +176,7 @@ describe("Problem handler", () => {
     cleanup = server.cleanup;
 
     setupSocketIO(server.io, logger, {
-      getDoc,
+      roomDocs: roomDocsFrom(getDoc),
       roomStore: wrapStoreForPurity(new MemoryRoomStore()),
       ...options,
     });

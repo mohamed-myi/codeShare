@@ -99,7 +99,7 @@ interface FinishCheck {
 
 export interface ExecutionHandlerDeps {
   roomStore: RoomStore;
-  getDoc: (roomCode: string) => Y.Doc | undefined;
+  loadDoc: (roomCode: string) => Promise<Y.Doc>;
   judge0Client: { submit(source: string, timeLimitMs: number): Promise<Judge0Response> };
   dailyLimit: number;
   maxCodeBytes: number;
@@ -262,8 +262,8 @@ async function takeClaim(session: ExecutionSession): Promise<ClaimedExecution | 
   return claimed;
 }
 
-function readCurrentCode(session: ExecutionSession): string {
-  return session.deps.getDoc(session.roomCode)?.getText("monaco").toString() ?? "";
+async function readCurrentCode(session: ExecutionSession): Promise<string> {
+  return (await session.deps.loadDoc(session.roomCode)).getText("monaco").toString();
 }
 
 function codeSizeOutcome(session: ExecutionSession, code: string): ExecutionOutcome | null {
@@ -312,7 +312,7 @@ async function loadExecutionResources(
   session: ExecutionSession,
   claimed: ClaimedExecution,
 ): Promise<LoadedExecutionResources | ExecutionOutcome> {
-  const code = readCurrentCode(session);
+  const code = await readCurrentCode(session);
   const tooLarge = codeSizeOutcome(session, code);
   if (tooLarge) {
     return tooLarge;

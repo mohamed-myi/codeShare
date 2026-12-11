@@ -23,10 +23,12 @@ import { createTestCaseGeneratorService } from "./services/TestCaseGeneratorServ
 import { createSocketIOServer, SOCKET_IO_PATH, setupSocketIO } from "./ws/socketio.js";
 import { registerUpgradeHandler } from "./ws/upgrade.js";
 import { setupYjsServer } from "./ws/yjs.js";
+import type { YjsDocRegistry } from "./ws/yjsDocRegistry.js";
 
 export interface ServerResources {
   io: SocketIOServer;
   wss: WebSocketServer;
+  yjsDocs: Pick<YjsDocRegistry, "docCount" | "close">;
   judge0Client: { getCircuitState(): CircuitState };
   groqClient?: { getCircuitState(): CircuitState };
   openaiClient?: OpenAIClient;
@@ -76,11 +78,17 @@ export async function setupUpgradeRouting(
   }
   io.attach(httpServer, { path: SOCKET_IO_PATH });
 
-  const { wss, getDoc } = setupYjsServer(logger, {
+  const { wss, docs, registry } = setupYjsServer(logger, {
+    roomStore: runtimeDeps.roomStore,
     maxMessageBytes: config.MAX_YJS_MESSAGE_BYTES,
     maxDocBytes: config.MAX_YJS_DOC_BYTES,
     accessService,
     accessRevalidationIntervalMs: config.ACCESS_REVALIDATION_INTERVAL_MS,
+    redis: runtimeDeps.redis && {
+      ...runtimeDeps.redis,
+      // Same backstop as a room's key: 2 idle periods plus one sweep.
+      snapshotTtlMs: 2 * config.ROOM_IDLE_TTL_MS + config.ROOM_SWEEP_INTERVAL_MS,
+    },
   });
   const judge0Client = createJudge0Client(config);
   const groqClient = config.GROQ_API_KEY ? createGroqClient(config) : undefined;
@@ -108,7 +116,7 @@ export async function setupUpgradeRouting(
 
   setupSocketIO(io, logger, {
     roomStore: runtimeDeps.roomStore,
-    getDoc,
+    roomDocs: docs,
     judge0Client,
     dailyLimit: config.JUDGE0_DAILY_LIMIT,
     groqClient,
@@ -185,5 +193,5 @@ export async function setupUpgradeRouting(
     "WebSocket upgrade routing configured",
   );
 
-  return { io, wss, judge0Client, groqClient, openaiClient };
+  return { io, wss, yjsDocs: registry, judge0Client, groqClient, openaiClient };
 }

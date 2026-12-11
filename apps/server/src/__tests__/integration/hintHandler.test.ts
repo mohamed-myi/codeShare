@@ -12,6 +12,7 @@ import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
 import { roomManager } from "../../models/RoomManager.js";
 import { type SocketIODeps, setupSocketIO } from "../../ws/socketio.js";
 import { wrapStoreForPurity } from "../helpers/frozenStoreHelper.js";
+import { roomDocsFrom } from "../helpers/roomDocsHelper.js";
 import { createTestClient, createTestServer, waitForEvent } from "../helpers/socketTestHelper.js";
 
 const mockFindHintsByProblemId = vi.hoisted(() => vi.fn().mockResolvedValue([]));
@@ -426,7 +427,7 @@ describe("Hint handler - single user LLM streaming fallback", () => {
 
     setupSocketIO(server.io, logger, {
       roomStore: pureStore(),
-      getDoc,
+      roomDocs: roomDocsFrom(getDoc),
       groqClient: opts?.groqClient,
       enableLLMHintFallback: opts?.enableLLMHintFallback,
       enableImportedProblemHints: opts?.enableImportedProblemHints,

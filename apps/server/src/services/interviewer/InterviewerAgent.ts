@@ -15,6 +15,7 @@ import { roomCodeLogFields } from "../../lib/logger.js";
 import { appMetrics } from "../../lib/metrics/appMetrics.js";
 import type { OperationLimiter } from "../../lib/operationLimiter.js";
 import type { Room } from "../../models/Room.js";
+import type { DocLease } from "../../ws/roomDocs.js";
 import { buildInterventionMessages, INTERVENTION_JSON_SCHEMA } from "./prompts.js";
 import {
   type ExecutionHistory,
@@ -39,7 +40,8 @@ export interface InterviewerAgentDeps {
   io: Server;
   logger: Logger;
   room: Room;
-  getDoc: (roomCode: string) => Y.Doc | undefined;
+  /** Keeps the room's doc loaded on this instance while the agent observes it. */
+  retainDoc: (roomCode: string) => Promise<DocLease>;
   findProblem: (problemId: string) => Promise<Problem | null>;
   complete: (messages: OpenAIMessage[], options?: OpenAICompleteOptions) => Promise<string>;
   reserveLLMCall: () => Promise<boolean>;
@@ -81,6 +83,8 @@ export class InterviewerAgent {
 
   private timer: NodeJS.Timeout | null = null;
   private observedDoc: Y.Doc | null = null;
+  private docLease: DocLease | null = null;
+  private docRequest: Promise<void> | null = null;
   private previousCode = "";
   private llmBusy = false;
   private destroyed = false;
@@ -281,16 +285,33 @@ export class InterviewerAgent {
   }
 
   private attachDocIfNeeded(): void {
-    if (this.observedDoc) {
+    if (this.observedDoc || this.docRequest || this.destroyed) {
       return;
     }
-    const doc = this.deps.getDoc(this.deps.room.roomCode);
-    if (!doc) {
-      return;
-    }
-    this.observedDoc = doc;
-    this.previousCode = doc.getText("monaco").toString();
-    doc.on("update", this.onDocUpdate);
+    this.docRequest = this.deps.retainDoc(this.deps.room.roomCode).then(
+      (lease) => {
+        this.docRequest = null;
+        if (this.destroyed || this.observedDoc) {
+          lease.release();
+          return;
+        }
+        this.docLease = lease;
+        this.observedDoc = lease.doc;
+        this.previousCode = lease.doc.getText("monaco").toString();
+        lease.doc.on("update", this.onDocUpdate);
+      },
+      (error: unknown) => {
+        this.docRequest = null;
+        this.deps.logger.warn(
+          {
+            event: "interviewer_doc_load_failed",
+            err: error,
+            ...roomCodeLogFields(this.deps.room.roomCode),
+          },
+          "Interviewer could not load the room's code; it retries on the next tick",
+        );
+      },
+    );
   }
 
   private detachDoc(): void {
@@ -298,6 +319,8 @@ export class InterviewerAgent {
       this.observedDoc.off("update", this.onDocUpdate);
       this.observedDoc = null;
     }
+    this.docLease?.release();
+    this.docLease = null;
     this.previousCode = "";
   }
 
@@ -331,10 +354,7 @@ export class InterviewerAgent {
   }
 
   private currentCode(): string {
-    if (this.observedDoc) {
-      return this.observedDoc.getText("monaco").toString();
-    }
-    return this.deps.getDoc(this.deps.room.roomCode)?.getText("monaco").toString() ?? "";
+    return this.observedDoc?.getText("monaco").toString() ?? "";
   }
 
   private async intervene(

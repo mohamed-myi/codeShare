@@ -7,7 +7,6 @@ import {
 } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server, Socket } from "socket.io";
-import type * as Y from "yjs";
 import { dependencyErrorLogFields } from "../lib/dependencyError.js";
 import { emitMessageEvent } from "../lib/errorEmitter.js";
 import { handlerLogContext } from "../lib/handlerContext.js";
@@ -22,6 +21,9 @@ import type { RoomStore } from "../models/RoomStore.js";
 import { problemService } from "../services/ProblemService.js";
 import { scraperService } from "../services/ScraperService.js";
 import type { GenerationContext } from "../services/TestCaseGeneratorService.js";
+import type { RoomDocs } from "../ws/roomDocs.js";
+
+type CodeDocs = Pick<RoomDocs, "replaceText">;
 
 const ROOM_NOT_FOUND = "Room not found.";
 const SWITCH_BLOCKED = "Cannot switch problems right now.";
@@ -41,7 +43,7 @@ interface ProblemContext {
   io: Server;
   socket: Socket;
   logger: Logger;
-  getDoc: (roomCode: string) => Y.Doc | undefined;
+  roomDocs: CodeDocs;
   store: RoomStore;
   deps: ProblemHandlerDeps;
 }
@@ -178,18 +180,18 @@ function returnImportSlot(room: Room): void {
   room.importsUsed = Math.max(0, room.importsUsed - 1);
 }
 
-function resetCodeDocument(session: ProblemSession, boilerplateText: string): void {
-  const doc = session.getDoc(session.roomCode);
-  if (!doc) {
-    return;
+async function resetCodeDocument(session: ProblemSession, detail: ProblemDetail): Promise<void> {
+  try {
+    await session.roomDocs.replaceText(session.roomCode, detail.boilerplate?.template ?? "");
+  } catch (err) {
+    // The switch is already committed, so the load still goes out.
+    session.logger.error({
+      event: "problem_boilerplate_write_failed",
+      err,
+      ...handlerLogContext(session.roomCode, session.socket),
+      problem_id: detail.id,
+    });
   }
-  const ytext = doc.getText("monaco");
-  doc.transact(() => {
-    ytext.delete(0, ytext.length);
-    if (boilerplateText) {
-      ytext.insert(0, boilerplateText);
-    }
-  });
 }
 
 async function loadProblemIntoRoom(
@@ -211,7 +213,7 @@ async function loadProblemIntoRoom(
   }
 
   const boilerplateText = detail.boilerplate?.template ?? "";
-  resetCodeDocument(session, boilerplateText);
+  await resetCodeDocument(session, detail);
   const payload: ProblemLoadedPayload = {
     problem: detail,
     visibleTestCases: detail.visibleTestCases,
@@ -672,10 +674,10 @@ export function registerProblemHandler(
   socket: Socket,
   logger: Logger,
   roomStore: RoomStore,
-  getDoc: (roomCode: string) => Y.Doc | undefined,
+  roomDocs: CodeDocs,
   deps: ProblemHandlerDeps,
 ): void {
-  const context: ProblemContext = { io, socket, logger, getDoc, store: roomStore, deps };
+  const context: ProblemContext = { io, socket, logger, roomDocs, store: roomStore, deps };
 
   socket.on(SocketEvents.PROBLEM_SELECT, async (data: unknown) => {
     const session = await openSession({

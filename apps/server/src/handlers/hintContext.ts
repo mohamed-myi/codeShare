@@ -15,7 +15,7 @@ import type { HintMessage } from "../services/HintService.js";
 
 export interface HintHandlerDeps {
   store: RoomStore;
-  getDoc: (roomCode: string) => Y.Doc | undefined;
+  loadDoc: (roomCode: string) => Promise<Y.Doc>;
   groqClient?: {
     streamCompletion(messages: HintMessage[]): AsyncGenerator<string>;
   };

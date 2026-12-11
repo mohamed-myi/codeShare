@@ -8,6 +8,7 @@ import { createLogger } from "../../lib/logger.js";
 import { metricsRegistry } from "../../lib/metrics/registry.js";
 import { roomManager } from "../../models/RoomManager.js";
 import { destroyAllAgents } from "../../services/interviewer/agentRegistry.js";
+import { emptyRoomDocs } from "../../ws/roomDocs.js";
 import { type SocketIODeps, setupSocketIO } from "../../ws/socketio.js";
 import { createDeferredCompletion } from "../helpers/deferredCompletion.js";
 import { createTestClient, createTestServer, waitForEvent } from "../helpers/socketTestHelper.js";
@@ -318,7 +319,7 @@ describe("interviewer handler", () => {
       room.addUser("Cam", "candidate", socket.id);
       registerInterviewerHandler(server.io, socket, logger, {
         roomLookup: roomManager,
-        getDoc: () => undefined,
+        retainDoc: emptyRoomDocs.retainDoc,
         openaiComplete: vi.fn().mockResolvedValue(askResponse),
         findProblem: mockFindProblemById,
         reserveLLMCall: vi.fn().mockResolvedValue(true),

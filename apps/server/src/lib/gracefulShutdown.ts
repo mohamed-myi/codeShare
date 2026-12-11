@@ -8,7 +8,8 @@ export interface ShutdownDeps {
   io: SocketIOServer;
   wss: WebSocketServer;
   logger: Logger;
-  destroyAllDocs: () => void;
+  /** Flushes shared docs, so it runs before closeRedis. */
+  destroyAllDocs: () => Promise<void> | void;
   resetRooms: () => void;
   closePool: () => Promise<void>;
   stopBackgroundTasks?: () => void;
@@ -90,9 +91,8 @@ export function createGracefulShutdown(deps: ShutdownDeps): GracefulShutdownResu
         }),
     );
 
-    await safeStep("destroyAllDocs", () => {
-      deps.destroyAllDocs();
-      return Promise.resolve();
+    await safeStep("destroyAllDocs", async () => {
+      await deps.destroyAllDocs();
     });
 
     await safeStep("resetRooms", () => {

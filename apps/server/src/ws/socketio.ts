@@ -7,7 +7,6 @@ import {
 import { type Hint, SocketEvents } from "@codeshare/shared";
 import type { Logger } from "pino";
 import { Server, type Socket } from "socket.io";
-import type * as Y from "yjs";
 import { registerExecutionHandler } from "../handlers/executionHandler.js";
 import { registerHintHandler } from "../handlers/hintHandler.js";
 import { registerInterviewerHandler } from "../handlers/interviewerHandler.js";
@@ -27,6 +26,7 @@ import { roomManager } from "../models/RoomManager.js";
 import type { RoomStore } from "../models/RoomStore.js";
 import type { AccessService } from "../services/AccessService.js";
 import type { GenerationContext } from "../services/TestCaseGeneratorService.js";
+import { emptyRoomDocs, type RoomDocs } from "./roomDocs.js";
 
 let activeIpRateLimiter: RateLimitConsumer | null = null;
 
@@ -45,7 +45,7 @@ interface Judge0Client {
 
 export interface SocketIODeps {
   roomStore?: RoomStore;
-  getDoc?: (roomCode: string) => Y.Doc | undefined;
+  roomDocs?: RoomDocs;
   judge0Client?: Judge0Client;
   dailyLimit?: number;
   groqClient?: {
@@ -396,8 +396,8 @@ function registerSocketHandlers(
     joinAttemptsPerHour: config.joinAttemptsPerHour,
   });
 
-  if (deps?.getDoc) {
-    registerProblemHandler(io, socket, logger, config.roomStore, deps.getDoc, {
+  if (deps?.roomDocs) {
+    registerProblemHandler(io, socket, logger, config.roomStore, deps.roomDocs, {
       ipRateLimiter: config.ipRateLimiter,
       importsPerHour: config.importsPerHour,
       enableProblemImport: deps.enableProblemImport ?? true,
@@ -413,7 +413,7 @@ function registerSocketHandlers(
   );
   registerHintHandler(io, socket, logger, {
     store: config.roomStore,
-    getDoc: deps?.getDoc ?? (() => undefined),
+    loadDoc: (deps?.roomDocs ?? emptyRoomDocs).loadDoc,
     groqClient: deps?.groqClient,
     enableLLMHintFallback: deps?.enableLLMHintFallback ?? true,
     enableImportedProblemHints: deps?.enableImportedProblemHints ?? true,
@@ -441,7 +441,7 @@ function registerSocketHandlers(
 
   registerInterviewerHandler(io, socket, logger, {
     roomLookup: roomManager,
-    getDoc: deps?.getDoc ?? (() => undefined),
+    retainDoc: (deps?.roomDocs ?? emptyRoomDocs).retainDoc,
     openaiComplete: deps?.openaiComplete,
     findProblem: (problemId) => problemRepository.findById(problemId),
     reserveLLMCall: () => globalCounters.reserveLLMCall(deps?.interviewerDailyLimit ?? 300),
@@ -455,13 +455,13 @@ function registerSocketHandlers(
     togglesPerHourPerIp: config.interviewerTogglesPerHour,
   });
 
-  if (!deps?.judge0Client || !deps.getDoc) {
+  if (!deps?.judge0Client || !deps.roomDocs) {
     return;
   }
 
   registerExecutionHandler(io, socket, logger, {
     roomStore: config.roomStore,
-    getDoc: deps.getDoc,
+    loadDoc: deps.roomDocs.loadDoc,
     judge0Client: deps.judge0Client,
     dailyLimit: deps.dailyLimit ?? 100,
     ipRateLimiter: config.ipRateLimiter,

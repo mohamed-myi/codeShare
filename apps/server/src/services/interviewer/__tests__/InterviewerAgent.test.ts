@@ -69,7 +69,7 @@ function createHarness(overrides?: Partial<InterviewerAgentDeps>) {
     io,
     logger: createLogger("silent"),
     room,
-    getDoc: () => doc,
+    retainDoc: async () => ({ doc, release: () => undefined }),
     findProblem: vi.fn().mockResolvedValue(problem),
     complete: vi.fn().mockResolvedValue(askResponse),
     reserveLLMCall: vi.fn().mockResolvedValue(true),
