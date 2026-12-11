@@ -15,6 +15,7 @@ import {
   deadlinesKey,
   decodeDeadlineMember,
   encodeDeadlineMember,
+  type MemberDecodeResult,
   roomDeadlinesKey,
 } from "./deadlineMember.js";
 import {
@@ -199,7 +200,7 @@ export class RedisDeadlineScheduler implements DeadlineScheduler {
   private async runClaimed(handler: DeadlineHandler, claimed: ClaimedMember): Promise<void> {
     const decoded = decodeDeadlineMember(claimed.member);
     if (!decoded.ok || claimed.dueAt === undefined) {
-      await this.dropMalformed(claimed.member, decoded.ok ? "invalid_score" : decoded.reason);
+      await this.dropMalformed(claimed.member, decoded);
       return;
     }
     const deadline: Deadline = { ...decoded.key, dueAt: claimed.dueAt };
@@ -241,15 +242,27 @@ export class RedisDeadlineScheduler implements DeadlineScheduler {
     }
   }
 
-  private async dropMalformed(member: string, reason: string): Promise<void> {
+  private async dropMalformed(member: string, decoded: MemberDecodeResult): Promise<void> {
     // Never log the member: it can hold a room code in plain text.
-    const fields = { reason, member_bytes: Buffer.byteLength(member) };
+    const fields = {
+      reason: decoded.ok ? "invalid_score" : decoded.reason,
+      member_bytes: Buffer.byteLength(member),
+    };
     this.logger.warn(
       { event: "deadline_member_malformed", ...fields },
       "Malformed deadline dropped",
     );
     try {
-      await this.redis.send("deadline_drop", ["ZREM", deadlinesKey(this.keyPrefix), member]);
+      // A valid key may also be in its room index, so remove it from both.
+      await (decoded.ok
+        ? this.redis.runScript({
+            operation: "deadline_drop",
+            script: CANCEL_SCRIPT,
+            keys: this.keysFor(decoded.key.roomCode),
+            args: [member],
+            reply: cancelReplySchema,
+          })
+        : this.redis.send("deadline_drop", ["ZREM", deadlinesKey(this.keyPrefix), member]));
     } catch (error) {
       this.logger.warn(
         { event: "deadline_drop_failed", ...fields, ...redisErrorLogFields(error) },

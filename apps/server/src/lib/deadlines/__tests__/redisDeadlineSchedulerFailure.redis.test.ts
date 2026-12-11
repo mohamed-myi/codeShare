@@ -111,6 +111,7 @@ describeWithRedis("RedisDeadlineScheduler when Redis fails", (redis) => {
 
   it("fires a deadline whose claim reply was lost after the visibility timeout", async () => {
     await scheduler.schedule(dueNow("user-1"));
+    const scheduledScore = (await scoreOfUser1()) ?? 0;
     proxy.pause();
     let firedAt = 0;
     const recorder = recordDeadlines(async () => {
@@ -121,7 +122,7 @@ describeWithRedis("RedisDeadlineScheduler when Redis fails", (redis) => {
     await waitForPollFailures(1);
     // The claim ran on Redis even though its reply never arrived.
     const claimedUntil = (await scoreOfUser1()) ?? 0;
-    expect(claimedUntil).toBeGreaterThan(Date.now());
+    expect(claimedUntil).toBeGreaterThanOrEqual(scheduledScore + VISIBILITY_MS);
     proxy.resume();
 
     await recorder.waitForCalls("user-1");

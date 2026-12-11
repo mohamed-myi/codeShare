@@ -10,7 +10,7 @@ import {
 } from "../../../__tests__/helpers/redisTestHelper.js";
 import type { RedisClients } from "../../redis/clients.js";
 import type { Deadline, DeadlineHandler } from "../deadline.js";
-import { deadlinesKey, encodeDeadlineMember } from "../deadlineMember.js";
+import { deadlinesKey, encodeDeadlineMember, roomDeadlinesKey } from "../deadlineMember.js";
 import type {
   RedisDeadlineScheduler,
   RedisDeadlineSchedulerOptions,
@@ -20,6 +20,7 @@ import {
   deferred,
   dueIn,
   dueNow,
+  OTHER_ROOM,
   recordDeadlines,
   sleep,
   waitForValue,
@@ -155,11 +156,14 @@ describeWithRedis("RedisDeadlineScheduler", (redis) => {
     });
 
     it("drops malformed members and logs them without their content", async () => {
+      const badScoreMember = encodeDeadlineMember(dueNow("user-2", OTHER_ROOM));
       await inspector.command.zAdd(deadlinesKey(keyPrefix), [
         { score: 0, value: "not-json" },
         { score: 0, value: '["grace_expiry","ABC-XYZ","user-1"]' },
         { score: 0, value: '["lunch","abc-xyz","user-1"]' },
+        { score: -Infinity, value: badScoreMember },
       ]);
+      await inspector.command.sAdd(roomDeadlinesKey(keyPrefix, OTHER_ROOM), badScoreMember);
       const scheduler = await instance();
       const recorder = recordDeadlines();
       await scheduler.schedule(dueNow("sentinel"));
@@ -169,9 +173,11 @@ describeWithRedis("RedisDeadlineScheduler", (redis) => {
       await recorder.waitForCalls("sentinel");
       await waitForValue(pending, 0);
       expect(recorder.calls.map((call) => call.subject)).toEqual(["sentinel"]);
+      expect(await inspector.command.exists(roomDeadlinesKey(keyPrefix, OTHER_ROOM))).toBe(0);
       const dropped = logs.byEvent("deadline_member_malformed");
       expect(dropped.map((entry) => entry.reason).sort()).toEqual([
         "invalid_json",
+        "invalid_score",
         "invalid_shape",
         "not_canonical",
       ]);
