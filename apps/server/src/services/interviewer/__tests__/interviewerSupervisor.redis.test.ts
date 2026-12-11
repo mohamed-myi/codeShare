@@ -77,6 +77,10 @@ describeWithRedis("interviewer runner across 2 instances", (redis) => {
     await a.supervisor.send(roomCode, START);
     await vi.waitFor(() => expect(greetingsIn(a.emitted)).toHaveLength(1));
     b.local.add(roomCode);
+    // After B's first sweep of the room, so B knows the interview runs before a test cuts Redis.
+    await vi.waitFor(() =>
+      expect(b.supervisor.footprint(roomCode)).toMatchObject({ watch: true, notice: true }),
+    );
     return { a, b, roomCode };
   }
 
