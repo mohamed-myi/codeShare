@@ -87,6 +87,16 @@ export const roomClosedPayloadSchema = z.object({
 
 export type RoomClosedPayload = z.infer<typeof roomClosedPayloadSchema>;
 
+/** The fields of a full room state that a client orders it by. Other fields pass unchecked. */
+export const roomStateOrderSchema = z.object({
+  roomCode: z.string().min(1),
+  createdAt: z.string().min(1),
+  // Optional, since servers released before it was added don't send it.
+  stateVersion: z.number().int().nonnegative().optional(),
+});
+
+export type RoomStateOrder = z.infer<typeof roomStateOrderSchema>;
+
 // --- Execution Result Schemas ---
 
 const caseResultSchema = z.object({

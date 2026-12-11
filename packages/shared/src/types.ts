@@ -101,6 +101,11 @@ export interface RoomState {
   isScorecardPending?: boolean;
   createdAt: string;
   lastActivityAt: string;
+  /**
+   * Store version of the room this state was read from. Rises with each committed change.
+   * Absent from older servers; clients then apply the state without ordering it.
+   */
+  stateVersion?: number;
 }
 
 // --- Execution Results ---
