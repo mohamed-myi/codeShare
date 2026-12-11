@@ -3,6 +3,7 @@ import type { Server } from "socket.io";
 import type { Config } from "../config.js";
 import { deadInstanceRepair } from "./deadInstanceRepair.js";
 import { startIdleRoomSweep } from "./idleRoomSweep.js";
+import { overdueGraceRepair } from "./overdueGraceRepair.js";
 import { announceReleasedUsers } from "./releasedUsers.js";
 import type { RoomRuntime } from "./roomRuntime.js";
 import { startRoomTouch } from "./roomTouch.js";
@@ -23,24 +24,37 @@ export interface RoomUpkeepOptions {
 /** Starts the idle sweep, dead-instance repair and room touch. Returns a stop function. */
 export function startRoomUpkeep(options: RoomUpkeepOptions): () => void {
   const { rooms, logger } = options;
+  // Only a shared store has other instances whose users can be left behind.
+  const startDeadRepair = rooms.heartbeat
+    ? deadInstanceRepair({
+        store: rooms.store,
+        instance: rooms.instance,
+        logger,
+        onUsersReleased: announceReleasedUsers({
+          getIo: options.getIo,
+          deadlines: rooms.deadlines,
+          logger,
+        }),
+      })
+    : undefined;
+  const endOverdueGrace = overdueGraceRepair({
+    store: rooms.store,
+    getIo: options.getIo,
+    deadlines: rooms.deadlines,
+    logger,
+  });
   const stopSweep = startIdleRoomSweep({
     store: rooms.store,
     idleRoomTtlMs: options.config.ROOM_IDLE_TTL_MS,
     intervalMs: options.config.ROOM_SWEEP_INTERVAL_MS,
     logger,
-    // Only a shared store has other instances whose users can be left behind.
-    startRepair: rooms.heartbeat
-      ? deadInstanceRepair({
-          store: rooms.store,
-          instance: rooms.instance,
-          logger,
-          onUsersReleased: announceReleasedUsers({
-            getIo: options.getIo,
-            deadlines: rooms.deadlines,
-            logger,
-          }),
-        })
-      : undefined,
+    startRepair: () => {
+      const releaseDead = startDeadRepair?.();
+      return async (roomCode) => {
+        await releaseDead?.(roomCode);
+        await endOverdueGrace(roomCode);
+      };
+    },
   });
   const stopTouch = startRoomTouch({
     store: rooms.store,
