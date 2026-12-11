@@ -70,6 +70,8 @@ The room lifecycle code reads rooms through `RoomStore` (`apps/server/src/models
 4. Judge0 runs the script. The harness prints its results between two marker lines, and it writes to a saved copy of stdout, so `print` calls in user code can't corrupt the results.
 5. The server validates the output and sends `execution:result` or `execution:error` to the room. One of the two is always sent, so the client is never left locked.
 
+A run loses its claim when the problem changes or another run takes over a stale claim. It then sends only an `api_error` that says which of the two happened, never its own output. While a newer run holds the room, that error goes to the requester only with `isRunStillActive: true`, and the client keeps its lock. Otherwise it goes to the room. During a run, room sync carries `executionStaleInMs`, so a client that joins mid-run unlocks itself when the claim goes stale.
+
 Run uses the visible test cases plus the room's custom cases and returns a result per case. Submit uses all cases and returns the pass count and the first failure only, so hidden cases stay hidden.
 
 Python is the only supported language. Adding a language means a new harness, new boilerplate rows, and a Judge0 language id.
