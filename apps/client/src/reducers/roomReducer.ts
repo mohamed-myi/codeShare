@@ -6,9 +6,12 @@ import type {
   HintDonePayload,
   HintPendingPayload,
   ImportStatus,
+  InterviewerMessage,
+  InterviewerStatePayload,
   Problem,
   ProblemLoadedPayload,
   RoomState,
+  Scorecard,
   TestCase,
   UserJoinedPayload,
 } from "@codeshare/shared";
@@ -33,7 +36,14 @@ export type RoomAction =
   | { type: "TESTCASE_ERROR"; payload: { message: string } }
   | { type: "SOLUTION_REVEALED"; payload: { solution: string } }
   | { type: "EVENT_REJECTED"; payload: { event: string; reason: string } }
-  | { type: "YJS_TOKEN_ROTATED" };
+  | { type: "YJS_TOKEN_ROTATED" }
+  | { type: "INTERVIEWER_STATE"; payload: InterviewerStatePayload }
+  | { type: "INTERVIEWER_MESSAGE"; payload: InterviewerMessage }
+  | { type: "INTERVIEWER_ERROR"; payload: { message: string } }
+  | { type: "INTERVIEWER_MARK_READ" }
+  | { type: "SCORECARD_PENDING" }
+  | { type: "SCORECARD_READY"; payload: Scorecard }
+  | { type: "SCORECARD_DISMISS" };
 
 export interface ClientRoomState extends RoomState {
   currentUserId: string | null;
@@ -46,6 +56,12 @@ export interface ClientRoomState extends RoomState {
   hintText: string;
   isHintStreaming: boolean;
   solution: string | null;
+  interviewerTranscript: InterviewerMessage[];
+  interviewerPhase: InterviewerStatePayload["phase"];
+  interviewerUnread: number;
+  interviewerError: string | null;
+  scorecard: Scorecard | null;
+  scorecardPending: boolean;
 }
 
 export const initialRoomState: ClientRoomState = {
@@ -74,6 +90,12 @@ export const initialRoomState: ClientRoomState = {
   importStatus: null,
   hintText: "",
   isHintStreaming: false,
+  interviewerTranscript: [],
+  interviewerPhase: "awaiting_approach",
+  interviewerUnread: 0,
+  interviewerError: null,
+  scorecard: null,
+  scorecardPending: false,
   solution: null,
 };
 
@@ -214,6 +236,45 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
     // Returning a new object reference (even with identical data) triggers React's state update.
     case "YJS_TOKEN_ROTATED":
       return { ...state };
+
+    case "INTERVIEWER_STATE":
+      return {
+        ...state,
+        interviewerEnabled: action.payload.enabled,
+        interviewerPhase: action.payload.phase,
+        interviewerTranscript: action.payload.transcript,
+        interviewerError: null,
+        ...(action.payload.enabled ? {} : { interviewerUnread: 0 }),
+      };
+
+    case "INTERVIEWER_MESSAGE": {
+      if (state.interviewerTranscript.some((message) => message.id === action.payload.id)) {
+        return state;
+      }
+      return {
+        ...state,
+        interviewerTranscript: [...state.interviewerTranscript, action.payload],
+        interviewerUnread:
+          action.payload.role === "interviewer"
+            ? state.interviewerUnread + 1
+            : state.interviewerUnread,
+      };
+    }
+
+    case "INTERVIEWER_ERROR":
+      return { ...state, interviewerError: action.payload.message };
+
+    case "INTERVIEWER_MARK_READ":
+      return state.interviewerUnread === 0 ? state : { ...state, interviewerUnread: 0 };
+
+    case "SCORECARD_PENDING":
+      return { ...state, scorecardPending: true };
+
+    case "SCORECARD_READY":
+      return { ...state, scorecard: action.payload, scorecardPending: false };
+
+    case "SCORECARD_DISMISS":
+      return { ...state, scorecard: null };
 
     default:
       return state;

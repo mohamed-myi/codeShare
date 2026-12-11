@@ -7,8 +7,11 @@ import type {
   HintDonePayload,
   HintPendingPayload,
   ImportStatusPayload,
+  InterviewerMessage,
+  InterviewerStatePayload,
   ProblemLoadedPayload,
   RoomState,
+  Scorecard,
   UserJoinedPayload,
   YjsTokenRotatedPayload,
 } from "@codeshare/shared";
@@ -75,6 +78,11 @@ interface RoomSocketHandlers {
   onTestcaseError: (payload: { message: string }) => void;
   onSolutionRevealed: (payload: { solution: string }) => void;
   onYjsTokenRotated: (payload: YjsTokenRotatedPayload) => void;
+  onInterviewerState: (payload: InterviewerStatePayload) => void;
+  onInterviewerMessage: (payload: InterviewerMessage) => void;
+  onInterviewerError: (payload: { message: string }) => void;
+  onScorecardPending: () => void;
+  onScorecardReady: (payload: Scorecard) => void;
   cleanup?: () => void;
 }
 
@@ -284,6 +292,30 @@ export function createRoomSocketHandlers({
       storeSessionValue(payload.yjsToken, "yjsToken", logSessionPersistFailure);
       dispatch({ type: "YJS_TOKEN_ROTATED" });
     },
+    onInterviewerState: (payload) => {
+      dispatch({ type: "INTERVIEWER_STATE", payload });
+    },
+    onInterviewerMessage: (payload) => {
+      dispatch({ type: "INTERVIEWER_MESSAGE", payload });
+    },
+    onInterviewerError: (payload) => {
+      void logger.warn({
+        event: CLIENT_LOG_EVENTS.CLIENT_SOCKET_EVENT_REJECTED,
+        roomCode,
+        socketId: socket.id,
+        context: {
+          rejected_event: "interviewer",
+          reason: payload.message,
+        },
+      });
+      dispatch({ type: "INTERVIEWER_ERROR", payload });
+    },
+    onScorecardPending: () => {
+      dispatch({ type: "SCORECARD_PENDING" });
+    },
+    onScorecardReady: (payload) => {
+      dispatch({ type: "SCORECARD_READY", payload });
+    },
     cleanup: () => {
       for (const timer of pendingTimers) {
         window.clearTimeout(timer);
@@ -315,6 +347,11 @@ export function bindSocketHandlers(socket: Socket, handlers: RoomSocketHandlers)
   socket.on(SocketEvents.TESTCASE_ERROR, handlers.onTestcaseError);
   socket.on(SocketEvents.SOLUTION_REVEALED, handlers.onSolutionRevealed);
   socket.on(SocketEvents.YJS_TOKEN_ROTATED, handlers.onYjsTokenRotated);
+  socket.on(SocketEvents.INTERVIEWER_STATE, handlers.onInterviewerState);
+  socket.on(SocketEvents.INTERVIEWER_MESSAGE, handlers.onInterviewerMessage);
+  socket.on(SocketEvents.INTERVIEWER_ERROR, handlers.onInterviewerError);
+  socket.on(SocketEvents.SCORECARD_PENDING, handlers.onScorecardPending);
+  socket.on(SocketEvents.SCORECARD_READY, handlers.onScorecardReady);
 
   return () => {
     socket.off("connect", handlers.onConnect);
@@ -338,6 +375,11 @@ export function bindSocketHandlers(socket: Socket, handlers: RoomSocketHandlers)
     socket.off(SocketEvents.TESTCASE_ERROR, handlers.onTestcaseError);
     socket.off(SocketEvents.SOLUTION_REVEALED, handlers.onSolutionRevealed);
     socket.off(SocketEvents.YJS_TOKEN_ROTATED, handlers.onYjsTokenRotated);
+    socket.off(SocketEvents.INTERVIEWER_STATE, handlers.onInterviewerState);
+    socket.off(SocketEvents.INTERVIEWER_MESSAGE, handlers.onInterviewerMessage);
+    socket.off(SocketEvents.INTERVIEWER_ERROR, handlers.onInterviewerError);
+    socket.off(SocketEvents.SCORECARD_PENDING, handlers.onScorecardPending);
+    socket.off(SocketEvents.SCORECARD_READY, handlers.onScorecardReady);
     handlers.cleanup?.();
   };
 }

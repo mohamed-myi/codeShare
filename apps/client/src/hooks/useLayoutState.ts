@@ -2,7 +2,7 @@ import { CLIENT_LOG_EVENTS } from "@codeshare/shared";
 import { useCallback, useState } from "react";
 import { getBrowserLogger } from "../lib/logger.ts";
 
-type ResultsTab = "testcases" | "results";
+type ResultsTab = "testcases" | "results" | "interviewer";
 
 interface LayoutState {
   problemCollapsed: boolean;
@@ -32,7 +32,8 @@ function readFromStorage(): LayoutState {
       typeof (parsed as LayoutState).problemCollapsed === "boolean" &&
       typeof (parsed as LayoutState).resultsCollapsed === "boolean" &&
       ((parsed as LayoutState).activeResultsTab === "testcases" ||
-        (parsed as LayoutState).activeResultsTab === "results")
+        (parsed as LayoutState).activeResultsTab === "results" ||
+        (parsed as LayoutState).activeResultsTab === "interviewer")
     ) {
       return parsed as LayoutState;
     }

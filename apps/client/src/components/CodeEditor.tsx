@@ -1,6 +1,7 @@
 import Editor, { type BeforeMount, type OnMount } from "@monaco-editor/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MonacoBinding } from "y-monaco";
+import { subscribeLineHighlight } from "../lib/editorHighlight.ts";
 import "../lib/monacoEnvironment.ts";
 import { useYjsContext } from "../providers/YjsProvider.tsx";
 
@@ -101,6 +102,44 @@ export function CodeEditor({ readOnly = false, connected = true }: CodeEditorPro
     document.fonts.ready.then(() => {
       monacoRef.current?.editor.remeasureFonts();
     });
+  }, [mounted]);
+
+  // AI interviewer line references: flash a temporary highlight on the line
+  // the interviewer's message points at, then fade it out.
+  useEffect(() => {
+    if (!mounted) return;
+
+    let clearTimer: number | undefined;
+    let activeDecorations: string[] = [];
+
+    const unsubscribe = subscribeLineHighlight((line) => {
+      const editor = editorRef.current;
+      const monaco = monacoRef.current;
+      if (!editor || !monaco) return;
+      const model = editor.getModel();
+      if (!model || line < 1 || line > model.getLineCount()) return;
+
+      editor.revealLineInCenterIfOutsideViewport(line);
+      activeDecorations = editor.deltaDecorations(activeDecorations, [
+        {
+          range: new monaco.Range(line, 1, line, 1),
+          options: {
+            isWholeLine: true,
+            className: "interviewer-line-highlight",
+          },
+        },
+      ]);
+
+      if (clearTimer !== undefined) window.clearTimeout(clearTimer);
+      clearTimer = window.setTimeout(() => {
+        activeDecorations = editorRef.current?.deltaDecorations(activeDecorations, []) ?? [];
+      }, 2_500);
+    });
+
+    return () => {
+      if (clearTimer !== undefined) window.clearTimeout(clearTimer);
+      unsubscribe();
+    };
   }, [mounted]);
 
   useEffect(() => {

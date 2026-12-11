@@ -298,3 +298,8 @@ body::before {
     animation: none;
   }
 }
+
+.interviewer-line-highlight {
+  background: rgba(184, 216, 248, 0.12);
+  transition: background 600ms ease-out;
+}

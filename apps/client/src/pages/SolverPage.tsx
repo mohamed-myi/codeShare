@@ -4,13 +4,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Group, Panel, type PanelImperativeHandle, Separator } from "react-resizable-panels";
 import { CodeEditor } from "../components/CodeEditor.tsx";
 import { ImportDialog } from "../components/ImportDialog.tsx";
+import { InterviewerPanel } from "../components/InterviewerPanel.tsx";
 import { PanelErrorBoundary } from "../components/PanelErrorBoundary.tsx";
 import { ProblemPanel } from "../components/ProblemPanel.tsx";
 import { ResultsPanel } from "../components/ResultsPanel.tsx";
+import { ScorecardModal } from "../components/ScorecardModal.tsx";
 import { SolverResultsTabs } from "../components/SolverResultsTabs.tsx";
 import { SolverToolbar } from "../components/SolverToolbar.tsx";
 import { TestCasePanel } from "../components/TestCasePanel.tsx";
 import { useHints } from "../hooks/useHints.ts";
+import { useInterviewer } from "../hooks/useInterviewer.ts";
 import { useLayoutState } from "../hooks/useLayoutState.ts";
 import { useRoom } from "../hooks/useRoom.ts";
 import { useSocket } from "../hooks/useSocket.ts";
@@ -19,6 +22,7 @@ export function SolverPage() {
   const { state } = useRoom();
   const { socket, connected } = useSocket();
   const { requestHint, approveHint, denyHint } = useHints();
+  const interviewer = useInterviewer();
   const layout = useLayoutState();
   const [showImportDialog, setShowImportDialog] = useState(false);
 
@@ -32,6 +36,8 @@ export function SolverPage() {
   const actionsDisabled = state.executionInProgress || !state.problemId || !connected;
   const canRevealSolution = state.mode === "interview" && currentUser?.role === "interviewer";
   const canImport = state.mode === "collaboration" || currentUser?.role === "interviewer";
+  const canControlInterviewer =
+    state.mode === "collaboration" || currentUser?.role === "interviewer";
   const problemEmptyMessage =
     isCandidate && state.mode === "interview"
       ? "Waiting for the interviewer to select a problem."
@@ -49,6 +55,17 @@ export function SolverPage() {
       layout.setActiveResultsTab("results");
     }
   }, [state.executionInProgress, layout.setActiveResultsTab]);
+
+  // Surface the interviewer conversation only on the off->on transition;
+  // remounting with an already-enabled agent must not steal the active tab.
+  const prevInterviewerEnabled = useRef(interviewer.enabled);
+  useEffect(() => {
+    const cameOnline = interviewer.enabled && !prevInterviewerEnabled.current;
+    prevInterviewerEnabled.current = interviewer.enabled;
+    if (cameOnline) {
+      layout.setActiveResultsTab("interviewer");
+    }
+  }, [interviewer.enabled, layout.setActiveResultsTab]);
 
   const handleRun = useCallback(() => {
     if (resultsPanelRef.current?.isCollapsed()) {
@@ -210,6 +227,7 @@ export function SolverPage() {
                 <SolverResultsTabs
                   activeTab={layout.state.activeResultsTab}
                   onTabChange={layout.setActiveResultsTab}
+                  interviewerUnread={interviewer.unread}
                 />
                 <PanelErrorBoundary name="Results">
                   <div className="flex-1 overflow-hidden">
@@ -223,11 +241,25 @@ export function SolverPage() {
                           state.customTestCases.length < ROOM_LIMITS.MAX_CUSTOM_TEST_CASES
                         }
                       />
-                    ) : (
+                    ) : layout.state.activeResultsTab === "results" ? (
                       <ResultsPanel
                         executionResult={state.executionResult}
                         executionInProgress={state.executionInProgress}
                         lastError={state.lastError}
+                      />
+                    ) : (
+                      <InterviewerPanel
+                        enabled={interviewer.enabled}
+                        phase={interviewer.phase}
+                        transcript={interviewer.transcript}
+                        error={interviewer.error}
+                        scorecardPending={interviewer.scorecardPending}
+                        connected={connected}
+                        canToggle={canControlInterviewer}
+                        onToggle={interviewer.toggleInterviewer}
+                        onSendMessage={interviewer.sendMessage}
+                        onEndInterview={interviewer.endInterview}
+                        onSeen={interviewer.markRead}
                       />
                     )}
                   </div>
@@ -245,6 +277,10 @@ export function SolverPage() {
         importStatus={state.importStatus}
         disabledReason={importDisabled ? "Import is unavailable while code is running." : null}
       />
+
+      {interviewer.scorecard ? (
+        <ScorecardModal scorecard={interviewer.scorecard} onClose={interviewer.dismissScorecard} />
+      ) : null}
     </div>
   );
 }
