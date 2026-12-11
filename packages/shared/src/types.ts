@@ -64,6 +64,7 @@ export interface RoomUser {
 export interface PendingHintRequest {
   requestedBy: string;
   requestedAt: string;
+  requestId: string;
 }
 
 export interface CustomTestCase {
@@ -81,6 +82,7 @@ export interface RoomState {
   hintsUsed: number;
   hintLimit: number;
   pendingHintRequest: PendingHintRequest | null;
+  hintStreamActive: boolean;
   customTestCases: CustomTestCase[];
   submissionsUsed: number;
   submissionLimit: number;
@@ -161,10 +163,16 @@ export interface ProblemLoadedPayload {
 }
 
 export interface HintPendingPayload {
+  requestId: string;
   requestedBy: string;
   displayName: string;
   hintsUsed: number;
   hintLimit: number;
+}
+
+/** Sent with HINT_APPROVE and HINT_DENY, so an answer only applies to the request it saw. */
+export interface HintResponsePayload {
+  requestId: string;
 }
 
 export interface HintDonePayload {

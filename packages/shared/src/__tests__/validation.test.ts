@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   executionResultSchema,
   harnessResultSchema,
+  hintResponseSchema,
   problemImportSchema,
   roomCodeSchema,
   roomCreateSchema,
@@ -15,6 +16,23 @@ describe("userJoinSchema", () => {
     });
 
     expect(result.success).toBe(false);
+  });
+});
+
+describe("hintResponseSchema", () => {
+  it("accepts the id of the request being answered", () => {
+    const requestId = "6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b";
+    expect(hintResponseSchema.safeParse({ requestId }).data).toEqual({ requestId });
+  });
+
+  it.each([
+    undefined,
+    {},
+    { requestId: "" },
+    { requestId: "not-a-uuid" },
+    { requestId: 1 },
+  ])("rejects %j", (payload) => {
+    expect(hintResponseSchema.safeParse(payload).success).toBe(false);
   });
 });
 
