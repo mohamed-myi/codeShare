@@ -121,13 +121,18 @@ variable "database_user" {
 }
 
 variable "cloud_sql_tier" {
-  description = "Cloud SQL machine tier."
+  description = "Cloud SQL machine tier. db-f1-micro is the smallest shared-core tier and allows 25 connections by default."
   type        = string
-  default     = "db-custom-1-3840"
+  default     = "db-f1-micro"
+
+  validation {
+    condition     = can(regex("^db-[a-z0-9-]+$", var.cloud_sql_tier))
+    error_message = "cloud_sql_tier must be a Cloud SQL tier name such as db-f1-micro or db-custom-1-3840."
+  }
 }
 
 variable "cloud_sql_edition" {
-  description = "Cloud SQL edition. ENTERPRISE keeps the small custom tier valid; ENTERPRISE_PLUS requires db-perf-optimized or C4A tiers."
+  description = "Cloud SQL edition. ENTERPRISE allows the shared-core and db-custom tiers; ENTERPRISE_PLUS requires db-perf-optimized or C4A tiers."
   type        = string
   default     = "ENTERPRISE"
 
@@ -138,9 +143,14 @@ variable "cloud_sql_edition" {
 }
 
 variable "cloud_sql_availability_type" {
-  description = "Cloud SQL availability type. Use REGIONAL for HA."
+  description = "Cloud SQL availability type. ZONAL has no standby; REGIONAL adds a standby in a second zone for high availability."
   type        = string
-  default     = "REGIONAL"
+  default     = "ZONAL"
+
+  validation {
+    condition     = contains(["ZONAL", "REGIONAL"], var.cloud_sql_availability_type)
+    error_message = "cloud_sql_availability_type must be ZONAL or REGIONAL."
+  }
 }
 
 variable "cloud_sql_disk_size_gb" {
