@@ -9,6 +9,8 @@ interface BucketWindows {
   keys: Map<string, FixedWindow>;
   /** Shared counter for new keys that arrive while the bucket is full. */
   overflow?: FixedWindow;
+  /** No window in keys expires before this, so a scan before it finds nothing. */
+  nextExpiryAt: number;
 }
 
 interface WarnLogger {
@@ -51,11 +53,15 @@ function advanceWindow(
 }
 
 function removeExpired(bucket: BucketWindows, now: number): void {
+  let nextExpiryAt = Number.POSITIVE_INFINITY;
   for (const [key, window] of bucket.keys) {
     if (window.resetAt <= now) {
       bucket.keys.delete(key);
+    } else {
+      nextExpiryAt = Math.min(nextExpiryAt, window.resetAt);
     }
   }
+  bucket.nextExpiryAt = nextExpiryAt;
   if (bucket.overflow && bucket.overflow.resetAt <= now) {
     bucket.overflow = undefined;
   }
@@ -71,6 +77,7 @@ export class FixedWindowTable {
   private readonly sweepEveryInserts: number;
   private readonly logger?: WarnLogger;
   private insertsSinceSweep = 0;
+  private scans = 0;
 
   constructor(options: FixedWindowTableOptions = {}) {
     this.maxWindowsPerBucket = Math.max(1, options.maxWindowsPerBucket ?? 10_000);
@@ -87,6 +94,7 @@ export class FixedWindowTable {
 
     const { window, result } = advanceWindow(bucket.keys.get(key), options, now);
     bucket.keys.set(key, window);
+    bucket.nextExpiryAt = Math.min(bucket.nextExpiryAt, window.resetAt);
     return result;
   }
 
@@ -96,6 +104,11 @@ export class FixedWindowTable {
       total += bucket.keys.size;
     }
     return total;
+  }
+
+  /** Number of bucket scans for expired windows, for tests and diagnostics. */
+  scanCount(): number {
+    return this.scans;
   }
 
   clear(): void {
@@ -135,7 +148,7 @@ export class FixedWindowTable {
 
     this.noteInsert(now);
     if (bucket.keys.size >= this.maxWindowsPerBucket) {
-      removeExpired(bucket, now);
+      this.sweep(bucket, now);
     }
     return bucket.keys.size < this.maxWindowsPerBucket ? key : null;
   }
@@ -148,8 +161,17 @@ export class FixedWindowTable {
 
     this.insertsSinceSweep = 0;
     for (const bucket of this.buckets.values()) {
-      removeExpired(bucket, now);
+      this.sweep(bucket, now);
     }
+  }
+
+  private sweep(bucket: BucketWindows, now: number): void {
+    if (now < bucket.nextExpiryAt) {
+      return;
+    }
+
+    this.scans += 1;
+    removeExpired(bucket, now);
   }
 
   private bucketFor(name: string): BucketWindows {
@@ -158,7 +180,7 @@ export class FixedWindowTable {
       return existing;
     }
 
-    const bucket: BucketWindows = { keys: new Map() };
+    const bucket: BucketWindows = { keys: new Map(), nextExpiryAt: Number.POSITIVE_INFINITY };
     this.buckets.set(name, bucket);
     return bucket;
   }
