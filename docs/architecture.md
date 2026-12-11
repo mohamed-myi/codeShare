@@ -64,12 +64,13 @@ The room lifecycle code reads rooms through `RoomStore` (`apps/server/src/models
 
 With `STATE_STORE=redis`, every instance reads and writes the same rooms, so a restart doesn't end a room:
 
-- Each process has an instance id and a heartbeat key in Redis. The heartbeat starts before the server accepts sockets, and `/api/ready` fails until its first beat lands. A joined user records the instance that holds their socket.
+- Each process has an instance id and a heartbeat key in Redis. The heartbeat starts before the server accepts sockets. `/api/ready` and new joins need a beat that landed less than the key's TTL minus a command deadline ago, so 1 failed beat changes nothing. A joined user records the instance that holds their socket.
 - A reconnect token takes the seat of a user still marked connected only when that user's instance is dead, which means its heartbeat key expired. It never does so when the heartbeat can't be read.
-- The idle sweep marks the users of dead instances disconnected and tells the room. Normal idle rules then remove the room.
+- The idle sweep marks the users of dead instances disconnected, tells the room and starts a grace deadline for each one. Any instance removes them when it ends. Normal idle rules then remove the room.
+- If a beat lands a TTL or more after the last one, peers may have released this instance's users. The instance then closes the transport of every local Socket.io and editor connection, so each client reconnects and takes its seat back with its reconnect token. A seated socket whose user record is gone, or bound to another instance, gets the same treatment on its next event.
 - About once a minute, an instance refreshes the TTL of each room it holds a Socket.io socket or a Yjs editor connection for.
-- A room destroy goes out on the room bus. Each instance closes its sockets for the room with a "This room has closed." event, frees the Yjs document, and clears its timers.
-- On a graceful shutdown, an instance marks its own users disconnected and deletes its heartbeat key. It keeps the rooms. With `memory`, a shutdown ends every room as before.
+- A room destroy goes out on the room bus. Each instance sends its sockets for the room a `room:closed` event (and the older "This room has closed." rejection), disconnects them, frees the Yjs document, and cancels the room's timers and deadlines. The client stops reconnecting and closes its editor connection.
+- On a graceful shutdown, an instance marks its own users disconnected and starts their grace deadlines before the scheduler stops. Then it deletes its heartbeat key. It keeps the rooms. With `memory`, a shutdown ends every room as before.
 - A store error (`RoomStateInvalidError`, `RoomSchemaTooNewError`, `RoomUpdateConflictError` or `RoomStoreUnavailableError`) sends an error event to the requester.
 
 ## Running code
@@ -143,7 +144,7 @@ The clients are shared by:
 - The reliability store.
 - The Socket.io Redis adapter, so `io.to(room).emit` reaches sockets on every instance.
 - The room bus (`apps/server/src/lib/roomBus.ts`), a typed publish and subscribe channel for server-to-server room events. Each message is validated with Zod when it arrives, and invalid messages are dropped with a warning. With `memory`, the bus stays in the process.
-- The deadline scheduler (`apps/server/src/lib/deadlines`). It keeps timed room events, such as the end of a grace period, in a sorted set, so any instance can fire them. Delivery is at least once, so a handler re-checks the room state before it acts. `setupSocketIO` starts it with a handler for every deadline kind (`apps/server/src/handlers/roomDeadlines.ts`). It uses Redis only when the room store does, because an instance that claims a deadline must be able to read its room. The room store is still memory, so today the scheduler uses one timer per deadline in each process.
+- The deadline scheduler (`apps/server/src/lib/deadlines`). It keeps timed room events, such as the end of a grace period, in a sorted set, so any instance can fire them. Delivery is at least once, so a handler re-checks the room state before it acts. `setupSocketIO` starts it with a handler for every deadline kind (`apps/server/src/handlers/roomDeadlines.ts`). It uses Redis exactly when the room store does, because an instance that claims a deadline must be able to read its room. The room runtime builds both from `STATE_STORE`. In memory mode, the scheduler uses one timer per deadline in the process.
 - The Yjs documents, described below.
 
 When Redis is down, the clients log a `redis_client_error` event and reconnect with backoff. Commands fail at once while the client is disconnected. Every Redis call goes through `withDeadline` (`apps/server/src/lib/redis/deadline.ts`), so a caller waits at most 1 second for a reply and then gets a `RedisDeadlineError`. The late command stays queued and may still run on Redis. New code that calls Redis should use the same wrapper with `RedisClients.commandTimeoutMs`. Socket.io still delivers to sockets on the same instance. A room bus publish logs the failure and resolves `false`. If a room bus unsubscribe fails during an outage, it's sent again when the subscriber reconnects.
@@ -197,7 +198,7 @@ Migrations are plain SQL files in `packages/db/src/migrations`, applied in order
 
 ## Limits of the current design
 
-- **One server instance with `STATE_STORE=memory`.** Rooms and Yjs documents are in the process. With `redis`, rooms and documents are shared, but grace timers, hint consent timers and interviewer agents still run in one process. A user released by the sweep or by a shutdown keeps their seat until they reconnect or the room goes idle.
+- **One server instance with `STATE_STORE=memory`.** Rooms and Yjs documents are in the process. With `redis`, rooms, documents and deadlines are shared, but interviewer agents and release retry timers still run in one process.
 - **No persistence for sessions.** With `memory`, a restart or deploy ends active rooms. Nothing about a finished session is stored.
 - **No accounts.** Users are anonymous, and limits are per IP address or per room.
 - **Python only**, and each room holds 2 users.
