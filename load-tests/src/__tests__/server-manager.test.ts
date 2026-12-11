@@ -78,4 +78,52 @@ describe("spawnServerProcesses", () => {
 
     processes.kill();
   });
+
+  it("starts 2 servers on 1 Redis with 1 key prefix and their own ports", async () => {
+    const children: MockChildProcess[] = [];
+    spawn.mockImplementation(() => {
+      const child = createChildProcess();
+      children.push(child);
+      if (spawn.mock.calls.length === 1) {
+        queueMicrotask(() => {
+          child.stdout.emit("data", Buffer.from("e2e_stub_server_ready"));
+        });
+      }
+      return child;
+    });
+
+    const processes = await spawnServerProcesses({
+      skipDbSetup: true,
+      instances: 2,
+      redisUrl: "redis://127.0.0.1:6379",
+    });
+
+    expect(processes.serverUrls).toEqual(["http://127.0.0.1:3099", "http://127.0.0.1:3100"]);
+    expect(processes.serverUrl).toBe("http://127.0.0.1:3099");
+    const serverEnvs = spawn.mock.calls
+      .slice(1)
+      .map((call) => (call[2] as { env: Record<string, string> }).env);
+    expect(serverEnvs.map((env) => env.PORT)).toEqual(["3099", "3100"]);
+    for (const env of serverEnvs) {
+      expect(env.STATE_STORE).toBe("redis");
+      expect(env.REDIS_URL).toBe("redis://127.0.0.1:6379");
+    }
+    expect(serverEnvs[0].REDIS_KEY_PREFIX).toMatch(/^codeshare-lt-[0-9a-f]{8}:$/);
+    expect(serverEnvs[1].REDIS_KEY_PREFIX).toBe(serverEnvs[0].REDIS_KEY_PREFIX);
+    expect(waitForHealthy).toHaveBeenCalledTimes(2);
+
+    processes.kill();
+
+    for (const child of children) {
+      expect(child.kill).toHaveBeenCalledWith("SIGTERM");
+    }
+  });
+
+  it("refuses 2 instances without a Redis URL before starting anything", async () => {
+    await expect(spawnServerProcesses({ skipDbSetup: true, instances: 2 })).rejects.toThrow(
+      "2 instances need a Redis URL",
+    );
+
+    expect(spawn).not.toHaveBeenCalled();
+  });
 });

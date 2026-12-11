@@ -7,6 +7,7 @@ import {
   joinLoadRoom,
   type RoomParticipant,
 } from "../lib/room-lifecycle.js";
+import { serverUrlFor } from "../lib/server-urls.js";
 import { NFR } from "../nfr-thresholds.js";
 import type { Assertion, RunConfig, Scenario, ScenarioResult } from "../types.js";
 
@@ -36,7 +37,7 @@ const scenario: Scenario = {
       // Phase 1: Create rooms and join 2 users each
       const roomCodes = await Promise.allSettled(
         Array.from({ length: ROOM_COUNT }, (_, i) =>
-          createLoadRoom(config.serverUrl, "collaboration", `LT9-Host-${i}`),
+          createLoadRoom(serverUrlFor(config, i), "collaboration", `LT9-Host-${i}`),
         ),
       );
 
@@ -46,8 +47,8 @@ const scenario: Scenario = {
 
       for (const roomCode of validCodes) {
         const [userA, userB] = await Promise.all([
-          joinLoadRoom(config.serverUrl, roomCode, "LT9-A"),
-          joinLoadRoom(config.serverUrl, roomCode, "LT9-B"),
+          joinLoadRoom(serverUrlFor(config, 0), roomCode, "LT9-A"),
+          joinLoadRoom(serverUrlFor(config, 1), roomCode, "LT9-B"),
         ]);
         rooms.push({ roomCode, userA, userB });
         allParticipants.push(userA, userB);
@@ -83,9 +84,13 @@ const scenario: Scenario = {
       const reconnectResults = await Promise.allSettled(
         tokensToReconnect.map(async ({ roomCode, reconnectToken, originalUserId }) => {
           const reqStart = hrtimeMs();
-          const participant = await joinLoadRoom(config.serverUrl, roomCode, "LT9-A-Reconnected", {
-            reconnectToken,
-          });
+          // With 2 instances, A comes back through the instance it didn't use.
+          const participant = await joinLoadRoom(
+            serverUrlFor(config, 1),
+            roomCode,
+            "LT9-A-Reconnected",
+            { reconnectToken },
+          );
           const latency = hrtimeMs() - reqStart;
           reconnectTracker.record(latency);
           allParticipants.push(participant);

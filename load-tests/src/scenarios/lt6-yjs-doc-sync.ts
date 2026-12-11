@@ -7,6 +7,7 @@ import {
   joinLoadRoom,
   type RoomParticipant,
 } from "../lib/room-lifecycle.js";
+import { serverUrlFor } from "../lib/server-urls.js";
 import type { LoadYjsClient } from "../lib/yjs-client.js";
 import { NFR } from "../nfr-thresholds.js";
 import type { Assertion, RunConfig, Scenario, ScenarioResult } from "../types.js";
@@ -32,10 +33,13 @@ function generateBulkText(size: number): string {
   return result;
 }
 
-async function setupRoom(serverUrl: string): Promise<RoomPair> {
-  const roomCode = await createLoadRoom(serverUrl);
-  const userA = await joinLoadRoom(serverUrl, roomCode, "UserA", { withYjs: true });
-  const userB = await joinLoadRoom(serverUrl, roomCode, "UserB", { withYjs: true });
+// With 2 instances, A and B are on different ones, so every edit crosses Redis.
+async function setupRoom(config: RunConfig): Promise<RoomPair> {
+  const urlA = serverUrlFor(config, 0);
+  const urlB = serverUrlFor(config, 1);
+  const roomCode = await createLoadRoom(urlA);
+  const userA = await joinLoadRoom(urlA, roomCode, "UserA", { withYjs: true });
+  const userB = await joinLoadRoom(urlB, roomCode, "UserB", { withYjs: true });
   return { userA, userB };
 }
 
@@ -55,7 +59,7 @@ const scenario: Scenario = {
 
     try {
       const setupResults = await Promise.allSettled(
-        Array.from({ length: ROOM_COUNT }, () => setupRoom(config.serverUrl)),
+        Array.from({ length: ROOM_COUNT }, () => setupRoom(config)),
       );
 
       for (const result of setupResults) {

@@ -1,22 +1,32 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { waitForHealthy } from "./health-client.js";
 import { resolveDatabaseUrl } from "./server-env.js";
 
 interface ServerProcesses {
-  server: ChildProcess;
+  servers: ChildProcess[];
   stub: ChildProcess;
+  /** The first instance. */
   serverUrl: string;
+  serverUrls: string[];
   stubUrl: string;
   kill(): void;
 }
 
+export type InstanceCount = 1 | 2;
+
 interface SpawnOptions {
+  /** The first instance's port. Instance n listens on serverPort + n. */
   serverPort?: number;
   stubPort?: number;
   rateLimitOverrides?: Record<string, string>;
   exposeGC?: boolean;
   skipDbSetup?: boolean;
+  /** 2 starts 2 servers that share 1 Redis. Default 1. */
+  instances?: InstanceCount;
+  /** Required with 2 instances. */
+  redisUrl?: string;
 }
 
 function buildServerEnv(opts: SpawnOptions, repoRoot: string): Record<string, string> {
@@ -53,6 +63,21 @@ function buildServerEnv(opts: SpawnOptions, repoRoot: string): Record<string, st
   }
 
   return env;
+}
+
+/** Points every instance at 1 Redis under 1 fresh key prefix. Empty for 1 instance. */
+function sharedStateEnv(opts: SpawnOptions): Record<string, string> {
+  if ((opts.instances ?? 1) === 1) {
+    return {};
+  }
+  if (!opts.redisUrl) {
+    throw new Error("2 instances need a Redis URL: pass --redis-url or set REDIS_URL.");
+  }
+  return {
+    STATE_STORE: "redis",
+    REDIS_URL: opts.redisUrl,
+    REDIS_KEY_PREFIX: `codeshare-lt-${randomUUID().slice(0, 8)}:`,
+  };
 }
 
 function buildProcessEnv(opts: SpawnOptions, repoRoot: string): Record<string, string> {
@@ -95,18 +120,7 @@ function ensureDatabase(repoRoot: string, opts: SpawnOptions): void {
   }
 }
 
-export async function spawnServerProcesses(opts: SpawnOptions = {}): Promise<ServerProcesses> {
-  const serverPort = opts.serverPort ?? 3099;
-  const stubPort = opts.stubPort ?? 4199;
-  const serverUrl = `http://127.0.0.1:${serverPort}`;
-  const stubUrl = `http://127.0.0.1:${stubPort}`;
-
-  const repoRoot = resolve(import.meta.dirname, "../../..");
-
-  if (!opts.skipDbSetup) {
-    ensureDatabase(repoRoot, { ...opts, serverPort, stubPort });
-  }
-
+async function startStub(repoRoot: string, stubPort: number): Promise<ChildProcess> {
   const stubPath = resolve(repoRoot, "e2e/support/stub-server.mjs");
   const stub = spawn("node", [stubPath], {
     env: { ...process.env, E2E_STUB_PORT: String(stubPort) },
@@ -127,33 +141,45 @@ export async function spawnServerProcesses(opts: SpawnOptions = {}): Promise<Ser
       rej(err);
     });
   });
+  return stub;
+}
 
-  const env = buildServerEnv({ ...opts, serverPort, stubPort }, repoRoot);
+export async function spawnServerProcesses(opts: SpawnOptions = {}): Promise<ServerProcesses> {
+  const serverPort = opts.serverPort ?? 3099;
+  const stubPort = opts.stubPort ?? 4199;
+  const stubUrl = `http://127.0.0.1:${stubPort}`;
+  const ports = Array.from({ length: opts.instances ?? 1 }, (_, index) => serverPort + index);
+  const serverUrls = ports.map((port) => `http://127.0.0.1:${port}`);
+  // Checked first, so a missing Redis URL leaves nothing running.
+  const sharedState = sharedStateEnv(opts);
+
+  const repoRoot = resolve(import.meta.dirname, "../../..");
+
+  if (!opts.skipDbSetup) {
+    ensureDatabase(repoRoot, { ...opts, serverPort, stubPort });
+  }
+
+  const stub = await startStub(repoRoot, stubPort);
   const serverEntry = resolve(repoRoot, "apps/server/dist/index.js");
-
   const nodeArgs = opts.exposeGC ? ["--expose-gc", serverEntry] : [serverEntry];
-  const server = spawn("node", nodeArgs, {
-    env,
-    stdio: "pipe",
-    cwd: repoRoot,
-  });
+  const servers = ports.map((port) =>
+    spawn("node", nodeArgs, {
+      env: { ...buildServerEnv({ ...opts, serverPort: port, stubPort }, repoRoot), ...sharedState },
+      stdio: "pipe",
+      cwd: repoRoot,
+    }),
+  );
+  const kill = () => {
+    for (const server of servers) server.kill("SIGTERM");
+    stub.kill("SIGTERM");
+  };
 
   try {
-    await waitForHealthy(serverUrl, 30_000);
+    for (const url of serverUrls) await waitForHealthy(url, 30_000);
   } catch (err) {
-    server.kill("SIGTERM");
-    stub.kill("SIGTERM");
+    kill();
     throw new Error(`Server failed to start: ${String(err)}`);
   }
 
-  return {
-    server,
-    stub,
-    serverUrl,
-    stubUrl,
-    kill() {
-      server.kill("SIGTERM");
-      stub.kill("SIGTERM");
-    },
-  };
+  return { servers, stub, serverUrl: serverUrls[0], serverUrls, stubUrl, kill };
 }
