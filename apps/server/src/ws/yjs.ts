@@ -5,16 +5,16 @@ import type * as Y from "yjs";
 import { roomCodeLogFields } from "../lib/logger.js";
 import { isOriginAllowed } from "../lib/networkSecurity.js";
 import { normalizeRoomCode } from "../lib/roomCode.js";
+import type { Room } from "../models/Room.js";
 import { roomManager } from "../models/RoomManager.js";
+import type { RoomStore } from "../models/RoomStore.js";
 import type { AccessService } from "../services/AccessService.js";
 import { extractRoomName, extractToken, setupWSConnection } from "./yjsConnection.js";
 import { destroyAllSharedDocs, destroySharedDoc, findSharedDoc } from "./yjsDocRegistry.js";
 
 let roomCleanupRegistered = false;
 
-interface RoomLookup {
-  getRoom(roomCode: string): { yjsToken: string } | undefined;
-}
+type RoomReader = Pick<RoomStore, "get">;
 
 interface YjsServerResult {
   wss: WebSocketServer;
@@ -31,7 +31,7 @@ interface YjsServerOptions {
 
 export function setupYjsServer(
   logger: Logger,
-  roomLookup: RoomLookup,
+  roomStore: RoomReader,
   options: YjsServerOptions = {},
 ): YjsServerResult {
   registerRoomCleanupHook();
@@ -104,7 +104,23 @@ export function setupYjsServer(
       return;
     }
 
-    const room = roomLookup.getRoom(roomName);
+    let room: Room | undefined;
+    try {
+      room = await roomStore.get(roomName);
+    } catch (err) {
+      logger.error(
+        {
+          event: "yjs_connection_rejected",
+          err,
+          ...roomCodeLogFields(roomName),
+          reason: "room_store_unavailable",
+        },
+        "Yjs connection rejected: room store unavailable",
+      );
+      // 1013 tells the client to try again later.
+      ws.close(1013, "Try again later");
+      return;
+    }
     if (!room || !token || room.yjsToken !== token) {
       logger.warn(
         {

@@ -6,6 +6,7 @@ import WebSocket from "ws";
 import { WebsocketProvider } from "y-websocket";
 import * as Y from "yjs";
 import { createLogger } from "../../lib/logger.js";
+import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
 import { roomManager } from "../../models/RoomManager.js";
 import { setupSocketIO } from "../../ws/socketio.js";
 import { registerUpgradeHandler } from "../../ws/upgrade.js";
@@ -32,7 +33,7 @@ async function createFullServer(): Promise<TestEnv> {
   io.attach(httpServer, { path: "/ws/socket" });
   setupSocketIO(io, logger);
 
-  const { wss, getDoc } = setupYjsServer(logger, roomManager);
+  const { wss, getDoc } = setupYjsServer(logger, new MemoryRoomStore());
 
   // Remove Socket.io's default upgrade listener so we control routing
   httpServer.removeAllListeners("upgrade");

@@ -3,9 +3,15 @@ import { appMetrics } from "../lib/metrics/appMetrics.js";
 import { generateRoomCode, normalizeRoomCode } from "../lib/roomCode.js";
 import { Room, type RoomOptions } from "./Room.js";
 
+export class RoomCapacityError extends Error {
+  constructor() {
+    super("Maximum active rooms limit reached.");
+    this.name = "RoomCapacityError";
+  }
+}
+
 export interface RoomManagerConfig {
   maxActiveRooms?: number;
-  idleRoomTtlMs?: number;
 }
 
 class RoomManagerSingleton {
@@ -13,11 +19,10 @@ class RoomManagerSingleton {
   private destroyListeners = new Set<(roomCode: string) => void>();
   private roomDefaults: RoomOptions = {};
   private maxActiveRooms = 500;
-  private idleRoomTtlMs = 30 * 60 * 1000;
 
   createRoom(mode: RoomMode): Room {
     if (this.rooms.size >= this.maxActiveRooms) {
-      throw new Error("Maximum active rooms limit reached.");
+      throw new RoomCapacityError();
     }
     const activeCodes = new Set(this.rooms.keys());
     const roomCode = generateRoomCode(activeCodes);
@@ -32,15 +37,11 @@ class RoomManagerSingleton {
     if (defaults.maxActiveRooms !== undefined) {
       this.maxActiveRooms = defaults.maxActiveRooms;
     }
-    if (defaults.idleRoomTtlMs !== undefined) {
-      this.idleRoomTtlMs = defaults.idleRoomTtlMs;
-    }
   }
 
   resetDefaults(): void {
     this.roomDefaults = {};
     this.maxActiveRooms = 500;
-    this.idleRoomTtlMs = 30 * 60 * 1000;
   }
 
   getRoom(roomCode: string): Room | undefined {
@@ -82,19 +83,8 @@ class RoomManagerSingleton {
     };
   }
 
-  destroyIdleRooms(idleRoomTtlMs = this.idleRoomTtlMs, now = Date.now()): number {
-    let destroyed = 0;
-    for (const [roomCode, room] of this.rooms) {
-      if (room.connectedUserCount() > 0) {
-        continue;
-      }
-      if (now - room.lastActivityAt.getTime() < idleRoomTtlMs) {
-        continue;
-      }
-      this.destroyRoom(roomCode);
-      destroyed += 1;
-    }
-    return destroyed;
+  roomCodes(): string[] {
+    return [...this.rooms.keys()];
   }
 
   resetRooms(): void {

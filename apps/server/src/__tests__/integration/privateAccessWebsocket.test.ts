@@ -5,6 +5,7 @@ import { type Socket as ClientSocket, io as ioClient } from "socket.io-client";
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { createLogger } from "../../lib/logger.js";
+import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
 import { roomManager } from "../../models/RoomManager.js";
 import {
   type AccessInviteRecord,
@@ -102,7 +103,7 @@ async function createServer(options?: { accessRevalidationIntervalMs?: number })
     accessRevalidationIntervalMs: options?.accessRevalidationIntervalMs,
   });
 
-  const { wss } = setupYjsServer(logger, roomManager, {
+  const { wss } = setupYjsServer(logger, new MemoryRoomStore(), {
     accessService,
     accessRevalidationIntervalMs: options?.accessRevalidationIntervalMs,
   });

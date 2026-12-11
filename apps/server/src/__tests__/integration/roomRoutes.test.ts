@@ -1,17 +1,22 @@
 import Fastify from "fastify";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Config } from "../../config.js";
+import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
 import { roomManager } from "../../models/RoomManager.js";
+import type { RoomStore } from "../../models/RoomStore.js";
 import { registerRateLimit } from "../../plugins/rateLimit.js";
 import { healthRoutes } from "../../routes/health.js";
 import { roomRoutes } from "../../routes/rooms.js";
 import { createTestConfig } from "../helpers/configHelper.js";
 
-async function buildApp(configOverrides?: Partial<Config>) {
+async function buildApp(
+  configOverrides?: Partial<Config>,
+  roomStore: RoomStore = new MemoryRoomStore(),
+) {
   const app = Fastify();
   const config = createTestConfig(configOverrides);
   await registerRateLimit(app, { config });
-  app.register(roomRoutes, { prefix: "/api", config });
+  app.register(roomRoutes, { prefix: "/api", config, roomStore });
   app.register(healthRoutes);
   await app.ready();
   return app;
@@ -283,5 +288,47 @@ describe("GET /api/health", () => {
     expect(res.statusCode).toBe(200);
     const body = res.json();
     expect(body.roomCount).toBe(0);
+  });
+});
+
+describe("room routes when the room store fails", () => {
+  function failingStore(): RoomStore {
+    const unavailable = () => Promise.reject(new Error("store unavailable"));
+    return {
+      create: unavailable,
+      get: unavailable,
+      update: unavailable,
+      destroyIf: unavailable,
+      destroy: unavailable,
+      count: unavailable,
+    };
+  }
+
+  it("answers 503 to room creation", async () => {
+    const app = await buildApp(undefined, failingStore());
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/rooms",
+      payload: { mode: "collaboration", displayName: "Alice" },
+    });
+
+    expect(res.statusCode).toBe(503);
+    expect(res.json()).toEqual({ error: "Rooms are unavailable right now. Try again shortly." });
+  });
+
+  it("answers 503 to a room lookup", async () => {
+    const app = await buildApp(undefined, failingStore());
+    const res = await app.inject({ method: "GET", url: "/api/rooms/abc-def" });
+
+    expect(res.statusCode).toBe(503);
+    expect(res.json()).toEqual({ error: "Rooms are unavailable right now. Try again shortly." });
+  });
+
+  it("answers exists: false to a malformed room code without reading the store", async () => {
+    const app = await buildApp(undefined, failingStore());
+    const res = await app.inject({ method: "GET", url: "/api/rooms/not-a-room-code" });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ exists: false });
   });
 });
