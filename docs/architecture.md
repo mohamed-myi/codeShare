@@ -1,6 +1,6 @@
 # Architecture
 
-CodeShare is one Node.js server and one React client. The server holds every active room in memory, keeps a copy of each room's code, and is the only part that talks to the database and to outside services. PostgreSQL stores problems and other long-lived data. Judge0 runs the code.
+CodeShare is a Node.js server and one React client. The server keeps every active room in a room store, in the process by default or in Redis so several instances share it. It keeps a copy of each room's code, and is the only part that talks to the database and to outside services. PostgreSQL stores problems and other long-lived data. Judge0 runs the code.
 
 ```mermaid
 graph LR
@@ -9,7 +9,7 @@ graph LR
     REST["REST API"]
     SIO["Socket.io<br/>/ws/socket"]
     YJS["Yjs sync<br/>/ws/yjs"]
-    Rooms["Rooms in memory"]
+    Rooms["Room store"]
   end
   Client -- HTTP --> REST
   Client -- room events --> SIO
@@ -51,16 +51,26 @@ Code is never sent in a Socket.io event. The server keeps its own Yjs document f
 
 - A room has a 6-letter code (`abc-xyz`), a mode, and at most 2 users.
 - Collaboration mode has two peers with equal rights. Mock Interview mode has an interviewer and a candidate. Only the interviewer can pick or import a problem, reveal the solution, and turn on or end the AI interviewer. Hints are off.
-- The room store holds all rooms. Room state includes the users, the selected problem, custom test cases, and the counters for runs, hints and imports. With `STATE_STORE=memory`, `MemoryRoomStore` keeps them in the process and hands out copies only.
+- The room store holds all rooms. Room state includes the users, the selected problem, custom test cases, and the counters for runs, hints and imports. With `STATE_STORE=memory`, `MemoryRoomStore` keeps them in the process and hands out copies only. With `STATE_STORE=redis`, `RedisRoomStore` keeps them in Redis. The store is built once at startup (`apps/server/src/lib/roomRuntime.ts`).
 - A user who disconnects has 5 minutes to come back with a reconnect token. After that the slot is freed.
 - A room with no connected users is destroyed after 30 minutes without activity.
 - The Yjs channel needs a per-room token that the server gives out on join and rotates when a user leaves.
 
 Each socket event passes a middleware first (`apps/server/src/middleware/authMiddleware.ts`). It drops events from sockets that aren't in the room, checks the role, and checks that the room is in a state that allows the event.
 
-The room lifecycle code reads rooms through `RoomStore` (`apps/server/src/models/RoomStore.ts`) and changes them only inside `store.update`. This covers join, reconnect, disconnect, grace expiry, idle cleanup, the room routes, the auth middleware and the Yjs token check. The changes themselves are pure functions in `apps/server/src/models/roomLifecycle.ts`. Before it accepts a Yjs WebSocket, the upgrade handler checks the origin and the private access cookie (403), then the room and token (401, or 503 when the store fails). A failed disconnect write, or a failed undo of a join whose socket closed mid-join, is retried a few times. If it still fails, the user's own reconnect token can take the seat back once their old socket is gone. In case the reply with a new reconnect token was lost, the token it replaced works once more, only while the user is disconnected and for 60 seconds after the rotation. Grace periods and hint consent timeouts are deadlines in the deadline scheduler, so any instance can end them. The idle sweep still runs in each process.
+The room lifecycle code reads rooms through `RoomStore` (`apps/server/src/models/RoomStore.ts`) and changes them only inside `store.update`. This covers join, reconnect, disconnect, grace expiry, idle cleanup, the room routes, the auth middleware and the Yjs token check. The changes themselves are pure functions in `apps/server/src/models/roomLifecycle.ts`. Before it accepts a Yjs WebSocket, the upgrade handler checks the origin and the private access cookie (403), then the room and token (401, or 503 when the store fails). A failed disconnect write, or a failed undo of a join whose socket closed mid-join, is retried a few times. If it still fails, the user's own reconnect token can take the seat back once their old socket is gone. In case the reply with a new reconnect token was lost, the token it replaced works once more, only while the user is disconnected and for 60 seconds after the rotation. Grace periods and hint consent timeouts are deadlines in the deadline scheduler, so any instance can end them. The idle sweep pages through the room codes and removes a room only when a fresh read is still idle.
 
-**Rooms live in server memory only.** A restart ends every active room, and two server instances can't share a room. With `STATE_STORE=redis`, the Yjs documents are already shared between instances (see [Yjs documents](#yjs-documents)). See [Limits of the current design](#limits-of-the-current-design).
+### Rooms on several instances
+
+With `STATE_STORE=redis`, every instance reads and writes the same rooms, so a restart doesn't end a room:
+
+- Each process has an instance id and a heartbeat key in Redis. The heartbeat starts before the server accepts sockets, and `/api/ready` fails until its first beat lands. A joined user records the instance that holds their socket.
+- A reconnect token takes the seat of a user still marked connected only when that user's instance is dead, which means its heartbeat key expired. It never does so when the heartbeat can't be read.
+- The idle sweep marks the users of dead instances disconnected and tells the room. Normal idle rules then remove the room.
+- About once a minute, an instance refreshes the TTL of each room it holds a Socket.io socket or a Yjs editor connection for.
+- A room destroy goes out on the room bus. Each instance closes its sockets for the room with a "This room has closed." event, frees the Yjs document, and clears its timers.
+- On a graceful shutdown, an instance marks its own users disconnected and deletes its heartbeat key. It keeps the rooms. With `memory`, a shutdown ends every room as before.
+- A store error (`RoomStateInvalidError`, `RoomSchemaTooNewError`, `RoomUpdateConflictError` or `RoomStoreUnavailableError`) sends an error event to the requester.
 
 ## Running code
 
@@ -187,7 +197,7 @@ Migrations are plain SQL files in `packages/db/src/migrations`, applied in order
 
 ## Limits of the current design
 
-- **One server instance.** Rooms, hint timers and interviewer agents are in memory, and so are Yjs documents with `STATE_STORE=memory`. More than one instance would split the users of a room across instances. The Redis adapter and the room bus are the first steps toward more than one instance.
-- **No persistence for sessions.** A restart or deploy ends active rooms, and nothing about a finished session is stored.
+- **One server instance with `STATE_STORE=memory`.** Rooms and Yjs documents are in the process. With `redis`, rooms and documents are shared, but grace timers, hint consent timers and interviewer agents still run in one process. A user released by the sweep or by a shutdown keeps their seat until they reconnect or the room goes idle.
+- **No persistence for sessions.** With `memory`, a restart or deploy ends active rooms. Nothing about a finished session is stored.
 - **No accounts.** Users are anonymous, and limits are per IP address or per room.
 - **Python only**, and each room holds 2 users.
