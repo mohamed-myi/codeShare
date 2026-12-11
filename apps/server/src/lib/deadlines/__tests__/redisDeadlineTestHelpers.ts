@@ -6,6 +6,7 @@ import {
   type RedisDeadlineSchedulerOptions,
 } from "../redisDeadlineScheduler.js";
 import {
+  CONTRACT_HANDLER_TIMEOUT_MS,
   CONTRACT_MAX_CONCURRENT_HANDLERS,
   type DeadlineSchedulerHarness,
 } from "./deadlineSchedulerContract.js";
@@ -27,7 +28,7 @@ export interface SchedulerOnClientsOptions {
   overrides?: Partial<RedisDeadlineSchedulerOptions>;
 }
 
-/** Fast polling and a short visibility timeout, so tests don't wait long. */
+/** Fast polling, short timeouts and short retries, so tests don't wait long. */
 export function schedulerOnClients(options: SchedulerOnClientsOptions): RedisDeadlineScheduler {
   return new RedisDeadlineScheduler({
     client: options.clients.command,
@@ -35,7 +36,9 @@ export function schedulerOnClients(options: SchedulerOnClientsOptions): RedisDea
     keyPrefix: options.keyPrefix,
     logger: options.logger,
     pollIntervalMs: 20,
-    visibilityTimeoutMs: 300,
+    visibilityTimeoutMs: 1_000,
+    handlerTimeoutMs: CONTRACT_HANDLER_TIMEOUT_MS,
+    retry: { baseDelayMs: 20 },
     ...options.overrides,
   });
 }
@@ -53,16 +56,17 @@ export async function makeRedisContractHarness(
   url: string,
   keyPrefix: string,
 ): Promise<DeadlineSchedulerHarness> {
-  const logger = createCapturingLogger().logger;
-  const clients = await connectTestClients(url, logger);
+  const logs = createCapturingLogger();
+  const clients = await connectTestClients(url, logs.logger);
   const scheduler = schedulerOnClients({
     clients,
     keyPrefix,
-    logger,
+    logger: logs.logger,
     overrides: { maxConcurrentHandlers: CONTRACT_MAX_CONCURRENT_HANDLERS },
   });
   return {
     scheduler,
+    logs,
     pendingCount: () => pendingDeadlines(clients, keyPrefix),
     close: async () => {
       await deleteKeys(clients, keyPrefix);

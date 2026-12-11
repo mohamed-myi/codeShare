@@ -48,7 +48,21 @@ export const deadlineSchema = deadlineKeySchema.extend({
  * - `start` can be called once. Deadlines due before it fire after it.
  * - `stop` stops taking deadlines, then waits for running handlers up to a time bound.
  *   Nothing fires on this instance after it resolves.
- * - The handler receives the stored due time. In the Redis version it is on the Redis clock.
+ * - The handler receives the due time it was scheduled for, also on a retry.
+ *   In the Redis version it is on the Redis clock.
+ * - A handler that resolves completes the deadline. A handler that rejects is retried with
+ *   capped backoff and never dropped; repeated failures log at error level.
+ * - A handler that runs longer than the handler timeout loses its slot. Its deadline is
+ *   retried (in Redis, after the visibility timeout) while the first run may still be going.
+ *   Handlers must be safe when 2 runs of one deadline overlap.
+ *
+ * Rules for callers:
+ * - Start the scheduler only in a release where every kind has a handler.
+ * - A handler that can't act must throw. A resolved handler deletes the deadline.
+ * - Add a new kind to the enum one release before anything schedules it. Older instances
+ *   leave a deadline of an unknown kind for newer ones.
+ * - Compute `dueAt` from the calling instance's clock at call time.
+ * - A handler whose re-check says "not due yet" must schedule the deadline again or throw.
  */
 export interface DeadlineScheduler {
   schedule(deadline: Deadline): Promise<void>;

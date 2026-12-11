@@ -37,6 +37,22 @@ describe("createDeadlineScheduler", () => {
     expect(scheduler).toBeInstanceOf(RedisDeadlineScheduler);
   });
 
+  it("rejects a handler timeout that isn't shorter than the visibility timeout", () => {
+    const clients = unconnectedClients();
+    const build = (handlerTimeoutMs: number) =>
+      new RedisDeadlineScheduler({
+        client: clients.command,
+        commandTimeoutMs: 1_000,
+        keyPrefix: "codeshare:",
+        logger,
+        visibilityTimeoutMs: 1_000,
+        handlerTimeoutMs,
+      });
+
+    expect(() => build(1_000)).toThrow(RangeError);
+    expect(build(999)).toBeInstanceOf(RedisDeadlineScheduler);
+  });
+
   it("throws for STATE_STORE=redis without Redis clients", () => {
     expect(() =>
       createDeadlineScheduler({ STATE_STORE: "redis", REDIS_KEY_PREFIX: "codeshare:" }, { logger }),

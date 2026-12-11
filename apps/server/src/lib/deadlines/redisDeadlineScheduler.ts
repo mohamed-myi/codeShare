@@ -11,35 +11,27 @@ import {
   deadlineKeySchema,
   deadlineSchema,
 } from "./deadline.js";
+import { deadlineScriptKeys, encodeDeadlineMember } from "./deadlineMember.js";
 import {
-  deadlinesKey,
-  decodeDeadlineMember,
-  encodeDeadlineMember,
-  type MemberDecodeResult,
-  roomDeadlinesKey,
-} from "./deadlineMember.js";
-import {
-  callHandler,
+  DEFAULT_HANDLER_TIMEOUT_MS,
   DEFAULT_MAX_CONCURRENT_HANDLERS,
   DEFAULT_STOP_TIMEOUT_MS,
-  deadlineLogFields,
+  drainSlots,
   HandlerSlots,
-  logStopTimedOut,
 } from "./handlerSlots.js";
+import { ClaimedDeadlines } from "./redisClaimedDeadlines.js";
 import {
   CANCEL_ROOM_SCRIPT,
   CANCEL_SCRIPT,
   CLAIM_SCRIPT,
-  type ClaimedMember,
-  COMPLETE_SCRIPT,
-  cancelReplySchema,
   cancelRoomReplySchema,
-  completeReplySchema,
   DeadlineCommands,
+  doneReplySchema,
   parseClaimReply,
   SCHEDULE_SCRIPT,
   scheduleReplySchema,
 } from "./redisDeadlineScripts.js";
+import { LogThrottle, type RetryPolicy, retryPolicy } from "./retryPolicy.js";
 
 export interface RedisDeadlineSchedulerOptions {
   /** Owned by the caller, which connects and closes it. */
@@ -54,14 +46,18 @@ export interface RedisDeadlineSchedulerOptions {
   batchSize?: number;
   /** How long a claimed deadline stays hidden from other pollers. */
   visibilityTimeoutMs?: number;
+  /** Must be shorter than the visibility timeout. */
+  handlerTimeoutMs?: number;
   maxConcurrentHandlers?: number;
   stopTimeoutMs?: number;
+  retry?: Partial<RetryPolicy>;
 }
 
 const DEFAULT_POLL_INTERVAL_MS = 1_000;
 const DEFAULT_BATCH_SIZE = 20;
 const DEFAULT_VISIBILITY_TIMEOUT_MS = 30_000;
 const POLL_JITTER = 0.2;
+const REPEATED_LOG_INTERVAL_MS = 60_000;
 
 /**
  * Deadlines in a Redis sorted set, shared by every instance. Each instance polls, claims
@@ -70,6 +66,9 @@ const POLL_JITTER = 0.2;
  */
 export class RedisDeadlineScheduler implements DeadlineScheduler {
   private readonly redis: DeadlineCommands;
+  private readonly claimed: ClaimedDeadlines;
+  private readonly slots: HandlerSlots;
+  private readonly skippedPollLogs = new LogThrottle(REPEATED_LOG_INTERVAL_MS);
   private readonly keyPrefix: string;
   private readonly logger: Logger;
   private readonly clock: () => number;
@@ -77,22 +76,36 @@ export class RedisDeadlineScheduler implements DeadlineScheduler {
   private readonly batchSize: number;
   private readonly visibilityTimeoutMs: number;
   private readonly stopTimeoutMs: number;
-  private readonly slots: HandlerSlots;
   private handler: DeadlineHandler | undefined;
   private pollTimer: NodeJS.Timeout | undefined;
   private currentPoll: Promise<void> | undefined;
   private stopping: Promise<void> | undefined;
 
   constructor(options: RedisDeadlineSchedulerOptions) {
+    this.visibilityTimeoutMs = options.visibilityTimeoutMs ?? DEFAULT_VISIBILITY_TIMEOUT_MS;
+    const handlerTimeoutMs = options.handlerTimeoutMs ?? DEFAULT_HANDLER_TIMEOUT_MS;
+    if (handlerTimeoutMs >= this.visibilityTimeoutMs) {
+      throw new RangeError("handlerTimeoutMs must be shorter than visibilityTimeoutMs");
+    }
     this.redis = new DeadlineCommands(options);
     this.keyPrefix = options.keyPrefix;
     this.logger = options.logger;
     this.clock = options.clock ?? Date.now;
     this.pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
     this.batchSize = options.batchSize ?? DEFAULT_BATCH_SIZE;
-    this.visibilityTimeoutMs = options.visibilityTimeoutMs ?? DEFAULT_VISIBILITY_TIMEOUT_MS;
     this.stopTimeoutMs = options.stopTimeoutMs ?? DEFAULT_STOP_TIMEOUT_MS;
-    this.slots = new HandlerSlots(options.maxConcurrentHandlers ?? DEFAULT_MAX_CONCURRENT_HANDLERS);
+    this.slots = new HandlerSlots({
+      maxConcurrent: options.maxConcurrentHandlers ?? DEFAULT_MAX_CONCURRENT_HANDLERS,
+      handlerTimeoutMs,
+    });
+    this.claimed = new ClaimedDeadlines({
+      redis: this.redis,
+      slots: this.slots,
+      keyPrefix: this.keyPrefix,
+      logger: this.logger,
+      retry: retryPolicy(options.retry),
+      repeatedLogIntervalMs: REPEATED_LOG_INTERVAL_MS,
+    });
   }
 
   async schedule(input: Deadline): Promise<void> {
@@ -102,7 +115,7 @@ export class RedisDeadlineScheduler implements DeadlineScheduler {
     await this.redis.runScript({
       operation: "deadline_schedule",
       script: SCHEDULE_SCRIPT,
-      keys: this.keysFor(deadline.roomCode),
+      keys: deadlineScriptKeys(this.keyPrefix, deadline.roomCode),
       args: [encodeDeadlineMember(deadline), String(delayMs)],
       reply: scheduleReplySchema,
     });
@@ -113,9 +126,9 @@ export class RedisDeadlineScheduler implements DeadlineScheduler {
     await this.redis.runScript({
       operation: "deadline_cancel",
       script: CANCEL_SCRIPT,
-      keys: this.keysFor(key.roomCode),
+      keys: deadlineScriptKeys(this.keyPrefix, key.roomCode),
       args: [encodeDeadlineMember(key)],
-      reply: cancelReplySchema,
+      reply: doneReplySchema,
     });
   }
 
@@ -124,7 +137,7 @@ export class RedisDeadlineScheduler implements DeadlineScheduler {
     await this.redis.runScript({
       operation: "deadline_cancel_room",
       script: CANCEL_ROOM_SCRIPT,
-      keys: this.keysFor(code),
+      keys: deadlineScriptKeys(this.keyPrefix, code),
       args: [],
       reply: cancelRoomReplySchema,
     });
@@ -147,8 +160,7 @@ export class RedisDeadlineScheduler implements DeadlineScheduler {
     clearTimeout(this.pollTimer);
     this.pollTimer = undefined;
     await this.currentPoll;
-    const isDone = await this.slots.waitForAll(this.stopTimeoutMs);
-    if (!isDone) logStopTimedOut(this.logger, this.slots, this.stopTimeoutMs);
+    await drainSlots({ slots: this.slots, timeoutMs: this.stopTimeoutMs, logger: this.logger });
   }
 
   /** The next poll starts one jittered interval after the last one ends, so polls never overlap. */
@@ -168,14 +180,18 @@ export class RedisDeadlineScheduler implements DeadlineScheduler {
   /** Never rejects. */
   private async pollOnce(): Promise<void> {
     const handler = this.handler;
+    if (!handler) return;
     const limit = Math.min(this.batchSize, this.slots.free);
-    if (!handler || limit === 0) return;
+    if (limit === 0) {
+      this.logSkippedPoll();
+      return;
+    }
     let reply: unknown;
     try {
       reply = await this.redis.evalScript({
         operation: "deadline_claim",
         script: CLAIM_SCRIPT,
-        keys: [deadlinesKey(this.keyPrefix)],
+        keys: deadlineScriptKeys(this.keyPrefix),
         args: [String(limit), String(this.visibilityTimeoutMs)],
       });
     } catch (error) {
@@ -185,8 +201,8 @@ export class RedisDeadlineScheduler implements DeadlineScheduler {
       );
       return;
     }
-    const claimed = parseClaimReply(reply);
-    if (!claimed) {
+    const members = parseClaimReply(reply);
+    if (!members) {
       this.logger.warn(
         { event: "deadline_poll_failed", reason: "invalid_reply" },
         "Deadline claim reply was invalid; the claimed deadlines fire after the visibility timeout",
@@ -194,84 +210,19 @@ export class RedisDeadlineScheduler implements DeadlineScheduler {
       return;
     }
     // Claimed members run even when stop() started meanwhile, so they aren't held back.
-    for (const member of claimed) this.slots.run(() => this.runClaimed(handler, member));
+    for (const member of members) this.slots.run(() => this.claimed.run(handler, member));
   }
 
-  private async runClaimed(handler: DeadlineHandler, claimed: ClaimedMember): Promise<void> {
-    const decoded = decodeDeadlineMember(claimed.member);
-    if (!decoded.ok || claimed.dueAt === undefined) {
-      await this.dropMalformed(claimed.member, decoded);
-      return;
-    }
-    const deadline: Deadline = { ...decoded.key, dueAt: claimed.dueAt };
-    try {
-      await callHandler(handler, deadline);
-    } catch (error) {
-      this.logger.warn(
-        {
-          event: "deadline_handler_failed",
-          ...deadlineLogFields(deadline),
-          retry_in_ms: this.visibilityTimeoutMs,
-          err: error,
-        },
-        "Deadline handler failed; it fires again after the visibility timeout",
-      );
-      return;
-    }
-    await this.complete(deadline, claimed);
-  }
-
-  private async complete(deadline: Deadline, claimed: ClaimedMember): Promise<void> {
-    try {
-      await this.redis.runScript({
-        operation: "deadline_complete",
-        script: COMPLETE_SCRIPT,
-        keys: this.keysFor(deadline.roomCode),
-        args: [claimed.member, claimed.claimedScore],
-        reply: completeReplySchema,
-      });
-    } catch (error) {
-      this.logger.warn(
-        {
-          event: "deadline_complete_failed",
-          ...deadlineLogFields(deadline),
-          ...redisErrorLogFields(error),
-        },
-        "Deadline removal failed; it fires again after the visibility timeout",
-      );
-    }
-  }
-
-  private async dropMalformed(member: string, decoded: MemberDecodeResult): Promise<void> {
-    // Never log the member: it can hold a room code in plain text.
-    const fields = {
-      reason: decoded.ok ? "invalid_score" : decoded.reason,
-      member_bytes: Buffer.byteLength(member),
-    };
+  private logSkippedPoll(): void {
+    const suppressed = this.skippedPollLogs.take();
+    if (suppressed === undefined) return;
     this.logger.warn(
-      { event: "deadline_member_malformed", ...fields },
-      "Malformed deadline dropped",
+      {
+        event: "deadline_poll_skipped",
+        in_flight_handlers: this.slots.size,
+        suppressed_logs: suppressed,
+      },
+      "Deadline poll skipped: every handler slot is busy",
     );
-    try {
-      // A valid key may also be in its room index, so remove it from both.
-      await (decoded.ok
-        ? this.redis.runScript({
-            operation: "deadline_drop",
-            script: CANCEL_SCRIPT,
-            keys: this.keysFor(decoded.key.roomCode),
-            args: [member],
-            reply: cancelReplySchema,
-          })
-        : this.redis.send("deadline_drop", ["ZREM", deadlinesKey(this.keyPrefix), member]));
-    } catch (error) {
-      this.logger.warn(
-        { event: "deadline_drop_failed", ...fields, ...redisErrorLogFields(error) },
-        "Malformed deadline removal failed; it is tried again after the visibility timeout",
-      );
-    }
-  }
-
-  private keysFor(roomCode: string): string[] {
-    return [deadlinesKey(this.keyPrefix), roomDeadlinesKey(this.keyPrefix, roomCode)];
   }
 }

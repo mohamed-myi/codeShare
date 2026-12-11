@@ -11,25 +11,26 @@ import {
 } from "./deadline.js";
 import { encodeDeadlineMember } from "./deadlineMember.js";
 import {
-  callHandler,
+  DEFAULT_HANDLER_TIMEOUT_MS,
   DEFAULT_MAX_CONCURRENT_HANDLERS,
   DEFAULT_STOP_TIMEOUT_MS,
-  deadlineLogFields,
+  drainSlots,
   HandlerSlots,
-  logStopTimedOut,
+  HandlerTimeoutError,
 } from "./handlerSlots.js";
-
-export interface RetryPolicy {
-  /** Total calls, the first one included. */
-  maxAttempts: number;
-  baseDelayMs: number;
-  maxDelayMs: number;
-}
+import {
+  logHandlerFailure,
+  logHandlerTimedOut,
+  type RetryPolicy,
+  retryDelayMs,
+  retryPolicy,
+} from "./retryPolicy.js";
 
 export interface MemoryDeadlineSchedulerOptions {
   logger: Logger;
   clock?: () => number;
   maxConcurrentHandlers?: number;
+  handlerTimeoutMs?: number;
   stopTimeoutMs?: number;
   retry?: Partial<RetryPolicy>;
 }
@@ -43,7 +44,6 @@ interface Entry {
   remainingMs: number;
 }
 
-const DEFAULT_RETRY: RetryPolicy = { maxAttempts: 5, baseDelayMs: 1_000, maxDelayMs: 30_000 };
 // Node fires longer timeouts after 1 ms.
 const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
 
@@ -62,12 +62,15 @@ export class MemoryDeadlineScheduler implements DeadlineScheduler {
   constructor(options: MemoryDeadlineSchedulerOptions) {
     this.logger = options.logger;
     this.clock = options.clock ?? Date.now;
-    this.retry = { ...DEFAULT_RETRY, ...options.retry };
+    this.retry = retryPolicy(options.retry);
     this.stopTimeoutMs = options.stopTimeoutMs ?? DEFAULT_STOP_TIMEOUT_MS;
-    this.slots = new HandlerSlots(options.maxConcurrentHandlers ?? DEFAULT_MAX_CONCURRENT_HANDLERS);
+    this.slots = new HandlerSlots({
+      maxConcurrent: options.maxConcurrentHandlers ?? DEFAULT_MAX_CONCURRENT_HANDLERS,
+      handlerTimeoutMs: options.handlerTimeoutMs ?? DEFAULT_HANDLER_TIMEOUT_MS,
+    });
   }
 
-  /** Deadlines stored and not yet completed, dropped or cancelled. */
+  /** Deadlines stored and not yet completed or cancelled. */
   pendingCount(): number {
     return this.entries.size;
   }
@@ -110,8 +113,7 @@ export class MemoryDeadlineScheduler implements DeadlineScheduler {
     for (const entry of this.entries.values()) clearTimeout(entry.timer);
     this.entries.clear();
     this.ready.clear();
-    const isDone = await this.slots.waitForAll(this.stopTimeoutMs);
-    if (!isDone) logStopTimedOut(this.logger, this.slots, this.stopTimeoutMs);
+    await drainSlots({ slots: this.slots, timeoutMs: this.stopTimeoutMs, logger: this.logger });
   }
 
   private remove(key: string): void {
@@ -159,7 +161,7 @@ export class MemoryDeadlineScheduler implements DeadlineScheduler {
 
   private async runEntry(handler: DeadlineHandler, entry: Entry): Promise<void> {
     try {
-      await callHandler(handler, entry.deadline);
+      await this.slots.callHandler(handler, entry.deadline);
     } catch (error) {
       this.onFailure(entry, error);
       return;
@@ -171,23 +173,11 @@ export class MemoryDeadlineScheduler implements DeadlineScheduler {
     // A newer schedule() or a cancel replaced this entry while it ran.
     if (!this.isCurrent(entry)) return;
     entry.failedAttempts += 1;
-    const fields = { ...deadlineLogFields(entry.deadline), attempts: entry.failedAttempts };
-    if (entry.failedAttempts >= this.retry.maxAttempts) {
-      this.entries.delete(entry.key);
-      this.logger.error(
-        { event: "deadline_dropped", ...fields, err: error },
-        "Deadline handler kept failing; the deadline was dropped",
-      );
-      return;
-    }
-    const retryInMs = Math.min(
-      this.retry.baseDelayMs * 2 ** (entry.failedAttempts - 1),
-      this.retry.maxDelayMs,
-    );
-    this.logger.warn(
-      { event: "deadline_handler_failed", ...fields, retry_in_ms: retryInMs, err: error },
-      "Deadline handler failed; it will be retried",
-    );
+    const attempts = entry.failedAttempts;
+    const retryInMs = retryDelayMs(this.retry, attempts);
+    const failure = { logger: this.logger, deadline: entry.deadline, attempts };
+    if (error instanceof HandlerTimeoutError) logHandlerTimedOut(failure);
+    else logHandlerFailure({ ...failure, policy: this.retry, retryInMs, error });
     this.arm(entry, retryInMs);
   }
 }

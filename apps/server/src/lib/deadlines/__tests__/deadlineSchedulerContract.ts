@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { CapturedLogs } from "../../../__tests__/helpers/logCaptureHelper.js";
 import {
   type DeadlineHandler,
   type DeadlineKey,
@@ -19,9 +20,13 @@ import {
 
 /** Every harness caps running handlers at this number. */
 export const CONTRACT_MAX_CONCURRENT_HANDLERS = 2;
+/** Every harness gives up on a handler after this long. */
+export const CONTRACT_HANDLER_TIMEOUT_MS = 500;
 
 export interface DeadlineSchedulerHarness {
   readonly scheduler: DeadlineScheduler;
+  /** The scheduler's logs. */
+  readonly logs: CapturedLogs;
   /** Deadlines stored and not yet completed or cancelled. */
   pendingCount(): Promise<number>;
   /** Releases what the harness opened. The scheduler is stopped first. */
@@ -207,7 +212,7 @@ function registerCancelTests(current: HarnessRef): void {
 }
 
 function registerFailureTests(current: HarnessRef): void {
-  it("retries a handler that rejects", async () => {
+  it("retries a handler that rejects, with the original due time", async () => {
     const recorder = recordDeadlines(async (_deadline, attempt) => {
       if (attempt === 1) throw new Error("handler failed");
     });
@@ -216,7 +221,40 @@ function registerFailureTests(current: HarnessRef): void {
 
     await recorder.waitForCalls("user-1", 2);
     await waitForValue(current().pendingCount, 0);
+    const [first, second] = recorder.callsFor("user-1");
     expect(recorder.callsFor("user-1")).toHaveLength(2);
+    expect(second?.dueAt).toBe(first?.dueAt);
+    expect(current().logs.byEvent("deadline_handler_failed")).toEqual([
+      expect.objectContaining({ level: 40, deadline_kind: "grace_expiry", attempts: 1 }),
+    ]);
+  });
+
+  it("frees the slot of a handler that never settles, so other deadlines still fire", async () => {
+    const { scheduler, logs } = current();
+    const recorder = recordDeadlines((deadline) =>
+      deadline.subject.startsWith("stuck") ? new Promise<void>(() => undefined) : Promise.resolve(),
+    );
+    for (let index = 0; index < CONTRACT_MAX_CONCURRENT_HANDLERS; index += 1) {
+      await scheduler.schedule(dueNow(`stuck-${index}`));
+    }
+    scheduler.start(recorder.handler);
+    await recorder.waitForTotal(CONTRACT_MAX_CONCURRENT_HANDLERS);
+    const startedAt = Date.now();
+
+    await scheduler.schedule(dueNow("user-1"));
+
+    await recorder.waitForCalls("user-1");
+    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(CONTRACT_HANDLER_TIMEOUT_MS - 50);
+    const timedOut = logs.byEvent("deadline_handler_timed_out");
+    expect(timedOut.length).toBeGreaterThanOrEqual(1);
+    expect(timedOut[0]).toEqual(
+      expect.objectContaining({
+        level: 50,
+        deadline_kind: "grace_expiry",
+        room_code_hash: expect.any(String),
+      }),
+    );
+    expect(timedOut[0]).not.toHaveProperty("room_code");
   });
 
   it("retries a handler that throws before returning a promise", async () => {
