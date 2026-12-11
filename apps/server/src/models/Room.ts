@@ -416,11 +416,19 @@ export class Room {
       submissionLimit: this.submissionLimit,
       // Stale-aware, so a flag left by a failed release doesn't lock clients.
       executionInProgress: this.isExecutionActive(),
+      ...this.executionStaleIn(),
       isEditorResetPending: this.isEditorResetPending,
       interviewerEnabled: this.interviewerEnabled,
       createdAt: this.createdAt.toISOString(),
       lastActivityAt: this.lastActivityAt.toISOString(),
     };
+  }
+
+  // Remaining time, not a timestamp, so client and server clocks needn't agree.
+  private executionStaleIn(): Pick<RoomState, "executionStaleInMs"> {
+    if (!this.isExecutionActive() || this.executionStartedAt === null) return {};
+    const staleAtMs = this.executionStartedAt.getTime() + this.executionStaleMs;
+    return { executionStaleInMs: Math.max(0, staleAtMs - Date.now()) };
   }
 
   /** Full state for the room store, internal fields included. Shares no objects with the room. */

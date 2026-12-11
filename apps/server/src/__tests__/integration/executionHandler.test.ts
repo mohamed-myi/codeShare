@@ -1072,6 +1072,7 @@ describe("Execution handler", () => {
       expect(await error).toEqual({
         errorType: ExecutionErrorType.API_ERROR,
         message: "Execution was cancelled because another run started.",
+        isRunStillActive: true,
       });
       expect(onResult).not.toHaveBeenCalled();
       await vi.waitFor(() => expect(hasLog("execution_claim_lost")).toBe(true));

@@ -1,11 +1,4 @@
-import type {
-  BoilerplateTemplate,
-  CustomTestCase,
-  ExecutionResult,
-  Problem,
-  SupportedLanguage,
-  TestCase,
-} from "@codeshare/shared";
+import type { BoilerplateTemplate, ExecutionResult, Problem, TestCase } from "@codeshare/shared";
 import { ExecutionErrorType, harnessResultSchema, SocketEvents } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server, Socket } from "socket.io";
@@ -19,7 +12,16 @@ import { appMetrics } from "../lib/metrics/appMetrics.js";
 import { isOperationLimitExceededError, type OperationLimiter } from "../lib/operationLimiter.js";
 import { globalCounters } from "../lib/rateLimitCounters.js";
 import { createStoreHandlerSession, type StoreHandlerSession } from "../lib/sessionFactory.js";
-import type { Room } from "../models/Room.js";
+import {
+  type ClaimAttempt,
+  type ClaimCheck,
+  type ClaimedExecution,
+  claimExecution,
+  EDITOR_RESET_PENDING,
+  type FinishOptions,
+  finishClaim,
+  renewClaim,
+} from "../models/executionClaims.js";
 import type { RoomStore } from "../models/RoomStore.js";
 import { executionService, type HarnessCase } from "../services/ExecutionService.js";
 import { findAgent } from "../services/interviewer/agentRegistry.js";
@@ -29,8 +31,6 @@ const EXECUTION_UNAVAILABLE = "Code execution is unavailable right now. Try agai
 const CLAIM_LOST = "Execution was cancelled because another run started.";
 const PROBLEM_CHANGED = "The problem changed during the run. Run it again.";
 const ROOM_NOT_FOUND = "Room not found.";
-const EDITOR_RESET_PENDING =
-  "The editor still holds the previous problem's code. Reset the editor before you run or submit.";
 
 type ExecutionType = "run" | "submit";
 
@@ -53,21 +53,15 @@ interface ExecutionContext {
 // `room` is the snapshot from before the claim. Read run inputs from the claim instead.
 type ExecutionSession = StoreHandlerSession<ExecutionContext>;
 
-/** Room state copied out of the mutator that took the claim. */
-interface ClaimedExecution {
-  claim: string;
-  problemId: string;
-  language: SupportedLanguage;
-  customTestCases: CustomTestCase[];
-}
-
-type ClaimAttempt =
-  | ({ ok: true } & ClaimedExecution)
-  | { ok: false; reason: string; errorType: ExecutionErrorType };
-
 type ExecutionOutcome =
   | { kind: "result"; result: ExecutionResult }
-  | { kind: "error"; errorType: ExecutionErrorType; message: string; scope: EmissionScope };
+  | {
+      kind: "error";
+      errorType: ExecutionErrorType;
+      message: string;
+      scope: EmissionScope;
+      isRunStillActive?: boolean;
+    };
 
 interface LoadedExecutionResources {
   code: string;
@@ -86,19 +80,6 @@ interface ParsedHarnessResult {
 
 interface ExecutionProgress {
   submissionReserved: boolean;
-}
-
-interface FinishOptions {
-  claim: string;
-  problemId: string;
-  submissionReserved: boolean;
-}
-
-/** What the final update found in the room. */
-interface FinishCheck {
-  isOwner: boolean;
-  problemChanged: boolean;
-  isOtherRunActive: boolean;
 }
 
 export interface ExecutionHandlerDeps {
@@ -143,7 +124,7 @@ function emitToRequester(
   errorType: ExecutionErrorType,
   message: string,
 ): void {
-  emitExecutionError({ socket: session.socket }, errorType, message, "socket");
+  emitExecutionError({ socket: session.socket }, { errorType, message }, "socket");
 }
 
 async function openExecutionSession(context: ExecutionContext): Promise<ExecutionSession | null> {
@@ -166,8 +147,7 @@ async function openExecutionSession(context: ExecutionContext): Promise<Executio
     );
     emitExecutionError(
       { socket: context.socket },
-      ExecutionErrorType.API_ERROR,
-      EXECUTION_UNAVAILABLE,
+      { errorType: ExecutionErrorType.API_ERROR, message: EXECUTION_UNAVAILABLE },
       "socket",
     );
     return null;
@@ -211,33 +191,6 @@ async function checkIpExecutionLimit(session: ExecutionSession): Promise<boolean
     `Too many executions. Try again in ${ipCheck.retryAfterSeconds}s.`,
   );
   return false;
-}
-
-/** Mutator: checks the room limits and takes the claim, reserving 1 submission. */
-function claimExecution(room: Room): ClaimAttempt {
-  if (room.isEditorResetPending) {
-    return {
-      ok: false,
-      reason: EDITOR_RESET_PENDING,
-      errorType: ExecutionErrorType.EDITOR_RESET_PENDING,
-    };
-  }
-  const check = room.canExecute();
-  if (!check.allowed || room.problemId === null) {
-    return {
-      ok: false,
-      reason: check.reason ?? "Execution not allowed.",
-      errorType: ExecutionErrorType.ROOM_LIMIT,
-    };
-  }
-
-  return {
-    ok: true,
-    claim: room.startExecution(),
-    problemId: room.problemId,
-    language: room.language,
-    customTestCases: structuredClone(room.customTestCases),
-  };
 }
 
 function rejectWhileResetPending(session: ExecutionSession): void {
@@ -468,14 +421,26 @@ async function submitExecution(
   );
 }
 
+/** A run that lost its claim sends only why it stopped, never its own output. */
+function lostClaimOutcome(check: ClaimCheck): ExecutionOutcome {
+  return {
+    kind: "error",
+    errorType: ExecutionErrorType.API_ERROR,
+    message: check.problemChanged ? PROBLEM_CHANGED : CLAIM_LOST,
+    // A newer active run unlocks the room when it ends.
+    scope: check.isOtherRunActive ? "socket" : "room",
+    isRunStillActive: check.isOtherRunActive,
+  };
+}
+
 // The stale clock restarts here, so time spent queued can't expire a live claim.
 async function renewClaimAtJudge0Slot(
   session: ExecutionSession,
-  claim: string,
+  claimed: ClaimedExecution,
 ): Promise<ExecutionOutcome | null> {
-  let renewed: boolean | undefined;
+  let check: ClaimCheck | undefined;
   try {
-    renewed = await session.updateRoom((room) => room.renewExecutionClaim(claim));
+    check = await session.updateRoom((room) => renewClaim(room, claimed));
   } catch (err) {
     session.logger.error(
       {
@@ -489,31 +454,30 @@ async function renewClaimAtJudge0Slot(
     // EXECUTION_STARTED already went to the room.
     return errorOutcome(ExecutionErrorType.API_ERROR, EXECUTION_UNAVAILABLE);
   }
-  if (renewed === true) {
+  if (check?.isOwner) {
     return null;
   }
 
-  const isRoomGone = renewed === undefined;
   session.logger.warn({
     event: "execution_rejected",
     ...handlerLogContext(session.roomCode, session.socket),
     execution_type: session.executionType,
-    reason: isRoomGone ? "room_not_found" : "claim_lost",
+    reason: check ? "claim_lost" : "room_not_found",
+    problem_changed: check?.problemChanged,
+    other_run_active: check?.isOtherRunActive,
   });
-  return errorOutcome(
-    ExecutionErrorType.API_ERROR,
-    isRoomGone ? ROOM_NOT_FOUND : CLAIM_LOST,
-    "socket",
-  );
+  return check
+    ? lostClaimOutcome(check)
+    : errorOutcome(ExecutionErrorType.API_ERROR, ROOM_NOT_FOUND, "socket");
 }
 
 async function runAtJudge0Slot(
   session: ExecutionSession,
-  claim: string,
+  claimed: ClaimedExecution,
   resources: LoadedExecutionResources,
   progress: ExecutionProgress,
 ): Promise<ExecutionOutcome> {
-  const lost = await renewClaimAtJudge0Slot(session, claim);
+  const lost = await renewClaimAtJudge0Slot(session, claimed);
   if (lost) {
     return lost;
   }
@@ -574,33 +538,18 @@ async function runClaimedExecution(
       return resources;
     }
     return await runJudge0Operation(session, () =>
-      runAtJudge0Slot(session, claimed.claim, resources, progress),
+      runAtJudge0Slot(session, claimed, resources, progress),
     );
   } catch (err) {
     return failureOutcome(session, err);
   }
 }
 
-/** Mutator: clears the claim for its owner. A run that lost its claim changes nothing. */
-function finishClaim(room: Room, options: FinishOptions): FinishCheck {
-  const isOwner = room.finishExecution(options.claim, {
-    refundSubmission: !options.submissionReserved,
-  });
-  if (isOwner) {
-    room.lastActivityAt = new Date();
-  }
-  return {
-    isOwner,
-    problemChanged: room.problemId !== options.problemId,
-    isOtherRunActive: room.isExecutionActive(),
-  };
-}
-
 /** Returns null when the room is gone or the store failed. */
 async function releaseClaim(
   session: ExecutionSession,
   options: FinishOptions,
-): Promise<FinishCheck | null> {
+): Promise<ClaimCheck | null> {
   const logContext = {
     ...handlerLogContext(session.roomCode, session.socket),
     execution_type: session.executionType,
@@ -613,6 +562,7 @@ async function releaseClaim(
         event: "execution_claim_lost",
         ...logContext,
         problem_changed: check.problemChanged,
+        other_run_active: check.isOtherRunActive,
       });
     }
     return check ?? null;
@@ -626,27 +576,13 @@ async function releaseClaim(
   }
 }
 
-/** A run that lost its claim must not show its result as the room's current one. */
-function lostClaimOutcome(outcome: ExecutionOutcome, check: FinishCheck): ExecutionOutcome {
-  // A newer active run unlocks the room when it ends.
-  const scope: EmissionScope = check.isOtherRunActive ? "socket" : "room";
-  if (outcome.kind === "error") {
-    return { ...outcome, scope };
-  }
-  return errorOutcome(
-    ExecutionErrorType.API_ERROR,
-    check.problemChanged ? PROBLEM_CHANGED : CLAIM_LOST,
-    scope,
-  );
-}
-
 function deliverOutcome(session: ExecutionSession, outcome: ExecutionOutcome): void {
   if (outcome.kind === "error") {
+    const { errorType, message, isRunStillActive, scope } = outcome;
     emitExecutionError(
       { io: session.io, socket: session.socket, roomCode: session.roomCode },
-      outcome.errorType,
-      outcome.message,
-      outcome.scope,
+      { errorType, message, isRunStillActive },
+      scope,
     );
     return;
   }
@@ -682,10 +618,7 @@ async function handleExecution(session: ExecutionSession): Promise<void> {
     problemId: claimed.problemId,
     submissionReserved: progress.submissionReserved,
   });
-  deliverOutcome(
-    session,
-    finished?.isOwner === false ? lostClaimOutcome(outcome, finished) : outcome,
-  );
+  deliverOutcome(session, finished?.isOwner === false ? lostClaimOutcome(finished) : outcome);
 }
 
 async function runJudge0Operation(

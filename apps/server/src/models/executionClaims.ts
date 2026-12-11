@@ -1,0 +1,87 @@
+import type { CustomTestCase, SupportedLanguage } from "@codeshare/shared";
+import { ExecutionErrorType } from "@codeshare/shared";
+import type { Room } from "./Room.js";
+
+export const EDITOR_RESET_PENDING =
+  "The editor still holds the previous problem's code. Reset the editor before you run or submit.";
+
+/** Room state copied out of the mutator that took the claim. */
+export interface ClaimedExecution {
+  claim: string;
+  problemId: string;
+  language: SupportedLanguage;
+  customTestCases: CustomTestCase[];
+}
+
+export type ClaimAttempt =
+  | ({ ok: true } & ClaimedExecution)
+  | { ok: false; reason: string; errorType: ExecutionErrorType };
+
+/** What a renewal or the finish found in the room. */
+export interface ClaimCheck {
+  isOwner: boolean;
+  problemChanged: boolean;
+  // False while the run still owns the claim.
+  isOtherRunActive: boolean;
+}
+
+export interface FinishOptions {
+  claim: string;
+  problemId: string;
+  submissionReserved: boolean;
+}
+
+/** Mutator: checks the room limits and takes the claim, reserving 1 submission. */
+export function claimExecution(room: Room): ClaimAttempt {
+  if (room.isEditorResetPending) {
+    return {
+      ok: false,
+      reason: EDITOR_RESET_PENDING,
+      errorType: ExecutionErrorType.EDITOR_RESET_PENDING,
+    };
+  }
+  const check = room.canExecute();
+  if (!check.allowed || room.problemId === null) {
+    return {
+      ok: false,
+      reason: check.reason ?? "Execution not allowed.",
+      errorType: ExecutionErrorType.ROOM_LIMIT,
+    };
+  }
+
+  return {
+    ok: true,
+    claim: room.startExecution(),
+    problemId: room.problemId,
+    language: room.language,
+    customTestCases: structuredClone(room.customTestCases),
+  };
+}
+
+/** Mutator: restarts the stale clock for the claim's owner. A lost claim changes nothing. */
+export function renewClaim(
+  room: Room,
+  claimed: Pick<ClaimedExecution, "claim" | "problemId">,
+): ClaimCheck {
+  const isOwner = room.renewExecutionClaim(claimed.claim);
+  return checkClaim(room, isOwner, claimed.problemId);
+}
+
+/** Mutator: clears the claim for its owner. A run that lost its claim changes nothing. */
+export function finishClaim(room: Room, options: FinishOptions): ClaimCheck {
+  const isOwner = room.finishExecution(options.claim, {
+    refundSubmission: !options.submissionReserved,
+  });
+  if (isOwner) {
+    room.lastActivityAt = new Date();
+  }
+  return checkClaim(room, isOwner, options.problemId);
+}
+
+function checkClaim(room: Room, isOwner: boolean, problemId: string): ClaimCheck {
+  return {
+    isOwner,
+    problemChanged: room.problemId !== problemId,
+    isOtherRunActive: !isOwner && room.isExecutionActive(),
+  };
+}

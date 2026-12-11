@@ -205,6 +205,7 @@ describe.each(STORES)("handlers on the room store: %s", (_name, makeStore) => {
     expect(await aliceError).toEqual({
       errorType: ExecutionErrorType.API_ERROR,
       message: "Execution was cancelled because another run started.",
+      isRunStillActive: true,
     });
     expect(f.room().isExecutionActive()).toBe(true);
     judge0.releaseAll();
