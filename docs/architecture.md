@@ -207,6 +207,8 @@ Every name starts with `REDIS_KEY_PREFIX`.
 | `deadlines:room:{code}` | A room's deadlines, so a destroy can cancel them | No TTL. Removed with the room |
 | `ydoc:{code}` | The room's Yjs snapshot and its version | Same as a room |
 | `switch:{code}` | The lease for a problem switch's boilerplate write | 12 Redis command timeouts, 12 seconds by default |
+| `interviewer:{code}` | The AI interviewer's state: transcript, phase, run history and scorecard step | Same as a room, refreshed on each save |
+| `interviewer-lease:{code}` | The instance that runs the room's interviewer | 15 seconds, renewed every 5 seconds. Freed on a graceful shutdown and when a session ends |
 | Rate limit and quota counters | Counts for 1 window | The rest of the window |
 | Channels `socket.io`, `room:{code}`, `room-notices`, `ydoc:{code}:u`, `ydoc:{code}:a` | Socket.io adapter, room bus, Yjs updates and cursors | Publish and subscribe only |
 
@@ -215,6 +217,7 @@ Every name starts with `REDIS_KEY_PREFIX`.
 - **SIGTERM.** The instance hands its users off as described above. Their clients reconnect to another instance and take their seats back at once. The shutdown ends inside its 8-second budget, and a force timer exits the process when the budget runs out.
 - **Crash.** Users on other instances stay connected. A reconnect token takes a seat held by the dead instance only after its heartbeat key expires, up to 15 seconds after its last beat. Until then, the join is refused with the code `session_active` (`JOIN_REJECTION_CODES` in `@codeshare/shared`). The browser client shows "Reconnecting to the room..." and sends the join again with the same token every 2 to 3 seconds, for up to 30 seconds (`apps/client/src/providers/joinRetry.ts`). The seat comes back at the first retry after the key expires: 10 to 18 seconds after the crash with the defaults. Refused retries for a token that matches a connected user don't count toward the join limit, up to 30 per token every 5 minutes. Every other join attempt counts. The idle sweep then releases the dead instance's users who didn't come back and starts their grace deadlines.
 - In both cases, a user who doesn't come back is removed when the grace period ends, and the other user is told once.
+- **The AI interviewer.** Each room's interviewer runs on 1 instance: the one that holds its lease. That runner saves the state before each message it sends. On SIGTERM it saves, frees the lease and tells the other instances, so one with sockets in the room takes over at once. After a crash, the lease expires within 15 seconds, and the next sweep, every 5 seconds, takes it over. The new runner loads the transcript and the used budget and doesn't greet again. Users see a short pause. A reply that was being made is lost, and a scorecard that was being made fails with an error, so End works again.
 
 ### Rolling deploys
 
