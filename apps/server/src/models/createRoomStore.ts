@@ -75,7 +75,7 @@ export function createRoomStore(
 /** The heartbeat for this process; undefined for STATE_STORE=memory, which has 1 instance. */
 export function createInstanceHeartbeat(
   config: RoomStoreConfig,
-  deps: RoomStoreDeps & { instanceId: string },
+  deps: RoomStoreDeps & { instanceId: string; heartbeatTtlMs?: number },
 ): InstanceHeartbeat | undefined {
   if (config.STATE_STORE === "memory") return undefined;
   const redis = requireRedis(deps);
@@ -85,6 +85,7 @@ export function createInstanceHeartbeat(
     keyPrefix: config.REDIS_KEY_PREFIX,
     instanceId: deps.instanceId,
     logger: deps.logger,
+    ttlMs: deps.heartbeatTtlMs,
   });
 }
 

@@ -27,6 +27,8 @@ export interface RoomRuntimeOptions {
   instanceId: string;
   /** Required for STATE_STORE=redis. */
   redis?: RoomStoreRedis;
+  /** How long peers see this instance alive without a beat. Default 15s. */
+  heartbeatTtlMs?: number;
 }
 
 /** This instance's view of rooms: the store plus the local state each room keeps here. */
@@ -48,6 +50,7 @@ export function createRoomRuntime(options: RoomRuntimeOptions): RoomRuntime {
     logger,
     redis: options.redis,
     instanceId,
+    heartbeatTtlMs: options.heartbeatTtlMs,
   });
   const closures = new RoomClosures({ bus, instanceId, logger });
   const timers = new RoomTimers();
