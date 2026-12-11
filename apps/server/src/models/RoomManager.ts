@@ -1,4 +1,5 @@
 import type { RoomMode } from "@codeshare/shared";
+import { appMetrics } from "../lib/metrics/appMetrics.js";
 import { generateRoomCode, normalizeRoomCode } from "../lib/roomCode.js";
 import { Room, type RoomOptions } from "./Room.js";
 
@@ -22,6 +23,7 @@ class RoomManagerSingleton {
     const roomCode = generateRoomCode(activeCodes);
     const room = new Room(roomCode, mode, this.roomDefaults);
     this.rooms.set(roomCode, room);
+    appMetrics.roomsCreated.inc();
     return room;
   }
 
@@ -58,6 +60,7 @@ class RoomManagerSingleton {
       listener(normalizedRoomCode);
     }
     this.rooms.delete(normalizedRoomCode);
+    appMetrics.roomsDestroyed.inc();
   }
 
   getRoomCount(): number {

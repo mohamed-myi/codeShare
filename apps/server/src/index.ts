@@ -1,10 +1,14 @@
-import { accessRepository, pool } from "@codeshare/db";
+import { accessRepository, metricsRepository, pool } from "@codeshare/db";
+import type { StatusDependency } from "@codeshare/shared";
 import type { FastifyBaseLogger } from "fastify";
 import Fastify from "fastify";
 import { loadConfig } from "./config.js";
 import { createGracefulShutdown, registerProcessErrorHandlers } from "./lib/gracefulShutdown.js";
 import { IpRateLimiter } from "./lib/ipRateLimiter.js";
 import { createLogger } from "./lib/logger.js";
+import { registerProcessGauges } from "./lib/metrics/appMetrics.js";
+import { metricsRegistry } from "./lib/metrics/registry.js";
+import { createMetricsSampler } from "./lib/metrics/sampler.js";
 import { OperationLimiter } from "./lib/operationLimiter.js";
 import { globalCounters } from "./lib/rateLimitCounters.js";
 import { createReliabilityStore } from "./lib/reliabilityStore.js";
@@ -20,6 +24,7 @@ import { devLogRoutes } from "./routes/devLogs.js";
 import { healthRoutes } from "./routes/health.js";
 import { problemRoutes } from "./routes/problems.js";
 import { roomRoutes } from "./routes/rooms.js";
+import { statusRoutes } from "./routes/status.js";
 import { testRoutes } from "./routes/test.js";
 import { setupUpgradeRouting } from "./server.js";
 import { createAccessService } from "./services/AccessService.js";
@@ -77,6 +82,52 @@ const roomSweepTimer = setInterval(() => {
 }, config.ROOM_SWEEP_INTERVAL_MS);
 roomSweepTimer.unref();
 
+const serverStartedAt = new Date();
+const disposeProcessGauges = registerProcessGauges({
+  getActiveRooms: () => roomManager.getCapacitySnapshot().activeRooms,
+  getSocketConnections: () => resources?.io.engine.clientsCount ?? 0,
+  getYjsConnections: () => getSharedDocCount(),
+});
+
+const metricsSampler = createMetricsSampler({
+  registry: metricsRegistry,
+  intervalMs: config.METRICS_FLUSH_INTERVAL_MS,
+  persist: async (bucket) => {
+    await metricsRepository.insertBucket(bucket);
+    await metricsRepository.pruneOlderThan(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000));
+  },
+  onPersistError: (error) => {
+    logger.warn(
+      { event: "metrics_persist_failed", err: error },
+      "Failed to persist metrics bucket",
+    );
+  },
+});
+try {
+  metricsSampler.seedHistory(
+    await metricsRepository.loadSince(new Date(Date.now() - 24 * 60 * 60 * 1000)),
+  );
+} catch (error) {
+  logger.warn(
+    { event: "metrics_history_load_failed", err: error },
+    "Starting with empty metrics history",
+  );
+}
+metricsSampler.start();
+
+function collectDependencyStates(): StatusDependency[] {
+  const states: StatusDependency[] = [];
+  const judge0State = resources?.judge0Client.getCircuitState();
+  if (judge0State) {
+    states.push({ name: "judge0", circuitState: judge0State, available: judge0State !== "open" });
+  }
+  const groqState = resources?.groqClient?.getCircuitState();
+  if (groqState) {
+    states.push({ name: "groq", circuitState: groqState, available: groqState !== "open" });
+  }
+  return states;
+}
+
 const accessService = config.ENABLE_PRIVATE_ACCESS
   ? createAccessService({
       store: accessRepository,
@@ -97,6 +148,15 @@ await app.register(healthRoutes, {
     getOperationLimiterSnapshots: () =>
       Object.values(operationLimiters).map((limiter) => limiter.snapshot()),
     isShuttingDown: () => shutdownState?.isShuttingDown() ?? false,
+  },
+});
+await app.register(statusRoutes, {
+  deps: {
+    sampler: metricsSampler,
+    version: config.APP_VERSION,
+    startedAt: serverStartedAt,
+    getDependencyStates: collectDependencyStates,
+    rateLimitPerMinute: config.RATE_LIMIT_STATUS,
   },
 });
 await app.register(accessRoutes, { prefix: "/api", config, accessService });
@@ -138,7 +198,11 @@ shutdownState = createGracefulShutdown({
   destroyAllDocs: destroyAllSharedDocs,
   resetRooms: () => roomManager.resetRooms(),
   closePool: () => pool.end(),
-  stopBackgroundTasks: () => clearInterval(roomSweepTimer),
+  stopBackgroundTasks: () => {
+    clearInterval(roomSweepTimer);
+    metricsSampler.stop();
+    disposeProcessGauges();
+  },
   closeReliabilityStore: () => reliabilityStore.close(),
 });
 const { shutdown } = shutdownState;

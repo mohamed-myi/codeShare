@@ -8,6 +8,7 @@ import { emitMessageEvent } from "../lib/errorEmitter.js";
 import { handlerLogContext } from "../lib/handlerContext.js";
 import type { RateLimitConsumer } from "../lib/ipRateLimiter.js";
 import { getClientIp } from "../lib/ipUtils.js";
+import { appMetrics } from "../lib/metrics/appMetrics.js";
 import { isOperationLimitExceededError, type OperationLimiter } from "../lib/operationLimiter.js";
 import { globalCounters } from "../lib/rateLimitCounters.js";
 import { createHandlerSession } from "../lib/sessionFactory.js";
@@ -269,6 +270,7 @@ function handleHintDeny(session: HintSession, reason: "peer_denied" | "consent_t
 }
 
 function emitHintDelivered(session: HintSession, fullHint: string, source: "stored" | "llm"): void {
+  appMetrics.hintsDelivered.inc();
   const hintsRemaining = session.room.hintLimit - session.room.hintsUsed;
   session.logger.info({
     event: "hint_delivered",
@@ -438,6 +440,7 @@ async function streamLLMHint(session: HintSession, request: PreparedLLMHintReque
     }
 
     const durationMs = Date.now() - groqStart;
+    appMetrics.llmLatencyMs.record(durationMs);
     session.logger.info(
       {
         event: "hint_stream_completed",

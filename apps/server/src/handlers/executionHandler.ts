@@ -8,6 +8,7 @@ import { emitExecutionError } from "../lib/errorEmitter.js";
 import { handlerLogContext } from "../lib/handlerContext.js";
 import type { RateLimitConsumer } from "../lib/ipRateLimiter.js";
 import { getClientIp } from "../lib/ipUtils.js";
+import { appMetrics } from "../lib/metrics/appMetrics.js";
 import { isOperationLimitExceededError, type OperationLimiter } from "../lib/operationLimiter.js";
 import { globalCounters } from "../lib/rateLimitCounters.js";
 import { createHandlerSession } from "../lib/sessionFactory.js";
@@ -307,6 +308,7 @@ function emitExecutionResult(
       return false;
     }
     session.io.to(session.roomCode).emit(SocketEvents.EXECUTION_RESULT, result);
+    appMetrics.executionsCompleted.inc();
     return true;
   }
 
@@ -315,6 +317,7 @@ function emitExecutionResult(
     return false;
   }
   session.io.to(session.roomCode).emit(SocketEvents.EXECUTION_RESULT, result);
+  appMetrics.executionsCompleted.inc();
   return true;
 }
 
@@ -386,6 +389,7 @@ async function submitExecution(
   const judge0Start = Date.now();
   const response = await session.deps.judge0Client.submit(harness, resources.problem.timeLimitMs);
   const durationMs = Date.now() - judge0Start;
+  appMetrics.executionLatencyMs.record(durationMs);
   session.logger.info(
     {
       event: "execution_dependency_completed",
@@ -411,6 +415,7 @@ async function handleExecution(session: ExecutionSession): Promise<void> {
   }
 
   session.room.executionInProgress = true;
+  appMetrics.executionsStarted.inc();
   session.io.to(session.roomCode).emit(SocketEvents.EXECUTION_STARTED, {
     executionType: session.executionType,
   });
@@ -430,6 +435,7 @@ async function handleExecution(session: ExecutionSession): Promise<void> {
       await submitExecution(session, resources);
     });
   } catch (err) {
+    appMetrics.executionsFailed.inc();
     if (isOperationLimitExceededError(err)) {
       session.logger.warn({
         event: "execution_rejected",

@@ -149,6 +149,16 @@ describe("private access routes", () => {
     expect(metrics.statusCode).toBe(404);
   });
 
+  it("leaves the status API public while keeping other APIs gated", async () => {
+    const app = await buildApp();
+
+    const status = await app.inject({ method: "GET", url: "/api/status" });
+    const gated = await app.inject({ method: "GET", url: "/api/protected" });
+
+    expect(status.statusCode).toBe(404);
+    expect(gated.statusCode).toBe(401);
+  });
+
   it("sets a session cookie for a valid invite and allows protected requests", async () => {
     const app = await buildApp();
 

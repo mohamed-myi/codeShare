@@ -50,6 +50,7 @@ function isPublicAccessPath(url: string): boolean {
     pathname.startsWith("/api/access/") ||
     pathname === "/api/health" ||
     pathname === "/api/live" ||
-    pathname === "/api/ready"
+    pathname === "/api/ready" ||
+    pathname === "/api/status"
   );
 }

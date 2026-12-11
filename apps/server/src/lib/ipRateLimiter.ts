@@ -1,3 +1,4 @@
+import { appMetrics } from "./metrics/appMetrics.js";
 import {
   MemoryReliabilityStore,
   type RateLimitCheckResult,
@@ -18,13 +19,17 @@ export class IpRateLimiter {
     windowMs: number,
     now = Date.now(),
   ): Promise<RateLimitCheckResult> {
-    return this.store.consumeFixedWindow({
+    const result = await this.store.consumeFixedWindow({
       bucket,
       key,
       limit,
       windowMs,
       now,
     });
+    if (!result.allowed) {
+      appMetrics.rateLimitRejections.inc();
+    }
+    return result;
   }
 
   async clear(): Promise<void> {
