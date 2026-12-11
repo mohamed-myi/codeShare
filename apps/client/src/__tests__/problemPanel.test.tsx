@@ -121,6 +121,7 @@ describe("ProblemPanel - Hint integration", () => {
           pendingHintRequest: {
             requestedBy: "user1",
             requestedAt: "2024-01-01T00:00:00.000Z",
+            requestId: "request-1",
           },
         }}
       />,
@@ -137,6 +138,7 @@ describe("ProblemPanel - Hint integration", () => {
           pendingHintRequest: {
             requestedBy: "other-user",
             requestedAt: "2024-01-01T00:00:00.000Z",
+            requestId: "request-1",
           },
         }}
       />,
@@ -157,12 +159,14 @@ describe("ProblemPanel - Hint integration", () => {
           pendingHintRequest: {
             requestedBy: "other-user",
             requestedAt: "2024-01-01T00:00:00.000Z",
+            requestId: "request-1",
           },
         }}
       />,
     );
     fireEvent.click(screen.getByText("Approve"));
     expect(onApproveHint).toHaveBeenCalledOnce();
+    expect(onApproveHint).toHaveBeenCalledWith("request-1");
   });
 
   it("deny button calls onDenyHint", () => {
@@ -176,12 +180,14 @@ describe("ProblemPanel - Hint integration", () => {
           pendingHintRequest: {
             requestedBy: "other-user",
             requestedAt: "2024-01-01T00:00:00.000Z",
+            requestId: "request-1",
           },
         }}
       />,
     );
     fireEvent.click(screen.getByText("Deny"));
     expect(onDenyHint).toHaveBeenCalledOnce();
+    expect(onDenyHint).toHaveBeenCalledWith("request-1");
   });
 
   it("shows streaming hint text with cursor", () => {

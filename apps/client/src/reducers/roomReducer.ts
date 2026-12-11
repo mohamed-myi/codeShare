@@ -74,6 +74,7 @@ export const initialRoomState: ClientRoomState = {
   hintsUsed: 0,
   hintLimit: 0,
   pendingHintRequest: null,
+  hintStreamActive: false,
   customTestCases: [],
   submissionsUsed: 0,
   submissionLimit: 20,
@@ -102,7 +103,13 @@ export const initialRoomState: ClientRoomState = {
 export function roomReducer(state: ClientRoomState, action: RoomAction): ClientRoomState {
   switch (action.type) {
     case "ROOM_SYNC":
-      return { ...state, ...action.payload, lastError: null };
+      // Covers a HINT_DONE or HINT_ERROR missed while disconnected.
+      return {
+        ...state,
+        ...action.payload,
+        isHintStreaming: action.payload.hintStreamActive,
+        lastError: null,
+      };
 
     case "USER_JOINED": {
       const newUser = {
@@ -162,6 +169,7 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
         pendingHintRequest: {
           requestedBy: action.payload.requestedBy,
           requestedAt: new Date().toISOString(),
+          requestId: action.payload.requestId,
         },
       };
 

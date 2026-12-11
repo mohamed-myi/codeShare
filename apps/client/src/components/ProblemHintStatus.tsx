@@ -10,8 +10,8 @@ export interface ProblemHintStatusProps {
   currentUserId: string | null;
   mode: RoomMode;
   onRequestHint: () => void;
-  onApproveHint: () => void;
-  onDenyHint: () => void;
+  onApproveHint: (requestId: string) => void;
+  onDenyHint: (requestId: string) => void;
 }
 
 export function ProblemHintStatus({
@@ -78,7 +78,7 @@ export function ProblemHintStatus({
                 type="button"
                 data-testid="approve-hint-button"
                 className="ui-flat-button px-3 py-1.5 text-xs"
-                onClick={onApproveHint}
+                onClick={() => onApproveHint(pendingHintRequest.requestId)}
               >
                 Approve
               </button>
@@ -86,7 +86,7 @@ export function ProblemHintStatus({
                 type="button"
                 data-testid="deny-hint-button"
                 className="ui-ghost-button px-0 py-1.5 text-xs text-[var(--color-info-text)]"
-                onClick={onDenyHint}
+                onClick={() => onDenyHint(pendingHintRequest.requestId)}
               >
                 Deny
               </button>
