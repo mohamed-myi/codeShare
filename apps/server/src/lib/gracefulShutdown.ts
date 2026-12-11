@@ -12,6 +12,8 @@ export interface ShutdownDeps {
   resetRooms: () => void;
   closePool: () => Promise<void>;
   stopBackgroundTasks?: () => void;
+  /** Runs before the servers close, so running handlers can still emit and use Redis. */
+  stopDeadlines?: () => Promise<void>;
   closeReliabilityStore?: () => Promise<void>;
   /** Runs last: Socket.io and the stores use the Redis clients until then. */
   closeRedis?: () => Promise<void>;
@@ -56,6 +58,12 @@ export function createGracefulShutdown(deps: ShutdownDeps): GracefulShutdownResu
         return Promise.resolve();
       },
       Boolean(deps.stopBackgroundTasks),
+    );
+
+    await safeStep(
+      "stopDeadlines",
+      () => deps.stopDeadlines?.() ?? Promise.resolve(),
+      Boolean(deps.stopDeadlines),
     );
 
     await safeStep(

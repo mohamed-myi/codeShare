@@ -101,6 +101,52 @@ describe("createGracefulShutdown", () => {
     expect(callOrder).toEqual(["io.close", "closeReliabilityStore", "closeRedis"]);
   });
 
+  it("stops deadlines after background tasks and before the servers close", async () => {
+    const callOrder: string[] = [];
+    const deps = createMockDeps({
+      stopBackgroundTasks: vi.fn(() => {
+        callOrder.push("stopBackgroundTasks");
+      }),
+      stopDeadlines: vi.fn(async () => {
+        callOrder.push("stopDeadlines");
+      }),
+      httpServer: {
+        close: vi.fn((cb: () => void) => {
+          callOrder.push("httpServer.close");
+          cb();
+        }),
+      } as unknown as ShutdownDeps["httpServer"],
+      closeRedis: vi.fn(async () => {
+        callOrder.push("closeRedis");
+      }),
+    });
+
+    const { shutdown } = createGracefulShutdown(deps);
+    await shutdown();
+
+    expect(callOrder).toEqual([
+      "stopBackgroundTasks",
+      "stopDeadlines",
+      "httpServer.close",
+      "closeRedis",
+    ]);
+  });
+
+  it("logs a failed deadline stop and still completes", async () => {
+    const deps = createMockDeps({
+      stopDeadlines: vi.fn().mockRejectedValue(new Error("stop failed")),
+    });
+
+    const { shutdown } = createGracefulShutdown(deps);
+    await shutdown();
+
+    expect(deps.logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ event: "graceful_shutdown_step_failed", step: "stopDeadlines" }),
+      expect.any(String),
+    );
+    expect(deps.closePool).toHaveBeenCalledTimes(1);
+  });
+
   it("logs a failed Redis close and still completes", async () => {
     const deps = createMockDeps({
       closeRedis: vi.fn().mockRejectedValue(new Error("redis gone")),
