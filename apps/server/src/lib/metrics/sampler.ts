@@ -64,7 +64,8 @@ export function createMetricsSampler(options: MetricsSamplerOptions): MetricsSam
     }
 
     return {
-      bucketTs: new Date().toISOString(),
+      // Floor to the interval so every instance writes the same bucket timestamp.
+      bucketTs: new Date(Math.floor(Date.now() / intervalMs) * intervalMs).toISOString(),
       activeRooms: readGauge(GAUGES.activeRooms),
       socketConnections: readGauge(GAUGES.socketConnections),
       executionsCompleted,

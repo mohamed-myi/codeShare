@@ -46,6 +46,17 @@ describe("createMetricsSampler", () => {
     sampler.stop();
   });
 
+  it("aligns bucket timestamps to the interval so instances share buckets", async () => {
+    vi.setSystemTime(new Date("2026-07-17T12:00:17.250Z"));
+    const sampler = createMetricsSampler({ registry, intervalMs: 60_000 });
+    sampler.start();
+
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(sampler.getHistory()[0]?.bucketTs).toBe("2026-07-17T12:01:00.000Z");
+    sampler.stop();
+  });
+
   it("caps history at the retention limit", async () => {
     const sampler = createMetricsSampler({ registry, intervalMs: 60_000, maxBuckets: 3 });
     sampler.start();
