@@ -7,6 +7,7 @@ import { redisErrorLogFields } from "../../lib/redis/clients.js";
 import type { RoomBus, RoomEvent } from "../../lib/roomBus.js";
 import type { RoomStore } from "../../models/RoomStore.js";
 import type { AgentConfig } from "./agentDeps.js";
+import { sessionToRun } from "./agentSession.js";
 import { InterviewerRunner, type RunnerStopReason } from "./InterviewerRunner.js";
 import {
   activeSessionOf,
@@ -18,6 +19,7 @@ import {
 import { InterviewerStateInvalidError } from "./interviewerState.js";
 import type { InterviewerStore } from "./interviewerStore.js";
 import { OutageNotices } from "./outageNotices.js";
+import { RoomLocks } from "./roomLocks.js";
 import { RoomWatches } from "./roomWatches.js";
 
 const INTERVIEWER_RESET = "The AI interviewer stopped after an error. Turn it on again to restart.";
@@ -39,6 +41,13 @@ export interface InterviewerSupervisorOptions {
   sweepIntervalMs?: number;
 }
 
+export interface RoomFootprint {
+  runner: boolean;
+  lock: boolean;
+  watch: boolean;
+  notice: boolean;
+}
+
 /** Events the runner handles; start and handover only make an instance take over. */
 function isForAgent(event: RoomEvent): boolean {
   return event.type !== "interviewer_start" && event.type !== "interviewer_handover";
@@ -53,7 +62,8 @@ export class InterviewerSupervisor {
   private readonly options: InterviewerSupervisorOptions;
   private readonly runners = new Map<string, InterviewerRunner>();
   private readonly watches: RoomWatches;
-  private readonly locks = new Map<string, Promise<unknown>>();
+  // 1 instance starts at most 1 runner per room.
+  private readonly locks = new RoomLocks();
   private readonly notices: OutageNotices;
   private sweepTimer: NodeJS.Timeout | null = null;
   private isSweeping = false;
@@ -89,13 +99,26 @@ export class InterviewerSupervisor {
   /** Room destroyed: stops its runner anywhere and deletes its state and lease. */
   async destroyInterviewer(roomCode: string): Promise<void> {
     if (this.isClosed) return;
-    await this.runners.get(roomCode)?.stop("room_gone");
-    await this.options.store.destroy(roomCode).catch((error: unknown) => {
-      this.warn("interviewer_destroy_failed", roomCode, error);
+    // After any takeover already under way, so it can't start a runner or a watch again.
+    await this.locks.run(roomCode, async () => {
+      await this.runners.get(roomCode)?.stop("room_gone");
+      await this.options.store.destroy(roomCode).catch((error: unknown) => {
+        this.warn("interviewer_destroy_failed", roomCode, error);
+      });
+      await this.options.bus.publish(roomCode, { type: "interviewer_stop" });
+      await this.watches.unwatch(roomCode);
+      this.notices.forget(roomCode);
     });
-    await this.options.bus.publish(roomCode, { type: "interviewer_stop" });
-    await this.watches.unwatch(roomCode);
-    this.notices.forget(roomCode);
+  }
+
+  /** What this instance still keeps for the room; all false once it is forgotten. */
+  footprint(roomCode: string): RoomFootprint {
+    return {
+      runner: this.runners.has(roomCode),
+      lock: this.locks.has(roomCode),
+      watch: this.watches.roomCodes().includes(roomCode),
+      notice: this.notices.knows(roomCode),
+    };
   }
 
   /** Saves every runner's state and frees its lease, so other instances take over at once. */
@@ -148,7 +171,7 @@ export class InterviewerSupervisor {
 
   /** Never rejects: a failure is logged once per room until a takeover works again. */
   private takeOver(roomCode: string): Promise<InterviewerRunner | null> {
-    return this.exclusive(roomCode, () => this.tryTakeOver(roomCode));
+    return this.locks.run(roomCode, () => this.tryTakeOver(roomCode));
   }
 
   private async tryTakeOver(roomCode: string): Promise<InterviewerRunner | null> {
@@ -158,12 +181,16 @@ export class InterviewerSupervisor {
     let mayHoldLease = false;
     try {
       const sessionId = await this.activeSession(roomCode);
-      this.notices.recovered(roomCode, sessionId !== null);
+      this.notices.sawRoom(roomCode, sessionId !== null);
       if (!sessionId) return null;
       await this.watches.watch(roomCode);
       mayHoldLease = true;
-      if (!(await this.options.store.acquireLease(roomCode, token))) return null;
-      return await this.launch(roomCode, sessionId, token);
+      // Not after a lone acquire: a load that then fails would tell the room again each sweep.
+      const runner = (await this.options.store.acquireLease(roomCode, token))
+        ? await this.launch(roomCode, sessionId, token)
+        : null;
+      this.notices.recovered(roomCode);
+      return runner;
     } catch (error) {
       // A late acquire may still land; the release by token frees it once Redis answers.
       if (mayHoldLease) {
@@ -207,7 +234,15 @@ export class InterviewerSupervisor {
       await this.reset(roomCode, token, error.reason);
       return null;
     }
-    const restored = stored?.sessionId === sessionId ? stored : null;
+    // close() may have run during the load, and it only stops runners that exist.
+    if (this.isClosed) {
+      await store.releaseLease(roomCode, token);
+      return null;
+    }
+    const restored = sessionToRun(stored, {
+      sessionId,
+      endedProblemId: room.interviewerEndedProblemId,
+    });
     const runner = new InterviewerRunner({
       roomCode,
       sessionId,
@@ -239,7 +274,7 @@ export class InterviewerSupervisor {
     if (reason === "unavailable") {
       this.notices.runnerUnavailable(roomCode);
     } else if (reason === "invalid_state") {
-      void this.exclusive(roomCode, () => this.reset(roomCode, runner.token, "too_large"));
+      void this.locks.run(roomCode, () => this.reset(roomCode, runner.token, "too_large"));
     } else if (reason === "stopped" || reason === "session_ended") {
       // Picks up a session that started while this one stopped.
       void this.takeOver(roomCode);
@@ -267,21 +302,6 @@ export class InterviewerSupervisor {
     } catch (error) {
       this.warn("interviewer_reset_failed", roomCode, error);
     }
-  }
-
-  /** Runs tasks for 1 room one at a time, so 1 instance starts at most 1 runner per room. */
-  private exclusive<T>(roomCode: string, task: () => Promise<T>): Promise<T> {
-    const previous = this.locks.get(roomCode) ?? Promise.resolve();
-    const next = previous.then(task);
-    const settled = next.then(
-      () => undefined,
-      () => undefined,
-    );
-    this.locks.set(roomCode, settled);
-    void settled.then(() => {
-      if (this.locks.get(roomCode) === settled) this.locks.delete(roomCode);
-    });
-    return next;
   }
 
   private warn(event: string, roomCode: string, error: unknown): void {

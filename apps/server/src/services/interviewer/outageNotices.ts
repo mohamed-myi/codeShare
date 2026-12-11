@@ -9,7 +9,7 @@ export const INTERVIEWER_UNAVAILABLE =
 
 /**
  * Tells each room's sockets on this instance about an outage once, and logs it once,
- * until Redis answers for the room again.
+ * until the interviewer's store answers for the room again.
  */
 export class OutageNotices {
   // Rooms last seen with a running interviewer session.
@@ -19,12 +19,20 @@ export class OutageNotices {
 
   constructor(private readonly options: { io: Pick<Server, "local">; logger: Logger }) {}
 
-  /** Redis answered for the room. */
-  recovered(roomCode: string, isActive: boolean): void {
+  /** The room store answered; a room without a session needs no notice. */
+  sawRoom(roomCode: string, isActive: boolean): void {
+    if (isActive) this.active.add(roomCode);
+    else this.forget(roomCode);
+  }
+
+  /** The interviewer's store answered for the room, so a later outage is told again. */
+  recovered(roomCode: string): void {
     this.told.delete(roomCode);
     this.logged.delete(roomCode);
-    if (isActive) this.active.add(roomCode);
-    else this.active.delete(roomCode);
+  }
+
+  knows(roomCode: string): boolean {
+    return [this.active, this.told, this.logged].some((set) => set.has(roomCode));
   }
 
   /** A takeover step failed; rooms with a running interview hear about it. */

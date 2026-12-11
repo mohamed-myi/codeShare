@@ -75,13 +75,15 @@ export function canStartNextSession(room: Room): boolean {
   );
 }
 
-/** After a session ended, starts the next one once the room is on another problem. */
+/**
+ * After a session ended, starts the next one once the room is on another problem. The ended
+ * problem stays set, so the next session can take the ended one's transcript.
+ */
 export function startNextSessionOn(room: Room, newSessionId: string): string | null {
   if (!room.interviewerEnabled) return null;
   if (room.interviewerSessionId) return room.interviewerSessionId;
   if (!canStartNextSession(room)) return null;
   room.interviewerSessionId = newSessionId;
-  room.interviewerEndedProblemId = null;
   return newSessionId;
 }
 

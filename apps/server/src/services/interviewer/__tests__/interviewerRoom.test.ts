@@ -67,6 +67,19 @@ describe("interviewer room sessions", () => {
     expect(startNextSessionOn(room, "session-3")).toBe("session-2");
   });
 
+  it("remembers the ended problem for the next session until the interviewer is turned off", () => {
+    const room = roomWithProblem();
+    enableInterviewerOn(room, "session-1");
+    endSessionOn(room, { sessionId: "session-1", problemId: PROBLEM_ID });
+    room.problemId = OTHER_PROBLEM_ID;
+
+    startNextSessionOn(room, "session-2");
+    expect(room.interviewerEndedProblemId).toBe(PROBLEM_ID);
+
+    disableInterviewerOn(room);
+    expect(room.interviewerEndedProblemId).toBeNull();
+  });
+
   it("starts no session while the interviewer is off", () => {
     const room = roomWithProblem();
 

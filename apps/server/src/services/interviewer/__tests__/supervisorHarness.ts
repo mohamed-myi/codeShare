@@ -2,7 +2,7 @@ import type { ExecutionResult, InterviewerMessage } from "@codeshare/shared";
 import { SocketEvents } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server } from "socket.io";
-import { vi } from "vitest";
+import { expect, vi } from "vitest";
 import * as Y from "yjs";
 import type { RoomBus } from "../../../lib/roomBus.js";
 import type { RoomStore } from "../../../models/RoomStore.js";
@@ -85,10 +85,13 @@ export interface TestInstance {
   emitted: Emitted[];
   local: Set<string>;
   roomStore: RoomStore;
+  /** Sweeps started so far. */
+  sweeps(): number;
 }
 
 export function startInstance(options: InstanceOptions): TestInstance {
   const { io, emitted } = recordingIo();
+  let sweeps = 0;
   const supervisor = new InterviewerSupervisor({
     bus: options.bus,
     roomStore: options.roomStore,
@@ -96,12 +99,66 @@ export function startInstance(options: InstanceOptions): TestInstance {
     io,
     logger: options.logger,
     agent: options.agent,
-    localRoomCodes: () => options.local,
+    localRoomCodes: () => {
+      sweeps += 1;
+      return options.local;
+    },
     renewIntervalMs: options.renewIntervalMs,
     sweepIntervalMs: options.sweepIntervalMs,
   });
   supervisor.start();
-  return { supervisor, emitted, local: options.local, roomStore: options.roomStore };
+  return {
+    supervisor,
+    emitted,
+    local: options.local,
+    roomStore: options.roomStore,
+    sweeps: () => sweeps,
+  };
+}
+
+/**
+ * Waits until each instance started `count` more sweeps. A sweep starts only after the one
+ * before it ended, so all but the last ran in full after this call.
+ */
+export async function waitForSweeps(
+  instances: TestInstance[],
+  options: { count?: number; timeoutMs?: number } = {},
+): Promise<void> {
+  const count = options.count ?? 2;
+  const starts = instances.map((instance) => instance.sweeps());
+  await vi.waitFor(
+    () => {
+      for (const [index, instance] of instances.entries()) {
+        expect(instance.sweeps()).toBeGreaterThanOrEqual((starts[index] ?? 0) + count);
+      }
+    },
+    { timeout: options.timeoutMs ?? 2_000 },
+  );
+}
+
+/** The store with some methods replaced, to make one call fail or wait. */
+export function overriding(
+  store: InterviewerStore,
+  overrides: Partial<InterviewerStore>,
+): InterviewerStore {
+  return new Proxy(store, {
+    get(target, key, receiver) {
+      if (key in overrides) return overrides[key as keyof InterviewerStore];
+      const value: unknown = Reflect.get(target, key, receiver);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+
+/** A clock that moves only when a test moves it. */
+export function manualClock(startMs = 1_000_000): { now: () => number; advance(ms: number): void } {
+  let nowMs = startMs;
+  return {
+    now: () => nowMs,
+    advance: (ms) => {
+      nowMs += ms;
+    },
+  };
 }
 
 /** What the toggle handler does: turn the interviewer on, then tell the instances. */

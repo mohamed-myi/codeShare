@@ -100,6 +100,18 @@ export async function interviewerKeysExist(
   ]);
 }
 
+/** The scorecard step of the room's stored state, or undefined without one. */
+export async function storedStepOf(
+  instance: RedisInstance,
+  keyPrefix: string,
+  roomCode: string,
+): Promise<string | undefined> {
+  const raw = await instance.clients.command.get(interviewerStateKey(keyPrefix, roomCode));
+  return raw === null
+    ? undefined
+    : (JSON.parse(raw) as { scorecard: { step: string } }).scorecard.step;
+}
+
 /** The 1 instance that runs the room; throws unless exactly 1 does. */
 export function holderOf(roomCode: string, ...instances: RedisInstance[]): RedisInstance {
   const running = instances.filter((instance) => instance.supervisor.isRunning(roomCode));

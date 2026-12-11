@@ -17,7 +17,8 @@ import type { InterviewerStore } from "./interviewerStore.js";
 
 /**
  * - stopped: the interviewer was turned off or its session replaced; deletes state and lease.
- * - session_ended: the scorecard reached the room; deletes state and lease.
+ * - session_ended: the scorecard reached the room; keeps the state for the next session's
+ *   transcript and releases the lease.
  * - room_gone: the room no longer exists; the destroy path deletes the keys.
  * - lease_lost: another runner holds the lease; writes nothing.
  * - unavailable: Redis failed; keeps the state for the next runner.
@@ -210,8 +211,10 @@ export class InterviewerRunner {
 
   private async cleanUp(reason: RunnerStopReason): Promise<void> {
     const { store } = this.options;
-    if (reason === "stopped" || reason === "session_ended") {
+    if (reason === "stopped") {
       await store.end(this.roomCode, this.token);
+    } else if (reason === "session_ended") {
+      await store.releaseLease(this.roomCode, this.token);
     } else if (reason === "shutdown") {
       await store.save(this.roomCode, this.token, this.stored(this.agent.snapshot()));
       await store.releaseLease(this.roomCode, this.token);

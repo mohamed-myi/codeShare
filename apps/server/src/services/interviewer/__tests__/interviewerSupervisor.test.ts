@@ -1,89 +1,62 @@
-import { EventEmitter } from "node:events";
+import type { InterviewerMessage, InterviewerStatePayload } from "@codeshare/shared";
 import { SocketEvents } from "@codeshare/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  type CapturedLogs,
-  createCapturingLogger,
-} from "../../../__tests__/helpers/logCaptureHelper.js";
-import { createRoomBus, type RoomBus } from "../../../lib/roomBus.js";
-import { MemoryRoomStore } from "../../../models/MemoryRoomStore.js";
-import { roomManager } from "../../../models/RoomManager.js";
 import { disableInterviewerOn } from "../interviewerRoom.js";
-import { MemoryInterviewerStore } from "../interviewerStore.js";
 import { askResponse, OTHER_PROBLEM_ID, scorecardResponse } from "./interviewerFixtures.js";
+import { type MemoryCluster, openMemoryCluster, storedStepOf } from "./memorySupervisorFixture.js";
 import {
+  type Emitted,
   enableInterviewer,
   failedRun,
-  fakeAgentConfig,
   greetingsIn,
+  overriding,
   payloadsOf,
   repliesIn,
-  startInstance,
-  type TestInstance,
+  waitForSweeps,
 } from "./supervisorHarness.js";
 
-const LEASE_TTL_MS = 1_000;
+const NOTHING_TRACKED = { runner: false, lock: false, watch: false, notice: false };
+
+function transcriptIdsOf(emitted: Emitted[]): string[] {
+  const states = payloadsOf<InterviewerStatePayload>(emitted, SocketEvents.INTERVIEWER_STATE);
+  return states.at(-1)?.transcript.map((message) => message.id) ?? [];
+}
+
+function messageIdsOf(emitted: Emitted[]): string[] {
+  return payloadsOf<InterviewerMessage>(emitted, SocketEvents.INTERVIEWER_MESSAGE).map(
+    (message) => message.id,
+  );
+}
 
 describe("InterviewerSupervisor with memory stores", () => {
-  let logs: CapturedLogs;
-  let bus: RoomBus;
-  let states: Map<string, string>;
-  let store: MemoryInterviewerStore;
-  let roomStore: MemoryRoomStore;
-  let instances: TestInstance[];
+  let cluster: MemoryCluster;
   let roomCode: string;
 
-  function launch(agent = fakeAgentConfig()): TestInstance {
-    const instance = startInstance({
-      bus,
-      roomStore,
-      store,
-      logger: logs.logger,
-      agent,
-      local: new Set([roomCode]),
-      renewIntervalMs: 200,
-      sweepIntervalMs: 50,
-    });
-    instances.push(instance);
-    return instance;
-  }
-
   beforeEach(async () => {
-    logs = createCapturingLogger();
-    bus = createRoomBus({
-      kind: "memory",
-      keyPrefix: "test:",
-      logger: logs.logger,
-      hub: new EventEmitter(),
-    });
-    states = new Map();
-    store = new MemoryInterviewerStore({ leaseTtlMs: LEASE_TTL_MS, states });
-    roomStore = new MemoryRoomStore();
-    instances = [];
-    roomCode = (await roomStore.create("collaboration")).roomCode;
+    cluster = await openMemoryCluster();
+    roomCode = cluster.roomCode;
   });
 
   afterEach(async () => {
-    await Promise.all(instances.map((instance) => instance.supervisor.close()));
-    await bus.close();
-    roomManager.resetRooms();
+    await cluster.close();
   });
 
   it("greets once, even when start is sent twice", async () => {
-    const instance = launch();
+    const instance = cluster.launch();
 
     await enableInterviewer(instance, roomCode);
     await instance.supervisor.send(roomCode, { type: "interviewer_start" });
     await vi.waitFor(() => expect(greetingsIn(instance.emitted)).toHaveLength(1));
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await waitForSweeps([instance]);
 
     expect(greetingsIn(instance.emitted)).toHaveLength(1);
+    expect(cluster.logs.byEvent("interviewer_runner_started")).toHaveLength(1);
     expect(instance.supervisor.isRunning(roomCode)).toBe(true);
   });
 
   it("replies to a user message and to a failed run", async () => {
-    const agent = fakeAgentConfig();
-    const instance = launch(agent);
+    const complete = vi.fn().mockResolvedValue(askResponse);
+    const instance = cluster.launch({ agent: { complete } });
     await enableInterviewer(instance, roomCode);
     await vi.waitFor(() => expect(greetingsIn(instance.emitted)).toHaveLength(1));
 
@@ -97,12 +70,12 @@ describe("InterviewerSupervisor with memory stores", () => {
     await vi.waitFor(() =>
       expect(repliesIn(instance)).toEqual(["approach_reply", "execution_failed"]),
     );
-    expect(agent.complete).toHaveBeenCalledTimes(2);
+    expect(complete).toHaveBeenCalledTimes(2);
   });
 
   it("ends the session once on End and starts a new one after a problem switch", async () => {
     const complete = vi.fn().mockResolvedValue(scorecardResponse);
-    const instance = launch(fakeAgentConfig({ complete }));
+    const instance = cluster.launch({ agent: { complete } });
     await enableInterviewer(instance, roomCode);
     await vi.waitFor(() => expect(greetingsIn(instance.emitted)).toHaveLength(1));
 
@@ -112,32 +85,72 @@ describe("InterviewerSupervisor with memory stores", () => {
     await vi.waitFor(() => expect(instance.supervisor.isRunning(roomCode)).toBe(false));
     expect(payloadsOf(instance.emitted, SocketEvents.SCORECARD_READY)).toHaveLength(1);
     expect(complete).toHaveBeenCalledTimes(1);
-    expect(states.has(roomCode)).toBe(false);
-    await expect(store.acquireLease(roomCode, "probe")).resolves.toBe(true);
-    await store.releaseLease(roomCode, "probe");
+    // Kept for the next session's transcript.
+    expect(storedStepOf(cluster)).toBe("announced");
+    await expect(cluster.store.acquireLease(roomCode, "probe")).resolves.toBe(true);
+    await cluster.store.releaseLease(roomCode, "probe");
 
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await waitForSweeps([instance]);
     expect(greetingsIn(instance.emitted)).toHaveLength(1);
-    await roomStore.update(roomCode, (room) => {
+    await cluster.roomStore.update(roomCode, (room) => {
       room.problemId = OTHER_PROBLEM_ID;
     });
     await vi.waitFor(() => expect(greetingsIn(instance.emitted)).toHaveLength(2));
   });
 
-  it("stops the runner and deletes its state when the interviewer is turned off", async () => {
-    const instance = launch();
+  it("keeps the transcript after End and a problem switch", async () => {
+    const complete = vi
+      .fn()
+      .mockResolvedValueOnce(askResponse)
+      .mockResolvedValue(scorecardResponse);
+    const instance = cluster.launch({ agent: { complete } });
     await enableInterviewer(instance, roomCode);
-    await vi.waitFor(() => expect(states.has(roomCode)).toBe(true));
+    await instance.supervisor.send(roomCode, { type: "interviewer_user_message", text: "Map." });
+    await vi.waitFor(() => expect(repliesIn(instance)).toEqual(["approach_reply"]));
+    await instance.supervisor.send(roomCode, { type: "interviewer_end" });
+    await vi.waitFor(() => expect(instance.supervisor.isRunning(roomCode)).toBe(false));
 
-    await roomStore.update(roomCode, disableInterviewerOn);
+    await cluster.roomStore.update(roomCode, (room) => {
+      room.problemId = OTHER_PROBLEM_ID;
+    });
+
+    await vi.waitFor(() => expect(greetingsIn(instance.emitted)).toHaveLength(2));
+    expect(transcriptIdsOf(instance.emitted)).toEqual(messageIdsOf(instance.emitted));
+    expect(messageIdsOf(instance.emitted)).toHaveLength(4);
+  });
+
+  it("starts with an empty transcript after End and turning the interviewer off and on", async () => {
+    const instance = cluster.launch({
+      agent: { complete: vi.fn().mockResolvedValue(scorecardResponse) },
+    });
+    await enableInterviewer(instance, roomCode);
+    await vi.waitFor(() => expect(greetingsIn(instance.emitted)).toHaveLength(1));
+    await instance.supervisor.send(roomCode, { type: "interviewer_end" });
+    await vi.waitFor(() => expect(instance.supervisor.isRunning(roomCode)).toBe(false));
+
+    await cluster.roomStore.update(roomCode, disableInterviewerOn);
+    await instance.supervisor.send(roomCode, { type: "interviewer_stop" });
+    await enableInterviewer(instance, roomCode);
+
+    await vi.waitFor(() => expect(greetingsIn(instance.emitted)).toHaveLength(2));
+    const secondGreeting = greetingsIn(instance.emitted)[1];
+    expect(transcriptIdsOf(instance.emitted)).toEqual([secondGreeting?.id]);
+  });
+
+  it("stops the runner and deletes its state when the interviewer is turned off", async () => {
+    const instance = cluster.launch();
+    await enableInterviewer(instance, roomCode);
+    await vi.waitFor(() => expect(cluster.states.has(roomCode)).toBe(true));
+
+    await cluster.roomStore.update(roomCode, disableInterviewerOn);
     await instance.supervisor.send(roomCode, { type: "interviewer_stop" });
 
     await vi.waitFor(() => expect(instance.supervisor.isRunning(roomCode)).toBe(false));
-    expect(states.has(roomCode)).toBe(false);
+    expect(cluster.states.has(roomCode)).toBe(false);
   });
 
   it("keeps the state on shutdown, so the next runner resumes without a greeting", async () => {
-    const first = launch();
+    const first = cluster.launch();
     await enableInterviewer(first, roomCode);
     await first.supervisor.send(roomCode, { type: "interviewer_user_message", text: "Hash map." });
     await vi.waitFor(() =>
@@ -145,50 +158,86 @@ describe("InterviewerSupervisor with memory stores", () => {
     );
     await first.supervisor.close();
 
-    const next = launch();
+    const next = cluster.launch();
 
-    await vi.waitFor(() => expect(next.supervisor.isRunning(roomCode)).toBe(true));
-    const [state] = await vi.waitFor(() => {
-      const announced = payloadsOf<{ transcript: unknown[] }>(
-        next.emitted,
-        SocketEvents.INTERVIEWER_STATE,
-      );
-      expect(announced.length).toBeGreaterThan(0);
-      return announced;
-    });
-    expect(state?.transcript).toHaveLength(3);
+    await vi.waitFor(() => expect(transcriptIdsOf(next.emitted)).toHaveLength(3));
+    expect(next.supervisor.isRunning(roomCode)).toBe(true);
     expect(greetingsIn(next.emitted)).toHaveLength(0);
   });
 
-  it("deletes the state and lease when the room is destroyed", async () => {
-    const instance = launch();
+  it("deletes the state and lease and forgets the room when it is destroyed", async () => {
+    const instance = cluster.launch();
     await enableInterviewer(instance, roomCode);
-    await vi.waitFor(() => expect(states.has(roomCode)).toBe(true));
+    await vi.waitFor(() => expect(cluster.states.has(roomCode)).toBe(true));
+    expect(instance.supervisor.footprint(roomCode)).toMatchObject({
+      runner: true,
+      watch: true,
+      notice: true,
+    });
 
+    instance.local.delete(roomCode);
+    await cluster.roomStore.destroy(roomCode);
     await instance.supervisor.destroyInterviewer(roomCode);
 
+    await vi.waitFor(() =>
+      expect(instance.supervisor.footprint(roomCode)).toEqual(NOTHING_TRACKED),
+    );
+    expect(cluster.states.has(roomCode)).toBe(false);
+    await expect(cluster.store.acquireLease(roomCode, "probe")).resolves.toBe(true);
+  });
+
+  it("releases the lease and starts nothing when it closes while a runner loads", async () => {
+    let releaseLoad: () => void = () => undefined;
+    const loadGate = new Promise<void>((resolve) => {
+      releaseLoad = resolve;
+    });
+    let isLoading = false;
+    const store = overriding(cluster.store, {
+      load: async (code) => {
+        isLoading = true;
+        await loadGate;
+        return cluster.store.load(code);
+      },
+    });
+    const instance = cluster.launch({ store });
+    await enableInterviewer(instance, roomCode);
+    await vi.waitFor(() => expect(isLoading).toBe(true));
+
+    const closing = instance.supervisor.close();
+    releaseLoad();
+    await closing;
+
+    await vi.waitFor(() =>
+      expect(instance.supervisor.footprint(roomCode)).toMatchObject({
+        runner: false,
+        lock: false,
+        watch: false,
+      }),
+    );
     expect(instance.supervisor.isRunning(roomCode)).toBe(false);
-    expect(states.has(roomCode)).toBe(false);
-    await expect(store.acquireLease(roomCode, "probe")).resolves.toBe(true);
+    await expect(cluster.store.acquireLease(roomCode, "probe")).resolves.toBe(true);
+    expect(greetingsIn(instance.emitted)).toHaveLength(0);
   });
 
   it("turns the interviewer off with an error when the stored state is invalid", async () => {
-    const instance = launch();
-    states.set(roomCode, "{not json");
+    const instance = cluster.launch();
+    cluster.states.set(roomCode, "{not json");
     await enableInterviewer(instance, roomCode);
 
     await vi.waitFor(() =>
       expect(payloadsOf(instance.emitted, SocketEvents.INTERVIEWER_ERROR)).toHaveLength(1),
     );
-    const room = await roomStore.get(roomCode);
+    const room = await cluster.roomStore.get(roomCode);
     expect(room?.interviewerEnabled).toBe(false);
-    expect(states.has(roomCode)).toBe(false);
+    expect(cluster.states.has(roomCode)).toBe(false);
     expect(payloadsOf(instance.emitted, SocketEvents.ROOM_SYNC)).toHaveLength(1);
-    expect(logs.byEvent("interviewer_state_invalid")).toHaveLength(1);
+    expect(cluster.logs.byEvent("interviewer_state_invalid")).toHaveLength(1);
   });
 
   it("never logs message text", async () => {
-    const instance = launch(fakeAgentConfig({ complete: vi.fn().mockResolvedValue(askResponse) }));
+    const instance = cluster.launch({
+      agent: { complete: vi.fn().mockResolvedValue(askResponse) },
+    });
     await enableInterviewer(instance, roomCode);
     await instance.supervisor.send(roomCode, {
       type: "interviewer_user_message",
@@ -198,7 +247,7 @@ describe("InterviewerSupervisor with memory stores", () => {
       expect(payloadsOf(instance.emitted, SocketEvents.INTERVIEWER_MESSAGE)).toHaveLength(3),
     );
 
-    expect(logs.text()).not.toContain("my secret approach");
-    expect(logs.text()).not.toContain("complexity of that loop");
+    expect(cluster.logs.text()).not.toContain("my secret approach");
+    expect(cluster.logs.text()).not.toContain("complexity of that loop");
   });
 });

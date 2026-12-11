@@ -1,4 +1,3 @@
-import { setTimeout as sleep } from "node:timers/promises";
 import type { InterviewerMessage, InterviewerStatePayload } from "@codeshare/shared";
 import { SocketEvents } from "@codeshare/shared";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -16,7 +15,7 @@ import {
   trackProcessFailures,
 } from "../../../__tests__/helpers/redisTestHelper.js";
 import type { AgentConfig } from "../agentDeps.js";
-import { interviewerStateKey } from "../redisInterviewerStore.js";
+import { interviewerLeaseKey, interviewerStateKey } from "../redisInterviewerStore.js";
 import { askResponse, scorecardResponse } from "./interviewerFixtures.js";
 import {
   allEmitted,
@@ -27,6 +26,7 @@ import {
   type OpenInstanceOptions,
   openInstance,
   type RedisInstance,
+  storedStepOf,
 } from "./redisSupervisorFixture.js";
 import {
   failedRun,
@@ -34,9 +34,11 @@ import {
   greetingsIn,
   payloadsOf,
   repliesIn,
+  waitForSweeps,
 } from "./supervisorHarness.js";
 
 const START = { type: "interviewer_start" } as const;
+const NOTHING_TRACKED = { runner: false, lock: false, watch: false, notice: false };
 
 describeWithRedis("interviewer runner across 2 instances", (redis) => {
   let keyPrefix: string;
@@ -126,7 +128,7 @@ describeWithRedis("interviewer runner across 2 instances", (redis) => {
 
     await Promise.all([a.supervisor.send(roomCode, START), b.supervisor.send(roomCode, START)]);
     await vi.waitFor(() => expect(greetingsIn(allEmitted(a, b))).toHaveLength(1));
-    await sleep(300);
+    await waitForSweeps([a, b]);
 
     expect(greetingsIn(allEmitted(a, b))).toHaveLength(1);
     expect(() => holderOf(roomCode, a, b)).not.toThrow();
@@ -139,7 +141,7 @@ describeWithRedis("interviewer runner across 2 instances", (redis) => {
     await b.supervisor.send(roomCode, { type: "execution_result", result: failedRun });
 
     await vi.waitFor(() => expect(repliesIn({ emitted: allEmitted(a, b) })).toHaveLength(1));
-    await sleep(200);
+    await waitForSweeps([a, b]);
     expect(repliesIn(a)).toEqual(["execution_failed"]);
     expect(repliesIn(b)).toEqual([]);
     expect(agent.complete).toHaveBeenCalledTimes(1);
@@ -168,11 +170,10 @@ describeWithRedis("interviewer runner across 2 instances", (redis) => {
     const { a, b, roomCode } = await startOnA({ leaseTtlMs: 30_000 });
     const transcript = messageIdsOf(a);
 
-    const startedAt = Date.now();
     await a.supervisor.close();
 
+    // Well before the 30s lease could expire.
     await vi.waitFor(() => expect(b.supervisor.isRunning(roomCode)).toBe(true));
-    expect(Date.now() - startedAt).toBeLessThan(2_000);
     await vi.waitFor(() => expect(transcriptOf(b)).toEqual(transcript));
     expect(greetingsIn(b.emitted)).toHaveLength(0);
   });
@@ -193,8 +194,8 @@ describeWithRedis("interviewer runner across 2 instances", (redis) => {
     const stored = await b.clients.command.get(interviewerStateKey(keyPrefix, roomCode));
     resolveAll(askResponse);
 
+    // A stopped, so whatever it says next is already decided.
     await vi.waitFor(() => expect(a.supervisor.isRunning(roomCode)).toBe(false));
-    await sleep(200);
     expect(a.emitted.length).toBe(emittedByA);
     expect(repliesIn({ emitted: allEmitted(a, b) })).toEqual([]);
     expect(await b.clients.command.get(interviewerStateKey(keyPrefix, roomCode))).toBe(stored);
@@ -207,11 +208,13 @@ describeWithRedis("interviewer runner across 2 instances", (redis) => {
     await b.supervisor.send(roomCode, { type: "interviewer_end" });
 
     await vi.waitFor(() => expect(a.supervisor.isRunning(roomCode)).toBe(false));
-    await sleep(300);
+    await waitForSweeps([a, b]);
     expect(payloadsOf(allEmitted(a, b), SocketEvents.SCORECARD_READY)).toHaveLength(1);
     expect(agent.complete).toHaveBeenCalledTimes(1);
     expect(b.supervisor.isRunning(roomCode)).toBe(false);
-    expect(await interviewerKeysExist(a.clients, keyPrefix, roomCode)).toBe(0);
+    // The state stays for the next session's transcript; the lease is free.
+    expect(await a.clients.command.exists(interviewerLeaseKey(keyPrefix, roomCode))).toBe(0);
+    expect(await storedStepOf(a, keyPrefix, roomCode)).toBe("announced");
   });
 
   it("deletes the state and lease when the room is destroyed", async () => {
@@ -220,11 +223,18 @@ describeWithRedis("interviewer runner across 2 instances", (redis) => {
       expect(await interviewerKeysExist(a.clients, keyPrefix, roomCode)).toBe(2),
     );
 
+    // What each instance's room-destroy path does: drop the sockets, then the interviewer.
     await b.roomStore.destroy(roomCode);
-    await b.supervisor.destroyInterviewer(roomCode);
+    for (const instance of [b, a]) {
+      instance.local.delete(roomCode);
+      await instance.supervisor.destroyInterviewer(roomCode);
+    }
 
-    await vi.waitFor(() => expect(a.supervisor.isRunning(roomCode)).toBe(false));
-    await sleep(200);
+    for (const instance of [a, b]) {
+      await vi.waitFor(() =>
+        expect(instance.supervisor.footprint(roomCode)).toEqual(NOTHING_TRACKED),
+      );
+    }
     expect(await interviewerKeysExist(a.clients, keyPrefix, roomCode)).toBe(0);
   });
 
@@ -253,7 +263,10 @@ describeWithRedis("interviewer runner across 2 instances", (redis) => {
 
     await shared.stop();
     await vi.waitFor(() => expect(a.supervisor.isRunning(roomCode)).toBe(false));
-    await sleep(LEASE_TTL_MS * 2);
+    await vi.waitFor(() => expect([errorsOn(a), errorsOn(b)]).toEqual([1, 1]), {
+      timeout: 5_000,
+    });
+    await waitForSweeps([a, b], { count: 3, timeoutMs: 8_000 });
     expect([errorsOn(a), errorsOn(b)]).toEqual([1, 1]);
     await shared.restore();
 
@@ -266,5 +279,48 @@ describeWithRedis("interviewer runner across 2 instances", (redis) => {
     expect(greetingsIn(allEmitted(a, b))).toHaveLength(1);
     expect(agent.complete).toHaveBeenCalledTimes(1);
     expect((await holder.roomStore.get(roomCode))?.interviewerInterventionsUsed).toBe(1);
+  });
+
+  it("sends a scorecard whose save landed after its deadline, once", async () => {
+    const { complete, resolveAll } = createDeferredCompletion();
+    agent = fakeAgentConfig({ complete });
+    const stall = await proxy();
+    const { a, b, roomCode } = await startOnA({ url: stall.url });
+    await a.supervisor.send(roomCode, { type: "interviewer_end" });
+    await vi.waitFor(() => expect(complete).toHaveBeenCalledTimes(1));
+
+    // Commands still reach Redis but replies are held, so A's save lands unconfirmed.
+    stall.pause();
+    resolveAll(scorecardResponse);
+
+    await vi.waitFor(
+      async () => expect((await b.roomStore.get(roomCode))?.interviewerSessionId).toBeNull(),
+      { timeout: 5_000 },
+    );
+    stall.resume();
+    expect(payloadsOf(b.emitted, SocketEvents.SCORECARD_READY)).toHaveLength(1);
+    expect(payloadsOf(a.emitted, SocketEvents.SCORECARD_READY)).toEqual([]);
+    expect(complete).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells the room the scorecard failed when its runner drops mid-scorecard", async () => {
+    const { complete, resolveAll } = createDeferredCompletion();
+    agent = fakeAgentConfig({ complete });
+    const cut = await proxy();
+    const { a, b, roomCode } = await startOnA({ url: cut.url });
+    await a.supervisor.send(roomCode, { type: "interviewer_end" });
+    await vi.waitFor(() => expect(complete).toHaveBeenCalledTimes(1));
+
+    await cut.stop();
+    await vi.waitFor(() => expect(errorsOn(b)).toBe(1), { timeout: LEASE_TTL_MS * 5 });
+    resolveAll(scorecardResponse);
+    await vi.waitFor(() => expect(a.supervisor.isRunning(roomCode)).toBe(false), {
+      timeout: 5_000,
+    });
+
+    expect(payloadsOf(allEmitted(a, b), SocketEvents.SCORECARD_READY)).toEqual([]);
+    const [failure] = payloadsOf<{ message: string }>(b.emitted, SocketEvents.INTERVIEWER_ERROR);
+    expect(failure?.message).toContain("Scorecard");
+    expect(b.supervisor.isRunning(roomCode)).toBe(true);
   });
 });
