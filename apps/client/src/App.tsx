@@ -33,12 +33,24 @@ const StatusPage = lazy(async () => {
   return { default: module.StatusPage };
 });
 
+const PrivacyPage = lazy(async () => {
+  const module = await import("./pages/PrivacyPage.tsx");
+  return { default: module.PrivacyPage };
+});
+
+const TermsPage = lazy(async () => {
+  const module = await import("./pages/TermsPage.tsx");
+  return { default: module.TermsPage };
+});
+
 export function App() {
   return (
     <Suspense fallback={<RouteFallback />}>
       <Routes>
-        {/* Public: the status page must stay reachable without an invite. */}
+        {/* Public: status and legal pages must stay reachable without an invite. */}
         <Route path="/status" element={<StatusPage />} />
+        <Route path="/privacy" element={<PrivacyPage />} />
+        <Route path="/terms" element={<TermsPage />} />
         <Route
           path="*"
           element={
