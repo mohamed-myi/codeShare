@@ -1,4 +1,4 @@
-import type { ExecutionResultPayload, InterviewerStatePayload } from "@codeshare/shared";
+import type { InterviewerStatePayload } from "@codeshare/shared";
 import { describe, expect, it } from "vitest";
 import {
   joinedAt,
@@ -7,6 +7,9 @@ import {
   setupOrderedRoom,
   syncAt,
 } from "./utils/roomOrderFixtures.ts";
+
+const CASE_A = { input: { n: 1 }, expectedOutput: 1 };
+const CASE_B = { input: { n: 2 }, expectedOutput: 2 };
 
 const INTERVIEWER_OFF: InterviewerStatePayload = {
   enabled: false,
@@ -61,11 +64,10 @@ describe("room socket bindings: single-field event order", () => {
     expect(state()).toMatchObject({ hintText: "Use a map.", isHintStreaming: true });
   });
 
-  it("ignores an older hint prompt or denial after a newer full state", () => {
+  it("ignores an older hint prompt after a newer full state", () => {
     const { handlers, state } = setupOrderedRoom();
     handlers.onRoomSync(syncAt(7, { pendingHintRequest: PENDING_HINT }));
 
-    handlers.onHintDenied({ stateVersion: 6 });
     handlers.onHintPending({
       ...PENDING_HINT,
       displayName: "Bob",
@@ -77,6 +79,32 @@ describe("room socket bindings: single-field event order", () => {
 
     expect(state().pendingHintRequest).toEqual(PENDING_HINT);
     expect(state().lastError).toBeNull();
+  });
+
+  it("shows an older denial to the requester but keeps the newer request", () => {
+    const { handlers, state } = setupOrderedRoom();
+    handlers.onRoomSync(syncAt(7, { pendingHintRequest: PENDING_HINT }));
+
+    handlers.onHintDenied({ stateVersion: 6 });
+
+    expect(state()).toMatchObject({
+      lastError: "Hint request denied.",
+      pendingHintRequest: PENDING_HINT,
+    });
+  });
+
+  it("doesn't count a delivered hint twice when its own state arrived first", () => {
+    const { handlers, state } = setupOrderedRoom();
+    handlers.onRoomSync(syncAt(7, { problemId: "p1", hintsUsed: 1 }));
+
+    handlers.onHintDone({
+      fullHint: "Use a map.",
+      hintsRemaining: 1,
+      problemId: "p1",
+      stateVersion: 7,
+    });
+
+    expect(state()).toMatchObject({ hintText: "Use a map.", hintsUsed: 1 });
   });
 
   it("takes only the text of an older delivered hint for the problem shown", () => {
@@ -115,15 +143,26 @@ describe("room socket bindings: single-field event order", () => {
     expect(state()).toMatchObject({ lastError: "Hint failed.", pendingHintRequest: PENDING_HINT });
   });
 
-  it("ignores an older interviewer state, but applies one without a version", () => {
+  it("ignores an older interviewer state", () => {
     const { handlers, state } = setupOrderedRoom();
     handlers.onRoomSync(syncAt(7, { interviewerEnabled: true }));
 
     handlers.onInterviewerState({ ...INTERVIEWER_OFF, stateVersion: 6 });
-    expect(state().interviewerEnabled).toBe(true);
 
+    expect(state().interviewerEnabled).toBe(true);
+  });
+
+  it("never lets a runner's state without a version turn the interviewer on or off", () => {
+    const { handlers, state } = setupOrderedRoom();
+    handlers.onRoomSync(syncAt(7, { interviewerEnabled: true }));
+    handlers.onInterviewerState({ ...INTERVIEWER_OFF, stateVersion: 8 });
+
+    handlers.onInterviewerState({ ...INTERVIEWER_OFF, enabled: true, phase: "coding" });
+    expect(state()).toMatchObject({ interviewerEnabled: false, interviewerPhase: "coding" });
+
+    handlers.onRoomSync(syncAt(9, { interviewerEnabled: true }));
     handlers.onInterviewerState(INTERVIEWER_OFF);
-    expect(state().interviewerEnabled).toBe(false);
+    expect(state().interviewerEnabled).toBe(true);
   });
 
   it("applies single-field events without a version as before", () => {
@@ -136,30 +175,44 @@ describe("room socket bindings: single-field event order", () => {
     expect(state()).toMatchObject({ problemId: "p2", lastError: "Hint request denied." });
   });
 
-  it("applies older events that only add data, and keeps the version off the stored result", () => {
+  it("skips a test case that a newer full state already holds", () => {
     const { handlers, state } = setupOrderedRoom();
-    handlers.onRoomSync(syncAt(9));
-    const result: ExecutionResultPayload = {
-      type: "run",
-      passed: 1,
-      total: 1,
-      cases: [],
-      userStdout: "",
-      stateVersion: 8,
-    };
+    handlers.onRoomSync(syncAt(9, { customTestCases: [CASE_A] }));
 
-    handlers.onTestcaseAdded({ testCase: { input: { n: 2 }, expectedOutput: 2 }, stateVersion: 8 });
+    handlers.onTestcaseAdded({ testCase: CASE_A, stateVersion: 8 });
+
+    expect(state().customTestCases).toEqual([CASE_A]);
+  });
+
+  it("keeps a newer test case when an older full state arrives", () => {
+    const { handlers, state } = setupOrderedRoom();
+    handlers.onRoomSync(syncAt(7));
+    handlers.onTestcaseAdded({ testCase: CASE_B, stateVersion: 9 });
+
+    handlers.onRoomSync(syncAt(8, { customTestCases: [CASE_A] }));
+
+    expect(state().customTestCases).toEqual([CASE_A, CASE_B]);
+  });
+
+  it("keeps a test case added after a switch that arrives before it", () => {
+    const { handlers, state } = setupOrderedRoom();
+    handlers.onRoomSync(syncAt(7, { customTestCases: [CASE_A] }));
+    handlers.onTestcaseAdded({ testCase: CASE_B, stateVersion: 11 });
+
+    handlers.onProblemLoaded(problemLoadedAt(10, "p2"));
+    handlers.onTestcaseAdded({ testCase: CASE_A, stateVersion: 9 });
+
+    expect(state()).toMatchObject({ problemId: "p2", customTestCases: [CASE_B] });
+  });
+
+  it("ignores an older leave of a user a newer state shows as connected", () => {
+    const { handlers, state } = setupOrderedRoom();
+    const bob = { id: "user-2", displayName: "Bob", role: "peer" as const, connected: true };
+    handlers.onRoomSync(syncAt(9, { users: [bob] }));
+
     handlers.onUserLeft({ userId: "user-2", stateVersion: 8 });
-    handlers.onExecutionResult(result);
 
-    expect(state().customTestCases).toHaveLength(1);
-    expect(state().executionResult).toEqual({
-      type: "run",
-      passed: 1,
-      total: 1,
-      cases: [],
-      userStdout: "",
-    });
+    expect(state().users).toEqual([bob]);
   });
 
   it("orders a new room incarnation from its own versions", () => {

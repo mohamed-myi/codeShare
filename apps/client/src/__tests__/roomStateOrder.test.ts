@@ -1,55 +1,111 @@
 import { describe, expect, it } from "vitest";
-import { createRoomStateOrder, stateVersionOf } from "../providers/roomStateOrder.ts";
+import { createRoomStateOrder, LOAD_FIELDS, stateVersionOf } from "../providers/roomStateOrder.ts";
+import { SYNC_FIELDS } from "../reducers/roomSyncFields.ts";
 import { syncAt } from "./utils/roomOrderFixtures.ts";
 
+const CASE_A = { input: { n: 1 }, expectedOutput: 1 };
+const CASE_B = { input: { n: 2 }, expectedOutput: 2 };
+
 describe("room state order", () => {
-  it("drops a full state older than any event applied, and applies an equal one", () => {
+  it("skips only the sync fields a newer event set, and all of them for an older sync", () => {
     const order = createRoomStateOrder();
 
-    expect(order.acceptSync(syncAt(5))).toBe(true);
-    expect(order.recordPartial({ stateVersion: 7 })).toBe(false);
+    expect(order.acceptSync(syncAt(5)).skipped).toEqual([]);
+    expect(order.recordChange({ stateVersion: 7 }, ["pendingHintRequest"])).toBe(false);
 
-    expect(order.acceptSync(syncAt(6))).toBe(false);
-    expect(order.acceptSync(syncAt(7))).toBe(true);
-    expect(order.highestVersion()).toBe(7);
+    expect(order.acceptSync(syncAt(6)).skipped).toEqual(["pendingHintRequest"]);
+    expect(order.acceptSync(syncAt(5)).skipped).toEqual(SYNC_FIELDS);
+    expect(order.acceptSync(syncAt(7)).skipped).toEqual([]);
   });
 
-  it("marks a partial stale only when its own fields have a newer version", () => {
-    const order = createRoomStateOrder();
-    order.acceptSync(syncAt(5));
-    order.recordPartial({ stateVersion: 6 });
-
-    expect(order.recordPartial({ stateVersion: 5 }, ["problem", "hint"])).toBe(false);
-    expect(order.recordPartial({ stateVersion: 4 }, ["interviewer"])).toBe(true);
-  });
-
-  it("compares a partial with the newest of all the fields it sets", () => {
+  it("marks an event stale when a field it sets holds a newer version", () => {
     const order = createRoomStateOrder();
     order.acceptSync(syncAt(5));
-    order.recordPartial({ stateVersion: 7 }, ["hint"]);
+    order.recordChange({ stateVersion: 7 }, ["hintsUsed"]);
 
-    expect(order.recordPartial({ stateVersion: 6 }, ["problem"])).toBe(false);
-    expect(order.recordPartial({ stateVersion: 6 }, ["problem", "hint"])).toBe(true);
+    expect(order.recordChange({ stateVersion: 6 }, ["users"])).toBe(false);
+    expect(order.recordChange({ stateVersion: 6 }, ["users", "hintsUsed"])).toBe(true);
+    expect(order.recordChange({ stateVersion: 5 }, ["users"])).toBe(true);
   });
 
-  it("never marks a partial without fields stale, and raises the order with it", () => {
-    const order = createRoomStateOrder();
-    order.acceptSync(syncAt(9));
-
-    expect(order.recordPartial({ stateVersion: 3 })).toBe(false);
-    expect(order.highestVersion()).toBe(9);
-    expect(order.recordPartial({ stateVersion: 10 })).toBe(false);
-    expect(order.acceptSync(syncAt(9))).toBe(false);
-  });
-
-  it("applies events without a version, and keeps the order they don't carry", () => {
+  it("applies an event at the version already applied, unless that version holds its change", () => {
     const order = createRoomStateOrder();
     order.acceptSync(syncAt(5));
 
-    expect(order.acceptSync(syncAt(undefined))).toBe(true);
-    expect(order.recordPartial({}, ["hint"])).toBe(false);
-    expect(order.recordPartial(undefined, ["hint"])).toBe(false);
-    expect(order.acceptSync(syncAt(4))).toBe(false);
+    expect(order.recordChange({ stateVersion: 5 }, ["users"])).toBe(false);
+    expect(
+      order.recordChange({ stateVersion: 5 }, ["hintsUsed"], { isSameVersionStale: true }),
+    ).toBe(true);
+  });
+
+  it("checks an event without recording it", () => {
+    const order = createRoomStateOrder();
+    order.recordChange({ stateVersion: 7 }, ["executionInProgress"]);
+
+    expect(order.isStale({ stateVersion: 6 }, ["executionInProgress"])).toBe(true);
+    expect(order.isStale({ stateVersion: 8 }, ["executionInProgress"])).toBe(false);
+    expect(order.isStale({ stateVersion: 7 }, ["executionInProgress"])).toBe(false);
+  });
+
+  it("resets nothing for a problem load at an applied version, and keeps newer fields", () => {
+    const order = createRoomStateOrder();
+    order.acceptSync(syncAt(5));
+
+    expect(order.acceptLoad({ stateVersion: 5 }).skipped).toEqual(LOAD_FIELDS);
+    order.recordChange({ stateVersion: 7 }, ["pendingHintRequest"]);
+    expect(order.acceptLoad({ stateVersion: 6 }).skipped).toEqual(["pendingHintRequest"]);
+    expect(order.acceptSync(syncAt(5)).skipped).toEqual(LOAD_FIELDS);
+  });
+
+  describe("test case additions", () => {
+    it("applies additions in any order after the last full list", () => {
+      const order = createRoomStateOrder();
+      order.acceptSync(syncAt(7));
+
+      expect(order.recordTestCaseAdded({ testCase: CASE_B, stateVersion: 9 })).toBe(false);
+      expect(order.recordTestCaseAdded({ testCase: CASE_A, stateVersion: 8 })).toBe(false);
+    });
+
+    it.each([
+      ["an older", 8, 9],
+      ["the same", 8, 8],
+    ])("skips an addition at %s version as a full list already applied", (_name, added, sync) => {
+      const order = createRoomStateOrder();
+      order.acceptSync(syncAt(sync));
+
+      expect(order.recordTestCaseAdded({ testCase: CASE_A, stateVersion: added })).toBe(true);
+    });
+
+    it("keeps a newer addition when an older full list arrives", () => {
+      const order = createRoomStateOrder();
+      order.recordTestCaseAdded({ testCase: CASE_B, stateVersion: 9 });
+
+      const plan = order.acceptSync(syncAt(8, { customTestCases: [CASE_A] }));
+
+      expect(plan.skipped).not.toContain("customTestCases");
+      expect(plan.customTestCases).toEqual([CASE_A, CASE_B]);
+      expect(
+        order.acceptSync(syncAt(9, { customTestCases: [CASE_A, CASE_B] })).customTestCases,
+      ).toEqual([CASE_A, CASE_B]);
+    });
+
+    it("skips an addition older than a problem load, and keeps a newer one through it", () => {
+      const order = createRoomStateOrder();
+      order.recordTestCaseAdded({ testCase: CASE_B, stateVersion: 11 });
+
+      expect(order.acceptLoad({ stateVersion: 10 }).customTestCases).toEqual([CASE_B]);
+      expect(order.recordTestCaseAdded({ testCase: CASE_A, stateVersion: 9 })).toBe(true);
+    });
+  });
+
+  it("applies events without a version and keeps the order they don't carry", () => {
+    const order = createRoomStateOrder();
+    order.acceptSync(syncAt(5));
+
+    expect(order.acceptSync(syncAt(undefined)).skipped).toEqual([]);
+    expect(order.recordChange({}, ["hintsUsed"])).toBe(false);
+    expect(order.recordChange(undefined, ["hintsUsed"])).toBe(false);
+    expect(order.acceptSync(syncAt(4)).skipped).toEqual(SYNC_FIELDS);
   });
 
   it.each([
@@ -63,22 +119,8 @@ describe("room state order", () => {
     order.acceptSync(syncAt(5));
 
     expect(stateVersionOf({ stateVersion })).toBeUndefined();
-    expect(order.recordPartial({ stateVersion }, ["hint"])).toBe(false);
-    expect(order.highestVersion()).toBe(5);
-    expect(order.acceptSync(syncAt(6))).toBe(true);
-  });
-
-  it("starts over from this user's own join, keeping the join's version", () => {
-    const order = createRoomStateOrder();
-    order.acceptSync(syncAt(9));
-    order.recordPartial({ stateVersion: 9 }, ["problem"]);
-
-    order.restart({ stateVersion: 3 });
-
-    expect(order.highestVersion()).toBe(3);
-    expect(order.acceptSync(syncAt(2))).toBe(false);
-    expect(order.recordPartial({ stateVersion: 3 }, ["problem"])).toBe(false);
-    expect(order.acceptSync(syncAt(3))).toBe(true);
+    expect(order.recordChange({ stateVersion }, ["hintsUsed"])).toBe(false);
+    expect(order.acceptSync(syncAt(5)).skipped).toEqual([]);
   });
 
   it.each([
@@ -87,10 +129,11 @@ describe("room state order", () => {
   ])("starts over when the room %s", (_name, room) => {
     const order = createRoomStateOrder();
     order.acceptSync(syncAt(9));
-    order.recordPartial({ stateVersion: 9 }, ["hint"]);
+    order.recordTestCaseAdded({ testCase: CASE_A, stateVersion: 10 });
 
-    expect(order.acceptSync(syncAt(1, room))).toBe(true);
-    expect(order.highestVersion()).toBe(1);
-    expect(order.recordPartial({ stateVersion: 1 }, ["hint"])).toBe(false);
+    const plan = order.acceptSync(syncAt(1, room));
+
+    expect(plan).toEqual({ skipped: [], customTestCases: [] });
+    expect(order.recordChange({ stateVersion: 1 }, ["hintsUsed"])).toBe(false);
   });
 });

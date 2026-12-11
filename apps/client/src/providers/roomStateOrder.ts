@@ -1,24 +1,56 @@
-import { type RoomState, roomStateOrderSchema, stateVersionSchema } from "@codeshare/shared";
+import type { CustomTestCase, RoomState, TestCaseAddedPayload } from "@codeshare/shared";
+import { roomStateOrderSchema, stateVersionSchema } from "@codeshare/shared";
+import { SYNC_FIELDS, type SyncField } from "../reducers/roomSyncFields.ts";
 
-/** Fields a late single-field event could set back to an older value. */
-export type OrderedFields = "problem" | "hint" | "interviewer";
+/** Fields a problem switch resets, in sync field order. */
+export const LOAD_FIELDS: readonly SyncField[] = [
+  "problemId",
+  "hintsUsed",
+  "hintLimit",
+  "pendingHintRequest",
+  "hintStreamActive",
+  "customTestCases",
+  "executionInProgress",
+  "executionStaleInMs",
+];
 
-const ALL_FIELDS: readonly OrderedFields[] = ["problem", "hint", "interviewer"];
+/** What of a full state or problem load to apply. */
+export interface ApplyPlan {
+  /** Fields a newer event already set, so they keep their value. */
+  skipped: SyncField[];
+  /** The test case list to show: the event's own plus newer additions already shown. */
+  customTestCases: CustomTestCase[];
+}
+
+interface ChangeOptions {
+  /** The state at the event's own version already holds its change, such as a count. */
+  isSameVersionStale?: boolean;
+}
+
+/** The store version each field was last set from, for 1 room incarnation. */
+export interface RoomStateOrder {
+  acceptSync: (sync: RoomState) => ApplyPlan;
+  acceptLoad: (payload: unknown) => ApplyPlan;
+  /** Records an event that sets `fields`. Returns true when one holds a newer version. */
+  recordChange: (
+    payload: unknown,
+    fields: readonly SyncField[],
+    options?: ChangeOptions,
+  ) => boolean;
+  /** Checks an event without recording it. */
+  isStale: (payload: unknown, fields: readonly SyncField[]) => boolean;
+  /** Returns true when a full list that already holds the case was applied. */
+  recordTestCaseAdded: (payload: TestCaseAddedPayload) => boolean;
+}
 
 interface Incarnation {
   roomCode: string;
   createdAt: string;
 }
 
-/** The store versions applied for 1 room incarnation, from full states and single-field events. */
-export interface RoomStateOrder {
-  /** Starts over for this user's own join, from the join's version. */
-  restart: (join: unknown) => void;
-  /** Records a full state. Returns false when it's older than any state applied. */
-  acceptSync: (sync: RoomState) => boolean;
-  /** Records an event that sets `fields`. Returns true when those fields hold a newer version. */
-  recordPartial: (payload: unknown, fields?: readonly OrderedFields[]) => boolean;
-  highestVersion: () => number | null;
+interface AddedCase {
+  version: number;
+  testCase: CustomTestCase;
 }
 
 /** A payload's valid version. Undefined means the event applies unordered. */
@@ -31,48 +63,70 @@ export function stateVersionOf(payload: unknown): number | undefined {
 
 export function createRoomStateOrder(): RoomStateOrder {
   let incarnation: Incarnation | null = null;
-  let highest: number | null = null;
-  let fieldVersions: Partial<Record<OrderedFields, number>> = {};
+  let setAt: Partial<Record<SyncField, number>> = {};
+  // Additions newer than the last full list, so an older list doesn't drop them.
+  let added: AddedCase[] = [];
 
-  const forget = () => {
-    highest = null;
-    fieldVersions = {};
+  const isOlder = (version: number, fields: readonly SyncField[], isSameVersionStale = false) =>
+    fields.some((field) => {
+      const last = setAt[field];
+      if (last === undefined) return false;
+      return isSameVersionStale ? version <= last : version < last;
+    });
+  const markSet = (version: number, fields: readonly SyncField[]) => {
+    for (const field of fields) setAt[field] = Math.max(setAt[field] ?? version, version);
+    if (fields.includes("customTestCases")) added = added.filter((c) => c.version > version);
   };
-  const raise = (version: number, fields: readonly OrderedFields[]) => {
-    highest = Math.max(highest ?? version, version);
-    for (const field of fields) {
-      fieldVersions[field] = Math.max(fieldVersions[field] ?? version, version);
-    }
+  const addedAfter = (version: number) =>
+    added.filter((c) => c.version > version).map((c) => c.testCase);
+  const plan = (version: number, fields: readonly SyncField[], isSameVersionStale: boolean) => {
+    const skipped = fields.filter((field) => isOlder(version, [field], isSameVersionStale));
+    const customTestCases = addedAfter(version);
+    markSet(
+      version,
+      fields.filter((field) => !skipped.includes(field)),
+    );
+    return { skipped, customTestCases };
   };
-  const newestOf = (fields: readonly OrderedFields[]) =>
-    Math.max(...fields.map((field) => fieldVersions[field] ?? -1));
 
   return {
-    restart: (join) => {
-      incarnation = null;
-      forget();
-      const version = stateVersionOf(join);
-      if (version !== undefined) raise(version, []);
-    },
     acceptSync: (sync) => {
       const order = roomStateOrderSchema.safeParse(sync).data;
-      if (!order) return true;
       // A room created again with the same code starts its versions over.
-      if (incarnation && !isSameIncarnation(incarnation, order)) forget();
-      incarnation = { roomCode: order.roomCode, createdAt: order.createdAt };
-      if (order.stateVersion === undefined) return true;
-      if (highest !== null && order.stateVersion < highest) return false;
-      raise(order.stateVersion, ALL_FIELDS);
-      return true;
+      if (order && incarnation && !isSameIncarnation(incarnation, order)) {
+        setAt = {};
+        added = [];
+      }
+      if (order) incarnation = { roomCode: order.roomCode, createdAt: order.createdAt };
+      const version = order?.stateVersion;
+      if (version === undefined) return { skipped: [], customTestCases: sync.customTestCases };
+      const { skipped, customTestCases } = plan(version, SYNC_FIELDS, false);
+      return { skipped, customTestCases: [...sync.customTestCases, ...customTestCases] };
     },
-    recordPartial: (payload, fields = []) => {
+    acceptLoad: (payload) => {
+      const version = stateVersionOf(payload);
+      if (version === undefined) return { skipped: [], customTestCases: [] };
+      // A load at an applied version is that state's own problem, not a switch.
+      return plan(version, LOAD_FIELDS, true);
+    },
+    recordChange: (payload, fields, options = {}) => {
       const version = stateVersionOf(payload);
       if (version === undefined) return false;
-      if (version < newestOf(fields)) return true;
-      raise(version, fields);
+      if (isOlder(version, fields, options.isSameVersionStale)) return true;
+      markSet(version, fields);
       return false;
     },
-    highestVersion: () => highest,
+    isStale: (payload, fields) => {
+      const version = stateVersionOf(payload);
+      return version !== undefined && isOlder(version, fields);
+    },
+    recordTestCaseAdded: (payload) => {
+      const version = stateVersionOf(payload);
+      if (version === undefined) return false;
+      if (isOlder(version, ["customTestCases"], true)) return true;
+      added.push({ version, testCase: payload.testCase });
+      return false;
+    },
   };
 }
 

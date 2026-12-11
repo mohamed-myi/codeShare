@@ -1,5 +1,6 @@
 import { CLIENT_LOG_EVENTS } from "@codeshare/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SYNC_FIELDS } from "../reducers/roomSyncFields.ts";
 import {
   joinedAt,
   PENDING_HINT,
@@ -29,7 +30,7 @@ describe("room socket bindings: full room state order", () => {
       expect.objectContaining({
         event: CLIENT_LOG_EVENTS.CLIENT_ROOM_SYNC_STALE_IGNORED,
         roomCode: ROOM_CODE,
-        context: { state_version: 5, applied_state_version: 6 },
+        context: { state_version: 5, skipped_fields: SYNC_FIELDS },
       }),
     );
     expect(logger.warn).not.toHaveBeenCalled();
@@ -87,18 +88,74 @@ describe("room socket bindings: full room state order", () => {
     expect(state().hintsUsed).toBe(2);
   });
 
-  it("applies a lower version after this user's own join, but not after the partner's", () => {
+  it("keeps a newer problem that arrived before this user's own join", () => {
+    const { handlers, state } = setupOrderedRoom();
+    handlers.onProblemLoaded(problemLoadedAt(6, "p2"));
+
+    handlers.onUserJoined(joinedAt(5, true));
+    handlers.onRoomSync(syncAt(5, { problemId: "p1", submissionsUsed: 3 }));
+    handlers.onProblemLoaded(problemLoadedAt(5, "p1"));
+
+    expect(state()).toMatchObject({ problemId: "p2", submissionsUsed: 3, currentUserId: "user-1" });
+    expect(state().currentProblem?.id).toBe("p2");
+  });
+
+  it("keeps a newer run that arrived before the join, and takes the rest of the join's state", () => {
+    const { handlers, state, lockExpiries } = setupOrderedRoom();
+    handlers.onExecutionStarted({
+      executionType: "run",
+      executionStaleInMs: 5_000,
+      stateVersion: 6,
+    });
+
+    handlers.onUserJoined(joinedAt(5, true));
+    handlers.onRoomSync(syncAt(5, { executionInProgress: false, hintsUsed: 1 }));
+
+    expect(state()).toMatchObject({ executionInProgress: true, hintsUsed: 1, problemId: "p1" });
+    vi.advanceTimersByTime(5_000);
+    expect(lockExpiries()).toBe(1);
+  });
+
+  it("keeps the join state's hint count, request and test cases when its problem arrives", () => {
+    const { handlers, state } = setupOrderedRoom();
+    const testCase = { input: { n: 3 }, expectedOutput: 3 };
+    handlers.onUserJoined(joinedAt(5, true));
+    handlers.onRoomSync(
+      syncAt(5, { hintsUsed: 1, pendingHintRequest: PENDING_HINT, customTestCases: [testCase] }),
+    );
+
+    handlers.onProblemLoaded(problemLoadedAt(5, "p1"));
+
+    expect(state()).toMatchObject({
+      hintsUsed: 1,
+      pendingHintRequest: PENDING_HINT,
+      customTestCases: [testCase],
+    });
+    expect(state().currentProblem?.id).toBe("p1");
+  });
+
+  it("keeps the newest state when this user joins the same room again", () => {
     const { handlers, state } = setupOrderedRoom();
     handlers.onRoomSync(syncAt(9, { hintsUsed: 2 }));
 
-    handlers.onUserJoined(joinedAt(10, false));
-    handlers.onRoomSync(syncAt(3, { hintsUsed: 0 }));
-    expect(state().hintsUsed).toBe(2);
+    handlers.onUserJoined(joinedAt(9, true));
+    handlers.onRoomSync(syncAt(8, { hintsUsed: 1 }));
 
-    handlers.onUserJoined(joinedAt(3, true));
-    handlers.onRoomSync(syncAt(2, { hintsUsed: 1 }));
-    handlers.onRoomSync(syncAt(3, { hintsUsed: 0 }));
-    expect(state().hintsUsed).toBe(0);
+    expect(state().hintsUsed).toBe(2);
+  });
+
+  it("clears a cancelled hint request from an older state after a newer join", () => {
+    const { handlers, state } = setupOrderedRoom();
+    const bob = { id: "user-2", displayName: "Bob", role: "peer" as const };
+    handlers.onRoomSync(
+      syncAt(5, { pendingHintRequest: PENDING_HINT, users: [{ ...bob, connected: true }] }),
+    );
+
+    handlers.onUserJoined(joinedAt(8, false));
+    handlers.onRoomSync(syncAt(7, { users: [{ ...bob, connected: false }] }));
+
+    expect(state().pendingHintRequest).toBeNull();
+    expect(state().users).toEqual([{ ...bob, connected: true }]);
   });
 
   it("applies a lower version from a room created again with the same code", () => {
@@ -107,7 +164,7 @@ describe("room socket bindings: full room state order", () => {
     handlers.onProblemLoaded(problemLoadedAt(9, "p1"));
 
     handlers.onRoomSync(syncAt(1, { createdAt: "2026-01-02T00:00:00.000Z", problemId: null }));
-    handlers.onProblemLoaded(problemLoadedAt(1, "p2"));
+    handlers.onProblemLoaded(problemLoadedAt(2, "p2"));
 
     expect(state().problemId).toBe("p2");
     expect(state().currentProblem?.id).toBe("p2");
