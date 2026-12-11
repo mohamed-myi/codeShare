@@ -186,7 +186,8 @@ async function expectSameRoom(ctx, room, moved, before) {
  * @param {number} timeoutMs
  */
 async function waitForExit(managed, timeoutMs) {
-  const exit = await Promise.race([managed.exited, delay(timeoutMs).then(() => undefined)]);
+  const timer = delay(timeoutMs, undefined, { ref: false }).then(() => undefined);
+  const exit = await Promise.race([managed.exited, timer]);
   expect(exit, `${managed.name} still runs ${timeoutMs} ms after the signal`);
   return exit;
 }

@@ -90,7 +90,9 @@ export function signalProcess(managed, signal) {
 export async function stopProcess(managed, { signal = "SIGTERM", graceMs = 12_000 } = {}) {
   if (managed.exit) return managed.exit;
   killGroup(managed, signal);
-  const stopped = await Promise.race([managed.exited, delay(graceMs).then(() => undefined)]);
+  // Unref, so a timer that lost the race does not keep the runner alive.
+  const timer = delay(graceMs, undefined, { ref: false }).then(() => undefined);
+  const stopped = await Promise.race([managed.exited, timer]);
   if (stopped) return stopped;
   killGroup(managed, "SIGKILL");
   return managed.exited;
