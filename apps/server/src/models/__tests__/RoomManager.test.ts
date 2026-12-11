@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Room } from "../Room.js";
 import { roomManager } from "../RoomManager.js";
 
 describe("RoomManager", () => {
@@ -108,6 +109,29 @@ describe("RoomManager", () => {
       const countBefore = roomManager.getRoomCount();
       roomManager.destroyRoom(room.roomCode);
       expect(roomManager.getRoomCount()).toBe(countBefore - 1);
+    });
+  });
+
+  describe("replaceRoom", () => {
+    it("stores the new object under the same code", () => {
+      const room = roomManager.createRoom("collaboration");
+      trackRoom(room.roomCode);
+      const copy = Room.fromJSON(room.toJSON());
+      const countBefore = roomManager.getRoomCount();
+
+      roomManager.replaceRoom(copy);
+
+      expect(roomManager.getRoom(room.roomCode)).toBe(copy);
+      expect(roomManager.getRoomCount()).toBe(countBefore);
+    });
+
+    it("does not add a room that isn't stored", () => {
+      const room = roomManager.createRoom("collaboration");
+      roomManager.destroyRoom(room.roomCode);
+
+      roomManager.replaceRoom(room);
+
+      expect(roomManager.getRoom(room.roomCode)).toBeUndefined();
     });
   });
 

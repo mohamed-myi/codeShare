@@ -12,7 +12,7 @@ import { appMetrics } from "../lib/metrics/appMetrics.js";
 import { isOperationLimitExceededError, type OperationLimiter } from "../lib/operationLimiter.js";
 import { globalCounters } from "../lib/rateLimitCounters.js";
 import { createHandlerSession } from "../lib/sessionFactory.js";
-import type { Room } from "../models/Room.js";
+import type { HintBlockReason, Room } from "../models/Room.js";
 import { hintService } from "../services/HintService.js";
 
 interface RoomLookup {
@@ -41,8 +41,11 @@ interface HintSession {
 }
 
 interface PreparedLLMHintRequest {
+  problemId: string;
   messages: HintMessage[];
 }
+
+type GeneratedHint = { ok: true; hint: string } | { ok: false; clientMessage: string };
 
 export interface HintHandlerDeps {
   roomLookup: RoomLookup;
@@ -169,7 +172,7 @@ function getHintRequestRejection(
     };
   }
 
-  if (session.room.executionInProgress) {
+  if (session.room.isExecutionActive()) {
     return {
       reason: "execution_in_progress",
       message: "Cannot request hints while code is executing.",
@@ -183,7 +186,7 @@ function getHintRequestRejection(
     };
   }
 
-  if (session.room.hintStreaming) {
+  if (session.room.isHintStreamActive()) {
     return {
       reason: "hint_streaming_in_progress",
       message: "A hint is currently being delivered.",
@@ -284,10 +287,47 @@ function emitHintDelivered(session: HintSession, fullHint: string, source: "stor
   } satisfies HintDonePayload);
 }
 
-function deliverStoredHint(session: HintSession, hint: Hint): void {
-  session.room.hintsUsed += 1;
-  session.room.hintHistory.push(hint.hintText);
+const HINT_BLOCK_MESSAGES: Record<HintBlockReason, string> = {
+  problem_changed: "The problem changed before the hint was ready. Request a new hint.",
+  hint_streaming_in_progress: "A hint is currently being delivered.",
+  hint_limit_reached: "No more hints available.",
+  hint_already_delivered: "That hint was already delivered. Request another hint.",
+  room_llm_limit_reached: "AI hint limit for this room has been reached.",
+};
+
+/** The problem and hint index a request started on. */
+interface HintTarget {
+  problemId: string;
+  hintIndex: number;
+}
+
+function deliverStoredHint(
+  session: HintSession,
+  options: { target: HintTarget; hint: Hint },
+): void {
+  const { target, hint } = options;
+  // Re-checked here because the early checks ran before the hint lookup.
+  const recorded = session.room.recordStoredHint({ ...target, hintText: hint.hintText });
+  if (!recorded.ok) {
+    rejectHintRequest(session, {
+      reason: recorded.reason,
+      message: HINT_BLOCK_MESSAGES[recorded.reason],
+    });
+    return;
+  }
   emitHintDelivered(session, hint.hintText, "stored");
+}
+
+function claimHintStream(session: HintSession, problemId: string): string | null {
+  const start = session.room.startHintStream({
+    problemId,
+    llmCallLimit: session.deps.maxLLMCallsPerRoom,
+  });
+  if (start.ok) {
+    return start.claim;
+  }
+  rejectHintRequest(session, { reason: start.reason, message: HINT_BLOCK_MESSAGES[start.reason] });
+  return null;
 }
 
 function rejectLLMHintRequest(session: HintSession, rejection: HintRejection): null {
@@ -349,7 +389,10 @@ async function isHintIpLimited(session: HintSession): Promise<boolean> {
   return true;
 }
 
-async function prepareLLMHintRequest(session: HintSession): Promise<PreparedLLMHintRequest | null> {
+async function prepareLLMHintRequest(
+  session: HintSession,
+  problemId: string,
+): Promise<PreparedLLMHintRequest | null> {
   if (!session.deps.enableLLMHintFallback) {
     return rejectLLMHintRequest(session, {
       reason: "llm_fallback_disabled",
@@ -391,13 +434,13 @@ async function prepareLLMHintRequest(session: HintSession): Promise<PreparedLLMH
     });
   }
 
-  const problem = await session.deps.findProblem(session.room.problemId as string);
+  const problem = await session.deps.findProblem(problemId);
   if (!problem) {
     return rejectLLMHintRequest(session, {
       reason: "problem_not_found",
       message: "Problem not found.",
       extra: {
-        problem_id: session.room.problemId,
+        problem_id: problemId,
       },
       level: "warn",
     });
@@ -408,13 +451,14 @@ async function prepareLLMHintRequest(session: HintSession): Promise<PreparedLLMH
       reason: "imported_problem_hints_disabled",
       message: "AI hints for imported problems are disabled.",
       extra: {
-        problem_id: session.room.problemId,
+        problem_id: problemId,
       },
     });
   }
 
   const currentCode = session.deps.getDoc(session.roomCode)?.getText("monaco").toString() ?? "";
   return {
+    problemId,
     messages: hintService.buildLLMMessages(
       {
         description: problem.description,
@@ -444,8 +488,58 @@ async function reserveLLMQuota(session: HintSession): Promise<boolean> {
   return false;
 }
 
-async function streamLLMHint(session: HintSession, request: PreparedLLMHintRequest): Promise<void> {
-  session.room.hintStreaming = true;
+// Claims before the quota and the provider call because the early checks ran several awaits ago.
+async function claimAndStreamLLMHint(
+  session: HintSession,
+  request: PreparedLLMHintRequest,
+): Promise<void> {
+  const claim = claimHintStream(session, request.problemId);
+  if (!claim) {
+    return;
+  }
+  try {
+    if (!(await reserveLLMQuota(session))) {
+      session.room.finishHintStream(claim, { refundUsage: true });
+      return;
+    }
+    await streamLLMHint(session, { request, claim });
+  } catch (err) {
+    // No-op if the stream already finished. deliverHint sends the error.
+    session.room.finishHintStream(claim, { refundUsage: true });
+    throw err;
+  }
+}
+
+async function streamLLMHint(
+  session: HintSession,
+  options: { request: PreparedLLMHintRequest; claim: string },
+): Promise<void> {
+  const { claim } = options;
+  const outcome = await generateLLMHint(session, options.request);
+  // A stream that lost its claim keeps its reserved counts and records nothing.
+  const isOwner = session.room.finishHintStream(claim, { refundUsage: !outcome.ok });
+  if (!isOwner) {
+    session.logger.warn({
+      event: "hint_stream_claim_lost",
+      ...handlerLogContext(session.roomCode, session.socket),
+      delivered: outcome.ok,
+    });
+  }
+
+  if (!outcome.ok) {
+    emitMessageEvent({ socket: session.socket }, SocketEvents.HINT_ERROR, outcome.clientMessage);
+    return;
+  }
+  if (isOwner) {
+    session.room.hintHistory.push(outcome.hint);
+  }
+  emitHintDelivered(session, outcome.hint, "llm");
+}
+
+async function generateLLMHint(
+  session: HintSession,
+  request: PreparedLLMHintRequest,
+): Promise<GeneratedHint> {
   let generatedHint = "";
   const maxAccumulateChars = session.deps.maxLLMHintChars * 2;
   const groqStart = Date.now();
@@ -471,11 +565,10 @@ async function streamLLMHint(session: HintSession, request: PreparedLLMHintReque
       "Groq LLM streaming completed",
     );
 
-    const fullHint = hintService.sanitizeLLMHint(generatedHint, session.deps.maxLLMHintChars);
-    session.room.hintsUsed += 1;
-    session.room.llmCallsUsed += 1;
-    session.room.hintHistory.push(fullHint);
-    emitHintDelivered(session, fullHint, "llm");
+    return {
+      ok: true,
+      hint: hintService.sanitizeLLMHint(generatedHint, session.deps.maxLLMHintChars),
+    };
   } catch (streamErr) {
     const durationMs = Date.now() - groqStart;
     const failure = classifyHintStreamFailure(streamErr);
@@ -491,66 +584,70 @@ async function streamLLMHint(session: HintSession, request: PreparedLLMHintReque
       },
       "LLM hint streaming failed",
     );
-    emitMessageEvent({ socket: session.socket }, SocketEvents.HINT_ERROR, failure.clientMessage);
-  } finally {
-    session.room.hintStreaming = false;
+    return { ok: false, clientMessage: failure.clientMessage };
   }
 }
 
 async function deliverHint(session: HintSession): Promise<void> {
+  // Read before any await so a problem switch during the request is caught at the claim.
+  const { problemId, hintsUsed: hintIndex } = session.room;
+  if (!problemId) {
+    rejectHintRequest(session, {
+      reason: "problem_not_selected",
+      message: "Select a problem to request hints.",
+    });
+    return;
+  }
+
   try {
-    const hint = await session.deps.findStoredHint(
-      session.room.problemId as string,
-      session.room.hintsUsed,
-    );
+    const hint = await session.deps.findStoredHint(problemId, hintIndex);
     if (hint) {
-      deliverStoredHint(session, hint);
+      deliverStoredHint(session, { target: { problemId, hintIndex }, hint });
       return;
     }
 
-    const llmRequest = await prepareLLMHintRequest(session);
+    const llmRequest = await prepareLLMHintRequest(session, problemId);
     if (!llmRequest) {
       return;
     }
 
-    await runLLMHintOperation(session, async () => {
-      if (!(await reserveLLMQuota(session))) {
-        return;
-      }
-      await streamLLMHint(session, llmRequest);
-    });
+    await runLLMHintOperation(session, () => claimAndStreamLLMHint(session, llmRequest));
   } catch (err) {
-    if (isOperationLimitExceededError(err)) {
-      session.logger.warn({
-        event: "hint_request_rejected",
-        ...handlerLogContext(session.roomCode, session.socket),
-        operation: err.operation,
-        retry_after_seconds: err.retryAfterSeconds,
-        reason: "server_capacity_reached",
-      });
-      emitMessageEvent(
-        { socket: session.socket },
-        SocketEvents.HINT_ERROR,
-        `AI hint service is busy. Try again in ${err.retryAfterSeconds}s.`,
-      );
-      return;
-    }
+    reportHintDeliveryError(session, err);
+  }
+}
 
-    session.logger.error(
-      {
-        event: "hint_delivery_failed",
-        err,
-        ...handlerLogContext(session.roomCode, session.socket),
-        ...dependencyErrorLogFields(err),
-      },
-      "Failed to deliver hint",
-    );
+function reportHintDeliveryError(session: HintSession, err: unknown): void {
+  if (isOperationLimitExceededError(err)) {
+    session.logger.warn({
+      event: "hint_request_rejected",
+      ...handlerLogContext(session.roomCode, session.socket),
+      operation: err.operation,
+      retry_after_seconds: err.retryAfterSeconds,
+      reason: "server_capacity_reached",
+    });
     emitMessageEvent(
       { socket: session.socket },
       SocketEvents.HINT_ERROR,
-      "Failed to retrieve hint. Please try again.",
+      `AI hint service is busy. Try again in ${err.retryAfterSeconds}s.`,
     );
+    return;
   }
+
+  session.logger.error(
+    {
+      event: "hint_delivery_failed",
+      err,
+      ...handlerLogContext(session.roomCode, session.socket),
+      ...dependencyErrorLogFields(err),
+    },
+    "Failed to deliver hint",
+  );
+  emitMessageEvent(
+    { socket: session.socket },
+    SocketEvents.HINT_ERROR,
+    "Failed to retrieve hint. Please try again.",
+  );
 }
 
 async function runLLMHintOperation(

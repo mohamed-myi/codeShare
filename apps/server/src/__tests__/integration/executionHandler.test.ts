@@ -930,4 +930,85 @@ describe("Execution handler", () => {
       expect(payload.reason).toMatch(/limit/i);
     });
   });
+
+  describe("stale execution claims", () => {
+    function hasLog(event: string): boolean {
+      return parseLogEntries(logChunks).some((entry) => entry.event === event);
+    }
+
+    it("a stale run still counts toward the room limit", async () => {
+      const { server, room } = await setup();
+      room.problemId = VALID_UUID;
+      room.submissionLimit = 1;
+      room.startExecution();
+      room.executionStartedAt = new Date(Date.now() - room.executionStaleMs - 1_000);
+
+      const alice = connectClient(server.port, room.roomCode);
+      await waitForEvent(alice, "connect");
+      await joinUser(alice, "Alice");
+
+      const rejected = waitForEvent<{ reason: string }>(alice, SocketEvents.EVENT_REJECTED);
+      alice.emit(SocketEvents.CODE_RUN);
+
+      expect((await rejected).reason).toBe("Session execution limit reached (1/1).");
+      expect(mockSubmit).not.toHaveBeenCalled();
+    });
+
+    it("drops a run that lost its claim before Judge0 and keeps the newer claim", async () => {
+      const { server, room } = await setup();
+      room.problemId = VALID_UUID;
+      let releaseBoilerplate!: () => void;
+      mockFindByProblemAndLanguage.mockReturnValueOnce(
+        new Promise((resolve) => {
+          releaseBoilerplate = () => resolve(mockBoilerplate);
+        }),
+      );
+
+      const alice = connectClient(server.port, room.roomCode);
+      await waitForEvent(alice, "connect");
+      await joinUser(alice, "Alice");
+
+      const started = waitForEvent(alice, SocketEvents.EXECUTION_STARTED);
+      alice.emit(SocketEvents.CODE_RUN);
+      await started;
+      const newer = room.startExecution();
+      const error = waitForEvent<ExecutionError>(alice, SocketEvents.EXECUTION_ERROR);
+      releaseBoilerplate();
+
+      expect((await error).errorType).toBe(ExecutionErrorType.API_ERROR);
+      await vi.waitFor(() => expect(hasLog("execution_claim_lost")).toBe(true));
+      expect(mockSubmit).not.toHaveBeenCalled();
+      expect(room.executionClaim).toBe(newer);
+      expect(room.submissionsUsed).toBe(2);
+    });
+
+    it("a late finish sends its result but doesn't clear the newer claim", async () => {
+      const { server, room } = await setup();
+      room.problemId = VALID_UUID;
+      let finishSubmit!: () => void;
+      mockSubmit.mockImplementation(
+        (harnessSource: string) =>
+          new Promise((resolve) => {
+            finishSubmit = () =>
+              resolve(mockJudge0Success([makeOkHarnessResult(0, [0, 1])])(harnessSource));
+          }),
+      );
+
+      const alice = connectClient(server.port, room.roomCode);
+      await waitForEvent(alice, "connect");
+      await joinUser(alice, "Alice");
+
+      alice.emit(SocketEvents.CODE_RUN);
+      await vi.waitFor(() => expect(mockSubmit).toHaveBeenCalled());
+      const newer = room.startExecution();
+      const result = waitForEvent<RunResult>(alice, SocketEvents.EXECUTION_RESULT);
+      finishSubmit();
+
+      expect((await result).type).toBe("run");
+      await vi.waitFor(() => expect(hasLog("execution_claim_lost")).toBe(true));
+      expect(room.executionInProgress).toBe(true);
+      expect(room.executionClaim).toBe(newer);
+      expect(room.submissionsUsed).toBe(2);
+    });
+  });
 });

@@ -8,8 +8,31 @@ import type {
   SupportedLanguage,
   UserRole,
 } from "@codeshare/shared";
-import { ROOM_LIMITS } from "@codeshare/shared";
+import { ROOM_LIMITS, TIMEOUTS } from "@codeshare/shared";
 import { generateReconnectToken } from "../lib/reconnectToken.js";
+import {
+  restoreRoomState,
+  type SerializedRoom,
+  serializedRoomSchema,
+  serializeRoom,
+} from "./roomSerialization.js";
+
+export type { SerializedRoom } from "./roomSerialization.js";
+
+// Added to a provider timeout before a lock flag counts as stale.
+export const STALE_LOCK_MARGIN_MS = 15_000;
+const DEFAULT_EXECUTION_STALE_MS = TIMEOUTS.JUDGE0_REQUEST_MS + STALE_LOCK_MARGIN_MS;
+// 15s is the default Groq request timeout.
+const DEFAULT_HINT_STREAM_STALE_MS = 15_000 + STALE_LOCK_MARGIN_MS;
+
+export type HintBlockReason =
+  | "problem_changed"
+  | "hint_streaming_in_progress"
+  | "hint_limit_reached"
+  | "hint_already_delivered"
+  | "room_llm_limit_reached";
+
+export type HintStreamStart = { ok: true; claim: string } | { ok: false; reason: HintBlockReason };
 
 interface RoomUserInternal extends RoomUser {
   reconnectToken: string;
@@ -21,6 +44,8 @@ export interface RoomOptions {
   importLimit?: number;
   customTestCaseLimit?: number;
   gracePeriodMs?: number;
+  executionStaleMs?: number;
+  hintStreamStaleMs?: number;
 }
 
 export class Room {
@@ -28,6 +53,8 @@ export class Room {
   readonly mode: RoomMode;
   readonly maxUsers = ROOM_LIMITS.MAX_USERS;
 
+  // Bumped by the room store on each update, for compare-and-set.
+  version = 0;
   users: RoomUserInternal[] = [];
   problemId: string | null = null;
   language: SupportedLanguage = "python";
@@ -39,7 +66,12 @@ export class Room {
   submissionsUsed = 0;
   submissionLimit: number;
   executionInProgress = false;
+  executionStartedAt: Date | null = null;
+  // Token of the current owner. A late owner with an older token can't clear the flag.
+  executionClaim: string | null = null;
   hintStreaming = false;
+  hintStreamStartedAt: Date | null = null;
+  hintStreamClaim: string | null = null;
   interviewerEnabled = false;
   // Kept on the room so toggling the interviewer or switching problems can't reset spend caps.
   interviewerInterventionsUsed = 0;
@@ -50,6 +82,8 @@ export class Room {
   importLimit: number;
   customTestCaseLimit: number;
   gracePeriodMs: number;
+  executionStaleMs: number;
+  hintStreamStaleMs: number;
   private _yjsToken: string;
   createdAt: Date;
   lastActivityAt: Date;
@@ -62,6 +96,8 @@ export class Room {
     this.importLimit = options.importLimit ?? ROOM_LIMITS.MAX_IMPORTS;
     this.customTestCaseLimit = options.customTestCaseLimit ?? ROOM_LIMITS.MAX_CUSTOM_TEST_CASES;
     this.gracePeriodMs = options.gracePeriodMs ?? 5 * 60 * 1000;
+    this.executionStaleMs = options.executionStaleMs ?? DEFAULT_EXECUTION_STALE_MS;
+    this.hintStreamStaleMs = options.hintStreamStaleMs ?? DEFAULT_HINT_STREAM_STALE_MS;
     this._yjsToken = crypto.randomBytes(16).toString("hex");
     this.createdAt = new Date();
     this.lastActivityAt = new Date();
@@ -142,11 +178,104 @@ export class Room {
     }
   }
 
+  /** Takes the execution flag and reserves 1 submission. Returns the claim token. */
+  startExecution(): string {
+    const claim = crypto.randomUUID();
+    this.executionInProgress = true;
+    this.executionStartedAt = new Date();
+    this.executionClaim = claim;
+    this.submissionsUsed += 1;
+    return claim;
+  }
+
+  /** Restarts the stale clock. Returns false when another run took the flag. */
+  renewExecutionClaim(claim: string): boolean {
+    if (this.executionClaim !== claim) return false;
+    this.executionStartedAt = new Date();
+    return true;
+  }
+
+  /** Clears the flag only for its current owner. Returns false when the claim was lost. */
+  finishExecution(claim: string, options: { refundSubmission?: boolean } = {}): boolean {
+    if (this.executionClaim !== claim) return false;
+    this.executionInProgress = false;
+    this.executionStartedAt = null;
+    this.executionClaim = null;
+    if (options.refundSubmission) {
+      this.submissionsUsed = Math.max(0, this.submissionsUsed - 1);
+    }
+    return true;
+  }
+
+  /**
+   * Checks the limits and takes the hint stream flag in one step, reserving 1 hint and 1 LLM
+   * call. A stale flag can be taken over, a fresh one can't. problemId is the problem the
+   * request started on.
+   */
+  startHintStream(options: { problemId: string; llmCallLimit: number }): HintStreamStart {
+    const reason =
+      this.hintBlockReason(options.problemId) ??
+      (this.llmCallsUsed >= options.llmCallLimit ? "room_llm_limit_reached" : null);
+    if (reason) return { ok: false, reason };
+
+    const claim = crypto.randomUUID();
+    this.hintStreaming = true;
+    this.hintStreamStartedAt = new Date();
+    this.hintStreamClaim = claim;
+    this.hintsUsed += 1;
+    this.llmCallsUsed += 1;
+    return { ok: true, claim };
+  }
+
+  /** Checks the limits and records a stored hint in one step. hintIndex is the lookup index. */
+  recordStoredHint(options: {
+    problemId: string;
+    hintIndex: number;
+    hintText: string;
+  }): { ok: true } | { ok: false; reason: HintBlockReason } {
+    const reason =
+      this.hintBlockReason(options.problemId) ??
+      (this.hintsUsed !== options.hintIndex ? "hint_already_delivered" : null);
+    if (reason) return { ok: false, reason };
+
+    this.hintsUsed += 1;
+    this.hintHistory.push(options.hintText);
+    return { ok: true };
+  }
+
+  private hintBlockReason(problemId: string): HintBlockReason | null {
+    if (this.problemId !== problemId) return "problem_changed";
+    if (this.isHintStreamActive()) return "hint_streaming_in_progress";
+    if (this.hintsUsed >= this.hintLimit) return "hint_limit_reached";
+    return null;
+  }
+
+  /** Clears the flag only for its current owner. Returns false when the claim was lost. */
+  finishHintStream(claim: string, options: { refundUsage?: boolean } = {}): boolean {
+    if (this.hintStreamClaim !== claim) return false;
+    this.hintStreaming = false;
+    this.hintStreamStartedAt = null;
+    this.hintStreamClaim = null;
+    if (options.refundUsage) {
+      this.hintsUsed = Math.max(0, this.hintsUsed - 1);
+      this.llmCallsUsed = Math.max(0, this.llmCallsUsed - 1);
+    }
+    return true;
+  }
+
+  isExecutionActive(): boolean {
+    return this.executionInProgress && !isStale(this.executionStartedAt, this.executionStaleMs);
+  }
+
+  isHintStreamActive(): boolean {
+    return this.hintStreaming && !isStale(this.hintStreamStartedAt, this.hintStreamStaleMs);
+  }
+
   canExecute(): { allowed: boolean; reason?: string } {
     if (!this.problemId) {
       return { allowed: false, reason: "Select a problem before running code." };
     }
-    if (this.executionInProgress) {
+    if (this.isExecutionActive()) {
       return { allowed: false, reason: "Execution already in progress." };
     }
     if (this.submissionsUsed >= this.submissionLimit) {
@@ -159,10 +288,10 @@ export class Room {
   }
 
   canSwitchProblem(): { allowed: boolean; reason?: string } {
-    if (this.executionInProgress) {
+    if (this.isExecutionActive()) {
       return { allowed: false, reason: "Cannot switch problems while code is running." };
     }
-    if (this.hintStreaming) {
+    if (this.isHintStreamActive()) {
       return { allowed: false, reason: "Cannot switch problems while a hint is being delivered." };
     }
     return { allowed: true };
@@ -175,6 +304,11 @@ export class Room {
     this.hintHistory = [];
     this.pendingHintRequest = null;
     this.customTestCases = [];
+    // Callers check canSwitchProblem() in the same tick, so a claim here is stale.
+    // Its late finish must not touch the new problem's counts.
+    this.hintStreaming = false;
+    this.hintStreamStartedAt = null;
+    this.hintStreamClaim = null;
     this.lastActivityAt = new Date();
   }
 
@@ -210,4 +344,30 @@ export class Room {
       lastActivityAt: this.lastActivityAt.toISOString(),
     };
   }
+
+  /** Full state for the room store, internal fields included. Shares no objects with the room. */
+  toJSON(): SerializedRoom {
+    return serializeRoom(this);
+  }
+
+  /** Rebuilds a room from stored state. Throws a ZodError when the input is invalid. */
+  static fromJSON(input: unknown): Room {
+    const data = serializedRoomSchema.parse(input);
+    const room = new Room(data.roomCode, data.mode, {
+      submissionLimit: data.submissionLimit,
+      importLimit: data.importLimit,
+      customTestCaseLimit: data.customTestCaseLimit,
+      gracePeriodMs: data.gracePeriodMs,
+      executionStaleMs: data.executionStaleMs,
+      hintStreamStaleMs: data.hintStreamStaleMs,
+    });
+    restoreRoomState(room, data);
+    room._yjsToken = data.yjsToken;
+    return room;
+  }
+}
+
+// A flag set without a start time never goes stale.
+function isStale(startedAt: Date | null, limitMs: number): boolean {
+  return startedAt !== null && Date.now() - startedAt.getTime() > limitMs;
 }

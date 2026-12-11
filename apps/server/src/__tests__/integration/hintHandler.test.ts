@@ -2,10 +2,12 @@ import { Writable } from "node:stream";
 import type { HintDonePayload, HintPendingPayload } from "@codeshare/shared";
 import { SocketEvents, TIMEOUTS } from "@codeshare/shared";
 import type { Socket as ClientSocket } from "socket.io-client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import * as Y from "yjs";
 import type { RateLimitConsumer } from "../../lib/ipRateLimiter.js";
 import { createLogger } from "../../lib/logger.js";
+import { OperationLimiter } from "../../lib/operationLimiter.js";
+import { globalCounters } from "../../lib/rateLimitCounters.js";
 import { roomManager } from "../../models/RoomManager.js";
 import { type SocketIODeps, setupSocketIO } from "../../ws/socketio.js";
 import { createTestClient, createTestServer, waitForEvent } from "../helpers/socketTestHelper.js";
@@ -69,6 +71,7 @@ let logger = createLogger("silent");
 let logChunks: string[] = [];
 
 const VALID_UUID = "00000000-0000-4000-8000-000000000001";
+const OTHER_UUID = "00000000-0000-4000-8000-000000000002";
 
 describe("Hint handler guards", () => {
   let cleanup: (() => Promise<void>) | undefined;
@@ -179,6 +182,41 @@ describe("Hint handler guards", () => {
     const payload = await error;
 
     expect(payload.message).toBe("A hint is currently being delivered.");
+  });
+
+  it("ignores an execution flag older than the stale limit", async () => {
+    const { room, client } = await setup();
+    room.problemId = VALID_UUID;
+    room.hintLimit = 3;
+    room.executionInProgress = true;
+    room.executionStartedAt = new Date(Date.now() - room.executionStaleMs - 1_000);
+    room.pendingHintRequest = {
+      requestedBy: "someone",
+      requestedAt: new Date().toISOString(),
+    };
+
+    const error = waitForEvent<{ message: string }>(client, SocketEvents.HINT_ERROR);
+    client.emit(SocketEvents.HINT_REQUEST);
+    const payload = await error;
+
+    expect(payload.message).toBe("A hint request is already pending.");
+  });
+
+  it("ignores a hint streaming flag older than the stale limit", async () => {
+    const { room, client } = await setup();
+    room.problemId = VALID_UUID;
+    room.hintLimit = 3;
+    room.hintStreaming = true;
+    room.hintStreamStartedAt = new Date(Date.now() - room.hintStreamStaleMs - 1_000);
+    mockFindHintsByProblemId.mockResolvedValueOnce([
+      { id: "h1", problemId: VALID_UUID, hintText: "Use a hash map", orderIndex: 1 },
+    ]);
+
+    const doneP = waitForEvent<HintDonePayload>(client, SocketEvents.HINT_DONE);
+    client.emit(SocketEvents.HINT_REQUEST);
+    const payload = await doneP;
+
+    expect(payload.fullHint).toBe("Use a hash map");
   });
 });
 
@@ -361,6 +399,8 @@ describe("Hint handler - single user LLM streaming fallback", () => {
     enableImportedProblemHints?: boolean;
     ipRateLimiter?: RateLimitConsumer;
     llmDailyLimit?: number;
+    llmLimiter?: OperationLimiter;
+    hintCooldownMs?: number;
   }) {
     const room = roomManager.createRoom("collaboration");
     roomCodes.push(room.roomCode);
@@ -380,6 +420,8 @@ describe("Hint handler - single user LLM streaming fallback", () => {
       enableImportedProblemHints: opts?.enableImportedProblemHints,
       ipRateLimiter: opts?.ipRateLimiter,
       llmDailyLimit: opts?.llmDailyLimit,
+      operationLimiters: { llm: opts?.llmLimiter },
+      hintCooldownMs: opts?.hintCooldownMs,
     });
 
     const client = createTestClient(server.port, room.roomCode);
@@ -747,6 +789,382 @@ describe("Hint handler - single user LLM streaming fallback", () => {
     await doneP;
 
     expect(room.llmCallsUsed).toBe(1);
+  });
+
+  it("refunds the reserved hint when the LLM stream fails", async () => {
+    async function* failingStream(): AsyncGenerator<string> {
+      yield "partial";
+      throw new Error("stream broke");
+    }
+    const { room, client } = await setup({
+      groqClient: createMockGroqClient(failingStream()),
+      enableLLMHintFallback: true,
+    });
+    room.problemId = VALID_UUID;
+    room.hintLimit = 2;
+    mockFindHintsByProblemId.mockResolvedValue([]);
+    mockFindProblemById.mockResolvedValue(mockProblem);
+
+    const errorP = waitForEvent<{ message: string }>(client, SocketEvents.HINT_ERROR);
+    client.emit(SocketEvents.HINT_REQUEST);
+    await errorP;
+
+    expect(room.hintsUsed).toBe(0);
+    expect(room.llmCallsUsed).toBe(0);
+    expect(room.hintStreaming).toBe(false);
+  });
+
+  it("a stale stream still counts toward the hint limit", async () => {
+    const { room, client } = await setup({
+      groqClient: createMockGroqClient(mockStream(["Hello"])),
+      enableLLMHintFallback: true,
+    });
+    room.problemId = VALID_UUID;
+    room.hintLimit = 1;
+    room.startHintStream({ problemId: VALID_UUID, llmCallLimit: 15 });
+    room.hintStreamStartedAt = new Date(Date.now() - room.hintStreamStaleMs - 1_000);
+
+    const errorP = waitForEvent<{ message: string }>(client, SocketEvents.HINT_ERROR);
+    client.emit(SocketEvents.HINT_REQUEST);
+
+    expect((await errorP).message).toBe("No more hints available.");
+    expect(room.hintsUsed).toBe(1);
+  });
+
+  it("a late stream sends its hint but doesn't record it or clear the newer claim", async () => {
+    let releaseStream!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseStream = resolve;
+    });
+    async function* slowStream(): AsyncGenerator<string> {
+      await gate;
+      yield "Late hint";
+    }
+    const mockGroqClient = createMockGroqClient(slowStream());
+    const { room, client } = await setup({
+      groqClient: mockGroqClient,
+      enableLLMHintFallback: true,
+    });
+    room.problemId = VALID_UUID;
+    room.hintLimit = 3;
+    mockFindHintsByProblemId.mockResolvedValue([]);
+    mockFindProblemById.mockResolvedValue(mockProblem);
+
+    client.emit(SocketEvents.HINT_REQUEST);
+    await vi.waitFor(() => expect(mockGroqClient.streamCompletion).toHaveBeenCalled());
+    room.hintStreamStartedAt = new Date(Date.now() - room.hintStreamStaleMs - 1_000);
+    const takeover = room.startHintStream({ problemId: VALID_UUID, llmCallLimit: 15 });
+    if (!takeover.ok) throw new Error("takeover blocked");
+    const newer = takeover.claim;
+    const doneP = waitForEvent<HintDonePayload>(client, SocketEvents.HINT_DONE);
+    releaseStream();
+
+    expect((await doneP).fullHint).toBe("Late hint");
+    expect(room.hintStreamClaim).toBe(newer);
+    expect(room.hintStreaming).toBe(true);
+    expect(room.hintHistory).toEqual([]);
+    expect(room.hintsUsed).toBe(2);
+  });
+
+  async function startTwoGatedRequests(client: ClientSocket): Promise<{
+    done: HintDonePayload[];
+    errors: string[];
+  }> {
+    let releaseProblem!: () => void;
+    const problemGate = new Promise<void>((resolve) => {
+      releaseProblem = resolve;
+    });
+    mockFindHintsByProblemId.mockResolvedValue([]);
+    mockFindProblemById.mockImplementation(() => problemGate.then(() => mockProblem));
+    const done: HintDonePayload[] = [];
+    const errors: string[] = [];
+    client.on(SocketEvents.HINT_DONE, (payload: HintDonePayload) => done.push(payload));
+    client.on(SocketEvents.HINT_ERROR, (payload: { message: string }) =>
+      errors.push(payload.message),
+    );
+
+    client.emit(SocketEvents.HINT_REQUEST);
+    client.emit(SocketEvents.HINT_REQUEST);
+    // Both requests passed the early checks and wait on the problem lookup.
+    await vi.waitFor(() => expect(mockFindProblemById).toHaveBeenCalledTimes(2));
+    releaseProblem();
+    return { done, errors };
+  }
+
+  it("2 queued requests with 1 hint left produce 1 stream", async () => {
+    const mockGroqClient = {
+      streamCompletion: vi.fn<StreamCompletion>(() => mockStream(["Only hint"])),
+    };
+    const { room, client } = await setup({
+      groqClient: mockGroqClient,
+      enableLLMHintFallback: true,
+      llmLimiter: new OperationLimiter({ name: "llm", maxInFlight: 1, maxQueue: 5 }),
+      hintCooldownMs: 0,
+    });
+    room.problemId = VALID_UUID;
+    room.hintLimit = 1;
+
+    const { done, errors } = await startTwoGatedRequests(client);
+    await vi.waitFor(() => expect(done.length + errors.length).toBe(2));
+
+    expect(mockGroqClient.streamCompletion).toHaveBeenCalledTimes(1);
+    expect(done.map((payload) => payload.hintsRemaining)).toEqual([0]);
+    expect(errors).toEqual(["No more hints available."]);
+    expect(room.hintsUsed).toBe(1);
+  });
+
+  it("2 queued requests with 1 LLM call left produce 1 stream", async () => {
+    const mockGroqClient = {
+      streamCompletion: vi.fn<StreamCompletion>(() => mockStream(["Only hint"])),
+    };
+    const { room, client } = await setup({
+      groqClient: mockGroqClient,
+      enableLLMHintFallback: true,
+      llmLimiter: new OperationLimiter({ name: "llm", maxInFlight: 1, maxQueue: 5 }),
+      hintCooldownMs: 0,
+    });
+    room.problemId = VALID_UUID;
+    room.hintLimit = 3;
+    room.llmCallsUsed = 14;
+
+    const { done, errors } = await startTwoGatedRequests(client);
+    await vi.waitFor(() => expect(done.length + errors.length).toBe(2));
+
+    expect(mockGroqClient.streamCompletion).toHaveBeenCalledTimes(1);
+    expect(done).toHaveLength(1);
+    expect(errors).toEqual(["AI hint limit for this room has been reached."]);
+    expect(room.llmCallsUsed).toBe(15);
+  });
+
+  it("2 parallel requests never run 2 streams at once", async () => {
+    let releaseStream!: () => void;
+    const streamGate = new Promise<void>((resolve) => {
+      releaseStream = resolve;
+    });
+    async function* gatedStream(): AsyncGenerator<string> {
+      await streamGate;
+      yield "Only hint";
+    }
+    const mockGroqClient = { streamCompletion: vi.fn<StreamCompletion>(() => gatedStream()) };
+    const { room, client } = await setup({
+      groqClient: mockGroqClient,
+      enableLLMHintFallback: true,
+      llmLimiter: new OperationLimiter({ name: "llm", maxInFlight: 2, maxQueue: 5 }),
+      hintCooldownMs: 0,
+    });
+    room.problemId = VALID_UUID;
+    room.hintLimit = 3;
+
+    const { done, errors } = await startTwoGatedRequests(client);
+    await vi.waitFor(() => expect(errors).toHaveLength(1));
+    releaseStream();
+    await vi.waitFor(() => expect(done).toHaveLength(1));
+
+    expect(mockGroqClient.streamCompletion).toHaveBeenCalledTimes(1);
+    expect(done).toHaveLength(1);
+    expect(errors).toEqual(["A hint is currently being delivered."]);
+    expect(room.hintsUsed).toBe(1);
+  });
+
+  it("2 parallel requests with 1 stored hint left deliver it once", async () => {
+    let releaseHints!: () => void;
+    const hintsGate = new Promise<void>((resolve) => {
+      releaseHints = resolve;
+    });
+    mockFindHintsByProblemId.mockImplementation(() =>
+      hintsGate.then(() => [
+        { id: "h1", problemId: VALID_UUID, hintText: "Stored hint", orderIndex: 1 },
+      ]),
+    );
+    const { room, client } = await setup({ hintCooldownMs: 0 });
+    room.problemId = VALID_UUID;
+    room.hintLimit = 1;
+    const done: HintDonePayload[] = [];
+    const errors: string[] = [];
+    client.on(SocketEvents.HINT_DONE, (payload: HintDonePayload) => done.push(payload));
+    client.on(SocketEvents.HINT_ERROR, (payload: { message: string }) =>
+      errors.push(payload.message),
+    );
+
+    client.emit(SocketEvents.HINT_REQUEST);
+    client.emit(SocketEvents.HINT_REQUEST);
+    await vi.waitFor(() => expect(mockFindHintsByProblemId).toHaveBeenCalledTimes(2));
+    releaseHints();
+    await vi.waitFor(() => expect(done.length + errors.length).toBe(2));
+
+    expect(done.map((payload) => payload.hintsRemaining)).toEqual([0]);
+    expect(errors).toEqual(["No more hints available."]);
+    expect(room.hintsUsed).toBe(1);
+    expect(room.hintHistory).toEqual(["Stored hint"]);
+  });
+
+  function collectHintEvents(client: ClientSocket) {
+    const done: HintDonePayload[] = [];
+    const errors: string[] = [];
+    client.on(SocketEvents.HINT_DONE, (payload: HintDonePayload) => done.push(payload));
+    client.on(SocketEvents.HINT_ERROR, (payload: { message: string }) =>
+      errors.push(payload.message),
+    );
+    return { done, errors };
+  }
+
+  function storedHintRow(n: number) {
+    return { id: `h${n}`, problemId: VALID_UUID, hintText: `Hint ${n}`, orderIndex: n };
+  }
+
+  it("refunds the claim and sends 1 error when the quota reserve throws", async () => {
+    const reserveSpy = vi
+      .spyOn(globalCounters, "reserveLLMCall")
+      .mockRejectedValueOnce(new Error("counter store down"));
+    onTestFinished(() => reserveSpy.mockRestore());
+    const mockGroqClient = { streamCompletion: vi.fn<StreamCompletion>(() => mockStream(["Hi"])) };
+    const { room, client } = await setup({
+      groqClient: mockGroqClient,
+      enableLLMHintFallback: true,
+      hintCooldownMs: 0,
+    });
+    room.problemId = VALID_UUID;
+    room.hintLimit = 2;
+    room.llmCallsUsed = 3;
+    mockFindHintsByProblemId.mockResolvedValue([]);
+    mockFindProblemById.mockResolvedValue(mockProblem);
+    const { done, errors } = collectHintEvents(client);
+
+    client.emit(SocketEvents.HINT_REQUEST);
+    await vi.waitFor(() => expect(errors).toHaveLength(1));
+
+    expect(errors).toEqual(["Failed to retrieve hint. Please try again."]);
+    expect(room.hintsUsed).toBe(0);
+    expect(room.llmCallsUsed).toBe(3);
+    expect(room.hintStreaming).toBe(false);
+    expect(mockGroqClient.streamCompletion).not.toHaveBeenCalled();
+
+    client.emit(SocketEvents.HINT_REQUEST);
+    await vi.waitFor(() => expect(done).toHaveLength(1));
+    expect(done[0]?.fullHint).toBe("Hi");
+    expect(errors).toHaveLength(1);
+  });
+
+  it("rejects a request whose problem changed while it waited on the limiter", async () => {
+    const llmLimiter = new OperationLimiter({ name: "llm", maxInFlight: 1, maxQueue: 5 });
+    const mockGroqClient = {
+      streamCompletion: vi.fn<StreamCompletion>(() => mockStream(["Old hint"])),
+    };
+    const { room, client } = await setup({
+      groqClient: mockGroqClient,
+      enableLLMHintFallback: true,
+      llmLimiter,
+    });
+    room.problemId = VALID_UUID;
+    room.hintLimit = 3;
+    room.llmCallsUsed = 2;
+    mockFindHintsByProblemId.mockResolvedValue([]);
+    mockFindProblemById.mockResolvedValue(mockProblem);
+    let releaseSlot!: () => void;
+    const busySlot = llmLimiter.run(
+      () =>
+        new Promise<void>((resolve) => {
+          releaseSlot = resolve;
+        }),
+    );
+    const { done, errors } = collectHintEvents(client);
+
+    client.emit(SocketEvents.HINT_REQUEST);
+    await vi.waitFor(() => expect(llmLimiter.snapshot().queued).toBe(1));
+    room.switchProblem(OTHER_UUID, 2);
+    releaseSlot();
+    await busySlot;
+    await vi.waitFor(() => expect(errors).toHaveLength(1));
+
+    expect(errors).toEqual(["The problem changed before the hint was ready. Request a new hint."]);
+    expect(done).toEqual([]);
+    expect(mockGroqClient.streamCompletion).not.toHaveBeenCalled();
+    expect(room.hintsUsed).toBe(0);
+    expect(room.hintHistory).toEqual([]);
+    expect(room.llmCallsUsed).toBe(2);
+    expect(room.hintStreaming).toBe(false);
+  });
+
+  it("rejects a stored hint whose problem changed during the lookup", async () => {
+    let releaseHints!: () => void;
+    const hintsGate = new Promise<void>((resolve) => {
+      releaseHints = resolve;
+    });
+    mockFindHintsByProblemId.mockImplementation(() => hintsGate.then(() => [storedHintRow(1)]));
+    const { room, client } = await setup();
+    room.problemId = VALID_UUID;
+    room.hintLimit = 3;
+    const { done, errors } = collectHintEvents(client);
+
+    client.emit(SocketEvents.HINT_REQUEST);
+    await vi.waitFor(() => expect(mockFindHintsByProblemId).toHaveBeenCalled());
+    room.switchProblem(OTHER_UUID, 2);
+    releaseHints();
+    await vi.waitFor(() => expect(errors).toHaveLength(1));
+
+    expect(errors).toEqual(["The problem changed before the hint was ready. Request a new hint."]);
+    expect(done).toEqual([]);
+    expect(room.hintsUsed).toBe(0);
+    expect(room.hintHistory).toEqual([]);
+  });
+
+  it("2 overlapping stored-hint requests never deliver the same hint twice", async () => {
+    let releaseHints!: () => void;
+    const hintsGate = new Promise<void>((resolve) => {
+      releaseHints = resolve;
+    });
+    mockFindHintsByProblemId.mockImplementation(() =>
+      hintsGate.then(() => [storedHintRow(1), storedHintRow(2), storedHintRow(3)]),
+    );
+    const { room, client } = await setup({ hintCooldownMs: 0 });
+    room.problemId = VALID_UUID;
+    room.hintLimit = 3;
+    const { done, errors } = collectHintEvents(client);
+
+    client.emit(SocketEvents.HINT_REQUEST);
+    client.emit(SocketEvents.HINT_REQUEST);
+    await vi.waitFor(() => expect(mockFindHintsByProblemId).toHaveBeenCalledTimes(2));
+    releaseHints();
+    await vi.waitFor(() => expect(done.length + errors.length).toBe(2));
+
+    expect(done.map((payload) => payload.fullHint)).toEqual(["Hint 1"]);
+    expect(errors).toEqual(["That hint was already delivered. Request another hint."]);
+    expect(room.hintsUsed).toBe(1);
+    expect(room.hintHistory).toEqual(["Hint 1"]);
+  });
+
+  it("mixed stored and LLM requests with 1 hint left deliver 1 hint", async () => {
+    let releaseHints!: () => void;
+    const hintsGate = new Promise<void>((resolve) => {
+      releaseHints = resolve;
+    });
+    mockFindHintsByProblemId
+      .mockImplementationOnce(() => hintsGate.then(() => [storedHintRow(1)]))
+      .mockImplementationOnce(() => hintsGate.then(() => []));
+    mockFindProblemById.mockResolvedValue(mockProblem);
+    const mockGroqClient = {
+      streamCompletion: vi.fn<StreamCompletion>(() => mockStream(["LLM hint"])),
+    };
+    const { room, client } = await setup({
+      groqClient: mockGroqClient,
+      enableLLMHintFallback: true,
+      hintCooldownMs: 0,
+    });
+    room.problemId = VALID_UUID;
+    room.hintLimit = 1;
+    const { done, errors } = collectHintEvents(client);
+
+    client.emit(SocketEvents.HINT_REQUEST);
+    client.emit(SocketEvents.HINT_REQUEST);
+    await vi.waitFor(() => expect(mockFindHintsByProblemId).toHaveBeenCalledTimes(2));
+    releaseHints();
+    await vi.waitFor(() => expect(done.length + errors.length).toBe(2));
+
+    expect(done.map((payload) => payload.fullHint)).toEqual(["Hint 1"]);
+    expect(errors).toEqual(["No more hints available."]);
+    expect(mockGroqClient.streamCompletion).not.toHaveBeenCalled();
+    expect(room.hintsUsed).toBe(1);
+    expect(room.llmCallsUsed).toBe(0);
   });
 
   it("rejects llm hints for imported problems when imported fallback is disabled", async () => {

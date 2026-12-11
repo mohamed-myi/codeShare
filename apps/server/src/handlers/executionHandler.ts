@@ -424,12 +424,52 @@ async function submitExecution(
   handleAcceptedExecutionResult(session, response, resources.testCases, nonce);
 }
 
+// The stale clock restarts here, so time spent queued can't expire a live claim.
+function renewClaimAtJudge0Slot(session: ExecutionSession, claim: string): boolean {
+  if (session.room.renewExecutionClaim(claim)) {
+    return true;
+  }
+
+  session.logger.warn({
+    event: "execution_rejected",
+    ...handlerLogContext(session.roomCode, session.socket),
+    execution_type: session.executionType,
+    reason: "claim_lost",
+  });
+  emitExecutionError(
+    { io: session.io, socket: session.socket, roomCode: session.roomCode },
+    ExecutionErrorType.API_ERROR,
+    "Execution was cancelled because another run started.",
+    "socket",
+  );
+  return false;
+}
+
+function finishClaimedExecution(
+  session: ExecutionSession,
+  options: { claim: string; submissionReserved: boolean },
+): void {
+  // A run that lost its claim keeps its reserved count and writes nothing else.
+  const isOwner = session.room.finishExecution(options.claim, {
+    refundSubmission: !options.submissionReserved,
+  });
+  if (!isOwner) {
+    session.logger.warn({
+      event: "execution_claim_lost",
+      ...handlerLogContext(session.roomCode, session.socket),
+      execution_type: session.executionType,
+      submission_reserved: options.submissionReserved,
+    });
+  }
+  session.room.lastActivityAt = new Date();
+}
+
 async function handleExecution(session: ExecutionSession): Promise<void> {
   if (!(await checkIpExecutionLimit(session)) || !checkRoomExecutionLimit(session)) {
     return;
   }
 
-  session.room.executionInProgress = true;
+  const claim = session.room.startExecution();
   appMetrics.executionsStarted.inc();
   session.io.to(session.roomCode).emit(SocketEvents.EXECUTION_STARTED, {
     executionType: session.executionType,
@@ -443,6 +483,9 @@ async function handleExecution(session: ExecutionSession): Promise<void> {
     }
 
     await runJudge0Operation(session, async () => {
+      if (!renewClaimAtJudge0Slot(session, claim)) {
+        return;
+      }
       if (!(await reserveSubmission(session))) {
         return;
       }
@@ -493,11 +536,7 @@ async function handleExecution(session: ExecutionSession): Promise<void> {
       "room",
     );
   } finally {
-    session.room.executionInProgress = false;
-    if (submissionReserved) {
-      session.room.submissionsUsed += 1;
-    }
-    session.room.lastActivityAt = new Date();
+    finishClaimedExecution(session, { claim, submissionReserved });
   }
 }
 

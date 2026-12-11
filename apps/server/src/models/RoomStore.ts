@@ -1,0 +1,25 @@
+import type { RoomMode } from "@codeshare/shared";
+import type { Room } from "./Room.js";
+
+/**
+ * Async access to room state, so rooms can later live outside process memory.
+ *
+ * Contract:
+ * - `get` returns a detached snapshot. Changing it doesn't change the stored room.
+ * - `update` runs `mutate` on the stored room, saves the result, increases `version` by 1,
+ *   and resolves to the value `mutate` returns. It resolves to `undefined` when the room
+ *   doesn't exist, without calling `mutate`.
+ * - `mutate` is synchronous and must be pure apart from changing the room it is given:
+ *   no I/O, timers, socket events or outside state. A shared store may run it more than
+ *   once when another writer changes the room first.
+ * - When `mutate` throws, nothing is saved and `update` rejects with that error.
+ * - Callers emit socket events only after `update` resolves, from the value it returns.
+ *   The room passed to `mutate` must not be kept or changed after `update` resolves.
+ */
+export interface RoomStore {
+  create(mode: RoomMode): Promise<Room>;
+  get(code: string): Promise<Room | undefined>;
+  update<T>(code: string, mutate: (room: Room) => T): Promise<T | undefined>;
+  destroy(code: string): Promise<void>;
+  count(): Promise<number>;
+}

@@ -1,0 +1,174 @@
+import type { RoomMode } from "@codeshare/shared";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { RoomStore } from "../RoomStore.js";
+
+export interface RoomStoreContractOptions {
+  makeStore: () => RoomStore;
+  // False only for stores that hand out live objects.
+  isolatesSnapshots: boolean;
+}
+
+const MISSING_CODE = "zzz-zzz";
+
+/** Registers the RoomStore contract tests for one store setup. */
+export function registerRoomStoreContract(name: string, options: RoomStoreContractOptions): void {
+  describe(`RoomStore contract: ${name}`, () => {
+    let store: RoomStore;
+    const createdCodes: string[] = [];
+
+    beforeEach(() => {
+      store = options.makeStore();
+    });
+
+    afterEach(async () => {
+      for (const code of createdCodes) {
+        await store.destroy(code);
+      }
+      createdCodes.length = 0;
+    });
+
+    async function createRoom(mode: RoomMode = "collaboration"): Promise<string> {
+      const room = await store.create(mode);
+      createdCodes.push(room.roomCode);
+      return room.roomCode;
+    }
+
+    registerBasicTests(() => store, createRoom);
+    registerUpdateTests(() => store, createRoom);
+    if (options.isolatesSnapshots) {
+      registerIsolationTests(() => store, createRoom);
+    }
+  });
+}
+
+type CreateRoom = (mode?: RoomMode) => Promise<string>;
+
+function registerBasicTests(getStore: () => RoomStore, createRoom: CreateRoom): void {
+  it("create returns a room with the given mode that get can find", async () => {
+    const code = await createRoom("interview");
+
+    const found = await getStore().get(code);
+    expect(found?.roomCode).toBe(code);
+    expect(found?.mode).toBe("interview");
+  });
+
+  it("get returns undefined for an unknown code", async () => {
+    expect(await getStore().get(MISSING_CODE)).toBeUndefined();
+  });
+
+  it("destroy removes the room", async () => {
+    const code = await createRoom();
+    await getStore().destroy(code);
+    expect(await getStore().get(code)).toBeUndefined();
+  });
+
+  it("destroy on an unknown code resolves", async () => {
+    await expect(getStore().destroy(MISSING_CODE)).resolves.toBeUndefined();
+  });
+
+  it("count follows create and destroy", async () => {
+    const before = await getStore().count();
+    const code = await createRoom();
+    expect(await getStore().count()).toBe(before + 1);
+    await getStore().destroy(code);
+    expect(await getStore().count()).toBe(before);
+  });
+}
+
+function registerUpdateTests(getStore: () => RoomStore, createRoom: CreateRoom): void {
+  it("update applies the change so get sees it", async () => {
+    const code = await createRoom();
+    await getStore().update(code, (room) => {
+      room.problemId = "problem-1";
+      room.addUser("Alice", "peer", "socket-1");
+    });
+
+    const found = await getStore().get(code);
+    expect(found?.problemId).toBe("problem-1");
+    expect(found?.users.map((user) => user.displayName)).toEqual(["Alice"]);
+  });
+
+  it("update returns the value the mutator returns", async () => {
+    const code = await createRoom();
+    const userId = await getStore().update(
+      code,
+      (room) => room.addUser("Alice", "peer", "socket-1").id,
+    );
+    const found = await getStore().get(code);
+    expect(userId).toBe(found?.users[0]?.id);
+  });
+
+  it("update on an unknown code returns undefined without calling the mutator", async () => {
+    let calls = 0;
+    const result = await getStore().update(MISSING_CODE, () => {
+      calls += 1;
+      return "changed";
+    });
+    expect(result).toBeUndefined();
+    expect(calls).toBe(0);
+  });
+
+  it("update increases the version by 1", async () => {
+    const code = await createRoom();
+    const before = (await getStore().get(code))?.version ?? -1;
+    await getStore().update(code, (room) => {
+      room.hintsUsed += 1;
+    });
+    expect((await getStore().get(code))?.version).toBe(before + 1);
+  });
+}
+
+function registerIsolationTests(getStore: () => RoomStore, createRoom: CreateRoom): void {
+  it("a throwing mutator rejects and leaves the room unchanged", async () => {
+    const code = await createRoom();
+    const before = (await getStore().get(code))?.toJSON();
+
+    const update = getStore().update(code, (room) => {
+      room.hintsUsed = 5;
+      room.addUser("Alice", "peer", "socket-1");
+      throw new Error("mutator failed");
+    });
+
+    await expect(update).rejects.toThrow("mutator failed");
+    expect((await getStore().get(code))?.toJSON()).toEqual(before);
+  });
+
+  it("changing a snapshot from get does not change the stored room", async () => {
+    const code = await createRoom();
+    await getStore().update(code, (room) => {
+      room.addUser("Alice", "peer", "socket-1");
+      room.customTestCases.push({ input: { nums: [1, 2] }, expectedOutput: 3 });
+    });
+
+    const snapshot = await getStore().get(code);
+    if (!snapshot) throw new Error("room missing");
+    snapshot.hintsUsed = 9;
+    snapshot.users[0].displayName = "Mallory";
+    (snapshot.customTestCases[0].input.nums as number[]).push(99);
+
+    const stored = await getStore().get(code);
+    expect(stored?.hintsUsed).toBe(0);
+    expect(stored?.users[0].displayName).toBe("Alice");
+    expect(stored?.customTestCases[0].input).toEqual({ nums: [1, 2] });
+  });
+
+  it("changing the room after update resolves does not change the stored room", async () => {
+    const code = await createRoom();
+    const captured = await getStore().update(code, (room) => room);
+    if (!captured) throw new Error("room missing");
+    captured.problemId = "late-change";
+
+    expect((await getStore().get(code))?.problemId).toBeNull();
+  });
+
+  it("changing the room from create does not change the stored room", async () => {
+    const room = await getStore().create("collaboration");
+    const code = room.roomCode;
+    try {
+      room.problemId = "late-change";
+      expect((await getStore().get(code))?.problemId).toBeNull();
+    } finally {
+      await getStore().destroy(code);
+    }
+  });
+}

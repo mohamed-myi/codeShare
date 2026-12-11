@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { createLogger } from "../../lib/logger.js";
 import { globalCounters } from "../../lib/rateLimitCounters.js";
+import type { Room } from "../../models/Room.js";
 import { roomManager } from "../../models/RoomManager.js";
 import { setupSocketIO } from "../../ws/socketio.js";
 import { createTestClient, createTestServer, waitForEvent } from "../helpers/socketTestHelper.js";
@@ -877,6 +878,84 @@ describe("Problem handler", () => {
 
       expect(room.importsUsed).toBe(1);
       expect(room.problemId).toBe(VALID_UUID);
+    });
+  });
+
+  describe("switch blocked by a hint that started during the lookup", () => {
+    const BLOCKED_MESSAGE = "Cannot switch problems while a hint is being delivered.";
+    const CURRENT_PROBLEM_ID = "00000000-0000-4000-8000-000000000002";
+
+    function claimHintStream(room: Room): string {
+      room.switchProblem(CURRENT_PROBLEM_ID, 2);
+      const start = room.startHintStream({ problemId: CURRENT_PROBLEM_ID, llmCallLimit: 15 });
+      if (!start.ok) throw new Error(`hint stream blocked: ${start.reason}`);
+      return start.claim;
+    }
+
+    it("rejects a select with problem:error and keeps the hint claim", async () => {
+      let releaseLookup!: () => void;
+      mockGetById.mockReturnValue(
+        new Promise((resolve) => {
+          releaseLookup = () => resolve(mockProblemDetail);
+        }),
+      );
+      const { server, room } = await setup();
+      const alice = connectClient(server.port, room.roomCode);
+      await waitForEvent(alice, "connect");
+      await joinUser(alice, "Alice");
+
+      alice.emit(SocketEvents.PROBLEM_SELECT, { problemId: VALID_UUID });
+      await vi.waitFor(() => expect(mockGetById).toHaveBeenCalled());
+      const claim = claimHintStream(room);
+      const error = waitForEvent<{ message: string }>(alice, SocketEvents.PROBLEM_ERROR);
+      releaseLookup();
+
+      expect((await error).message).toBe(BLOCKED_MESSAGE);
+      expect(room.problemId).toBe(CURRENT_PROBLEM_ID);
+      expect(room.hintStreamClaim).toBe(claim);
+      expect(room.startHintStream({ problemId: CURRENT_PROBLEM_ID, llmCallLimit: 15 })).toEqual({
+        ok: false,
+        reason: "hint_streaming_in_progress",
+      });
+    });
+
+    it("fails an import with the failed status and keeps the hint claim", async () => {
+      let releaseImport!: () => void;
+      mockImportFromUrl.mockReturnValue(
+        new Promise((resolve) => {
+          releaseImport = () =>
+            resolve({ ...mockProblemDetail, source: "user_submitted", sourceUrl: null });
+        }),
+      );
+      mockGetById.mockResolvedValue(mockProblemDetail);
+      vi.spyOn(globalCounters, "canImport").mockResolvedValue(true);
+      vi.spyOn(globalCounters, "reserveImport").mockResolvedValue(true);
+      const { server, room } = await setup();
+      const alice = connectClient(server.port, room.roomCode);
+      await waitForEvent(alice, "connect");
+      await joinUser(alice, "Alice");
+      const statuses: Array<{ status: string; message?: string }> = [];
+      alice.on(
+        SocketEvents.PROBLEM_IMPORT_STATUS,
+        (payload: { status: string; message?: string }) => statuses.push(payload),
+      );
+
+      alice.emit(SocketEvents.PROBLEM_IMPORT, {
+        leetcodeUrl: "https://leetcode.com/problems/two-sum/",
+      });
+      await vi.waitFor(() => expect(mockImportFromUrl).toHaveBeenCalled());
+      const claim = claimHintStream(room);
+      releaseImport();
+
+      await vi.waitFor(() => expect(statuses.at(-1)?.status).toBe("failed"));
+      expect(statuses.at(-1)?.message).toBe(BLOCKED_MESSAGE);
+      expect(room.problemId).toBe(CURRENT_PROBLEM_ID);
+      expect(room.importsUsed).toBe(0);
+      expect(room.hintStreamClaim).toBe(claim);
+      expect(room.startHintStream({ problemId: CURRENT_PROBLEM_ID, llmCallLimit: 15 })).toEqual({
+        ok: false,
+        reason: "hint_streaming_in_progress",
+      });
     });
   });
 });

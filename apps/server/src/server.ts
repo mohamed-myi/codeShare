@@ -11,6 +11,8 @@ import type { CircuitState } from "./lib/circuitBreaker.js";
 import type { RateLimitConsumer } from "./lib/ipRateLimiter.js";
 import { roomCodeLogFields } from "./lib/logger.js";
 import type { OperationLimiter } from "./lib/operationLimiter.js";
+import { MemoryRoomStore } from "./models/MemoryRoomStore.js";
+import { STALE_LOCK_MARGIN_MS } from "./models/Room.js";
 import { roomManager } from "./models/RoomManager.js";
 import type { AccessService } from "./services/AccessService.js";
 import { destroyAgent } from "./services/interviewer/agentRegistry.js";
@@ -54,6 +56,8 @@ export function setupUpgradeRouting(
     importLimit: config.ROOM_MAX_IMPORTS,
     customTestCaseLimit: config.ROOM_MAX_CUSTOM_TEST_CASES,
     gracePeriodMs: config.ROOM_GRACE_PERIOD_MS,
+    executionStaleMs: config.JUDGE0_REQUEST_TIMEOUT_MS + STALE_LOCK_MARGIN_MS,
+    hintStreamStaleMs: config.GROQ_REQUEST_TIMEOUT_MS + STALE_LOCK_MARGIN_MS,
     maxActiveRooms: config.MAX_ACTIVE_ROOMS,
     idleRoomTtlMs: config.ROOM_IDLE_TTL_MS,
   });
@@ -100,6 +104,7 @@ export function setupUpgradeRouting(
       : undefined;
 
   setupSocketIO(io, logger, {
+    roomStore: new MemoryRoomStore(),
     getDoc,
     judge0Client,
     dailyLimit: config.JUDGE0_DAILY_LIMIT,
