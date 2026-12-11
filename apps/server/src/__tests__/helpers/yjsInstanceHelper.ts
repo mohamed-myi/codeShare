@@ -5,6 +5,7 @@ import WebSocket from "ws";
 import { WebsocketProvider } from "y-websocket";
 import * as Y from "yjs";
 import { connectRedisClients, type RedisClients } from "../../lib/redis/clients.js";
+import { Room } from "../../models/Room.js";
 import { setupYjsServer, type YjsRedisOptions } from "../../ws/yjs.js";
 import { listenOnLocalhost, TEST_HOST } from "./networkTestHelper.js";
 
@@ -52,18 +53,16 @@ export async function startYjsInstance(options: YjsInstanceOptions): Promise<Yjs
     logger: options.logger,
   });
   const destroyEvents = new EventEmitter();
-  const server = setupYjsServer(
-    options.logger,
-    { getRoom: (code) => (code === TEST_ROOM ? { yjsToken: TEST_TOKEN } : undefined) },
-    {
-      maxDocBytes: options.maxDocBytes,
-      redis: { clients, keyPrefix: options.keyPrefix, snapshotTtlMs: 60_000, ...options.redis },
-      onRoomDestroy: (listener) => {
-        destroyEvents.on("destroy", listener);
-        return () => destroyEvents.off("destroy", listener);
-      },
+  const testRoom = new Room(TEST_ROOM, "collaboration");
+  const server = setupYjsServer(options.logger, {
+    maxDocBytes: options.maxDocBytes,
+    redis: { clients, keyPrefix: options.keyPrefix, snapshotTtlMs: 60_000, ...options.redis },
+    onRoomDestroy: (listener) => {
+      destroyEvents.on("destroy", listener);
+      return () => destroyEvents.off("destroy", listener);
     },
-  );
+    roomStore: { get: async (code) => (code === TEST_ROOM ? testRoom : undefined) },
+  });
   const httpServer = http.createServer();
   httpServer.on("upgrade", (req, socket, head) => {
     server.wss.handleUpgrade(req, socket, head, (ws) => server.wss.emit("connection", ws, req));

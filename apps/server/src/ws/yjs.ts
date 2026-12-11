@@ -169,7 +169,6 @@ function createRoomDocs(registry: YjsDocRegistry, rooms: RoomLookup): RoomDocs {
   return {
     loadDoc: async (roomCode) => registry.loadDoc(await roomCodeFor(roomCode)),
     retainDoc: async (roomCode) => registry.retainDoc(await roomCodeFor(roomCode)),
-    replaceText: async (roomCode, text) =>
-      registry.replaceText(await roomCodeFor(roomCode), text),
+    replaceText: async (roomCode, text) => registry.replaceText(await roomCodeFor(roomCode), text),
   };
 }
