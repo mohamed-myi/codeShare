@@ -81,6 +81,14 @@ function collectEvents<T>(client: ClientSocket, event: string): T[] {
   return received;
 }
 
+/** Joins and waits for the join's own ROOM_SYNC too, so a later sync wait sees only new ones. */
+async function joinAs(client: ClientSocket, displayName: string): Promise<void> {
+  const joinedP = waitForEvent(client, SocketEvents.USER_JOINED);
+  const hydratedP = waitForEvent(client, SocketEvents.ROOM_SYNC);
+  client.emit(SocketEvents.USER_JOIN, { displayName });
+  await Promise.all([joinedP, hydratedP]);
+}
+
 async function waitForCount<T>(received: T[], count: number, timeoutMs = 3000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (received.length < count) {
@@ -139,9 +147,7 @@ describe("interviewer handler", () => {
     clients.push(client);
     await waitForEvent(client, "connect");
 
-    const joinP = waitForEvent(client, SocketEvents.USER_JOINED);
-    client.emit(SocketEvents.USER_JOIN, { displayName: options?.displayName ?? "Alice" });
-    await joinP;
+    await joinAs(client, options?.displayName ?? "Alice");
 
     return { room, client, server };
   }
@@ -155,9 +161,7 @@ describe("interviewer handler", () => {
     const peer = createTestClient(port, roomCode, clientOptions);
     clients.push(peer);
     await waitForEvent(peer, "connect");
-    const joinP = waitForEvent(peer, SocketEvents.USER_JOINED);
-    peer.emit(SocketEvents.USER_JOIN, { displayName });
-    await joinP;
+    await joinAs(peer, displayName);
     return peer;
   }
 
