@@ -54,35 +54,28 @@ describeWithRedis("RedisRoomStore stored values", (redis) => {
     return room;
   }
 
-  function hashValue(room: Room, change: (json: Record<string, unknown>) => void): string[] {
-    const json = room.toJSON() as unknown as Record<string, unknown>;
-    change(json);
-    return ["version", String(room.version), "data", JSON.stringify(json)];
-  }
-
-  const corruptions: Array<{ reason: string; write: (room: Room) => string[][] }> = [
-    { reason: "invalid_json", write: () => [["HSET", "version", "1", "data", "{not json"]] },
-    { reason: "missing_field", write: () => [["HDEL", "data"]] },
-    { reason: "invalid_version", write: () => [["HSET", "version", "-1"]] },
+  // Damage no release writes. Values a release could write are in the schema tests.
+  const corruptions: Array<{ reason: string; label: string; write: string[][] }> = [
+    { reason: "invalid_json", label: "invalid JSON", write: [["HSET", "data", "{not json"]] },
+    { reason: "missing_field", label: "missing data", write: [["HDEL", "data"]] },
+    { reason: "missing_field", label: "missing version", write: [["HDEL", "version"]] },
+    { reason: "missing_field", label: "missing schema", write: [["HDEL", "schema"]] },
+    { reason: "invalid_version", label: "bad version", write: [["HSET", "version", "-1"]] },
     {
-      reason: "invalid_room",
-      write: (room) => [["HSET", ...hashValue(room, (json) => (json.mode = "bogus"))]],
+      reason: "invalid_schema_version",
+      label: "bad schema",
+      write: [["HSET", "schema", "v2"]],
     },
-    {
-      reason: "code_mismatch",
-      write: (room) => [["HSET", ...hashValue(room, (json) => (json.roomCode = "zzz-zzz"))]],
-    },
-    { reason: "version_mismatch", write: () => [["HSET", "version", "7"]] },
-    { reason: "wrong_type", write: () => [["DEL"], ["SET", "a string"]] },
+    { reason: "wrong_type", label: "string", write: [["DEL"], ["SET", "a string"]] },
   ];
 
-  it.each(corruptions)("treats a $reason value as missing, logs it and deletes it", async ({
+  it.each(corruptions)("treats a $label value as missing, logs it and deletes it", async ({
     reason,
     write,
   }) => {
     const room = await createRoomWithSecrets();
     const key = roomKey(keyPrefix, room.roomCode);
-    for (const [command = "", ...args] of write(room)) {
+    for (const [command = "", ...args] of write) {
       await clients.command.sendCommand([command, key, ...args]);
     }
 
@@ -98,9 +91,9 @@ describeWithRedis("RedisRoomStore stored values", (redis) => {
     expect(logs.text()).not.toContain(room.yjsToken);
   });
 
-  it("returns undefined from update on an invalid value without calling the mutator", async () => {
+  it("returns undefined from update on a damaged value without calling the mutator", async () => {
     const { roomCode } = await store.create("collaboration");
-    await clients.command.hSet(roomKey(keyPrefix, roomCode), "data", "[]");
+    await clients.command.hSet(roomKey(keyPrefix, roomCode), "data", "{not json");
     let calls = 0;
 
     expect(await store.update(roomCode, () => (calls += 1))).toBeUndefined();

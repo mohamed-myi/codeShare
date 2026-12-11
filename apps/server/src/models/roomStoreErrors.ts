@@ -33,7 +33,10 @@ export class RoomUpdateConflictError extends Error {
   }
 }
 
-/** The mutator left the room in a state the store can't read back. Nothing was written. */
+/**
+ * Room state fails the room schema: a stored room this release can't accept, which is
+ * kept for its TTL, or a mutator's result, which isn't written.
+ */
 export class RoomStateInvalidError extends Error {
   override readonly name = "RoomStateInvalidError";
   readonly issuePaths: string[];
@@ -41,6 +44,17 @@ export class RoomStateInvalidError extends Error {
   constructor(issuePaths: string[]) {
     super(`Room state is invalid at: ${issuePaths.join(", ")}`);
     this.issuePaths = issuePaths;
+  }
+}
+
+/** The stored room uses a newer format than this release, which won't read or overwrite it. */
+export class RoomSchemaTooNewError extends Error {
+  override readonly name = "RoomSchemaTooNewError";
+  readonly readerSchemaVersion: number;
+
+  constructor(readerSchemaVersion: number) {
+    super(`Stored room format is newer than ${readerSchemaVersion}`);
+    this.readerSchemaVersion = readerSchemaVersion;
   }
 }
 

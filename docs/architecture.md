@@ -131,6 +131,17 @@ The clients are shared by:
 
 When Redis is down, the clients log a `redis_client_error` event and reconnect with backoff. Commands fail at once while the client is disconnected. Every Redis call goes through `withDeadline` (`apps/server/src/lib/redis/deadline.ts`), so a caller waits at most 1 second for a reply and then gets a `RedisDeadlineError`. The late command stays queued and may still run on Redis. New code that calls Redis should use the same wrapper with `RedisClients.commandTimeoutMs`. Socket.io still delivers to sockets on the same instance. A room bus publish logs the failure and resolves `false`. If a room bus unsubscribe fails during an outage, it's sent again when the subscriber reconnects.
 
+### Changing the room schema
+
+The Redis room store (`apps/server/src/models/RedisRoomStore.ts`) keeps each room as a hash with `version`, `schema` and `data` (the room JSON). During a rolling deploy, 2 releases read and write the same rooms, so a room schema change has to work in both directions:
+
+- Add a field with a default for when it's absent. Every field added after schema version 1 needs one, because rooms written before the change don't have it.
+- Widen an enum or loosen a limit 1 release before any writer uses the new value. An older release rejects a value it doesn't accept with `RoomStateInvalidError` and keeps the room until its TTL ends.
+- Don't remove or rename a field in one step. An older release keeps the fields it doesn't know and writes them back unchanged, but it can't fill a field that was renamed.
+- Bump `ROOM_SCHEMA_VERSION` (`apps/server/src/models/roomSerialization.ts`) only for a change old code can't read. An older release rejects a room with a higher schema version with `RoomSchemaTooNewError` and never overwrites it.
+
+The store deletes a stored value only for damage no release writes: a key that isn't a hash, a missing field, a bad version, or data that isn't JSON.
+
 ## Data model
 
 | Table | Holds |

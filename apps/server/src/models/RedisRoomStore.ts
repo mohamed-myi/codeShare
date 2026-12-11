@@ -15,9 +15,11 @@ import {
   TOUCH_ROOM,
 } from "./redisRoomStore/scripts.js";
 import { encodeRoom } from "./redisRoomStore/storedRoom.js";
+import { ROOM_SCHEMA_VERSION } from "./roomSerialization.js";
 import {
   RoomCapacityError,
   RoomCodeCollisionError,
+  RoomSchemaTooNewError,
   RoomUpdateConflictError,
 } from "./roomStoreErrors.js";
 
@@ -77,6 +79,7 @@ export class RedisRoomStore implements RoomStore {
       const room = new Room(code, mode, this.options.roomOptions);
       const reply = await this.redis.run(CREATE_ROOM, code, [
         "0",
+        String(ROOM_SCHEMA_VERSION),
         encodeRoom(room),
         String(this.options.roomTtlMs),
         String(this.options.maxRooms),
@@ -102,6 +105,7 @@ export class RedisRoomStore implements RoomStore {
       const reply = await this.redis.run(COMPARE_AND_SET_ROOM, normalized, [
         String(stored.version),
         String(stored.room.version),
+        String(ROOM_SCHEMA_VERSION),
         encodeRoom(stored.room),
         String(this.options.roomTtlMs),
         this.expiresAt(),
@@ -197,6 +201,7 @@ function validCode(code: string): string | undefined {
 /** Maps a conditional script's reply: 1 done, 0 version changed, -1 room gone. */
 function attemptFromReply<T>(reply: number, value: T): Attempt<T> {
   if (reply === 1) return { kind: "done", value };
+  if (reply === -2) throw new RoomSchemaTooNewError(ROOM_SCHEMA_VERSION);
   return reply === 0 ? { kind: "conflict" } : { kind: "missing" };
 }
 

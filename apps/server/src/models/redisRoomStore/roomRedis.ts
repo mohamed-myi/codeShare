@@ -5,7 +5,12 @@ import { redisErrorLogFields } from "../../lib/redis/clients.js";
 import { withDeadline } from "../../lib/redis/deadline.js";
 import type { RedisCommandClient } from "../../lib/reliabilityStore.js";
 import type { Room } from "../Room.js";
-import { RoomStoreUnavailableError } from "../roomStoreErrors.js";
+import { ROOM_SCHEMA_VERSION } from "../roomSerialization.js";
+import {
+  RoomSchemaTooNewError,
+  RoomStateInvalidError,
+  RoomStoreUnavailableError,
+} from "../roomStoreErrors.js";
 import { type LuaScript, runScript } from "./luaScript.js";
 import { DISCARD_ROOM, READ_ROOM } from "./scripts.js";
 import { type DecodedRoom, decodeRoomReply } from "./storedRoom.js";
@@ -42,17 +47,29 @@ export class RoomRedis {
     this.options = options;
   }
 
-  /** Reads and validates a room. An invalid value is logged, deleted and reads as missing. */
+  /**
+   * Reads and validates a room. A damaged value is logged, deleted and reads as missing.
+   * A value another release could have written is kept and rejects, so a rolling deploy
+   * can't delete live rooms.
+   */
   async read(code: string): Promise<StoredRoom | undefined> {
     const reply = await this.call(READ_ROOM, [this.roomKey(code)], []);
     const decoded = decodeRoomReply(code, reply);
     if (!decoded) throw new RoomStoreUnavailableError(READ_ROOM.name);
-    if (decoded.kind === "missing") return undefined;
-    if (decoded.kind === "invalid") {
-      await this.discardInvalid(code, decoded);
-      return undefined;
+    switch (decoded.kind) {
+      case "missing":
+        return undefined;
+      case "damaged":
+        await this.discardDamaged(code, decoded);
+        return undefined;
+      case "rejected":
+        this.logRejected(code, decoded);
+        throw new RoomStateInvalidError(decoded.issuePaths);
+      case "too_new":
+        throw new RoomSchemaTooNewError(ROOM_SCHEMA_VERSION);
+      case "room":
+        return { room: decoded.room, version: decoded.version };
     }
-    return { room: decoded.room, version: decoded.version };
   }
 
   /** Runs a room script with the room key and index as KEYS and the code as ARGV[1]. */
@@ -82,23 +99,35 @@ export class RoomRedis {
     } while (cursor !== "0");
   }
 
-  private async discardInvalid(
+  private logRejected(code: string, rejected: Extract<DecodedRoom, { kind: "rejected" }>): void {
+    this.options.logger.warn(
+      {
+        event: "room_store_value_rejected",
+        ...roomCodeLogFields(code),
+        reason: rejected.reason,
+        issue_paths: rejected.issuePaths,
+        value_bytes: rejected.dataBytes,
+      },
+      "Stored room fails this release's schema; kept until its TTL",
+    );
+  }
+
+  private async discardDamaged(
     code: string,
-    invalid: Extract<DecodedRoom, { kind: "invalid" }>,
+    damaged: Extract<DecodedRoom, { kind: "damaged" }>,
   ): Promise<void> {
-    const { raw } = invalid;
-    const logFields = { ...roomCodeLogFields(code), reason: invalid.reason };
+    const { raw } = damaged;
+    const logFields = { ...roomCodeLogFields(code), reason: damaged.reason };
     this.options.logger.warn(
       {
         event: "room_store_value_invalid",
         ...logFields,
-        issue_paths: invalid.issuePaths,
         value_bytes: Buffer.byteLength(raw.data),
       },
-      "Invalid room value in Redis; deleting it",
+      "Damaged room value in Redis; deleting it",
     );
     try {
-      await this.run(DISCARD_ROOM, code, [raw.type, raw.version, raw.data]);
+      await this.run(DISCARD_ROOM, code, [raw.type, raw.version, raw.schemaVersion, raw.data]);
     } catch (error) {
       this.options.logger.warn(
         { event: "room_store_value_discard_failed", ...logFields, ...redisErrorLogFields(error) },
