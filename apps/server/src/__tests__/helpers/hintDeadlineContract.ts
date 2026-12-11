@@ -102,6 +102,8 @@ export function registerHintDeadlineTests(kind: DeadlineSetupKind): void {
       const { first, roomCode, denied, bobSyncs, requestId } = await openRequest();
       await vi.waitFor(() => expect(denied()).toBe(1), WAIT);
       await waitForPending(0);
+      // The timeout's sync can reach Bob after Alice's denial, through the other instance.
+      await vi.waitFor(() => expect(bobSyncs.at(-1)?.pendingHintRequest).toBeNull(), WAIT);
       const syncsBefore = bobSyncs.length;
       const runsBefore = consentRunsFor(requestId).length;
 
