@@ -21,19 +21,36 @@ export interface HistoryCache {
   get(): Promise<StatusHistoryBucket[]>;
 }
 
-/** Cache loaded history for one refresh interval and share one load between callers. */
+/**
+ * Cache loaded history for one refresh interval and share one load between callers.
+ * A new load never starts while the previous one is unsettled.
+ */
 export function createHistoryCache(options: HistoryCacheOptions): HistoryCache {
   let cached: StatusHistoryBucket[] | null = null;
   let lastAttemptAt = Number.NEGATIVE_INFINITY;
-  let attempt: Promise<void> | null = null;
+  // Settles at the load's end or its timeout; cleared only when the load settles.
+  let pendingLoad: Promise<void> | null = null;
 
-  async function runAttempt(): Promise<void> {
+  async function runLoad(): Promise<void> {
     try {
-      cached = await withTimeout(options.load(), options.timeoutMs);
+      cached = await options.load();
     } catch (error) {
       cached = null;
       options.onLoadError?.(error);
     }
+  }
+
+  function handleTimeout(): void {
+    cached = null;
+    options.onLoadError?.(new HistoryLoadTimeoutError(options.timeoutMs));
+  }
+
+  function startLoad(): Promise<void> {
+    lastAttemptAt = Date.now();
+    const settled = runLoad().finally(() => {
+      pendingLoad = null;
+    });
+    return waitAtMost({ promise: settled, timeoutMs: options.timeoutMs, onTimeout: handleTimeout });
   }
 
   function isDue(): boolean {
@@ -44,34 +61,33 @@ export function createHistoryCache(options: HistoryCacheOptions): HistoryCache {
 
   return {
     async get() {
-      if (!attempt && isDue()) {
-        lastAttemptAt = Date.now();
-        attempt = runAttempt().finally(() => {
-          attempt = null;
-        });
+      if (!pendingLoad && isDue()) {
+        pendingLoad = startLoad();
       }
-      if (attempt) {
-        await attempt;
+      if (pendingLoad) {
+        await pendingLoad;
       }
       return cached ?? options.fallback();
     },
   };
 }
 
-// A result that arrives after the timeout is dropped.
-function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new HistoryLoadTimeoutError(timeoutMs)), timeoutMs);
+interface WaitAtMostOptions {
+  promise: Promise<void>;
+  timeoutMs: number;
+  onTimeout: () => void;
+}
+
+function waitAtMost(options: WaitAtMostOptions): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(() => {
+      options.onTimeout();
+      resolve();
+    }, options.timeoutMs);
     timer.unref();
-    promise.then(
-      (value) => {
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (error: unknown) => {
-        clearTimeout(timer);
-        reject(error);
-      },
-    );
+    void options.promise.then(() => {
+      clearTimeout(timer);
+      resolve();
+    });
   });
 }

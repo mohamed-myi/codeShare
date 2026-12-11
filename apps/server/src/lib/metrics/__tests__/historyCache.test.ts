@@ -111,7 +111,7 @@ describe("createHistoryCache", () => {
     expect(onLoadError).toHaveBeenCalledWith(expect.any(HistoryLoadTimeoutError));
   });
 
-  it("ignores a result that arrives after the timeout and does not wait again", async () => {
+  it("stores a result that arrives after the timeout", async () => {
     let resolveLoad: (history: StatusHistoryBucket[]) => void = () => {};
     const load = vi.fn(
       () =>
@@ -126,14 +126,35 @@ describe("createHistoryCache", () => {
     await expect(first).resolves.toEqual(local);
 
     resolveLoad(stored);
-    await expect(cache.get()).resolves.toEqual(local);
+    await vi.advanceTimersByTimeAsync(0);
+    await expect(cache.get()).resolves.toEqual(stored);
     expect(load).toHaveBeenCalledTimes(1);
   });
 
-  it("starts a new load in the next interval after a load hangs", async () => {
+  it("does not start a second load while the first is unsettled", async () => {
+    const load = vi.fn(neverSettles);
+    const { cache } = buildCache(load);
+
+    const first = cache.get();
+    await vi.advanceTimersByTimeAsync(REFRESH_MS * 3);
+    await expect(first).resolves.toEqual(local);
+
+    const second = cache.get();
+    await vi.advanceTimersByTimeAsync(TIMEOUT_MS);
+    await expect(second).resolves.toEqual(local);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts the next load once a slow load settles and the interval has passed", async () => {
+    let rejectLoad: (error: Error) => void = () => {};
     const load = vi
       .fn<() => Promise<StatusHistoryBucket[]>>()
-      .mockImplementationOnce(neverSettles)
+      .mockImplementationOnce(
+        () =>
+          new Promise<StatusHistoryBucket[]>((_resolve, reject) => {
+            rejectLoad = reject;
+          }),
+      )
       .mockResolvedValueOnce(stored);
     const { cache } = buildCache(load);
 
@@ -141,6 +162,8 @@ describe("createHistoryCache", () => {
     await vi.advanceTimersByTimeAsync(REFRESH_MS);
     await expect(first).resolves.toEqual(local);
 
+    rejectLoad(new Error("Query read timeout"));
+    await vi.advanceTimersByTimeAsync(0);
     await expect(cache.get()).resolves.toEqual(stored);
     expect(load).toHaveBeenCalledTimes(2);
   });
