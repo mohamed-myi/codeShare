@@ -59,4 +59,21 @@ describe("withDeadline", () => {
     expect(tracker.failures).toEqual([]);
     tracker.dispose();
   });
+
+  it("doesn't keep the process alive while it waits", () => {
+    vi.useRealTimers();
+    const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
+    try {
+      void withDeadline(new Promise<never>(() => undefined), {
+        operation: "GET",
+        timeoutMs: 60_000,
+      }).catch(() => undefined);
+
+      const timer = setTimeoutSpy.mock.results[0]?.value as NodeJS.Timeout;
+      expect(timer.hasRef()).toBe(false);
+      clearTimeout(timer);
+    } finally {
+      setTimeoutSpy.mockRestore();
+    }
+  });
 });

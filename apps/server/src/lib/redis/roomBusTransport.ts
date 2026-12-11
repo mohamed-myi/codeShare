@@ -21,6 +21,27 @@ export function createRedisRoomBusTransport(
   const { clients, logger } = options;
   const timeoutMs = clients.commandTimeoutMs;
   const pendingUnsubscribes = new Map<ChannelListener, string>();
+  const subscribesInFlight = new Map<string, Set<Promise<unknown>>>();
+
+  const trackSubscribe = (channel: string, attempt: Promise<unknown>): void => {
+    const attempts = subscribesInFlight.get(channel) ?? new Set<Promise<unknown>>();
+    attempts.add(attempt);
+    subscribesInFlight.set(channel, attempts);
+    const settle = () => {
+      attempts.delete(attempt);
+      if (attempts.size === 0 && subscribesInFlight.get(channel) === attempts) {
+        subscribesInFlight.delete(channel);
+      }
+    };
+    attempt.then(settle, settle);
+  };
+
+  const settleSubscribes = async (channel: string): Promise<void> => {
+    for (let attempts = subscribesInFlight.get(channel); attempts; ) {
+      await Promise.allSettled([...attempts]);
+      attempts = subscribesInFlight.get(channel);
+    }
+  };
 
   const unsubscribe = async (channel: string, listener: ChannelListener): Promise<void> => {
     pendingUnsubscribes.set(listener, channel);
@@ -33,9 +54,16 @@ export function createRedisRoomBusTransport(
     await withDeadline(attempt, { operation: "UNSUBSCRIBE", timeoutMs });
   };
 
+  const retryUnsubscribe = async (channel: string, listener: ChannelListener): Promise<void> => {
+    // An UNSUBSCRIBE sent after an unanswered rejoin SUBSCRIBE would drop the live room.
+    await settleSubscribes(channel);
+    if (pendingUnsubscribes.get(listener) !== channel) return;
+    await unsubscribe(channel, listener);
+  };
+
   const retryUnsubscribes = () => {
     for (const [listener, channel] of pendingUnsubscribes) {
-      unsubscribe(channel, listener).catch((error: unknown) => {
+      retryUnsubscribe(channel, listener).catch((error: unknown) => {
         logger.warn(
           { event: "room_bus_unsubscribe_retry_failed", ...redisErrorLogFields(error) },
           "Room bus unsubscribe retry failed; it's sent again on the next reconnect",
@@ -53,11 +81,10 @@ export function createRedisRoomBusTransport(
       });
     },
     subscribe: async (channel, listener) => {
+      const attempt = clients.subscriber.subscribe(channel, listener);
+      trackSubscribe(channel, attempt);
       try {
-        await withDeadline(clients.subscriber.subscribe(channel, listener), {
-          operation: "SUBSCRIBE",
-          timeoutMs,
-        });
+        await withDeadline(attempt, { operation: "SUBSCRIBE", timeoutMs });
       } catch (error) {
         // A late SUBSCRIBE reply would still add the listener.
         if (error instanceof RedisDeadlineError)
@@ -69,6 +96,7 @@ export function createRedisRoomBusTransport(
     close: () => {
       clients.subscriber.off("ready", retryUnsubscribes);
       pendingUnsubscribes.clear();
+      subscribesInFlight.clear();
     },
   };
 }

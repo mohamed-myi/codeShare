@@ -150,6 +150,27 @@ describeWithRedis("Redis clients during an outage", (redis) => {
     expect(clients.subscriber.isOpen).toBe(false);
   });
 
+  it("closes a ready client within its deadline while Redis stops answering", async () => {
+    proxy.pause();
+    const inFlight = clients.command.ping().then(
+      () => "answered",
+      () => "rejected",
+    );
+    const started = Date.now();
+
+    await clients.close();
+
+    const elapsed = Date.now() - started;
+    // The paused reply holds close() until the deadline frees it.
+    expect(elapsed).toBeGreaterThanOrEqual(clients.commandTimeoutMs - 50);
+    expect(elapsed).toBeLessThan(clients.commandTimeoutMs + 300);
+    expect(clients.command.isOpen).toBe(false);
+    proxy.resume();
+    await expect(inFlight).resolves.toMatch(/answered|rejected/);
+    await unhandled.settle();
+    expect(unhandled.failures).toEqual([]);
+  });
+
   it("destroys a disconnected client on close and rejects its queued commands", async () => {
     const slow = await connectRedisClients({
       url: proxy.url,
