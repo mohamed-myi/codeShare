@@ -20,3 +20,4 @@
 {"id": "q020", "role": "fix", "task": "t08-server-info", "round": 2, "note": "fix the blocking findings in docs/longrun/ux-fixes/reviews/t08-server-info-r1.json; pull request 54 exists"}
 {"id": "q021", "role": "fix", "task": "t15-scorecard", "round": 2, "note": "fix the blocking findings in docs/longrun/ux-fixes/reviews/t15-scorecard-r1.json; pull request 57 exists"}
 {"id": "q022", "role": "task", "task": "t13-timer", "round": 1, "note": ""}
+{"id": "q023", "role": "fix", "task": "t08-server-info", "round": 3, "note": "fix the blocking findings in docs/longrun/ux-fixes/reviews/t08-server-info-r2.json; pull request 54 exists"}
