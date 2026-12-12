@@ -88,6 +88,24 @@ Details, options and a recommendation for each are in `cleanup/decisions.md`. No
 4. The "AI interviewer" button in the phone's bottom bar. A worker added it, and the spec only lists Run and Submit there.
 5. The rate limit for timer target changes (10 per hour, counted per IP address across rooms).
 
+## Owner decisions, built after the first report
+
+The owner picked options for the 5 decisions on 2026-12-12. They are recorded in `SPEC.md` under "Owner decisions after review".
+
+| Decision | Choice | Result |
+|---|---|---|
+| D1 notice position | (a) bottom of the viewport | Built in #74 (AC-D1) |
+| D2 cursor name label | (b) hide after 3 seconds idle | Built in #73 (AC-D2). Round 1 was blocking: the editor library's inline style kept the label visible. Fixed in round 2. |
+| D3 hint on a phone | (a) bring the Problem tab forward | Built in #74 (AC-D3) |
+| D4 "AI interviewer" button in the phone bar | (a) keep | Spec only (AC-F5) |
+| D5 timer target rate limit | (a) keep, marked temporary | Spec only |
+
+This brings the job to 35 merged pull requests. The "Decisions for the owner" section above shows the state before these choices.
+
+1 more minor finding is open from #74: a stored hint, which the server sends in 1 piece and not as a stream, doesn't bring the Problem tab forward at phone width.
+
+The first 2 workers for these tasks did nothing, because the orchestrator had deleted the queue claim branches after the first report and the queue gave out 2 old entries. The claim branches were restored and the workers started again. The run skill now deletes claim branches only after the owner's merge.
+
 ## What the loop got wrong, and the fix
 
 - **t10 merged on a draft review.** The reviewer wrote "pass", then changed its file to "blocking" 4 minutes later, after the merge. Fix: the reviewer writes its file once and then a `.done` marker, and the scripts wait for the marker. Task t10b fixed the blocking finding.
