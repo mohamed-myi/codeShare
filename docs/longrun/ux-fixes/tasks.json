@@ -923,10 +923,13 @@
       ],
       "files": [],
       "estimatedLines": 300,
-      "status": "building",
+      "status": "review",
       "note": "Cleanup task. Your work list is docs/longrun/ux-fixes/cleanup/c1.md: fix every numbered entry, in the order given, with the test it names where behavior changes. Check first that each entry still applies to the current code; skip one that doesn't, or that turns out to need a design decision, and say why. Only edit the files that c1.md says this group owns, plus new test files; the other 2 cleanup groups run at the same time on other files. Don't refactor and don't fix anything that isn't in the list. No acceptance tests are written first. First commit: add an empty file docs/longrun/ux-fixes/locks/c1-cleanup.txt (the review step needs it). Existing tests must keep passing, including the Playwright specs (e2e/tests/75-keyboard-and-phone.spec.ts checks the phone layout and dialog keyboard use). Run pnpm e2e if the environment can run it and give the result. The pull request body has a table: entry number, fixed or skipped, reason.",
       "round": 1,
-      "queuedAt": "2026-12-12T11:51:15Z"
+      "queuedAt": "2026-12-12T11:51:15Z",
+      "pr": 69,
+      "lockSha": "e5f57a57b5e8e177b3fd0e06c64524f818373c1c",
+      "reviewedSha": "f5be0b6d3c9d5da90090c4989d0086e0a8cc6a1b"
     },
     {
       "id": "c2-cleanup",
@@ -941,10 +944,13 @@
       ],
       "files": [],
       "estimatedLines": 300,
-      "status": "building",
+      "status": "review",
       "note": "Cleanup task. Your work list is docs/longrun/ux-fixes/cleanup/c2.md: fix every numbered entry, in the order given, with the test it names where behavior changes. Check first that each entry still applies to the current code; skip one that doesn't, or that turns out to need a design decision, and say why. Only edit the files that c2.md says this group owns, plus new test files; the other 2 cleanup groups run at the same time on other files. Don't refactor and don't fix anything that isn't in the list. No acceptance tests are written first. First commit: add an empty file docs/longrun/ux-fixes/locks/c2-cleanup.txt (the review step needs it). Existing tests must keep passing, including the Playwright specs (e2e/tests/75-keyboard-and-phone.spec.ts checks the phone layout and dialog keyboard use). Run pnpm e2e if the environment can run it and give the result. The pull request body has a table: entry number, fixed or skipped, reason.",
       "round": 1,
-      "queuedAt": "2026-12-12T11:51:15Z"
+      "queuedAt": "2026-12-12T11:51:15Z",
+      "pr": 71,
+      "lockSha": "8d157cbbff6921ddc284b61fdd4aeb1fcf5e90d5",
+      "reviewedSha": "aadec8719cb2234b84772d683c152bd26d23d91e"
     },
     {
       "id": "c3-cleanup",
@@ -959,10 +965,13 @@
       ],
       "files": [],
       "estimatedLines": 300,
-      "status": "building",
+      "status": "review",
       "note": "Cleanup task. Your work list is docs/longrun/ux-fixes/cleanup/c3.md: fix every numbered entry, in the order given, with the test it names where behavior changes. Check first that each entry still applies to the current code; skip one that doesn't, or that turns out to need a design decision, and say why. Only edit the files that c3.md says this group owns, plus new test files; the other 2 cleanup groups run at the same time on other files. Don't refactor and don't fix anything that isn't in the list. No acceptance tests are written first. First commit: add an empty file docs/longrun/ux-fixes/locks/c3-cleanup.txt (the review step needs it). Existing tests must keep passing, including the Playwright specs (e2e/tests/75-keyboard-and-phone.spec.ts checks the phone layout and dialog keyboard use). Run pnpm e2e if the environment can run it and give the result. The pull request body has a table: entry number, fixed or skipped, reason.",
       "round": 1,
-      "queuedAt": "2026-12-12T11:51:15Z"
+      "queuedAt": "2026-12-12T11:51:15Z",
+      "pr": 70,
+      "lockSha": "0cb36ce2b8a5e6a09732a5ade5f7cb0e5d3d6b15",
+      "reviewedSha": "e4b0c1acc001baf036c296eb73a673ba624b2344"
     }
   ]
 }

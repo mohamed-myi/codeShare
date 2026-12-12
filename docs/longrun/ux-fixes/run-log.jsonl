@@ -202,3 +202,7 @@
 {"at": "2026-12-12T11:51:15Z", "task": "c2-cleanup", "event": "dispatch", "detail": "q039 build"}
 {"at": "2026-12-12T11:51:15Z", "task": "c3-cleanup", "event": "dispatch", "detail": "q040 build"}
 {"at": "2026-12-12T11:51:15Z", "task": "-", "event": "note", "detail": "queued build: c1-cleanup c2-cleanup c3-cleanup"}
+{"at": "2026-12-12T12:11:24Z", "task": "c1-cleanup", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T12:11:26Z", "task": "c2-cleanup", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T12:11:29Z", "task": "c3-cleanup", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T12:25:31Z", "task": "c2-cleanup", "event": "review", "detail": "r1 pass, 0 blocking, 2 minor"}

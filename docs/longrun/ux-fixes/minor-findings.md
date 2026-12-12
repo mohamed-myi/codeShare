@@ -152,3 +152,7 @@
 
 ## t28-browser-tests (#68), round 1
 - `e2e/tests/75-keyboard-and-phone.spec.ts:64`: The test named "every room dialog" opens Import, Share Room, Help and the Leave confirm, but never the Scorecard dialog that AC-F29 also lists. Fix: Add a Scorecard keyboard check, for example after End interview in an interview room with the AI interviewer off, or rename the test so it doesn't claim every dialog.
+
+## c2-cleanup (#71), round 1
+- `apps/client/src/__tests__/cleanupC2FocusOutline.test.ts:11`: The entry 16 guard regex only accepts variant prefixes made of [\w-] characters, so it misses several Tailwind variant forms that c2.md's 'any variant prefix' covers. Fix: Widen the variant group to any non-space run that ends in ':' (for example (?:[^\s"'`{}]+:)*) and allow an optional leading '!' before the utility, then add samples for these forms to the self-check.
+- `apps/client/src/pages/RoomSessionPage.tsx:183`: Dismissing the room error notice clears state.lastError, which SolverPage also renders in ResultsPanel, so the dismiss removes the error from Results as well (this follows c2.md's suggested ERROR_DISMISSED action). Fix: If the lead wants Results to keep the error, track the notice's dismissal separately (for example a dismissed flag reset when lastError changes) instead of clearing lastError; otherwise keep as designed.
