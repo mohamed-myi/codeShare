@@ -129,14 +129,19 @@ export function ImportDialog({
         </div>
 
         {disabledReason && !validationError && (
-          <p className="text-sm text-[var(--color-error-text)]">{disabledReason}</p>
+          <p role="alert" className="text-sm text-[var(--color-error-text)]">
+            {disabledReason}
+          </p>
         )}
         {validationError && (
-          <p className="text-sm text-[var(--color-error-text)]">{validationError}</p>
+          <p role="alert" className="text-sm text-[var(--color-error-text)]">
+            {validationError}
+          </p>
         )}
         {statusMessage && (
           <p
             data-testid="import-status-message"
+            role={importStatus?.status === "failed" ? "alert" : "status"}
             className={
               importStatus?.status === "failed"
                 ? "text-sm text-[var(--color-error-text)]"
