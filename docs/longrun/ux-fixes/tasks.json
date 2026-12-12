@@ -175,13 +175,13 @@
         "apps/client/src/reducers/roomSyncFields.ts"
       ],
       "estimatedLines": 400,
-      "status": "fixing",
+      "status": "review",
       "note": "Server half of F2, F77, F57. Client display is t10.",
       "round": 2,
       "queuedAt": "2026-12-12T06:44:29Z",
       "pr": 48,
       "lockSha": "927e08ce1eb8d06f38c5570b0a02e931379706a9",
-      "reviewedSha": "c61c7f41e1efbea46b40fc1febd8a659fd3a4829"
+      "reviewedSha": "719c20309d0a328df957c112d99afb4c9d3ae572"
     },
     {
       "id": "t07-server-timer",
@@ -563,10 +563,13 @@
         "apps/client/src/components/Select.tsx"
       ],
       "estimatedLines": 300,
-      "status": "building",
+      "status": "review",
       "note": "Update the e2e helper that clicks Confirm in the switch dialog.",
       "round": 1,
-      "queuedAt": "2026-12-12T06:46:17Z"
+      "queuedAt": "2026-12-12T06:46:17Z",
+      "pr": 49,
+      "lockSha": "a46ea4293dc2904f874b762164e02217ab78eb68",
+      "reviewedSha": "b86d428630712d2b6db644cd07c7384dc3611879"
     },
     {
       "id": "t21-import-flag",

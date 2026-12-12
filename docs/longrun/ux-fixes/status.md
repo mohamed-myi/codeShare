@@ -1,6 +1,6 @@
 # ux-fixes status
 
-Updated 2026-12-12T06:46:17Z.
+Updated 2026-12-12T06:57:26Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -9,7 +9,7 @@ Updated 2026-12-12T06:46:17Z.
 | t03-forms | merged | #40 | 1 |  |
 | t04-routes-shell | merged | #38 | 1 |  |
 | t05-base-styles | merged | #41 | 1 |  |
-| t06-server-room-events | fixing | #48 | 2 |  |
+| t06-server-room-events | review | #48 | 2 |  |
 | t07-server-timer | pending |  |  |  |
 | t08-server-info | pending |  |  |  |
 | t09-cursors | merged | #47 | 1 |  |
@@ -23,7 +23,7 @@ Updated 2026-12-12T06:46:17Z.
 | t17-runner-errors | pending |  |  |  |
 | t18-join-info | pending |  |  |  |
 | t19-problem-list | merged | #46 | 2 |  |
-| t20-problem-filters | building |  | 1 |  |
+| t20-problem-filters | review | #49 | 1 |  |
 | t21-import-flag | pending |  |  |  |
 | t22-home-copy | merged | #44 | 1 |  |
 | t23-help-shortcuts | pending |  |  |  |
