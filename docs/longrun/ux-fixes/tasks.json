@@ -571,7 +571,7 @@
         "apps/client/src/components/Select.tsx"
       ],
       "estimatedLines": 300,
-      "status": "review",
+      "status": "merged",
       "note": "Update the e2e helper that clicks Confirm in the switch dialog.",
       "round": 2,
       "queuedAt": "2026-12-12T07:02:25Z",

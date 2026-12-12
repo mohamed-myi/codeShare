@@ -1,6 +1,6 @@
 # ux-fixes status
 
-Updated 2026-12-12T07:12:08Z.
+Updated 2026-12-12T07:12:15Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -23,7 +23,7 @@ Updated 2026-12-12T07:12:08Z.
 | t17-runner-errors | pending |  |  |  |
 | t18-join-info | pending |  |  |  |
 | t19-problem-list | merged | #46 | 2 |  |
-| t20-problem-filters | review | #49 | 2 |  |
+| t20-problem-filters | merged | #49 | 2 |  |
 | t21-import-flag | pending |  |  |  |
 | t22-home-copy | merged | #44 | 1 |  |
 | t23-help-shortcuts | pending |  |  |  |
