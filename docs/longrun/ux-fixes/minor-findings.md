@@ -159,3 +159,7 @@
 
 ## c1-cleanup (#69), round 1
 - `apps/client/src/pages/SolverPage.tsx:89`: The End confirm's guard doesn't check that the AI interviewer is still on, so the moved confirm outlives the End button that opened it. Fix: Add interviewer.enabled to endAllowed, so the existing close effect also closes the confirm when the AI turns off.
+
+## c3-cleanup (#70), round 1
+- `apps/server/src/handlers/interviewerHandler.ts:116`: A rate-limit store failure on End in an interview room with no AI session still sends the AI interviewer text, which entry 4's fix rules out for an End with no AI session. Fix: In handleEnd, pass checkIpLimit a reject or unavailable text that uses TIMER_UNAVAILABLE when hasAgentSession is false.
+- `apps/client/src/components/InlineCode.tsx:37`: codeText drops 1 space on each side of every code span, which no c3 entry asked for, so existing single-backtick spans change too. Fix: Keep the span text as is, or confirm with the lead that the Markdown padding rule belongs to entry 10.
