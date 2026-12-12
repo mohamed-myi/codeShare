@@ -80,6 +80,7 @@ function interviewJoin(stateVersion: number, isOwn: boolean, role: Role): UserJo
     reconnectToken: token,
     yjsToken: token,
     stateVersion,
+    isImportEnabled: false,
   };
 }
 
