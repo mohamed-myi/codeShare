@@ -66,7 +66,7 @@ type SwitchCheck =
       allowed: true;
       wasEditorResetPending: boolean;
       clearedRequestId: string | null;
-      // The picker's name from the room. Null when their seat wasn't found.
+      // The picker's name from the room. Null when they are no longer in it.
       pickedBy: string | null;
       isSwitch: boolean;
     }
@@ -166,14 +166,15 @@ function logProblemImportRejection(
 }
 
 /** Mutator: checks and switches in one step, so a run or hint can't start in between. */
-function switchProblem(room: Room, detail: ProblemDetail, socketId: string): SwitchCheck {
+function switchProblem(room: Room, detail: ProblemDetail, pickerId: string | null): SwitchCheck {
   const check = room.canSwitchProblem();
   if (!check.allowed) {
     return { allowed: false, reason: check.reason ?? SWITCH_BLOCKED };
   }
   const wasEditorResetPending = room.isEditorResetPending;
   const clearedRequestId = room.pendingHintRequest?.requestId ?? null;
-  const pickedBy = room.findBySocketId(socketId)?.displayName ?? null;
+  // By user id, so a picker who reconnected on a new socket during an import is still found.
+  const pickedBy = room.users.find((user) => user.id === pickerId)?.displayName ?? null;
   const isSwitch = room.problemId !== null;
   room.switchProblem(detail.id, HINT_LIMIT_BY_DIFFICULTY[detail.difficulty]);
   return { allowed: true, wasEditorResetPending, clearedRequestId, pickedBy, isSwitch };
@@ -209,9 +210,10 @@ async function loadProblemIntoRoom(
   session: ProblemSession,
   detail: ProblemDetail,
 ): Promise<SwitchResult> {
-  const socketId = session.socket.id;
+  // The session's snapshot is from when the request arrived, before any import scrape.
+  const pickerId = session.room.findBySocketId(session.socket.id)?.id ?? null;
   const switched = await session.updateRoom(
-    committed((room) => switchProblem(room, detail, socketId)),
+    committed((room) => switchProblem(room, detail, pickerId)),
   );
   const check = switched?.value;
   if (!switched || !check) {
@@ -242,10 +244,10 @@ async function loadProblemIntoRoom(
     visibleTestCases: detail.visibleTestCases,
     boilerplate: boilerplateText,
     parameterNames: detail.boilerplate?.parameterNames ?? [],
-    // Only a real pick carries these, so a join or reconnect never reads as one.
-    ...(check.pickedBy === null ? {} : { pickedBy: check.pickedBy }),
-    isSwitch: check.isSwitch,
-    isEditorReset,
+    // Only a real pick carries these, so a join or reconnect never reads as one. All 3 or none.
+    ...(check.pickedBy === null
+      ? {}
+      : { pickedBy: check.pickedBy, isSwitch: check.isSwitch, isEditorReset }),
   };
   emitVersioned(session.io.to(session.roomCode), SocketEvents.PROBLEM_LOADED, {
     ...payload,
