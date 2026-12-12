@@ -13,7 +13,8 @@ env:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A longrun integration branch gets a merge every few minutes; let the running full job finish.
+  cancel-in-progress: ${{ !(startsWith(github.ref, 'refs/heads/longrun/') && endsWith(github.ref, '/main')) }}
 
 jobs:
   # Task pull requests into a longrun integration branch get the fast checks.
