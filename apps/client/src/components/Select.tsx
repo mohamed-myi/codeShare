@@ -17,6 +17,8 @@ interface SelectProps {
   className?: string;
   size?: "default" | "compact";
   disabled?: boolean;
+  /** "content" sizes the menu to its longest option (never narrower than the trigger). */
+  menuWidth?: "trigger" | "content";
 }
 
 export function Select({
@@ -28,6 +30,7 @@ export function Select({
   className = "",
   size = "default",
   disabled = false,
+  menuWidth = "trigger",
 }: SelectProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [focusedIndex, setFocusedIndex] = useState(-1);
@@ -192,7 +195,9 @@ export function Select({
           id={listboxId}
           role="listbox"
           aria-label={ariaLabel}
-          className="ui-select-menu absolute left-0 z-30 mt-1 w-full"
+          className={`ui-select-menu absolute left-0 z-30 mt-1 ${
+            menuWidth === "content" ? "w-max min-w-full max-w-[calc(100vw-2rem)]" : "w-full"
+          }`}
         >
           {placeholder && (
             // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard nav handled on trigger button
