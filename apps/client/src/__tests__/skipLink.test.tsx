@@ -9,16 +9,19 @@ describe("SkipLink", () => {
     render(
       <>
         <SkipLink />
-        <main tabIndex={-1}>first</main>
+        <main>first</main>
         <main>second</main>
       </>,
     );
+    // A value other than the -1 the link would set, so a lost tabindex shows. Set here because
+    // the a11y lint rejects tabIndex={0} on main in JSX.
+    screen.getAllByRole("main")[0]?.setAttribute("tabindex", "0");
 
     await user.click(screen.getByRole("link", { name: "Skip to content" }));
 
     const [first, second] = screen.getAllByRole("main");
     expect(first).toHaveFocus();
-    expect(first).toHaveAttribute("tabindex", "-1");
+    expect(first).toHaveAttribute("tabindex", "0");
     expect(second).not.toHaveAttribute("tabindex");
   });
 
@@ -30,5 +33,6 @@ describe("SkipLink", () => {
     await user.click(link);
 
     expect(link).toHaveFocus();
+    expect(window.location.hash).toBe("");
   });
 });

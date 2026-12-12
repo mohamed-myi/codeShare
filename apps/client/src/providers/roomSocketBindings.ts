@@ -9,7 +9,6 @@ import type {
   HintPendingPayload,
   ImportStatusPayload,
   InterviewerMessage,
-  InterviewerStatePayload,
   ProblemLoadedPayload,
   RoomState,
   Scorecard,
@@ -25,6 +24,7 @@ import {
   executionStartedBySchema,
   executionStartedPayloadSchema,
   interviewerMessageSchema,
+  interviewerStatePayloadSchema,
   JOIN_REJECTION_CODES,
   problemLoadedPickSchema,
   roomClosedPayloadSchema,
@@ -50,7 +50,11 @@ const JOIN_MARKER = "__codeshareJoinedSocketId";
 // The sync fields each kind of event sets.
 const HINT_REQUEST_FIELDS: readonly SyncField[] = ["pendingHintRequest", "hintStreamActive"];
 const HINT_DONE_FIELDS: readonly SyncField[] = [...HINT_REQUEST_FIELDS, "hintsUsed"];
-const RUN_FIELDS: readonly SyncField[] = ["executionInProgress", "executionStaleInMs"];
+const RUN_FIELDS: readonly SyncField[] = [
+  "executionInProgress",
+  "executionStaleInMs",
+  "executionStartedBy",
+];
 const INTERVIEWER_FIELDS: readonly SyncField[] = [
   "interviewerEnabled",
   "isInterviewerSessionEnded",
@@ -124,7 +128,7 @@ interface RoomSocketHandlers {
   onSolutionRevealed: (payload: unknown) => void;
   onRoomClosed: (payload: unknown) => void;
   onYjsTokenRotated: (payload: YjsTokenRotatedPayload) => void;
-  onInterviewerState: (payload: InterviewerStatePayload) => void;
+  onInterviewerState: (payload: unknown) => void;
   onInterviewerMessage: (payload: InterviewerMessage) => void;
   onInterviewerError: (payload: { message: string }) => void;
   onScorecardPending: () => void;
@@ -416,8 +420,11 @@ export function createRoomSocketHandlers({
     },
     onProblemLoaded: (payload) => {
       const { skipped, customTestCases } = order.acceptLoad(payload);
-      // Only a real pick carries the picker. A newer problem already shown means it's old news.
-      const pickText = skipped.includes("problemId") ? null : pickNoticeText(payload);
+      // Only a real pick carries the picker. A different problem shown now means it's old news.
+      // A sync that arrived first may already show this problem, which is still this pick.
+      const shownId = order.shownProblemId();
+      const isOtherProblemShown = shownId !== null && shownId !== payload.problem.id;
+      const pickText = isOtherProblemShown ? null : pickNoticeText(payload);
       dispatch({ type: "PROBLEM_LOADED", payload, skipped, customTestCases, isPick: !!pickText });
       if (pickText) notify({ kind: "info", text: pickText });
     },
@@ -474,8 +481,11 @@ export function createRoomSocketHandlers({
       if (!revealed) return;
       dispatch({ type: "SOLUTION_REVEALED", payload: revealed });
       // The server only sends this when the interviewer shows it now. One for an older
-      // problem is old news.
-      if (!order.isBeforeProblemChange(revealed)) {
+      // problem is old news, and the reducer drops one for a problem not shown.
+      const shownId = order.shownProblemId();
+      const isForShownProblem =
+        revealed.problemId === undefined || shownId === null || revealed.problemId === shownId;
+      if (isForShownProblem && !order.isBeforeProblemChange(revealed)) {
         notify({ kind: "info", text: "The interviewer showed the solution" });
       }
     },
@@ -497,9 +507,16 @@ export function createRoomSocketHandlers({
       dispatch({ type: "YJS_TOKEN_ROTATED" });
     },
     onInterviewerState: (payload) => {
-      if (order.recordChange(payload, INTERVIEWER_FIELDS)) return;
-      const isUnversioned = stateVersionOf(payload) === undefined;
-      dispatch({ type: "INTERVIEWER_STATE", payload, isUnversioned });
+      // The transcript must carry each message's author and problem.
+      const state = parseServerPayload(
+        interviewerStatePayloadSchema,
+        payload,
+        checkFor(SocketEvents.INTERVIEWER_STATE),
+      );
+      if (!state) return;
+      if (order.recordChange(state, INTERVIEWER_FIELDS)) return;
+      const isUnversioned = stateVersionOf(state) === undefined;
+      dispatch({ type: "INTERVIEWER_STATE", payload: state, isUnversioned });
     },
     onInterviewerMessage: (payload) => {
       // A message without its author or problem can't be shown.

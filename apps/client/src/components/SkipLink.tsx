@@ -1,11 +1,12 @@
 import { useEffect, useRef } from "react";
 
 function focusFirstMain(event: MouseEvent) {
+  // First, so a screen with no main doesn't add "#main" to the URL.
+  event.preventDefault();
   const main = document.querySelector("main");
   if (!(main instanceof HTMLElement)) {
     return;
   }
-  event.preventDefault();
   if (!main.hasAttribute("tabindex")) {
     main.setAttribute("tabindex", "-1");
   }

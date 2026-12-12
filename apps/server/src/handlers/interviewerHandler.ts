@@ -57,6 +57,7 @@ const INTERVIEW_ALREADY_ENDED = "The interview has already ended.";
 const INTERVIEW_NOT_STARTED = "The interview starts when the first problem is picked.";
 const INVALID_TARGET = `The target must be a whole number of minutes from ${INTERVIEW_TIMER_LIMITS.MIN_TARGET_MINUTES} to ${INTERVIEW_TIMER_LIMITS.MAX_TARGET_MINUTES}.`;
 const TARGET_FORBIDDEN = "Only the interviewer can set the target in an interview room.";
+const TIMER_UNAVAILABLE = "The timer isn't available right now. Try again.";
 
 type InterviewerSession = StoreHandlerSession<{
   io: Server;
@@ -93,8 +94,15 @@ async function consumeLimit(
   );
 }
 
-/** Consumes 1 per-IP request for the action; emits INTERVIEWER_ERROR when it's rejected. */
-async function checkIpLimit(session: InterviewerSession, action: LimitedAction): Promise<boolean> {
+/**
+ * Consumes 1 per-IP request for the action. Sends a rejection through `reject`, which is
+ * INTERVIEWER_ERROR unless the action gives its own.
+ */
+async function checkIpLimit(
+  session: InterviewerSession,
+  action: LimitedAction,
+  reject: (message: string) => void = (message) => emitError(session, message),
+): Promise<boolean> {
   const clientIp = getClientIp(session.socket);
   const logContext = { ...handlerLogContext(session.roomCode, session.socket), action };
   let check: RateLimitCheckResult;
@@ -105,7 +113,7 @@ async function checkIpLimit(session: InterviewerSession, action: LimitedAction):
       { event: "interviewer_rate_limit_check_failed", err: error, ...logContext },
       "Interviewer rate limit check failed",
     );
-    emitError(session, INTERVIEWER_UNAVAILABLE);
+    reject(action === "target" ? TIMER_UNAVAILABLE : INTERVIEWER_UNAVAILABLE);
     return false;
   }
   if (check.allowed) {
@@ -119,7 +127,7 @@ async function checkIpLimit(session: InterviewerSession, action: LimitedAction):
     retry_after_seconds: check.retryAfterSeconds,
     reason: "ip_limit_reached",
   });
-  emitError(session, `${IP_LIMIT_MESSAGES[action]} Try again in ${check.retryAfterSeconds}s.`);
+  reject(`${IP_LIMIT_MESSAGES[action]} Try again in ${check.retryAfterSeconds}s.`);
   return false;
 }
 
@@ -306,8 +314,8 @@ async function handleEnd(session: InterviewerSession): Promise<void> {
   if (hasAgentSession) {
     await sendEvent(session, { type: "interviewer_end" });
   } else if (!ended) {
-    // Another End won the race, or the room is gone.
-    emitError(session, ended === null ? INTERVIEW_ALREADY_ENDED : INTERVIEWER_UNAVAILABLE);
+    // Another End won the race, or the room is gone. With no AI session, only the timer failed.
+    emitError(session, ended === null ? INTERVIEW_ALREADY_ENDED : TIMER_UNAVAILABLE);
   }
 }
 
@@ -345,14 +353,14 @@ async function handleTargetSet(session: InterviewerSession, payload: unknown): P
     rejectTarget(session, INTERVIEW_ALREADY_ENDED);
     return;
   }
-  if (!(await checkIpLimit(session, "target"))) {
+  if (!(await checkIpLimit(session, "target", (reason) => rejectTarget(session, reason)))) {
     return;
   }
 
   const { minutes } = parsed.data;
   const updated = await session.updateRoom((room) => setTargetOn(room, minutes));
   if (!updated) {
-    rejectTarget(session, updated === null ? INTERVIEW_ALREADY_ENDED : INTERVIEWER_UNAVAILABLE);
+    rejectTarget(session, updated === null ? INTERVIEW_ALREADY_ENDED : TIMER_UNAVAILABLE);
     return;
   }
   session.logger.info({
@@ -392,6 +400,11 @@ function withSession(
         },
         "Interviewer request failed",
       );
+      if (eventName === SocketEvents.INTERVIEW_TARGET_SET) {
+        // Target failures are timer failures, which the client shows from a rejection.
+        socket.emit(SocketEvents.EVENT_REJECTED, { event: eventName, reason: TIMER_UNAVAILABLE });
+        return;
+      }
       emitError({ socket }, INTERVIEWER_UNAVAILABLE);
     }
   };

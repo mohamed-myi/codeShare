@@ -16,6 +16,8 @@ export interface MessageInput {
   authorName?: string;
   trigger?: InterviewerTrigger;
   lineRef?: number;
+  // The problem the message is about. Absent means the armed problem.
+  problemId?: string;
 }
 
 function emptyHistory(): ExecutionHistory {
@@ -75,9 +77,12 @@ export function armedSession(
   };
 }
 
-/** Appends a message tagged with the armed problem. Throws when no problem is armed. */
+/**
+ * Appends a message tagged with its own problem, or else the armed problem. Throws when no
+ * problem is armed.
+ */
 export function appendMessage(session: AgentSnapshot, input: MessageInput): InterviewerMessage {
-  const problemId = session.armedProblemId;
+  const problemId = input.problemId ?? session.armedProblemId;
   if (problemId === null) {
     throw new Error("Cannot add an interviewer message before a problem is armed");
   }

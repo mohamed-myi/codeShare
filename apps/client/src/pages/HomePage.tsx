@@ -53,6 +53,8 @@ export function HomePage() {
   const [codeError, setCodeError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<Tab>("create");
   const [roomCodeInput, setRoomCodeInput] = useState("");
+  // Keys each alert, so a repeated failed submit mounts a new one that is announced again.
+  const [submitCount, setSubmitCount] = useState(0);
   const fieldId = useId();
   const nameInputId = `${fieldId}-name`;
   const nameErrorId = `${fieldId}-name-error`;
@@ -113,6 +115,7 @@ export function HomePage() {
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (loading) return;
+    setSubmitCount((count) => count + 1);
     if (activeTab === "create") {
       void handleCreate();
     } else {
@@ -156,7 +159,7 @@ export function HomePage() {
     const trimmed = displayName.trim();
     const normalized = normalizeRoomCodeInput(roomCodeInput);
     if (!normalized) {
-      setCodeError("Enter the 6-letter room code.");
+      setCodeError("Enter the 6-character room code.");
     }
     if (!trimmed) {
       setNameError(EMPTY_DISPLAY_NAME_ERROR);
@@ -293,7 +296,12 @@ export function HomePage() {
                       className="ui-line-control font-[var(--font-family-mono)] text-base tracking-[0.22em]"
                     />
                     {codeError && (
-                      <p id={codeErrorId} role="alert" className={FIELD_ERROR_CLASS}>
+                      <p
+                        key={submitCount}
+                        id={codeErrorId}
+                        role="alert"
+                        className={FIELD_ERROR_CLASS}
+                      >
                         {codeError}
                       </p>
                     )}
@@ -317,7 +325,12 @@ export function HomePage() {
                     className="ui-line-control text-base"
                   />
                   {nameError && (
-                    <p id={nameErrorId} role="alert" className={FIELD_ERROR_CLASS}>
+                    <p
+                      key={submitCount}
+                      id={nameErrorId}
+                      role="alert"
+                      className={FIELD_ERROR_CLASS}
+                    >
                       {nameError}
                     </p>
                   )}
@@ -358,7 +371,11 @@ export function HomePage() {
                 )}
 
                 {error && (
-                  <p role="alert" className="text-sm text-[var(--color-error-text)]">
+                  <p
+                    key={submitCount}
+                    role="alert"
+                    className="text-sm text-[var(--color-error-text)]"
+                  >
                     {error}
                   </p>
                 )}

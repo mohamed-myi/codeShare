@@ -43,7 +43,7 @@ describe("Home form edge cases", () => {
     await user.type(nameInput(), "Alice{Enter}");
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Enter the 6-letter room code.");
+    expect(alert).toHaveTextContent("Enter the 6-character room code.");
     const code = screen.getByTestId("room-code-input");
     expect(code).toHaveAttribute("aria-invalid", "true");
     expect(code.getAttribute("aria-describedby")).toBe(alert.id);
@@ -63,7 +63,7 @@ describe("Home form edge cases", () => {
 
     const alerts = await screen.findAllByRole("alert");
     expect(alerts.map((a) => a.textContent)).toEqual([
-      "Enter the 6-letter room code.",
+      "Enter the 6-character room code.",
       "Enter a display name",
     ]);
     expect(mockCheckRoom).not.toHaveBeenCalled();

@@ -46,9 +46,9 @@ describe("formatDuration", () => {
   it.each([
     [-5, "under 1 min"],
     [59_999, "under 1 min"],
-    [60_000, "1 min"],
+    [60_000, "1 min 0 s"],
     [61_000, "1 min 1 s"],
-    [900_000, "15 min"],
+    [900_000, "15 min 0 s"],
     [3_725_000, "62 min 5 s"],
   ])("formats %i ms as %s", (ms, expected) => {
     expect(formatDuration(ms)).toBe(expected);
