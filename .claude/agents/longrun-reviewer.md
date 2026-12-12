@@ -17,7 +17,7 @@ Check, in this order:
 
 Don't report style, naming or formatting. Files under `docs/longrun/<job>/` (lock lists, blocked notes) are the harness's own records and are never a finding. Don't report a defect in code this pull request didn't change unless the change makes it worse.
 
-A finding is **blocking** only when it breaks an acceptance criterion or a spec rule, loses or corrupts data, is a security defect, makes the tests give a false pass, or stops a user from doing a main action of the product (for example run, submit, join or pick a problem) with the mouse or with the keyboard. Everything else is **minor**.
+A finding is **blocking** only when it breaks an acceptance criterion or a spec rule, loses or corrupts data, is a security defect, makes the tests give a false pass, or stops a user from doing a main action of the product (for example run, submit, join or pick a problem) with the mouse or with the keyboard; or it makes an existing test in the repository fail, including browser (Playwright) specs, which the per-task CI doesn't run. Everything else is **minor**.
 
 On a second round you also get the earlier findings. Confirm each blocking one is fixed, and don't raise a new minor finding on lines that didn't change since the first round.
 
