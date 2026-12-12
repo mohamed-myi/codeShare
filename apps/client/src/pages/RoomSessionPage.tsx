@@ -1,8 +1,10 @@
-import { Clock, DoorClosed, WifiOff } from "lucide-react";
+import { Check, Clock, DoorClosed, Link2, WifiOff } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from "react-router-dom";
+import { CopiedAnnouncement } from "../components/CopiedAnnouncement.tsx";
 import { Header } from "../components/Header.tsx";
 import { RoomErrorBoundary } from "../components/RoomErrorBoundary.tsx";
+import { inviteUrlFor, useCopyText } from "../hooks/useCopyText.ts";
 import { useRoom } from "../hooks/useRoom.ts";
 import { useSocket } from "../hooks/useSocket.ts";
 import { Notice, NoticeProvider } from "../providers/NoticeProvider.tsx";
@@ -124,15 +126,33 @@ function RoomBanners() {
           }
         />
       )}
-      {connectedCount < 2 && (
-        <div
-          data-testid="waiting-banner"
-          className="flex items-center justify-center gap-2 border-b border-[var(--color-border-subtle)] px-6 py-2 text-center text-xs text-[var(--color-text-tertiary)]"
-        >
-          <Clock size={12} />
-          Waiting for partner...
-        </div>
-      )}
+      {connectedCount < 2 && <WaitingBanner roomCode={state.roomCode} />}
     </>
+  );
+}
+
+/** Shown while the host waits alone, with a quick way to send the invite link. */
+function WaitingBanner({ roomCode }: { roomCode: string }) {
+  const { copiedField, copy } = useCopyText<"invite">(roomCode);
+  const isCopied = copiedField === "invite";
+
+  return (
+    <div
+      data-testid="waiting-banner"
+      className="flex items-center justify-center gap-2 border-b border-[var(--color-border-subtle)] px-6 py-2 text-center text-xs text-[var(--color-text-tertiary)]"
+    >
+      <Clock size={12} aria-hidden="true" />
+      Waiting for partner...
+      <button
+        type="button"
+        onClick={() => copy(inviteUrlFor(roomCode), "invite")}
+        className="ui-ghost-button flex items-center gap-1 text-xs"
+        data-testid="copy-invite-button"
+      >
+        {isCopied ? <Check size={12} aria-hidden="true" /> : <Link2 size={12} aria-hidden="true" />}
+        {isCopied ? "Copied" : "Copy invite link"}
+      </button>
+      <CopiedAnnouncement isCopied={isCopied} />
+    </div>
   );
 }
