@@ -8,7 +8,7 @@
   --color-border-subtle: rgba(255, 255, 255, 0.06);
   --color-border-strong: rgba(255, 255, 255, 0.12);
   --color-text-primary: #fafafa;
-  --color-text-secondary: rgba(255, 255, 255, 0.6);
+  --color-text-secondary: rgba(255, 255, 255, 0.72);
   --color-text-tertiary: rgba(255, 255, 255, 0.58);
   --color-accent: #ffffff;
   --color-accent-hover: rgba(255, 255, 255, 0.92);
@@ -30,7 +30,7 @@
   --color-difficulty-medium: rgba(255, 255, 255, 0.72);
   --color-difficulty-hard: rgba(255, 255, 255, 0.9);
   --color-hover-overlay: rgba(255, 255, 255, 0.03);
-  --color-focus-ring: rgba(255, 255, 255, 0.18);
+  --color-focus-ring: rgba(255, 255, 255, 0.64);
   --font-family-primary: "Space Grotesk", system-ui, sans-serif;
   --font-family-mono: "JetBrains Mono", ui-monospace, monospace;
   --radius-sm: 2px;
@@ -45,7 +45,7 @@ html {
 }
 
 body {
-  min-height: 100vh;
+  min-height: 100dvh;
   margin: 0;
   background-color: var(--color-bg-primary);
   color: var(--color-text-primary);
@@ -66,9 +66,36 @@ body::before {
   background-size: 160px 160px;
 }
 
-:focus-visible {
-  outline: 1px solid rgba(255, 255, 255, 0.32);
-  outline-offset: 3px;
+/* Base styles for controls (AC-F33, F35, F88). In the base layer so
+   Tailwind utilities on a single element still win. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 3px;
+  }
+
+  button,
+  a[href] {
+    min-height: 24px;
+  }
+
+  button:enabled {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
+/* Full-height utilities use the dynamic viewport so mobile browser bars
+   don't cut off the bottom of the page (AC-F84). */
+@utility h-screen {
+  height: 100dvh;
+}
+
+@utility min-h-screen {
+  min-height: 100dvh;
 }
 
 ::-webkit-scrollbar {
@@ -147,7 +174,7 @@ body::before {
 }
 
 .app-screen {
-  min-height: 100vh;
+  min-height: 100dvh;
   background: var(--color-bg-primary);
 }
 
@@ -182,7 +209,6 @@ body::before {
 }
 
 .ui-line-control:focus {
-  outline: none;
   border-color: rgba(255, 255, 255, 0.32);
 }
 
@@ -293,13 +319,24 @@ body::before {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .fade-up-in {
-    animation: none;
-  }
-}
 
 .interviewer-line-highlight {
   background: rgba(184, 216, 248, 0.12);
   transition: background 600ms ease-out;
+}
+
+/* Reduced motion (AC-F82, R-10): stops every animation and transition,
+   including spinners, pulses and the select menu. Kept last and !important
+   so it beats utilities and inline styles. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
 }
