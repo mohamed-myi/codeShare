@@ -38,3 +38,5 @@
 {"id": "q038", "role": "build", "task": "c1-cleanup", "round": 1, "note": ""}
 {"id": "q039", "role": "build", "task": "c2-cleanup", "round": 1, "note": ""}
 {"id": "q040", "role": "build", "task": "c3-cleanup", "round": 1, "note": ""}
+{"id": "q041", "role": "task", "task": "d1-notice-bottom", "round": 1, "note": ""}
+{"id": "q042", "role": "task", "task": "d2-cursor-label-idle", "round": 1, "note": ""}

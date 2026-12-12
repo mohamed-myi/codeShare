@@ -211,3 +211,6 @@
 {"at": "2026-12-12T12:27:13Z", "task": "c1-cleanup", "event": "merge", "detail": "#69 squash-merged"}
 {"at": "2026-12-12T12:27:15Z", "task": "c3-cleanup", "event": "review", "detail": "r1 pass, 0 blocking, 2 minor"}
 {"at": "2026-12-12T12:27:22Z", "task": "c3-cleanup", "event": "merge", "detail": "#70 squash-merged"}
+{"at": "2026-12-12T22:14:32Z", "task": "d1-notice-bottom", "event": "dispatch", "detail": "q041 task"}
+{"at": "2026-12-12T22:14:32Z", "task": "d2-cursor-label-idle", "event": "dispatch", "detail": "q042 task"}
+{"at": "2026-12-12T22:14:32Z", "task": "-", "event": "note", "detail": "queued task: d1-notice-bottom d2-cursor-label-idle"}
