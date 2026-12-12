@@ -13,3 +13,4 @@
 {"id": "q013", "role": "task", "task": "t11-invite-share", "round": 1, "note": ""}
 {"id": "q014", "role": "task", "task": "t14-interview-confirm", "round": 1, "note": ""}
 {"id": "q015", "role": "task", "task": "t08-server-info", "round": 1, "note": ""}
+{"id": "q016", "role": "build", "task": "t10c-e2e-run-result", "round": 1, "note": ""}
