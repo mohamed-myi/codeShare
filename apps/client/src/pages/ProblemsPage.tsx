@@ -1,11 +1,12 @@
 import type { ProblemListItem } from "@codeshare/shared";
 import { SocketEvents } from "@codeshare/shared";
-import { Download } from "lucide-react";
+import { Download, SlidersHorizontal } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { ImportDialog } from "../components/ImportDialog.tsx";
 import { Select } from "../components/Select.tsx";
+import { useMediaQuery } from "../hooks/useMediaQuery.ts";
 import { useProblems } from "../hooks/useProblems.ts";
 import { useRoom } from "../hooks/useRoom.ts";
 import { useSocket } from "../hooks/useSocket.ts";
@@ -13,6 +14,13 @@ import { DIFFICULTY_COLORS } from "../lib/difficultyStyles.ts";
 import { orderByRoadmap, type RoadmapEntry, sortCategories } from "../lib/roadmapOrder.ts";
 
 const DEBOUNCE_MS = 300;
+const PHONE_QUERY = "(max-width: 639px)";
+
+const DIFFICULTY_OPTIONS = [
+  { value: "easy", label: "Easy" },
+  { value: "medium", label: "Medium" },
+  { value: "hard", label: "Hard" },
+];
 
 export function ProblemsPage() {
   const { roomCode } = useParams<{ roomCode: string }>();
@@ -27,6 +35,8 @@ export function ProblemsPage() {
   const [difficultyFilter, setDifficultyFilter] = useState("");
   const [pendingSelection, setPendingSelection] = useState<ProblemListItem | null>(null);
   const [showImportDialog, setShowImportDialog] = useState(false);
+  const [phoneFiltersOpen, setPhoneFiltersOpen] = useState(false);
+  const isPhone = useMediaQuery(PHONE_QUERY);
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -61,10 +71,25 @@ export function ProblemsPage() {
   const filtered = ordered.filter(({ problem: p }) => {
     if (categoryFilter && p.category !== categoryFilter) return false;
     if (difficultyFilter && p.difficulty !== difficultyFilter) return false;
-    if (debouncedQuery && !p.title.toLowerCase().includes(debouncedQuery.toLowerCase()))
+    if (
+      debouncedQuery.trim() &&
+      !p.title.toLowerCase().includes(debouncedQuery.trim().toLowerCase())
+    )
       return false;
     return true;
   });
+
+  const query = debouncedQuery.trim();
+  const activeFilterCount = (categoryFilter ? 1 : 0) + (difficultyFilter ? 1 : 0);
+  const isFiltering = Boolean(query) || activeFilterCount > 0;
+
+  function clearFilters(): void {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    setSearchQuery("");
+    setDebouncedQuery("");
+    setCategoryFilter("");
+    setDifficultyFilter("");
+  }
 
   const groups: Array<{ name: string; entries: RoadmapEntry[] }> = [];
   for (const entry of filtered) {
@@ -102,6 +127,42 @@ export function ProblemsPage() {
     [hasJoinedRoom, importDisabled, socket],
   );
 
+  const categorySelect = (
+    <Select
+      ariaLabel="Category"
+      value={categoryFilter}
+      onChange={setCategoryFilter}
+      placeholder="All categories"
+      options={categories.map((cat) => ({ value: cat, label: cat }))}
+      className="text-[1.1rem]"
+      menuWidth="content"
+    />
+  );
+
+  const difficultySelect = (
+    <Select
+      ariaLabel="Difficulty"
+      value={difficultyFilter}
+      onChange={setDifficultyFilter}
+      placeholder="Difficulty"
+      options={DIFFICULTY_OPTIONS}
+      className="text-[1.1rem]"
+    />
+  );
+
+  const importButton = canImport ? (
+    <button
+      type="button"
+      onClick={() => setShowImportDialog(true)}
+      data-testid="open-import-dialog"
+      disabled={importDisabled || !connected || !hasJoinedRoom}
+      className="ui-ghost-button justify-self-start text-sm md:col-auto md:justify-self-end"
+    >
+      <Download size={14} />
+      Import
+    </button>
+  ) : null;
+
   if (loading) {
     return (
       <div className="flex flex-1 items-center justify-center">
@@ -128,7 +189,9 @@ export function ProblemsPage() {
             Problems
           </h1>
           <span className="text-sm text-[var(--color-text-tertiary)]" data-testid="problem-count">
-            {filtered.length} {filtered.length === 1 ? "problem" : "problems"}
+            {isFiltering
+              ? `${filtered.length} of ${problems.length}`
+              : `${problems.length} ${problems.length === 1 ? "problem" : "problems"}`}
           </span>
         </div>
         {candidateLocked && (
@@ -148,7 +211,11 @@ export function ProblemsPage() {
       </div>
 
       <div
-        className="sticky top-0 z-10 grid gap-x-8 gap-y-4 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-primary)] px-6 py-6 md:grid-cols-[minmax(0,1fr)_132px_132px_auto] md:items-end md:px-12"
+        className={`sticky top-0 z-10 grid gap-x-8 gap-y-4 bg-[var(--color-bg-primary)] px-6 py-6 md:grid-cols-[minmax(0,1fr)_132px_132px_auto] md:items-end md:px-12 ${
+          isPhone
+            ? "grid-cols-[minmax(0,1fr)_auto] items-end"
+            : "border-b border-[var(--color-border-subtle)]"
+        }`}
         data-testid="problems-filter-bar"
       >
         <label className="relative block">
@@ -162,48 +229,52 @@ export function ProblemsPage() {
           />
         </label>
 
-        <Select
-          ariaLabel="Category"
-          value={categoryFilter}
-          onChange={setCategoryFilter}
-          placeholder="Category"
-          options={categories.map((cat) => ({ value: cat, label: cat }))}
-          className="text-[1.1rem]"
-        />
-
-        <Select
-          ariaLabel="Difficulty"
-          value={difficultyFilter}
-          onChange={setDifficultyFilter}
-          placeholder="Difficulty"
-          options={[
-            { value: "easy", label: "Easy" },
-            { value: "medium", label: "Medium" },
-            { value: "hard", label: "Hard" },
-          ]}
-          className="text-[1.1rem]"
-        />
-
-        {canImport && (
+        {isPhone ? (
           <button
             type="button"
-            onClick={() => setShowImportDialog(true)}
-            data-testid="open-import-dialog"
-            disabled={importDisabled || !connected || !hasJoinedRoom}
-            className="ui-ghost-button justify-self-start text-sm md:col-auto md:justify-self-end"
+            onClick={() => setPhoneFiltersOpen((open) => !open)}
+            aria-expanded={phoneFiltersOpen}
+            aria-controls="problems-phone-filters"
+            className="ui-ghost-button text-sm"
           >
-            <Download size={14} />
-            Import
+            <SlidersHorizontal size={14} aria-hidden="true" />
+            {activeFilterCount > 0 ? `Filters (${activeFilterCount})` : "Filters"}
           </button>
+        ) : (
+          <>
+            {categorySelect}
+            {difficultySelect}
+            {importButton}
+          </>
         )}
       </div>
 
+      {isPhone && (
+        <div
+          className="grid gap-4 border-b border-[var(--color-border-subtle)] px-6 pb-6"
+          data-testid="problems-phone-filters"
+        >
+          {phoneFiltersOpen && (
+            <div id="problems-phone-filters" className="grid grid-cols-2 gap-4">
+              {categorySelect}
+              {difficultySelect}
+            </div>
+          )}
+          {importButton}
+        </div>
+      )}
+
       <div className="min-h-0" data-testid="problems-list">
         {filtered.length === 0 ? (
-          <div className="flex flex-1 items-center justify-center p-8">
+          <div className="flex flex-col items-center justify-center gap-3 p-8">
             <p className="text-sm text-[var(--color-text-tertiary)]">
-              No problems match your filters.
+              {query ? `No matches for ‘${query}’` : "No problems match your filters."}
             </p>
+            {isFiltering && (
+              <button type="button" onClick={clearFilters} className="ui-ghost-button text-sm">
+                Clear filters
+              </button>
+            )}
           </div>
         ) : (
           groups.map((group) => (
@@ -261,8 +332,9 @@ export function ProblemsPage() {
 
       <ConfirmDialog
         isOpen={pendingSelection !== null}
-        title="Switch Problem?"
-        message="Switching problems will reset your code and hints. Continue?"
+        title={`Switch to ${pendingSelection?.title ?? "this problem"}?`}
+        message="This resets the shared code and hints for both of you."
+        confirmLabel="Switch problem"
         onCancel={() => setPendingSelection(null)}
         onConfirm={() => {
           if (!pendingSelection) return;
