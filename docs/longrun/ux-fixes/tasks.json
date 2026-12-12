@@ -298,7 +298,8 @@
         "apps/client/src/pages/RoomSessionPage.tsx"
       ],
       "estimatedLines": 340,
-      "status": "pending"
+      "status": "pending",
+      "note": "Once both people move to the Solver, the remote cursor label shows the partner's name a second time, so `page.getByText(\"Bob\")` at e2e/tests/00-room-lifecycle.spec.ts:74 will match 2 elements. Scope that lookup to the room header in this task (found by the t09 reviewer)."
     },
     {
       "id": "t11-invite-share",
