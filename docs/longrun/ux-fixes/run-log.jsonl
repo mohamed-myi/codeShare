@@ -178,3 +178,4 @@
 {"at": "2026-12-12T09:59:21Z", "task": "-", "event": "note", "detail": "queued task: t24-solver-controls"}
 {"at": "2026-12-12T10:12:38Z", "task": "t24-solver-controls", "event": "ci", "detail": "passed, review r1 started"}
 {"at": "2026-12-12T10:22:08Z", "task": "t24-solver-controls", "event": "review", "detail": "r1 pass, 0 blocking, 2 minor"}
+{"at": "2026-12-12T10:22:15Z", "task": "t24-solver-controls", "event": "merge", "detail": "#65 squash-merged"}
