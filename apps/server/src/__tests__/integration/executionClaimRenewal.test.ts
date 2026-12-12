@@ -48,8 +48,8 @@ const PROBLEM_CHANGED: ExecutionError = {
   message: "The problem changed during the run. Run it again.",
 };
 const EXECUTION_UNAVAILABLE: ExecutionError = {
-  errorType: ExecutionErrorType.API_ERROR,
-  message: "Code execution is unavailable right now. Try again shortly.",
+  errorType: ExecutionErrorType.RUNNER_UNAVAILABLE,
+  message: "The code runner isn't available right now. Your code is safe. Try again in a minute.",
 };
 
 type Judge0Submit = (source: string) => Promise<ReturnType<typeof acceptedJudge0Response>>;
@@ -238,7 +238,7 @@ describe("execution claim renewal", () => {
       await vi.waitFor(() => expect(run.errors.map((e) => e.length)).toEqual([1, 1]));
 
       await expectNoRenewals(run);
-      expect(run.errors[0][0].errorType).toBe(ExecutionErrorType.API_ERROR);
+      expect(run.errors[0][0].errorType).toBe(ExecutionErrorType.RUNNER_UNAVAILABLE);
     });
 
     it("after the claim is lost to a problem switch", async () => {
