@@ -12,6 +12,7 @@ resource "google_cloud_run_v2_service" "app" {
     max_instance_request_concurrency = var.cloud_run_concurrency
     session_affinity                 = true # Best effort. Room state is shared in Redis, so a room works across instances.
 
+    # Scales to zero when idle by default. Rooms stay in Redis, and server timers wait for the next instance.
     scaling {
       min_instance_count = var.min_instances
       max_instance_count = var.max_instances
@@ -31,11 +32,12 @@ resource "google_cloud_run_v2_service" "app" {
         startup_cpu_boost = true
       }
 
-      # Ready needs the database, Redis and a first heartbeat. 12 x 10s stays under the 4 minute start limit.
+      # Ready needs the database, Redis and a first heartbeat. A cold start takes traffic at the first probe that passes.
+      # 40 x 3s keeps the 2 minute window and stays under the 4 minute start limit. The timeout must be shorter than the period.
       startup_probe {
-        failure_threshold = 12
-        period_seconds    = 10
-        timeout_seconds   = 5
+        failure_threshold = 40
+        period_seconds    = 3
+        timeout_seconds   = 2
         http_get {
           path = "/api/ready"
           port = 8080

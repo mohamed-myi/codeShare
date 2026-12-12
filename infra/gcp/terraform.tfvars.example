@@ -26,7 +26,8 @@ redis_tier           = "BASIC"
 redis_memory_size_gb = 1
 redis_auth_enabled   = true
 
-min_instances         = 2
+# min_instances 0 scales to zero when idle. Raise it to keep warm instances and skip cold starts.
+min_instances         = 0
 max_instances         = 4
 container_cpu         = "1"
 container_memory      = "512Mi"
