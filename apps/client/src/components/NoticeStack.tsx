@@ -60,6 +60,8 @@ interface NoticeStackProps {
   politeRef: Ref<HTMLDivElement>;
   alerts: ReactNode;
   polite: ReactNode;
+  /** False while no error shows, which keeps the empty alert region out of the accessibility tree. */
+  hasAlerts: boolean;
 }
 
 /**
@@ -67,13 +69,14 @@ interface NoticeStackProps {
  * Errors go in the alert region; every other notice goes in the polite live region.
  * The ref'd slot in each region holds the notices that follow room state.
  */
-export function NoticeStack({ alertRef, politeRef, alerts, polite }: NoticeStackProps) {
+export function NoticeStack({ alertRef, politeRef, alerts, polite, hasAlerts }: NoticeStackProps) {
   return (
     <div
       data-testid="notice-stack"
       className="pointer-events-none fixed inset-x-0 top-14 z-50 flex flex-col items-center gap-2 px-4"
     >
-      <div role="alert" className={REGION_CLASS}>
+      {/* The region stays in the DOM; a role="alert" region is announced when it is shown. */}
+      <div role="alert" className={REGION_CLASS} hidden={!hasAlerts}>
         <div ref={alertRef} className={REGION_CLASS} />
         {alerts}
       </div>
