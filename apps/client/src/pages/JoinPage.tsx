@@ -1,9 +1,14 @@
 import type { RoomInfoResponse } from "@codeshare/shared";
 import { CLIENT_LOG_EVENTS } from "@codeshare/shared";
 import { Loader2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type FormEvent, useEffect, useId, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { checkRoom } from "../lib/api.js";
+import {
+  EMPTY_DISPLAY_NAME_ERROR,
+  FIELD_ERROR_CLASS,
+  FIELD_LABEL_CLASS,
+} from "../lib/formStyles.ts";
 import { getBrowserLogger } from "../lib/logger.ts";
 
 export function JoinPage() {
@@ -14,6 +19,10 @@ export function JoinPage() {
   const [roomInfo, setRoomInfo] = useState<RoomInfoResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const fieldId = useId();
+  const nameInputId = `${fieldId}-name`;
+  const nameErrorId = `${fieldId}-name-error`;
 
   useEffect(() => {
     if (!roomCode) return;
@@ -44,9 +53,14 @@ export function JoinPage() {
     };
   }, [roomCode]);
 
-  function handleJoin() {
+  function handleJoin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     const trimmed = displayName.trim();
-    if (!trimmed || !roomCode) return;
+    if (!trimmed) {
+      setNameError(EMPTY_DISPLAY_NAME_ERROR);
+      return;
+    }
+    if (!roomCode) return;
     try {
       sessionStorage.setItem("displayName", trimmed);
       navigate(`/room/${roomCode}/session`);
@@ -132,29 +146,38 @@ export function JoinPage() {
         </section>
 
         <section className="border-t border-[var(--color-border-subtle)] pt-6 lg:border-t-0 lg:border-l lg:pl-10 lg:pt-0">
-          <label className="block">
-            <span className="mb-3 block text-xs uppercase tracking-[0.08em] text-[var(--color-text-tertiary)]">
-              Display Name
-            </span>
+          <form noValidate onSubmit={handleJoin} aria-label="Join room">
+            <label htmlFor={nameInputId} className={FIELD_LABEL_CLASS}>
+              Display name
+            </label>
             <input
+              id={nameInputId}
               type="text"
-              aria-label="Display name"
               placeholder="Your display name"
               value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
+              onChange={(e) => {
+                setDisplayName(e.target.value);
+                setNameError(null);
+              }}
               maxLength={30}
+              autoComplete="nickname"
+              aria-invalid={nameError ? true : undefined}
+              aria-describedby={nameError ? nameErrorId : undefined}
               className="ui-line-control text-base"
             />
-          </label>
-          <button
-            type="button"
-            data-testid="join-room-button"
-            onClick={handleJoin}
-            disabled={!displayName.trim()}
-            className="ui-flat-button mt-8 w-full justify-center"
-          >
-            Join
-          </button>
+            {nameError && (
+              <p id={nameErrorId} role="alert" className={FIELD_ERROR_CLASS}>
+                {nameError}
+              </p>
+            )}
+            <button
+              type="submit"
+              data-testid="join-room-button"
+              className="ui-flat-button mt-8 w-full justify-center"
+            >
+              Join
+            </button>
+          </form>
         </section>
       </div>
     </main>
