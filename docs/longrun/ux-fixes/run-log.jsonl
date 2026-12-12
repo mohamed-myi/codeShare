@@ -144,3 +144,6 @@
 {"at": "2026-12-12T08:43:09Z", "task": "t16-interview-chat", "event": "ci", "detail": "passed, review r1 started"}
 {"at": "2026-12-12T08:43:27Z", "task": "t17-runner-errors", "event": "review", "detail": "r1 pass, 0 blocking, 4 minor"}
 {"at": "2026-12-12T08:43:34Z", "task": "t17-runner-errors", "event": "merge", "detail": "#60 squash-merged"}
+{"at": "2026-12-12T08:49:06Z", "task": "t18-join-info", "event": "ci", "detail": "passed, review r2 started"}
+{"at": "2026-12-12T08:50:00Z", "task": "t13-timer", "event": "dispatch", "detail": "q028 build The acceptance tests and lock list are already on the task branch (commit a9c58e6). An earlier session built this but could not commit, so nothing else is on the branch. Implement from the locked tests."}
+{"at": "2026-12-12T08:50:00Z", "task": "-", "event": "note", "detail": "queued build: t13-timer"}
