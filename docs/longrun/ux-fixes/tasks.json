@@ -944,7 +944,7 @@
       ],
       "files": [],
       "estimatedLines": 300,
-      "status": "review",
+      "status": "merged",
       "note": "Cleanup task. Your work list is docs/longrun/ux-fixes/cleanup/c2.md: fix every numbered entry, in the order given, with the test it names where behavior changes. Check first that each entry still applies to the current code; skip one that doesn't, or that turns out to need a design decision, and say why. Only edit the files that c2.md says this group owns, plus new test files; the other 2 cleanup groups run at the same time on other files. Don't refactor and don't fix anything that isn't in the list. No acceptance tests are written first. First commit: add an empty file docs/longrun/ux-fixes/locks/c2-cleanup.txt (the review step needs it). Existing tests must keep passing, including the Playwright specs (e2e/tests/75-keyboard-and-phone.spec.ts checks the phone layout and dialog keyboard use). Run pnpm e2e if the environment can run it and give the result. The pull request body has a table: entry number, fixed or skipped, reason.",
       "round": 1,
       "queuedAt": "2026-12-12T11:51:15Z",
