@@ -188,7 +188,12 @@ export function ProblemsPage() {
           <h1 className="text-2xl leading-none font-medium tracking-[-0.02em] text-[var(--color-text-primary)]">
             Problems
           </h1>
-          <span className="text-sm text-[var(--color-text-tertiary)]" data-testid="problem-count">
+          <span
+            role="status"
+            aria-atomic="true"
+            className="text-sm text-[var(--color-text-tertiary)]"
+            data-testid="problem-count"
+          >
             {isFiltering
               ? `${filtered.length} of ${problems.length}`
               : `${problems.length} ${problems.length === 1 ? "problem" : "problems"}`}
@@ -265,11 +270,15 @@ export function ProblemsPage() {
       )}
 
       <div className="min-h-0" data-testid="problems-list">
-        {filtered.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-3 p-8">
-            <p className="text-sm text-[var(--color-text-tertiary)]">
+        <div role="status" aria-atomic="true" data-testid="problems-results-status">
+          {filtered.length === 0 && (
+            <p className="px-8 pt-8 text-center text-sm text-[var(--color-text-tertiary)]">
               {query ? `No matches for ‘${query}’` : "No problems match your filters."}
             </p>
+          )}
+        </div>
+        {filtered.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-3 px-8 pt-3 pb-8">
             {isFiltering && (
               <button type="button" onClick={clearFilters} className="ui-ghost-button text-sm">
                 Clear filters

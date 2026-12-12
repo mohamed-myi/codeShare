@@ -135,4 +135,22 @@ describe("ProblemsPage filter edge cases", () => {
     await user.click(screen.getByRole("option", { name: "Trees" }));
     await waitFor(() => expect(button).toHaveTextContent("Filters (1)"));
   });
+
+  it("announces the count and the no-results message through live regions that stay mounted", async () => {
+    stubPhone(false);
+    const user = userEvent.setup();
+    render(<ProblemsPage />);
+    const count = screen.getByTestId("problem-count");
+    expect(count).toHaveAttribute("role", "status");
+    const regionsBefore = screen.getAllByRole("status");
+
+    await user.type(screen.getByRole("textbox", { name: /search problems/i }), "zzzq");
+    const message = await screen.findByText(/No matches for/);
+    const region = message.closest('[role="status"]');
+    expect(region).not.toBeNull();
+    expect(regionsBefore).toContain(region);
+    expect(screen.getByTestId("problem-count")).toBe(count);
+    expect(count).toHaveTextContent("0 of 2");
+    expect(region?.contains(screen.getByRole("button", { name: "Clear filters" }))).toBe(false);
+  });
 });
