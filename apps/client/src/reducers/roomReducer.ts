@@ -106,6 +106,8 @@ export interface ClientRoomState
    */
   latestScorecard: Scorecard | null;
   scorecardPending: boolean;
+  /** Counts hint streams that started with a chunk, never with room state (AC-D3, R-13). */
+  hintStreamStartCount: number;
   /** Counts real picks and switches, so the room shell can move to the Solver on each. */
   problemPickCount: number;
   /** The server's import setting, from this user's own join. Off until a join says it's on. */
@@ -152,6 +154,7 @@ export const initialRoomState: ClientRoomState = {
   scorecard: null,
   latestScorecard: null,
   scorecardPending: false,
+  hintStreamStartCount: 0,
   problemPickCount: 0,
   solution: null,
   isImportEnabled: false,
@@ -281,7 +284,15 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       return { ...state, executionInProgress: false, executionStartedBy: null };
 
     case "HINT_CHUNK":
-      return { ...state, hintText: state.hintText + action.payload.text, isHintStreaming: true };
+      return {
+        ...state,
+        hintText: state.hintText + action.payload.text,
+        isHintStreaming: true,
+        // Only the first chunk of a stream counts; a stream known from room state doesn't.
+        hintStreamStartCount: state.isHintStreaming
+          ? state.hintStreamStartCount
+          : state.hintStreamStartCount + 1,
+      };
 
     case "HINT_DONE":
       if (action.isStale) return withOlderHintText(state, action.payload);
