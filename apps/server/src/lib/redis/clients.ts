@@ -10,6 +10,8 @@ export interface RedisClientOptions {
   connectTimeoutMs: number;
   /** Deadline for each call: queue time, reply time (via withDeadline) and close(). Default 1s. */
   commandTimeoutMs?: number;
+  /** PING interval on each connection. Default 30s. */
+  pingIntervalMs?: number;
   logger: Logger;
 }
 
@@ -28,6 +30,9 @@ export class RedisConnectError extends Error {
 }
 
 const DEFAULT_COMMAND_TIMEOUT_MS = 1_000;
+// Node drops keepAlive for TLS sockets, so rediss:// has no TCP keepalive.
+// Cloud Run closes idle egress after 10 min (VPC) or 20 min (internet).
+const DEFAULT_PING_INTERVAL_MS = 30_000;
 const MAX_RECONNECT_DELAY_MS = 2_000;
 const STARTUP_CONNECT_ATTEMPTS = 3;
 const URL_CREDENTIALS = /\/\/[^/@\s]*@/g;
@@ -57,6 +62,8 @@ export function createRedisClient(role: RedisClientRole, options: RedisClientOpt
     // Fail fast while disconnected instead of queueing commands.
     disableOfflineQueue: true,
     commandOptions: { timeout: options.commandTimeoutMs ?? DEFAULT_COMMAND_TIMEOUT_MS },
+    // Keeps an idle connection open, and a write finds a dropped one so it reconnects.
+    pingInterval: options.pingIntervalMs ?? DEFAULT_PING_INTERVAL_MS,
     socket: {
       connectTimeout: options.connectTimeoutMs,
       reconnectStrategy: reconnectDelayMs,

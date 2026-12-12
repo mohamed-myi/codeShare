@@ -55,6 +55,18 @@ describe("createRedisClient", () => {
       "cannot reach redis://[REDACTED]@cache:6379",
     );
   });
+
+  it("pings by default more often than a 10 minute idle limit", () => {
+    const logs = createCapturingLogger();
+    const client = createRedisClient("subscriber", {
+      url: "rediss://127.0.0.1:1",
+      connectTimeoutMs: 100,
+      logger: logs.logger,
+    });
+
+    expect(client.options?.pingInterval).toBeGreaterThan(0);
+    expect(client.options?.pingInterval).toBeLessThan(10 * 60_000);
+  });
 });
 
 describe("reconnectDelayMs", () => {
@@ -198,5 +210,33 @@ describeWithRedis("Redis clients during an outage", (redis) => {
 
   it("serves commands while Redis is up", async () => {
     await expect(clients.command.ping()).resolves.toBe("PONG");
+  });
+});
+
+describeWithRedis("Redis clients on an idle connection", (redis) => {
+  let clients: RedisClients | undefined;
+
+  afterEach(async () => {
+    await clients?.close();
+    clients = undefined;
+  });
+
+  it("pings on both connections, the subscriber while subscribed", async () => {
+    const logs = createCapturingLogger();
+    clients = await connectRedisClients({
+      url: redis.url,
+      connectTimeoutMs: 500,
+      commandTimeoutMs: 500,
+      pingIntervalMs: 50,
+      logger: logs.logger,
+    });
+    await clients.subscriber.subscribe(`${redis.uniqueKeyPrefix()}idle`, () => undefined);
+
+    await Promise.all([
+      nextEvent(clients.command, "ping-interval"),
+      nextEvent(clients.subscriber, "ping-interval"),
+    ]);
+
+    expect(logs.byEvent("redis_client_error")).toEqual([]);
   });
 });
