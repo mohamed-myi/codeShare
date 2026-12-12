@@ -4,13 +4,13 @@ import { Download, SlidersHorizontal } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
+import { DifficultyTag } from "../components/DifficultyTag.tsx";
 import { ImportDialog } from "../components/ImportDialog.tsx";
 import { Select } from "../components/Select.tsx";
 import { useMediaQuery } from "../hooks/useMediaQuery.ts";
 import { useProblems } from "../hooks/useProblems.ts";
 import { useRoom } from "../hooks/useRoom.ts";
 import { useSocket } from "../hooks/useSocket.ts";
-import { DIFFICULTY_COLORS } from "../lib/difficultyStyles.ts";
 import { orderByRoadmap, type RoadmapEntry, sortCategories } from "../lib/roadmapOrder.ts";
 
 const DEBOUNCE_MS = 300;
@@ -326,11 +326,7 @@ export function ProblemsPage() {
                       <span className="truncate text-sm text-[var(--color-text-tertiary)]">
                         {problem.category}
                       </span>
-                      <span
-                        className={`text-right text-sm capitalize ${DIFFICULTY_COLORS[problem.difficulty]}`}
-                      >
-                        {problem.difficulty}
-                      </span>
+                      <DifficultyTag difficulty={problem.difficulty} className="justify-end" />
                     </button>
                   );
                 })}

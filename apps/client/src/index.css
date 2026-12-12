@@ -26,9 +26,10 @@
   --color-info: #b8d8f8;
   --color-info-subtle: rgba(184, 216, 248, 0.08);
   --color-info-text: #b8d8f8;
-  --color-difficulty-easy: rgba(255, 255, 255, 0.55);
-  --color-difficulty-medium: rgba(255, 255, 255, 0.72);
-  --color-difficulty-hard: rgba(255, 255, 255, 0.9);
+  /* Difficulty hues (AC-F69): green, amber, red, each at AA contrast on bg-primary. */
+  --color-difficulty-easy: rgba(143, 217, 168, 1);
+  --color-difficulty-medium: rgba(232, 195, 122, 1);
+  --color-difficulty-hard: rgba(239, 154, 154, 1);
   --color-hover-overlay: rgba(255, 255, 255, 0.03);
   --color-focus-ring: rgba(255, 255, 255, 0.64);
   /* Remote cursor palette (AC-F1), kept in sync with lib/presenceColor.ts. */
@@ -269,6 +270,29 @@ body::before {
 .ui-ghost-button:disabled {
   cursor: not-allowed;
   opacity: 0.35;
+}
+
+/* Outline button (AC-F45): a border and no fill, so Submit stays the only filled button. */
+.ui-outline-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  transition: all var(--transition-fast);
+}
+
+.ui-outline-button:hover:not(:disabled) {
+  border-color: var(--color-text-tertiary);
+  color: var(--color-text-primary);
+}
+
+.ui-outline-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
 }
 
 .ui-overlay {
