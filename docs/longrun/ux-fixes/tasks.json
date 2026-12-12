@@ -459,7 +459,7 @@
         "apps/client/src/providers/roomSocketBindings.ts"
       ],
       "estimatedLines": 280,
-      "status": "review",
+      "status": "merged",
       "note": "Update the e2e lines that use Reveal and End interview.",
       "round": 1,
       "queuedAt": "2026-12-12T07:17:13Z",
