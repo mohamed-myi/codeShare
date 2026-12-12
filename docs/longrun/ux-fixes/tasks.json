@@ -445,7 +445,9 @@
         "apps/client/src/hooks/useInterviewTimer.ts"
       ],
       "estimatedLines": 280,
-      "status": "pending"
+      "status": "building",
+      "round": 1,
+      "queuedAt": "2026-12-12T08:02:23Z"
     },
     {
       "id": "t14-interview-confirm",
