@@ -17,7 +17,7 @@ import type {
   TestCase,
   UserJoinedPayload,
 } from "@codeshare/shared";
-import { SocketEvents } from "@codeshare/shared";
+import { ExecutionErrorType, SocketEvents } from "@codeshare/shared";
 import { withLoadedProblem, withOlderHintText, withSync } from "./roomStateApply.ts";
 import type { SyncField } from "./roomSyncFields.ts";
 
@@ -35,6 +35,8 @@ export type RoomAction =
       type: "PROBLEM_LOADED";
       payload: ProblemLoadedPayload;
       customTestCases?: CustomTestCase[];
+      /** A real pick or switch, which moves everyone to the Solver. */
+      isPick?: boolean;
     } & OrderedApply)
   | { type: "PROBLEM_ERROR"; payload: { message: string } }
   | { type: "EXECUTION_STARTED"; payload: ExecutionStartedPayload }
@@ -52,6 +54,7 @@ export type RoomAction =
   | { type: "TESTCASE_ERROR"; payload: { message: string } }
   | { type: "SOLUTION_REVEALED"; payload: SolutionRevealedPayload }
   | { type: "EVENT_REJECTED"; payload: { event: string; reason: string } }
+  | { type: "ERROR_DISMISSED" }
   | { type: "ROOM_CLOSED"; payload: RoomClosedPayload }
   | { type: "JOIN_RETRYING" }
   | { type: "JOIN_RETRY_EXHAUSTED"; payload: { reason: string } }
@@ -60,10 +63,12 @@ export type RoomAction =
   | { type: "INTERVIEWER_STATE"; payload: InterviewerStatePayload; isUnversioned?: boolean }
   | { type: "INTERVIEWER_MESSAGE"; payload: InterviewerMessage }
   | { type: "INTERVIEWER_ERROR"; payload: { message: string } }
+  | { type: "INTERVIEWER_ERROR_CLEARED" }
   | { type: "INTERVIEWER_MARK_READ" }
   | { type: "SCORECARD_PENDING" }
   | { type: "SCORECARD_READY"; payload: Scorecard }
-  | { type: "SCORECARD_DISMISS" };
+  | { type: "SCORECARD_DISMISS" }
+  | { type: "SCORECARD_VIEW" };
 
 // The stale time only arms a timer in the socket bindings; the interviewer flags set its phase.
 export interface ClientRoomState
@@ -76,6 +81,8 @@ export interface ClientRoomState
   visibleTestCases: TestCase[];
   parameterNames: string[];
   lastError: string | null;
+  /** The last run failed for a reason outside the user's code; Results shows the fixed text. */
+  isRunnerUnavailable: boolean;
   /** The server destroyed the room, so nothing reconnects to it. */
   roomClosed: boolean;
   /** The seat is still held, so the join is retried. */
@@ -91,10 +98,18 @@ export interface ClientRoomState
   interviewerPhase: InterviewerStatePayload["phase"];
   interviewerUnread: number;
   interviewerError: string | null;
+  /** The scorecard shown in the dialog; null while the dialog is closed. */
   scorecard: Scorecard | null;
-  /** The last scorecard received, so one sent again after a server takeover isn't shown twice. */
-  lastScorecardAt: string | null;
+  /**
+   * The last scorecard received. It stays after the dialog closes so it can be viewed again,
+   * and one sent again after a server takeover isn't shown twice.
+   */
+  latestScorecard: Scorecard | null;
   scorecardPending: boolean;
+  /** Counts real picks and switches, so the room shell can move to the Solver on each. */
+  problemPickCount: number;
+  /** The server's import setting, from this user's own join. Off until a join says it's on. */
+  isImportEnabled: boolean;
 }
 
 export const initialRoomState: ClientRoomState = {
@@ -112,6 +127,7 @@ export const initialRoomState: ClientRoomState = {
   submissionsUsed: 0,
   submissionLimit: 20,
   executionInProgress: false,
+  executionStartedBy: null,
   isEditorResetPending: false,
   interviewerEnabled: false,
   createdAt: "",
@@ -121,6 +137,7 @@ export const initialRoomState: ClientRoomState = {
   visibleTestCases: [],
   parameterNames: [],
   lastError: null,
+  isRunnerUnavailable: false,
   roomClosed: false,
   isRejoining: false,
   isReloadNeeded: false,
@@ -133,9 +150,11 @@ export const initialRoomState: ClientRoomState = {
   interviewerUnread: 0,
   interviewerError: null,
   scorecard: null,
-  lastScorecardAt: null,
+  latestScorecard: null,
   scorecardPending: false,
+  problemPickCount: 0,
   solution: null,
+  isImportEnabled: false,
 };
 
 const INTERVIEWER_REQUESTS = new Set<string>([
@@ -159,7 +178,13 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       const isOwnJoin = Boolean(action.payload.reconnectToken);
       const currentUserId = isOwnJoin ? action.payload.userId : state.currentUserId;
       const joined = isOwnJoin
-        ? { ...state, currentUserId, isRejoining: false, isReloadNeeded: false }
+        ? {
+            ...state,
+            currentUserId,
+            isRejoining: false,
+            isReloadNeeded: false,
+            isImportEnabled: action.payload.isImportEnabled === true,
+          }
         : { ...state, currentUserId };
       const existingIndex = state.users.findIndex((u) => u.id === action.payload.userId);
       if (existingIndex >= 0) {
@@ -178,8 +203,11 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
         ),
       };
 
-    case "PROBLEM_LOADED":
-      return withLoadedProblem(state, action);
+    case "PROBLEM_LOADED": {
+      const loaded = withLoadedProblem(state, action);
+      const withRun = loaded.executionInProgress ? loaded : { ...loaded, executionStartedBy: null };
+      return action.isPick ? { ...withRun, problemPickCount: state.problemPickCount + 1 } : withRun;
+    }
 
     case "PROBLEM_ERROR":
       return { ...state, lastError: action.payload.message };
@@ -210,30 +238,47 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       return {
         ...state,
         executionInProgress: true,
+        executionStartedBy: action.payload.startedBy
+          ? { displayName: action.payload.startedBy, executionType: action.payload.executionType }
+          : null,
         executionResult: null,
         lastError: null,
+        isRunnerUnavailable: false,
       };
 
     case "EXECUTION_RESULT":
-      if (action.isStale) return { ...state, executionResult: action.payload };
+      if (action.isStale) {
+        // A stale result keeps the newer run's error, so the runner error stays too.
+        return { ...state, executionResult: action.payload };
+      }
       return {
         ...state,
         executionInProgress: false,
+        executionStartedBy: null,
         executionResult: action.payload,
         lastError: null,
+        isRunnerUnavailable: false,
       };
 
-    case "EXECUTION_ERROR":
-      if (action.isStale) return { ...state, lastError: action.payload.message };
+    case "EXECUTION_ERROR": {
+      const isRunner = action.payload.errorType === ExecutionErrorType.RUNNER_UNAVAILABLE;
+      // A runner error shows only in Results, with fixed text, never the payload's message.
+      const shown = isRunner
+        ? { lastError: null, isRunnerUnavailable: true }
+        : { lastError: action.payload.message, isRunnerUnavailable: false };
+      if (action.isStale) return { ...state, ...shown };
+      // The newer run's own result unlocks.
+      const isRunActive = action.payload.isRunStillActive === true && state.executionInProgress;
       return {
         ...state,
-        // The newer run's own result unlocks.
-        executionInProgress: action.payload.isRunStillActive === true && state.executionInProgress,
-        lastError: action.payload.message,
+        executionInProgress: isRunActive,
+        executionStartedBy: isRunActive ? state.executionStartedBy : null,
+        ...shown,
       };
+    }
 
     case "EXECUTION_LOCK_EXPIRED":
-      return { ...state, executionInProgress: false };
+      return { ...state, executionInProgress: false, executionStartedBy: null };
 
     case "HINT_CHUNK":
       return { ...state, hintText: state.hintText + action.payload.text, isHintStreaming: true };
@@ -289,6 +334,9 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       };
     }
 
+    case "ERROR_DISMISSED":
+      return state.lastError === null ? state : { ...state, lastError: null };
+
     case "ROOM_CLOSED":
       return { ...state, roomClosed: true, isRejoining: false, lastError: action.payload.reason };
 
@@ -341,6 +389,9 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
     case "INTERVIEWER_ERROR":
       return { ...state, interviewerError: action.payload.message, scorecardPending: false };
 
+    case "INTERVIEWER_ERROR_CLEARED":
+      return state.interviewerError === null ? state : { ...state, interviewerError: null };
+
     case "INTERVIEWER_MARK_READ":
       return state.interviewerUnread === 0 ? state : { ...state, interviewerUnread: 0 };
 
@@ -348,20 +399,36 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       return { ...state, scorecardPending: true };
 
     case "SCORECARD_READY":
-      if (action.payload.generatedAt === state.lastScorecardAt) {
+      if (action.payload.generatedAt === state.latestScorecard?.generatedAt) {
         return state.scorecardPending ? { ...state, scorecardPending: false } : state;
       }
       return {
         ...state,
         scorecard: action.payload,
-        lastScorecardAt: action.payload.generatedAt,
+        latestScorecard: action.payload,
         scorecardPending: false,
       };
 
     case "SCORECARD_DISMISS":
       return { ...state, scorecard: null };
 
+    case "SCORECARD_VIEW":
+      return state.latestScorecard ? { ...state, scorecard: state.latestScorecard } : state;
+
     default:
       return state;
   }
+}
+
+/**
+ * The chat messages for the current problem. The full transcript stays in state, so switching
+ * back shows that problem's messages again. `hiddenCount` counts the other problems' messages.
+ */
+export function selectVisibleTranscript(
+  transcript: InterviewerMessage[],
+  problemId: string | null,
+): { messages: InterviewerMessage[]; hiddenCount: number } {
+  if (problemId === null) return { messages: transcript, hiddenCount: 0 };
+  const messages = transcript.filter((message) => message.problemId === problemId);
+  return { messages, hiddenCount: transcript.length - messages.length };
 }

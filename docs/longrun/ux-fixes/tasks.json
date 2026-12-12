@@ -1,0 +1,977 @@
+{
+  "job": "ux-fixes",
+  "integrationBranch": "longrun/ux-fixes/main",
+  "approved": true,
+  "pilotWave": 1,
+  "tasks": [
+    {
+      "id": "t01-dialog-base",
+      "title": "Shared dialog component, and move Import, Confirm, Room code and Scorecard onto it",
+      "wave": 1,
+      "dependsOn": [],
+      "criteria": [
+        "AC-F29",
+        "AC-F30",
+        "AC-F31",
+        "AC-F32"
+      ],
+      "rules": [
+        "R-7",
+        "R-8"
+      ],
+      "files": [
+        "apps/client/src/components/Dialog.tsx",
+        "apps/client/src/components/ImportDialog.tsx",
+        "apps/client/src/components/ConfirmDialog.tsx",
+        "apps/client/src/components/RoomCodeModal.tsx",
+        "apps/client/src/components/ScorecardModal.tsx"
+      ],
+      "estimatedLines": 360,
+      "status": "merged",
+      "note": "Don't touch JoinRoomDialog.tsx. t12 deletes it.",
+      "session": "cse_016Q5BcSrBabkao2eb2JH3XN",
+      "round": 2,
+      "lockSha": "19dc5966f5768c0e92da6c28e12f5b1adef22395",
+      "pr": 39
+    },
+    {
+      "id": "t02-notices",
+      "title": "Overlay notice system with live regions; move the error banner and the editor-reset notice onto it; pass notify into the socket bindings",
+      "wave": 1,
+      "dependsOn": [],
+      "criteria": [
+        "AC-F56"
+      ],
+      "rules": [
+        "R-3",
+        "R-8",
+        "R-11",
+        "R-13"
+      ],
+      "files": [
+        "apps/client/src/providers/NoticeProvider.tsx",
+        "apps/client/src/components/NoticeStack.tsx",
+        "apps/client/src/components/EditorResetNotice.tsx",
+        "apps/client/src/pages/RoomSessionPage.tsx",
+        "apps/client/src/pages/SolverPage.tsx",
+        "apps/client/src/providers/RoomProvider.tsx",
+        "apps/client/src/providers/roomSocketBindings.ts"
+      ],
+      "estimatedLines": 320,
+      "status": "merged",
+      "note": "Runner errors keep showing as they do today; t17 changes them. Update the e2e lines that check room-error-banner.",
+      "session": "cse_016Q5BcV2FdFQxAboQjP6UN8",
+      "round": 1,
+      "lockSha": "7e075043c91c170554f6f0407c6447a72672ddec",
+      "pr": 42
+    },
+    {
+      "id": "t03-forms",
+      "title": "Home and Join forms: labels, Enter to submit, announced errors, enabled buttons, autofill",
+      "wave": 1,
+      "dependsOn": [],
+      "criteria": [
+        "AC-F14",
+        "AC-F15",
+        "AC-F16",
+        "AC-F72",
+        "AC-F87"
+      ],
+      "rules": [
+        "R-8",
+        "R-12"
+      ],
+      "files": [
+        "apps/client/src/pages/HomePage.tsx",
+        "apps/client/src/pages/JoinPage.tsx"
+      ],
+      "estimatedLines": 220,
+      "status": "merged",
+      "session": "cse_016Q5BcSDsXqikrVKbekxBTP",
+      "round": 1,
+      "lockSha": "3d80f119d63b968633ed85677c5a65d44ce11d87",
+      "pr": 40
+    },
+    {
+      "id": "t04-routes-shell",
+      "title": "Not-found page, footer on legal and Status pages, skip link, main landmark on Status",
+      "wave": 1,
+      "dependsOn": [],
+      "criteria": [
+        "AC-F11",
+        "AC-F80",
+        "AC-F83"
+      ],
+      "rules": [],
+      "files": [
+        "apps/client/src/App.tsx",
+        "apps/client/src/pages/NotFoundPage.tsx",
+        "apps/client/src/components/Footer.tsx",
+        "apps/client/src/components/SkipLink.tsx",
+        "apps/client/src/components/legal/LegalPage.tsx",
+        "apps/client/src/pages/StatusPage.tsx"
+      ],
+      "estimatedLines": 260,
+      "status": "merged",
+      "note": "The skip link is rendered once in App.tsx and focuses the first main element, so no other page file changes.",
+      "session": "cse_016Q5BcUYmdfTyxQCzFKZJLk",
+      "round": 1,
+      "lockSha": "5a00c4b9501c723bcf9fb2199a9832f91bfe99c8",
+      "pr": 38
+    },
+    {
+      "id": "t05-base-styles",
+      "title": "Base styles in index.css only: focus outline, pointer cursor, minimum control height, text colors, reduced motion, dvh heights",
+      "wave": 1,
+      "dependsOn": [],
+      "criteria": [
+        "AC-F33",
+        "AC-F88",
+        "AC-F35",
+        "AC-F68",
+        "AC-F82",
+        "AC-F84"
+      ],
+      "rules": [
+        "R-9",
+        "R-10"
+      ],
+      "files": [
+        "apps/client/src/index.css"
+      ],
+      "estimatedLines": 160,
+      "status": "merged",
+      "note": "Only index.css and its tests. F84 is done by redefining the full-height utilities, not by editing pages. F35 here is the minimum height; t27 does the labels.",
+      "session": "cse_016Q5BcVLGLntc9wbv1E8cm8",
+      "round": 1,
+      "lockSha": "dea98f23fb0f5637478e9e909e3eaab6c54896bf",
+      "pr": 41
+    },
+    {
+      "id": "t06-server-room-events",
+      "title": "Server and shared: who picked a problem, leave and departed events, who started a run",
+      "wave": 2,
+      "dependsOn": [],
+      "criteria": [
+        "AC-F2",
+        "AC-F77",
+        "AC-F57"
+      ],
+      "rules": [
+        "R-1",
+        "R-2",
+        "R-5",
+        "R-13"
+      ],
+      "files": [
+        "packages/shared/src/types.ts",
+        "packages/shared/src/validation.ts",
+        "packages/shared/src/events.ts",
+        "apps/server/src/handlers/problemHandler.ts",
+        "apps/server/src/handlers/executionHandler.ts",
+        "apps/server/src/models/Room.ts",
+        "apps/server/src/handlers/roomDisconnectHandler.ts",
+        "apps/server/src/ws/authMiddleware.ts",
+        "apps/client/src/reducers/roomSyncFields.ts"
+      ],
+      "estimatedLines": 400,
+      "status": "merged",
+      "note": "Server half of F2, F77, F57. Client display is t10.",
+      "round": 2,
+      "queuedAt": "2026-12-12T06:44:29Z",
+      "pr": 48,
+      "lockSha": "927e08ce1eb8d06f38c5570b0a02e931379706a9",
+      "reviewedSha": "719c20309d0a328df957c112d99afb4c9d3ae572"
+    },
+    {
+      "id": "t07-server-timer",
+      "title": "Server and shared: interview timer state, End interview without the AI, target event with role checks",
+      "wave": 2,
+      "dependsOn": [
+        "t06-server-room-events"
+      ],
+      "criteria": [
+        "AC-F12"
+      ],
+      "rules": [
+        "R-1",
+        "R-2",
+        "R-4",
+        "R-5"
+      ],
+      "files": [
+        "packages/shared/src/types.ts",
+        "packages/shared/src/validation.ts",
+        "packages/shared/src/events.ts",
+        "apps/server/src/models/Room.ts",
+        "apps/server/src/handlers/interviewerHandler.ts",
+        "apps/server/src/handlers/problemHandler.ts",
+        "apps/server/src/ws/authMiddleware.ts",
+        "apps/client/src/reducers/roomSyncFields.ts"
+      ],
+      "estimatedLines": 380,
+      "status": "merged",
+      "note": "Server half of F12. Client display is t13.",
+      "round": 1,
+      "queuedAt": "2026-12-12T06:57:41Z",
+      "pr": 51,
+      "lockSha": "0017fbe5d776e2054d1c1aa3ec3d9a62f0aa1616",
+      "reviewedSha": "c2f953c2ada5b785706c3ed1bb000afed4a78d83"
+    },
+    {
+      "id": "t08-server-info",
+      "title": "Server and shared: host name in room info, import flag on join, author and problem on AI messages, 1 runner error type",
+      "wave": 2,
+      "dependsOn": [
+        "t07-server-timer"
+      ],
+      "criteria": [
+        "AC-F18",
+        "AC-F27",
+        "AC-F41",
+        "AC-F8"
+      ],
+      "rules": [
+        "R-1",
+        "R-2",
+        "R-6"
+      ],
+      "files": [
+        "packages/shared/src/types.ts",
+        "packages/shared/src/validation.ts",
+        "apps/server/src/routes/rooms.ts",
+        "apps/server/src/models/Room.ts",
+        "apps/server/src/handlers/roomJoinPayload.ts",
+        "apps/server/src/handlers/interviewerHandler.ts",
+        "apps/server/src/handlers/executionHandler.ts"
+      ],
+      "estimatedLines": 380,
+      "status": "merged",
+      "note": "Server halves of F18, F27, F41, F76, F8.",
+      "round": 3,
+      "queuedAt": "2026-12-12T08:14:25Z",
+      "pr": 54,
+      "lockSha": "576bc0afb4567558ec46ae4c63be5ca40b98a631",
+      "reviewedSha": "78673ffc9fa3a88a051323dba761ddc7aa8a4fa8"
+    },
+    {
+      "id": "t09-cursors",
+      "title": "Remote cursors, selections and names in the editor",
+      "wave": 2,
+      "dependsOn": [
+        "t05-base-styles"
+      ],
+      "criteria": [
+        "AC-F1"
+      ],
+      "rules": [
+        "R-9",
+        "R-11"
+      ],
+      "files": [
+        "apps/client/src/components/CodeEditor.tsx",
+        "apps/client/src/providers/YjsProvider.tsx",
+        "apps/client/src/lib/presenceColor.ts",
+        "apps/client/src/index.css"
+      ],
+      "estimatedLines": 280,
+      "status": "merged",
+      "round": 1,
+      "queuedAt": "2026-12-12T06:19:25Z",
+      "pr": 47,
+      "lockSha": "1d527d4256acb1cfaa9e995c3524d4015e0b31f9",
+      "reviewedSha": "34ab82c76f32704f1d0e6fcf6f69fa991f6c75d9"
+    },
+    {
+      "id": "t10-room-notices",
+      "title": "Client: notices for pick and switch, partner departed, hint request; move everyone to the Solver; who is running",
+      "wave": 2,
+      "dependsOn": [
+        "t02-notices",
+        "t06-server-room-events"
+      ],
+      "criteria": [
+        "AC-F2",
+        "AC-F77",
+        "AC-F37",
+        "AC-F57"
+      ],
+      "rules": [
+        "R-3",
+        "R-11",
+        "R-13"
+      ],
+      "files": [
+        "apps/client/src/providers/roomSocketBindings.ts",
+        "apps/client/src/reducers/roomReducer.ts",
+        "apps/client/src/components/ResultsPanel.tsx",
+        "apps/client/src/pages/RoomSessionPage.tsx"
+      ],
+      "estimatedLines": 340,
+      "status": "merged",
+      "note": "Once both people move to the Solver, the remote cursor label shows the partner's name a second time, so `page.getByText(\"Bob\")` at e2e/tests/00-room-lifecycle.spec.ts:74 will match 2 elements. Scope that lookup to the room header in this task (found by the t09 reviewer).",
+      "round": 1,
+      "queuedAt": "2026-12-12T06:57:41Z",
+      "pr": 50,
+      "lockSha": "5022cba0bf8259f5ef8e62be499c7153c0fd5f8f",
+      "reviewedSha": "adf805c5614ec53d4ed6affc3f84a0c9853b7c46"
+    },
+    {
+      "id": "t10b-hint-notice",
+      "title": "Client: the hint request notice fires once per request and not for the requester's own rejected request",
+      "wave": 2,
+      "dependsOn": [
+        "t14-interview-confirm"
+      ],
+      "criteria": [
+        "AC-F37"
+      ],
+      "rules": [
+        "R-13"
+      ],
+      "files": [
+        "apps/client/src/providers/roomSocketBindings.ts"
+      ],
+      "estimatedLines": 40,
+      "status": "merged",
+      "note": "Follow-up to t10 (#50), which was merged on a draft of its review. The final review has this blocking finding at apps/client/src/providers/roomSocketBindings.ts:370: The hint notice also fires on the HINT_PENDING that the server sends again after it rejects a hint request, which restates a request that is still pending instead of saying one happened now (R-13). Fix: Skip the notice when requestedBy is this user and when the requestId was already announced, for example by keeping the last announced requestId and this user's id in the handler closure.",
+      "round": 1,
+      "queuedAt": "2026-12-12T07:39:21Z",
+      "pr": 56,
+      "lockSha": "da91ded7ee8a9ff3f18a2d77f536b49489f8922c",
+      "reviewedSha": "fa323696b29faf9b5a52e198a84e46c317b23524"
+    },
+    {
+      "id": "t10c-e2e-run-result",
+      "title": "Fix the full CI failure: a second room member doesn't get execution:result within 3 s in e2e/tests/zz-rate-limits.spec.ts:48",
+      "wave": 2,
+      "dependsOn": [],
+      "criteria": [],
+      "rules": [
+        "R-1"
+      ],
+      "files": [],
+      "estimatedLines": 40,
+      "status": "merged",
+      "note": "No acceptance tests are written first: the failing Playwright test is the check. First commit: add an empty file docs/longrun/ux-fixes/locks/t10c-e2e-run-result.txt (the review step needs it). Facts: full CI runs 48946097825 and 48946609738 on longrun/ux-fixes/main both fail only `e2e/tests/zz-rate-limits.spec.ts:48 enforces the global execution cap across rooms` with `Timed out waiting for event \"execution:result\" after 3000ms` at line 80 (the observer socket from connectRoomClient). Read the log with `gh run view 48946609738 --log-failed`. The test passed on the pilot code (run 48939172272), so a wave 2 merge caused it: #44 t22, #47 t09, #45 t26, #46 t19, #49 t20, #48 t06 (run events, who started a run), #50 t10 (who is running, move to the Solver), #51 t07. Find the cause first; say it in the pull request body. Fix the product code if the product is wrong. Only change the test if the test's own assumption is now wrong by the spec, and say why. Don't raise the timeout to hide a slow path. Run `pnpm e2e` if the environment can run it; if it can't, say so in the pull request body. Keep the change small, because other tasks are editing nearby files.",
+      "round": 1,
+      "queuedAt": "2026-12-12T07:33:05Z",
+      "pr": 55,
+      "lockSha": "ca4942d6080bb6b0cfba62961f883aef9906e125",
+      "reviewedSha": "7610db5fae7faa6150cd7bdbcf2993bc2c0bf2cd"
+    },
+    {
+      "id": "t11-invite-share",
+      "title": "Invite button in the waiting banner, Share label, Copied text, navigator.share, offline state, full mode name, badge text size",
+      "wave": 2,
+      "dependsOn": [
+        "t01-dialog-base",
+        "t10-room-notices"
+      ],
+      "criteria": [
+        "AC-F7",
+        "AC-F50",
+        "AC-F74",
+        "AC-F79",
+        "AC-F36",
+        "AC-F59",
+        "AC-F60"
+      ],
+      "rules": [
+        "R-8"
+      ],
+      "files": [
+        "apps/client/src/components/Header.tsx",
+        "apps/client/src/pages/RoomSessionPage.tsx",
+        "apps/client/src/components/RoomCodeModal.tsx"
+      ],
+      "estimatedLines": 300,
+      "status": "merged",
+      "note": "Presence dots are inline in Header.tsx. UserPresence.tsx is unused.",
+      "round": 1,
+      "queuedAt": "2026-12-12T07:17:13Z",
+      "pr": 53,
+      "lockSha": "8e961d88c6d6a7daa26a048bf0c24bcd2c112c2e",
+      "reviewedSha": "47ed7f545005fdea711e9d2279211f5eee5cfafb"
+    },
+    {
+      "id": "t12-room-nav",
+      "title": "Room header: remove Join and its dialog, Home link and Leave room with confirm, hide Back to Solver, phone header menu",
+      "wave": 2,
+      "dependsOn": [
+        "t11-invite-share"
+      ],
+      "criteria": [
+        "AC-F19",
+        "AC-F20",
+        "AC-F21",
+        "AC-F6"
+      ],
+      "rules": [
+        "R-7"
+      ],
+      "files": [
+        "apps/client/src/components/Header.tsx",
+        "apps/client/src/components/JoinRoomDialog.tsx",
+        "apps/client/src/pages/RoomSessionPage.tsx"
+      ],
+      "estimatedLines": 340,
+      "status": "merged",
+      "note": "Leave sends ROOM_LEAVE from t06.",
+      "round": 1,
+      "queuedAt": "2026-12-12T07:38:27Z",
+      "pr": 58,
+      "lockSha": "6e6c57088522d5241f508e09112c46a0e22cb833",
+      "reviewedSha": "6e05b870bceae018d7e64bff99f9ccc46fd6eb2f"
+    },
+    {
+      "id": "t13-timer",
+      "title": "Client: interview timer in the header with the target control",
+      "wave": 2,
+      "dependsOn": [
+        "t12-room-nav",
+        "t07-server-timer"
+      ],
+      "criteria": [
+        "AC-F12"
+      ],
+      "rules": [
+        "R-3",
+        "R-4"
+      ],
+      "files": [
+        "apps/client/src/components/InterviewTimer.tsx",
+        "apps/client/src/components/Header.tsx",
+        "apps/client/src/hooks/useInterviewTimer.ts"
+      ],
+      "estimatedLines": 280,
+      "status": "merged",
+      "round": 3,
+      "queuedAt": "2026-12-12T09:19:52Z",
+      "pr": 62,
+      "lockSha": "a9c58e64722e14fe9e39d6ed80037f6b07e9a03f",
+      "reviewedSha": "8e581707de7bc982bae37bfb16c009f1727086b6"
+    },
+    {
+      "id": "t14-interview-confirm",
+      "title": "Show solution and End interview confirm steps, candidate notice, AI interviewer tab name, remove mode badge",
+      "wave": 2,
+      "dependsOn": [
+        "t01-dialog-base",
+        "t10-room-notices"
+      ],
+      "criteria": [
+        "AC-F9",
+        "AC-F42",
+        "AC-F40",
+        "AC-F58"
+      ],
+      "rules": [
+        "R-4",
+        "R-7",
+        "R-12"
+      ],
+      "files": [
+        "apps/client/src/components/SolverToolbar.tsx",
+        "apps/client/src/components/InterviewerPanel.tsx",
+        "apps/client/src/components/SolverResultsTabs.tsx",
+        "apps/client/src/providers/roomSocketBindings.ts"
+      ],
+      "estimatedLines": 280,
+      "status": "merged",
+      "note": "Update the e2e lines that use Reveal and End interview.",
+      "round": 1,
+      "queuedAt": "2026-12-12T07:17:13Z",
+      "pr": 52,
+      "lockSha": "23374eaab3b717f863d546af68e566088f8c76e9",
+      "reviewedSha": "72d752d9524f8b754978890b695d09773cfa9174"
+    },
+    {
+      "id": "t15-scorecard",
+      "title": "Scorecard: reopen after close, not-scored text, summary and numbers, spinner, duration text, you vs the candidate, tokens",
+      "wave": 2,
+      "dependsOn": [
+        "t14-interview-confirm"
+      ],
+      "criteria": [
+        "AC-F10",
+        "AC-F43",
+        "AC-F44",
+        "AC-F62",
+        "AC-F63",
+        "AC-F64",
+        "AC-F65"
+      ],
+      "rules": [
+        "R-9"
+      ],
+      "files": [
+        "apps/client/src/components/ScorecardModal.tsx",
+        "apps/client/src/components/InterviewerPanel.tsx",
+        "apps/client/src/reducers/roomReducer.ts",
+        "apps/client/src/pages/SolverPage.tsx"
+      ],
+      "estimatedLines": 360,
+      "status": "merged",
+      "note": "Scorecard half of F65.",
+      "round": 2,
+      "queuedAt": "2026-12-12T08:01:12Z",
+      "pr": 57,
+      "lockSha": "8d94394361902335d3d50207089c3581e9faf80d",
+      "reviewedSha": "c62ea189f4a084321754169bb5adf8e8f302c10c"
+    },
+    {
+      "id": "t16-interview-chat",
+      "title": "AI chat: own column next to results, author names, input hidden for the interviewer, role text, earlier messages hidden after a problem change",
+      "wave": 2,
+      "dependsOn": [
+        "t15-scorecard",
+        "t08-server-info"
+      ],
+      "criteria": [
+        "AC-F39",
+        "AC-F41",
+        "AC-F61",
+        "AC-F76"
+      ],
+      "rules": [
+        "R-3",
+        "R-11"
+      ],
+      "files": [
+        "apps/client/src/components/InterviewerPanel.tsx",
+        "apps/client/src/pages/SolverPage.tsx",
+        "apps/client/src/reducers/roomReducer.ts"
+      ],
+      "estimatedLines": 340,
+      "status": "merged",
+      "round": 1,
+      "queuedAt": "2026-12-12T08:26:45Z",
+      "pr": 61,
+      "lockSha": "32f3f1e54f357dafd15e3206ec2ad3b313197d67",
+      "reviewedSha": "a4751d0f4870acffc87edc9063f7ebfa414bdd45"
+    },
+    {
+      "id": "t17-runner-errors",
+      "title": "Client: runner error in Results with Retry and Status link, and the hint message when no hints are left",
+      "wave": 2,
+      "dependsOn": [
+        "t14-interview-confirm",
+        "t08-server-info",
+        "t10b-hint-notice"
+      ],
+      "criteria": [
+        "AC-F8",
+        "AC-F55"
+      ],
+      "rules": [
+        "R-6"
+      ],
+      "files": [
+        "apps/client/src/components/ResultsPanel.tsx",
+        "apps/client/src/components/TestCasePanel.tsx",
+        "apps/client/src/components/ProblemHintStatus.tsx",
+        "apps/client/src/providers/roomSocketBindings.ts"
+      ],
+      "estimatedLines": 280,
+      "status": "merged",
+      "round": 1,
+      "queuedAt": "2026-12-12T08:26:45Z",
+      "pr": 60,
+      "lockSha": "3894ffd18e2316623e3c1fb6bc685f2f8ad4f44a",
+      "reviewedSha": "88726857dd06f8b5d0b03923f781d33d6e0f673e"
+    },
+    {
+      "id": "t18-join-info",
+      "title": "Join page: host name in the invite line, and a connection error that differs from room not found",
+      "wave": 2,
+      "dependsOn": [
+        "t03-forms",
+        "t08-server-info"
+      ],
+      "criteria": [
+        "AC-F18",
+        "AC-F17"
+      ],
+      "rules": [
+        "R-11"
+      ],
+      "files": [
+        "apps/client/src/pages/JoinPage.tsx"
+      ],
+      "estimatedLines": 200,
+      "status": "merged",
+      "round": 2,
+      "queuedAt": "2026-12-12T08:43:04Z",
+      "pr": 59,
+      "lockSha": "da724254dc1a77b8c6ca865e7e6cb1aa7b752cf9",
+      "reviewedSha": "4dbf5e1c929b7dd9d499881dbe35462f198b56f9"
+    },
+    {
+      "id": "t19-problem-list",
+      "title": "Problems list: roadmap order with category headings, fixed numbers, single-line rows, Current marker, heading, dimmed disabled rows",
+      "wave": 2,
+      "dependsOn": [
+        "t05-base-styles"
+      ],
+      "criteria": [
+        "AC-F24",
+        "AC-F51",
+        "AC-F23",
+        "AC-F22",
+        "AC-F49",
+        "AC-F3"
+      ],
+      "rules": [
+        "R-9"
+      ],
+      "files": [
+        "apps/client/src/pages/ProblemsPage.tsx",
+        "apps/client/src/hooks/useProblems.ts",
+        "apps/client/src/lib/roadmapOrder.ts"
+      ],
+      "estimatedLines": 380,
+      "status": "merged",
+      "note": "ProblemSelector.tsx is unused.",
+      "round": 2,
+      "queuedAt": "2026-12-12T06:38:34Z",
+      "pr": 46,
+      "lockSha": "66a5c3b28feb2936b677a98f38b29fc65304dcd2",
+      "reviewedSha": "a9705a7114baee326105605386ae9330e36772b0"
+    },
+    {
+      "id": "t20-problem-filters",
+      "title": "Problems filters: All categories, menu width, no-results state, phone filters, switch dialog text",
+      "wave": 2,
+      "dependsOn": [
+        "t19-problem-list",
+        "t01-dialog-base"
+      ],
+      "criteria": [
+        "AC-F52",
+        "AC-F25",
+        "AC-F53",
+        "AC-F26",
+        "AC-F28"
+      ],
+      "rules": [
+        "R-7",
+        "R-12"
+      ],
+      "files": [
+        "apps/client/src/pages/ProblemsPage.tsx",
+        "apps/client/src/components/Select.tsx"
+      ],
+      "estimatedLines": 300,
+      "status": "merged",
+      "note": "Update the e2e helper that clicks Confirm in the switch dialog.",
+      "round": 2,
+      "queuedAt": "2026-12-12T07:02:25Z",
+      "pr": 49,
+      "lockSha": "a46ea4293dc2904f874b762164e02217ab78eb68",
+      "reviewedSha": "db6bcc8d73b9e8f53b19941c0c46ebc674e77181"
+    },
+    {
+      "id": "t21-import-flag",
+      "title": "Client: hide Import when the server says it's off",
+      "wave": 2,
+      "dependsOn": [
+        "t20-problem-filters",
+        "t16-interview-chat",
+        "t17-runner-errors"
+      ],
+      "criteria": [
+        "AC-F27"
+      ],
+      "rules": [
+        "R-1"
+      ],
+      "files": [
+        "apps/client/src/pages/ProblemsPage.tsx",
+        "apps/client/src/pages/SolverPage.tsx",
+        "apps/client/src/reducers/roomReducer.ts"
+      ],
+      "estimatedLines": 160,
+      "status": "merged",
+      "round": 1,
+      "queuedAt": "2026-12-12T08:52:51Z",
+      "pr": 63,
+      "lockSha": "ffb41fb394af2f78dfe20ec5da0a9a409b9b686b",
+      "reviewedSha": "2c0a3d75f3ee1983697489a642b6d4771f408bac"
+    },
+    {
+      "id": "t22-home-copy",
+      "title": "Home: mode descriptions, title line, wordmark, phone padding, tab keyboard support",
+      "wave": 2,
+      "dependsOn": [
+        "t03-forms"
+      ],
+      "criteria": [
+        "AC-F13",
+        "AC-F71",
+        "AC-F81",
+        "AC-F73"
+      ],
+      "rules": [],
+      "files": [
+        "apps/client/src/pages/HomePage.tsx"
+      ],
+      "estimatedLines": 220,
+      "status": "merged",
+      "round": 1,
+      "queuedAt": "2026-12-12T06:19:25Z",
+      "pr": 44,
+      "lockSha": "dc38fa30e2ce21fcbfa03813792bdd34d5915f6a",
+      "reviewedSha": "f184f98eabec7ca016fa02ce06f493019f378b29"
+    },
+    {
+      "id": "t23-help-shortcuts",
+      "title": "Help guide, Run and Submit shortcuts and tooltips, editor Tab hint",
+      "wave": 2,
+      "dependsOn": [
+        "t13-timer",
+        "t21-import-flag",
+        "t09-cursors"
+      ],
+      "criteria": [
+        "AC-F47",
+        "AC-F38",
+        "AC-F4"
+      ],
+      "rules": [
+        "R-7",
+        "R-8"
+      ],
+      "files": [
+        "apps/client/src/components/HelpDialog.tsx",
+        "apps/client/src/components/Header.tsx",
+        "apps/client/src/components/SolverToolbar.tsx",
+        "apps/client/src/components/CodeEditor.tsx",
+        "apps/client/src/pages/SolverPage.tsx"
+      ],
+      "estimatedLines": 360,
+      "status": "merged",
+      "round": 1,
+      "queuedAt": "2026-12-12T09:32:17Z",
+      "pr": 64,
+      "lockSha": "ab001623d5c3e505dd2900f496ff1dc7d22c52e5",
+      "reviewedSha": "2def9eef9f833d8bba68f5e6c135ff7227ae37e9"
+    },
+    {
+      "id": "t24-solver-controls",
+      "title": "Solver: bottom tab roles and arrow keys, outline hint button, hint inline code, difficulty colors and bar",
+      "wave": 2,
+      "dependsOn": [
+        "t23-help-shortcuts"
+      ],
+      "criteria": [
+        "AC-F34",
+        "AC-F45",
+        "AC-F54",
+        "AC-F69"
+      ],
+      "rules": [
+        "R-8",
+        "R-9"
+      ],
+      "files": [
+        "apps/client/src/components/SolverResultsTabs.tsx",
+        "apps/client/src/components/SolverToolbar.tsx",
+        "apps/client/src/components/ProblemHintStatus.tsx",
+        "apps/client/src/components/ProblemPanel.tsx",
+        "apps/client/src/components/DifficultyTag.tsx",
+        "apps/client/src/pages/ProblemsPage.tsx",
+        "apps/client/src/index.css"
+      ],
+      "estimatedLines": 320,
+      "status": "merged",
+      "round": 1,
+      "queuedAt": "2026-12-12T09:59:20Z",
+      "pr": 65,
+      "lockSha": "385741922d5f0db1072132cfbc58888fcc3d99ea",
+      "reviewedSha": "863f237f6922e54b6ff52b366d9515daeef019be"
+    },
+    {
+      "id": "t25-solver-phone",
+      "title": "Solver at phone width: 1 panel with tabs, bottom action bar, wrapping toolbar, collapsed results",
+      "wave": 2,
+      "dependsOn": [
+        "t24-solver-controls"
+      ],
+      "criteria": [
+        "AC-F5",
+        "AC-F48"
+      ],
+      "rules": [
+        "R-8"
+      ],
+      "files": [
+        "apps/client/src/pages/SolverPage.tsx",
+        "apps/client/src/hooks/useLayoutState.ts",
+        "apps/client/src/components/SolverToolbar.tsx"
+      ],
+      "estimatedLines": 400,
+      "status": "merged",
+      "round": 2,
+      "queuedAt": "2026-12-12T10:50:54Z",
+      "pr": 66,
+      "lockSha": "bfec0d2e1ab89f584fd2abbbeb515f37fb1ef80f",
+      "reviewedSha": "df5460f8faa5a614f827e2c126153bf22dccd91e"
+    },
+    {
+      "id": "t26-status-legal",
+      "title": "Status page names and collapsed details, punctuation, chart labels, tokens; legal headings and line length",
+      "wave": 2,
+      "dependsOn": [
+        "t04-routes-shell"
+      ],
+      "criteria": [
+        "AC-F66",
+        "AC-F78",
+        "AC-F85",
+        "AC-F65",
+        "AC-F67",
+        "AC-F86"
+      ],
+      "rules": [
+        "R-9"
+      ],
+      "files": [
+        "apps/client/src/pages/StatusPage.tsx",
+        "apps/client/src/components/status/TimeSeriesChart.tsx",
+        "apps/client/src/components/legal/LegalPage.tsx"
+      ],
+      "estimatedLines": 260,
+      "status": "merged",
+      "note": "Status half of F65.",
+      "round": 2,
+      "queuedAt": "2026-12-12T06:34:18Z",
+      "pr": 45,
+      "lockSha": "0b898d513b1218439e019f174d09a88cb0d0a0ef",
+      "reviewedSha": "7f86d6e4f2db0b7800390e53a843dbbe56439044"
+    },
+    {
+      "id": "t27-titles-labels",
+      "title": "Page titles on every page, and screen reader labels on every icon-only button",
+      "wave": 2,
+      "dependsOn": [
+        "t25-solver-phone",
+        "t26-status-legal",
+        "t22-home-copy",
+        "t18-join-info",
+        "t10c-e2e-run-result"
+      ],
+      "criteria": [
+        "AC-F70",
+        "AC-F35"
+      ],
+      "rules": [
+        "R-8",
+        "R-11"
+      ],
+      "files": [
+        "apps/client/src/hooks/usePageTitle.ts",
+        "apps/client/src/pages/",
+        "apps/client/src/components/"
+      ],
+      "estimatedLines": 240,
+      "status": "merged",
+      "note": "Runs alone, after every other client task. Also finish AC-F84 here: AccessGate.tsx and HomePage.tsx use min-h-[calc(100vh-4rem)], which index.css can't reach (found by the t05 test writer).",
+      "round": 1,
+      "queuedAt": "2026-12-12T10:59:55Z",
+      "pr": 67,
+      "lockSha": "6683172005c6d539cfcabfd23770beb10f83a992",
+      "reviewedSha": "3b7b741a04856b1ea7b005542cfa17182bc6bcd4"
+    },
+    {
+      "id": "t28-browser-tests",
+      "title": "Playwright: keyboard check for dialogs and a phone-width check of the Solver and header",
+      "wave": 2,
+      "dependsOn": [
+        "t27-titles-labels"
+      ],
+      "criteria": [
+        "AC-F29",
+        "AC-F5",
+        "AC-F6"
+      ],
+      "rules": [
+        "R-12"
+      ],
+      "files": [
+        "e2e/tests/"
+      ],
+      "estimatedLines": 0,
+      "status": "merged",
+      "note": "Test-only task. No acceptance tests are written first: the specs are the deliverable, and the full benchmark job on the integration branch is the check.",
+      "round": 1,
+      "queuedAt": "2026-12-12T11:21:46Z",
+      "pr": 68,
+      "lockSha": "3eceec481a92c5958ccc8d4e9b07c925cb041249",
+      "reviewedSha": "65dc5c349670ba25610aa017db5395a4b3bfd68d"
+    },
+    {
+      "id": "c1-cleanup",
+      "title": "Cleanup group c1: minor review findings in the Solver page",
+      "wave": 3,
+      "dependsOn": [
+        "t28-browser-tests"
+      ],
+      "criteria": [],
+      "rules": [
+        "R-1"
+      ],
+      "files": [],
+      "estimatedLines": 300,
+      "status": "merged",
+      "note": "Cleanup task. Your work list is docs/longrun/ux-fixes/cleanup/c1.md: fix every numbered entry, in the order given, with the test it names where behavior changes. Check first that each entry still applies to the current code; skip one that doesn't, or that turns out to need a design decision, and say why. Only edit the files that c1.md says this group owns, plus new test files; the other 2 cleanup groups run at the same time on other files. Don't refactor and don't fix anything that isn't in the list. No acceptance tests are written first. First commit: add an empty file docs/longrun/ux-fixes/locks/c1-cleanup.txt (the review step needs it). Existing tests must keep passing, including the Playwright specs (e2e/tests/75-keyboard-and-phone.spec.ts checks the phone layout and dialog keyboard use). Run pnpm e2e if the environment can run it and give the result. The pull request body has a table: entry number, fixed or skipped, reason.",
+      "round": 1,
+      "queuedAt": "2026-12-12T11:51:15Z",
+      "pr": 69,
+      "lockSha": "e5f57a57b5e8e177b3fd0e06c64524f818373c1c",
+      "reviewedSha": "f5be0b6d3c9d5da90090c4989d0086e0a8cc6a1b"
+    },
+    {
+      "id": "c2-cleanup",
+      "title": "Cleanup group c2: minor review findings in the room shell, header, notices, dialogs and results",
+      "wave": 3,
+      "dependsOn": [
+        "t28-browser-tests"
+      ],
+      "criteria": [],
+      "rules": [
+        "R-1"
+      ],
+      "files": [],
+      "estimatedLines": 300,
+      "status": "merged",
+      "note": "Cleanup task. Your work list is docs/longrun/ux-fixes/cleanup/c2.md: fix every numbered entry, in the order given, with the test it names where behavior changes. Check first that each entry still applies to the current code; skip one that doesn't, or that turns out to need a design decision, and say why. Only edit the files that c2.md says this group owns, plus new test files; the other 2 cleanup groups run at the same time on other files. Don't refactor and don't fix anything that isn't in the list. No acceptance tests are written first. First commit: add an empty file docs/longrun/ux-fixes/locks/c2-cleanup.txt (the review step needs it). Existing tests must keep passing, including the Playwright specs (e2e/tests/75-keyboard-and-phone.spec.ts checks the phone layout and dialog keyboard use). Run pnpm e2e if the environment can run it and give the result. The pull request body has a table: entry number, fixed or skipped, reason.",
+      "round": 1,
+      "queuedAt": "2026-12-12T11:51:15Z",
+      "pr": 71,
+      "lockSha": "8d157cbbff6921ddc284b61fdd4aeb1fcf5e90d5",
+      "reviewedSha": "aadec8719cb2234b84772d683c152bd26d23d91e"
+    },
+    {
+      "id": "c3-cleanup",
+      "title": "Cleanup group c3: minor review findings in the server, socket bindings and standalone pages",
+      "wave": 3,
+      "dependsOn": [
+        "t28-browser-tests"
+      ],
+      "criteria": [],
+      "rules": [
+        "R-1"
+      ],
+      "files": [],
+      "estimatedLines": 300,
+      "status": "merged",
+      "note": "Cleanup task. Your work list is docs/longrun/ux-fixes/cleanup/c3.md: fix every numbered entry, in the order given, with the test it names where behavior changes. Check first that each entry still applies to the current code; skip one that doesn't, or that turns out to need a design decision, and say why. Only edit the files that c3.md says this group owns, plus new test files; the other 2 cleanup groups run at the same time on other files. Don't refactor and don't fix anything that isn't in the list. No acceptance tests are written first. First commit: add an empty file docs/longrun/ux-fixes/locks/c3-cleanup.txt (the review step needs it). Existing tests must keep passing, including the Playwright specs (e2e/tests/75-keyboard-and-phone.spec.ts checks the phone layout and dialog keyboard use). Run pnpm e2e if the environment can run it and give the result. The pull request body has a table: entry number, fixed or skipped, reason.",
+      "round": 1,
+      "queuedAt": "2026-12-12T11:51:15Z",
+      "pr": 70,
+      "lockSha": "0cb36ce2b8a5e6a09732a5ade5f7cb0e5d3d6b15",
+      "reviewedSha": "e4b0c1acc001baf036c296eb73a673ba624b2344"
+    }
+  ]
+}

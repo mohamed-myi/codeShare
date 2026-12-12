@@ -8,11 +8,13 @@ import {
   PanelLeftOpen,
   Play,
 } from "lucide-react";
+import { getAriaKeyShortcuts, getShortcutLabels } from "../lib/shortcuts.ts";
 
 interface SolverToolbarProps {
   onRun: () => void;
   onSubmit: () => void;
-  onRevealSolution: () => void;
+  /** Opens the Show solution confirm, which the page owns so a hidden toolbar can't trap it. */
+  onRequestReveal: () => void;
   onOpenImport: () => void;
   onToggleProblemPanel: () => void;
   onToggleResultsPanel: () => void;
@@ -26,13 +28,16 @@ interface SolverToolbarProps {
   canRevealSolution: boolean;
   problemCollapsed: boolean;
   resultsCollapsed: boolean;
-  isInterviewMode: boolean;
+  /** False in the phone layout, where Run and Submit sit in the bottom bar. */
+  showExecution?: boolean;
+  /** False in the phone layout, which shows 1 panel at a time. */
+  showPanelToggles?: boolean;
 }
 
 export function SolverToolbar({
   onRun,
   onSubmit,
-  onRevealSolution,
+  onRequestReveal,
   onOpenImport,
   onToggleProblemPanel,
   onToggleResultsPanel,
@@ -45,44 +50,31 @@ export function SolverToolbar({
   canRevealSolution,
   problemCollapsed,
   resultsCollapsed,
-  isInterviewMode,
+  showExecution = true,
+  showPanelToggles = true,
 }: SolverToolbarProps) {
+  const problemLabel = problemCollapsed ? "Show problem panel" : "Hide problem panel";
+  const resultsLabel = resultsCollapsed ? "Show results panel" : "Hide results panel";
+
   return (
     <div
-      className="flex h-12 shrink-0 items-center gap-4 border-b border-[var(--color-border-subtle)] px-4"
+      className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--color-border-subtle)] px-4 py-2"
       data-testid="editor-command-bar"
     >
-      <button
-        type="button"
-        data-testid="run-code-button"
-        className="ui-ghost-button px-0 py-1.5 text-xs"
-        onClick={onRun}
-        disabled={executionDisabled}
-      >
-        <Play size={12} />
-        Run
-      </button>
-      <button
-        type="button"
-        data-testid="submit-code-button"
-        className="ui-flat-button px-3 py-1.5 text-xs"
-        onClick={onSubmit}
-        disabled={executionDisabled}
-      >
-        <CheckCircle size={12} />
-        Submit
-      </button>
+      {showExecution && (
+        <SolverRunButtons onRun={onRun} onSubmit={onSubmit} disabled={executionDisabled} />
+      )}
       {canRevealSolution && (
         <button
           type="button"
           data-testid="reveal-solution-button"
           className="ui-ghost-button px-0 py-1.5 text-xs"
-          onClick={onRevealSolution}
+          onClick={onRequestReveal}
           disabled={actionsDisabled || !solutionAvailable}
           title={!solutionAvailable ? "No solution available for imported problems." : undefined}
         >
-          <Eye size={12} />
-          Reveal
+          <Eye size={12} aria-hidden="true" />
+          Show solution
         </button>
       )}
       {canImport && (
@@ -93,40 +85,86 @@ export function SolverToolbar({
           onClick={onOpenImport}
           disabled={importDisabled || !connected}
         >
-          <Download size={12} />
+          <Download size={12} aria-hidden="true" />
           Import
         </button>
       )}
 
-      {isInterviewMode && (
-        <span
-          data-testid="interview-mode-badge"
-          className="rounded-sm border border-[var(--color-border-subtle)] px-2 py-0.5 text-[10px] text-[var(--color-text-tertiary)]"
-        >
-          Interview Mode
-        </span>
+      {showPanelToggles && (
+        <>
+          <div className="flex-1" />
+
+          <button
+            type="button"
+            onClick={onToggleProblemPanel}
+            data-testid="toggle-problem-panel"
+            className="text-[var(--color-text-tertiary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]"
+            title={problemLabel}
+            aria-label={problemLabel}
+          >
+            {problemCollapsed ? (
+              <PanelLeftOpen size={14} aria-hidden="true" />
+            ) : (
+              <PanelLeftClose size={14} aria-hidden="true" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={onToggleResultsPanel}
+            data-testid="toggle-results-panel"
+            className="text-[var(--color-text-tertiary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]"
+            title={resultsLabel}
+            aria-label={resultsLabel}
+          >
+            {resultsCollapsed ? (
+              <PanelBottomOpen size={14} aria-hidden="true" />
+            ) : (
+              <PanelBottomClose size={14} aria-hidden="true" />
+            )}
+          </button>
+        </>
       )}
-
-      <div className="flex-1" />
-
-      <button
-        type="button"
-        onClick={onToggleProblemPanel}
-        data-testid="toggle-problem-panel"
-        className="text-[var(--color-text-tertiary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]"
-        title={problemCollapsed ? "Show problem panel" : "Hide problem panel"}
-      >
-        {problemCollapsed ? <PanelLeftOpen size={14} /> : <PanelLeftClose size={14} />}
-      </button>
-      <button
-        type="button"
-        onClick={onToggleResultsPanel}
-        data-testid="toggle-results-panel"
-        className="text-[var(--color-text-tertiary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]"
-        title={resultsCollapsed ? "Show results panel" : "Hide results panel"}
-      >
-        {resultsCollapsed ? <PanelBottomOpen size={14} /> : <PanelBottomClose size={14} />}
-      </button>
     </div>
+  );
+}
+
+interface SolverRunButtonsProps {
+  onRun: () => void;
+  onSubmit: () => void;
+  disabled: boolean;
+}
+
+/** Run and Submit: in the toolbar at 768px and wider, in the bottom bar below that. */
+export function SolverRunButtons({ onRun, onSubmit, disabled }: SolverRunButtonsProps) {
+  const shortcuts = getShortcutLabels();
+  const ariaShortcuts = getAriaKeyShortcuts();
+
+  return (
+    <>
+      <button
+        type="button"
+        data-testid="run-code-button"
+        className="ui-ghost-button px-0 py-1.5 text-xs"
+        onClick={onRun}
+        disabled={disabled}
+        title={`Run the visible tests (${shortcuts.run})`}
+        aria-keyshortcuts={ariaShortcuts.run}
+      >
+        <Play size={12} aria-hidden="true" />
+        Run
+      </button>
+      <button
+        type="button"
+        data-testid="submit-code-button"
+        className="ui-flat-button px-3 py-1.5 text-xs"
+        onClick={onSubmit}
+        disabled={disabled}
+        title={`Submit against all tests (${shortcuts.submit})`}
+        aria-keyshortcuts={ariaShortcuts.submit}
+      >
+        <CheckCircle size={12} aria-hidden="true" />
+        Submit
+      </button>
+    </>
   );
 }

@@ -1,0 +1,13 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {"severity": "minor", "file": "apps/client/src/components/SkipLink.tsx", "line": 5,
+     "summary": "The skip link only calls preventDefault when a main element exists, and its href \"#main\" points to no element.",
+     "failure": "On the RoomErrorBoundary fallback, the RouteFallback spinner or the AccessGate checking loader, none of which has a main, pressing Enter on Skip to content adds #main to the URL and doesn't move focus.",
+     "fix": "Call event.preventDefault() before the main check, so the link never falls through to fragment navigation."},
+    {"severity": "minor", "file": "apps/client/src/__tests__/skipLink.test.tsx", "line": 12,
+     "summary": "The test named \"keeps an existing tabindex\" starts main with tabIndex -1, which is the same value the code writes, so the keep-existing check can't fail.",
+     "failure": "If SkipLink always overwrote tabindex with -1, it would still pass this test while dropping a page's own tabindex.",
+     "fix": "Start the first main with tabIndex={0} and assert it's still \"0\" after the click."}
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "apps/client/src/pages/SolverPage.tsx",
+      "line": 275,
+      "summary": "Retry always calls handleRun, so it repeats a Run even when the execution that failed was a Submit.",
+      "failure": "The user clicks Submit, the runner fails with RUNNER_UNAVAILABLE, and the user clicks Retry. The client emits CODE_RUN instead of CODE_SUBMIT, so the submission isn't retried and the user has to find and click Submit again.",
+      "fix": "Keep the failed execution's type (from EXECUTION_STARTED) in state and have Retry call handleSubmit when it was a submit."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/components/ResultsPanel.tsx",
+      "line": 102,
+      "summary": "The Status link navigates in the same tab, which unmounts the room session and closes the socket without the \"Leave this room?\" confirm the other in-room exits use.",
+      "failure": "The user hits a runner error and clicks Status. RoomSessionPage unmounts, the socket disconnects, the partner sees them go offline, and the Status page has no way back to the room except the browser Back button.",
+      "fix": "Open the Status page in a new tab with target=\"_blank\" and rel=\"noopener noreferrer\"."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/pages/SolverPage.tsx",
+      "line": 66,
+      "summary": "The new effect only switches the active tab to Results and doesn't expand a collapsed Results panel, and the runner error no longer has a notice as a fallback.",
+      "failure": "Bob has collapsed the Results panel, and Alice's run fails with a runner error that the server sends to the room. Bob's tab switches to Results, but the panel stays collapsed, so Bob never sees the runner message, Retry or the Status link.",
+      "fix": "Expand the Results panel through resultsPanelRef and layout.expandResultsPanel when isRunnerUnavailable becomes true, the same way handleRun does."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/reducers/roomReducer.ts",
+      "line": 240,
+      "summary": "A stale EXECUTION_RESULT clears isRunnerUnavailable, so an older run's result can hide a newer runner error, but the same stale path keeps lastError for other error types.",
+      "failure": "Run A's result is delayed past its lock. Run B starts and fails with RUNNER_UNAVAILABLE, then A's older result arrives with isStale true. Results shows A's old pass or fail counts and the newer runner error and Retry disappear. A newer timeout or runtime error would have stayed.",
+      "fix": "Leave isRunnerUnavailable unchanged in the stale EXECUTION_RESULT branch, like lastError, and update the \"clears on a stale result too\" test."
+    }
+  ]
+}

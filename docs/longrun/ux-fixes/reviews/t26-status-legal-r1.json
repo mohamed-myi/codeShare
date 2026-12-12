@@ -1,0 +1,21 @@
+{
+  "verdict": "blocking",
+  "findings": [
+    {
+      "severity": "blocking",
+      "file": "apps/client/src/components/status/DependencyBadge.tsx",
+      "line": 30,
+      "summary": "The name map gives \"AI hints\" to the openai dependency and has no entry for groq, but the server reports hints under \"groq\" and only the interviewer under \"openai\" (apps/server/src/index.ts:176-185, handlers/llmHintStream.ts uses groqClient).",
+      "failure": "In production with GROQ_API_KEY and OPENAI_API_KEY set, the Services section shows a raw \"groq\" badge, which breaks AC-F66. When Groq is down and OpenAI is up, the page shows \"groq: Outage\" next to \"AI hints · AI interviewer: Operational\", so users see AI hints as working while they fail. When OpenAI is down, AI hints show as Outage while they work. The test fixtures only have judge0 and openai, and statusServiceNames.test.tsx:13 asserts the wrong mapping, so the tests pass.",
+      "fix": "Map groq to [\"AI hints\"] and openai to [\"AI interviewer\"], correct the comment, and add a groq dependency to the AC-F66 fixtures and the serviceNamesFor test."
+    },
+    {
+      "severity": "blocking",
+      "file": "apps/client/src/pages/TermsPage.tsx",
+      "line": 6,
+      "summary": "The 70ch cap is only on LegalSection, so the Terms intro paragraph, which sits outside any section, is still only bounded by the max-w-2xl (672px) column.",
+      "failure": "On a desktop width the 82-character sentence \"These terms apply to the hosted CodeShare service. By using it, you agree to them.\" renders on 1 line, wider than 70 characters, which breaks AC-F86. The AC-F86 test only selects \"section p, section li\", so it can't catch this.",
+      "fix": "Put the 70ch cap on the content column in LegalPage (or on the intro paragraph), and make the test check every p and li in main."
+    }
+  ]
+}

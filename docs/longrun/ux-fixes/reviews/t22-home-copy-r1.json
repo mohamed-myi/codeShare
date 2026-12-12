@@ -1,0 +1,21 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "apps/client/src/components/Select.tsx",
+      "line": 7,
+      "summary": "The pull request changes Select.tsx, which isn't in the task's files list and is claimed by the pending wave 2 task t20-problem-filters (AC-F25, Category menu width).",
+      "failure": "When t20 also edits the option markup in Select.tsx, the 2 branches can conflict at merge, or t20's width change can be built against the old 1-line option.",
+      "fix": "Add Select.tsx to t22's files, or rebase t20-problem-filters on this change before it starts."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/components/Select.tsx",
+      "line": 234,
+      "summary": "The mode description span uses `truncate` inside an option that is also `truncate`, so the AC-F13 line can't wrap.",
+      "failure": "On a narrow phone (about 320px wide), \"Solve together, with hints when you're stuck.\" is probably cut off with an ellipsis in the open Room mode menu.",
+      "fix": "Let the description wrap (for example `whitespace-normal` on the description span) instead of truncating it."
+    }
+  ]
+}

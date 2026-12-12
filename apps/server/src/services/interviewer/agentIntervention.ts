@@ -80,7 +80,8 @@ export class InterventionFlow {
       }
       const reply = await this.askModel({ problem, code, trigger, llmStart });
       if (reply) {
-        await this.deliver(reply, trigger);
+        // A switch during the model call must not move the reply under the new problem.
+        await this.deliver(reply, trigger, problem.id);
       }
     } catch (error) {
       agent.deps.logger.error(
@@ -179,7 +180,11 @@ export class InterventionFlow {
     return { message: parsed.message.trim(), lineRef: parsed.lineRef ?? undefined };
   }
 
-  private async deliver(reply: ModelReply, trigger: InterviewerTrigger): Promise<void> {
+  private async deliver(
+    reply: ModelReply,
+    trigger: InterviewerTrigger,
+    problemId: string,
+  ): Promise<void> {
     const { agent } = this;
     // The session may have wrapped (submit passed, scorecard sent) while the
     // completion was in flight; a late chat message after the scorecard
@@ -188,7 +193,7 @@ export class InterventionFlow {
       this.logSkipped(trigger, "session_wrapped_mid_flight");
       return;
     }
-    await agent.speak({ text: reply.message, trigger, lineRef: reply.lineRef });
+    await agent.speak({ text: reply.message, trigger, lineRef: reply.lineRef, problemId });
   }
 
   private logSkipped(trigger: InterviewerTrigger, reason: string): void {

@@ -9,7 +9,6 @@ import type {
   HintPendingPayload,
   ImportStatusPayload,
   InterviewerMessage,
-  InterviewerStatePayload,
   ProblemLoadedPayload,
   RoomState,
   Scorecard,
@@ -20,12 +19,19 @@ import type {
 } from "@codeshare/shared";
 import {
   CLIENT_LOG_EVENTS,
+  displayNameSchema,
   executionRenewedPayloadSchema,
+  executionStartedBySchema,
   executionStartedPayloadSchema,
+  interviewerMessageSchema,
+  interviewerStatePayloadSchema,
   JOIN_REJECTION_CODES,
+  problemLoadedPickSchema,
   roomClosedPayloadSchema,
   SocketEvents,
   solutionRevealedPayloadSchema,
+  userDepartedPayloadSchema,
+  userJoinedPayloadSchema,
 } from "@codeshare/shared";
 import type { Dispatch } from "react";
 import type { Socket } from "socket.io-client";
@@ -35,6 +41,7 @@ import type { RoomAction } from "../reducers/roomReducer.ts";
 import { SYNC_FIELDS, type SyncField } from "../reducers/roomSyncFields.ts";
 import { createExecutionLockTimer } from "./executionLockTimer.ts";
 import { createJoinRetry } from "./joinRetry.ts";
+import type { Notify } from "./NoticeProvider.tsx";
 import { parseServerPayload } from "./parseServerPayload.ts";
 import { createRoomStateOrder, stateVersionOf } from "./roomStateOrder.ts";
 
@@ -43,7 +50,11 @@ const JOIN_MARKER = "__codeshareJoinedSocketId";
 // The sync fields each kind of event sets.
 const HINT_REQUEST_FIELDS: readonly SyncField[] = ["pendingHintRequest", "hintStreamActive"];
 const HINT_DONE_FIELDS: readonly SyncField[] = [...HINT_REQUEST_FIELDS, "hintsUsed"];
-const RUN_FIELDS: readonly SyncField[] = ["executionInProgress", "executionStaleInMs"];
+const RUN_FIELDS: readonly SyncField[] = [
+  "executionInProgress",
+  "executionStaleInMs",
+  "executionStartedBy",
+];
 const INTERVIEWER_FIELDS: readonly SyncField[] = [
   "interviewerEnabled",
   "isInterviewerSessionEnded",
@@ -79,6 +90,11 @@ interface EmitJoinOptions extends SessionPersistFailureLoggerOptions {
 
 interface RoomSocketHandlerOptions extends SessionPersistFailureLoggerOptions {
   dispatch: Dispatch<RoomAction>;
+  /**
+   * Shows an overlay notice. Only call it from an event that says something happened now;
+   * room state sent on a join, a reload or a reconnect never notifies.
+   */
+  notify?: Notify;
   logSessionPersistFailure: (
     error: unknown,
     storageKey: string,
@@ -91,6 +107,7 @@ interface RoomSocketHandlers {
   onDisconnect: () => void;
   onUserJoined: (payload: UserJoinedPayload) => void;
   onUserLeft: (payload: UserLeftPayload) => void;
+  onUserDeparted: (payload: unknown) => void;
   onRoomSync: (payload: RoomState) => void;
   onExecutionStarted: (payload: unknown) => void;
   onExecutionRenewed: (payload: unknown) => void;
@@ -111,7 +128,7 @@ interface RoomSocketHandlers {
   onSolutionRevealed: (payload: unknown) => void;
   onRoomClosed: (payload: unknown) => void;
   onYjsTokenRotated: (payload: YjsTokenRotatedPayload) => void;
-  onInterviewerState: (payload: InterviewerStatePayload) => void;
+  onInterviewerState: (payload: unknown) => void;
   onInterviewerMessage: (payload: InterviewerMessage) => void;
   onInterviewerError: (payload: { message: string }) => void;
   onScorecardPending: () => void;
@@ -211,8 +228,19 @@ function storeSessionValue(
   }
 }
 
+/** The notice for a real pick or switch, or null for a load that isn't one. */
+function pickNoticeText(payload: ProblemLoadedPayload): string | null {
+  const pick = problemLoadedPickSchema.safeParse(payload).data;
+  if (!pick?.pickedBy) return null;
+  const title = payload.problem.title;
+  if (!pick.isSwitch) return `${pick.pickedBy} picked ${title}`;
+  const reset = pick.isEditorReset ? " The editor was reset." : "";
+  return `${pick.pickedBy} switched to ${title}.${reset}`;
+}
+
 export function createRoomSocketHandlers({
   dispatch,
+  notify = () => {},
   logger,
   roomCode,
   socket,
@@ -223,6 +251,9 @@ export function createRoomSocketHandlers({
   const lockTimer = createExecutionLockTimer(() => dispatch({ type: "EXECUTION_LOCK_EXPIRED" }));
   const checkFor = (socketEvent: string) => ({ logger, roomCode, socket, socketEvent });
   let lastJoin: JoinSent | null = null;
+  // A hint request is announced once, and never to the user who made it (R-13).
+  let ownUserId: string | null = null;
+  let lastAnnouncedHintRequestId: string | null = null;
   // Checked before dispatch, so a dropped sync can't change the run lock timer.
   const order = createRoomStateOrder();
   const sendJoin = () => {
@@ -258,22 +289,37 @@ export function createRoomSocketHandlers({
       // Only this user's own join carries a token. It always applies, and keeps the order.
       const isStale = order.recordChange(payload, ["users"]);
       if (isStale && !payload.reconnectToken) return;
+      if (payload.reconnectToken) ownUserId = payload.userId;
       storeSessionValue(payload.reconnectToken, "reconnectToken", logSessionPersistFailure);
       storeSessionValue(payload.yjsToken, "yjsToken", logSessionPersistFailure);
+      // An invalid or missing import flag leaves import off.
+      const isImportEnabled =
+        userJoinedPayloadSchema.shape.isImportEnabled.safeParse(payload.isImportEnabled).data ===
+        true;
+      const joined = { ...payload, isImportEnabled };
       if (joinAckDelayMs <= 0) {
-        dispatch({ type: "USER_JOINED", payload });
+        dispatch({ type: "USER_JOINED", payload: joined });
         return;
       }
 
       const timer = window.setTimeout(() => {
         pendingTimers.delete(timer);
-        dispatch({ type: "USER_JOINED", payload });
+        dispatch({ type: "USER_JOINED", payload: joined });
       }, joinAckDelayMs);
       pendingTimers.add(timer);
     },
     onUserLeft: (payload) => {
       if (order.recordChange(payload, ["users"])) return;
       dispatch({ type: "USER_LEFT", payload });
+    },
+    onUserDeparted: (payload) => {
+      const departed = parseServerPayload(
+        userDepartedPayloadSchema,
+        payload,
+        checkFor(SocketEvents.USER_DEPARTED),
+      );
+      if (!departed) return;
+      notify({ kind: "info", text: `${departed.displayName} left the room` });
     },
     onRoomSync: (payload) => {
       const { skipped, customTestCases } = order.acceptSync(payload);
@@ -286,7 +332,15 @@ export function createRoomSocketHandlers({
         });
       }
       if (skipped.length === SYNC_FIELDS.length) return;
-      dispatch({ type: "ROOM_SYNC", payload: { ...payload, customTestCases }, skipped });
+      // Names from another client are checked before they're shown.
+      const executionStartedBy = executionStartedBySchema.safeParse(
+        payload.executionStartedBy ?? null,
+      ).data;
+      dispatch({
+        type: "ROOM_SYNC",
+        payload: { ...payload, customTestCases, executionStartedBy: executionStartedBy ?? null },
+        skipped,
+      });
       if (skipped.includes("executionInProgress")) return;
       lockTimer.arm(payload.executionInProgress ? payload.executionStaleInMs : undefined);
     },
@@ -328,6 +382,13 @@ export function createRoomSocketHandlers({
     onHintPending: (payload) => {
       if (order.recordChange(payload, ["pendingHintRequest"])) return;
       dispatch({ type: "HINT_PENDING", payload });
+      const isOwnRequest = ownUserId !== null && payload.requestedBy === ownUserId;
+      const isAnnounced = payload.requestId === lastAnnouncedHintRequestId;
+      if (isOwnRequest || isAnnounced) return;
+      const requester = displayNameSchema.safeParse(payload.displayName).data;
+      if (!requester) return;
+      lastAnnouncedHintRequestId = payload.requestId;
+      notify({ kind: "info", text: `${requester} requested a hint` });
     },
     onHintChunk: (payload) => {
       dispatch({ type: "HINT_CHUNK", payload });
@@ -359,7 +420,13 @@ export function createRoomSocketHandlers({
     },
     onProblemLoaded: (payload) => {
       const { skipped, customTestCases } = order.acceptLoad(payload);
-      dispatch({ type: "PROBLEM_LOADED", payload, skipped, customTestCases });
+      // Only a real pick carries the picker. A different problem shown now means it's old news.
+      // A sync that arrived first may already show this problem, which is still this pick.
+      const shownId = order.shownProblemId();
+      const isOtherProblemShown = shownId !== null && shownId !== payload.problem.id;
+      const pickText = isOtherProblemShown ? null : pickNoticeText(payload);
+      dispatch({ type: "PROBLEM_LOADED", payload, skipped, customTestCases, isPick: !!pickText });
+      if (pickText) notify({ kind: "info", text: pickText });
     },
     onProblemError: (payload) => {
       dispatch({ type: "PROBLEM_ERROR", payload });
@@ -413,6 +480,14 @@ export function createRoomSocketHandlers({
       );
       if (!revealed) return;
       dispatch({ type: "SOLUTION_REVEALED", payload: revealed });
+      // The server only sends this when the interviewer shows it now. One for an older
+      // problem is old news, and the reducer drops one for a problem not shown.
+      const shownId = order.shownProblemId();
+      const isForShownProblem =
+        revealed.problemId === undefined || shownId === null || revealed.problemId === shownId;
+      if (isForShownProblem && !order.isBeforeProblemChange(revealed)) {
+        notify({ kind: "info", text: "The interviewer showed the solution" });
+      }
     },
     onRoomClosed: (payload) => {
       const closed = parseServerPayload(
@@ -432,12 +507,26 @@ export function createRoomSocketHandlers({
       dispatch({ type: "YJS_TOKEN_ROTATED" });
     },
     onInterviewerState: (payload) => {
-      if (order.recordChange(payload, INTERVIEWER_FIELDS)) return;
-      const isUnversioned = stateVersionOf(payload) === undefined;
-      dispatch({ type: "INTERVIEWER_STATE", payload, isUnversioned });
+      // The transcript must carry each message's author and problem.
+      const state = parseServerPayload(
+        interviewerStatePayloadSchema,
+        payload,
+        checkFor(SocketEvents.INTERVIEWER_STATE),
+      );
+      if (!state) return;
+      if (order.recordChange(state, INTERVIEWER_FIELDS)) return;
+      const isUnversioned = stateVersionOf(state) === undefined;
+      dispatch({ type: "INTERVIEWER_STATE", payload: state, isUnversioned });
     },
     onInterviewerMessage: (payload) => {
-      dispatch({ type: "INTERVIEWER_MESSAGE", payload });
+      // A message without its author or problem can't be shown.
+      const message = parseServerPayload(
+        interviewerMessageSchema,
+        payload,
+        checkFor(SocketEvents.INTERVIEWER_MESSAGE),
+      );
+      if (!message) return;
+      dispatch({ type: "INTERVIEWER_MESSAGE", payload: message });
     },
     onInterviewerError: (payload) => {
       void logger.warn({
@@ -473,6 +562,7 @@ export function bindSocketHandlers(socket: Socket, handlers: RoomSocketHandlers)
   socket.on("disconnect", handlers.onDisconnect);
   socket.on(SocketEvents.USER_JOINED, handlers.onUserJoined);
   socket.on(SocketEvents.USER_LEFT, handlers.onUserLeft);
+  socket.on(SocketEvents.USER_DEPARTED, handlers.onUserDeparted);
   socket.on(SocketEvents.ROOM_SYNC, handlers.onRoomSync);
   socket.on(SocketEvents.EXECUTION_STARTED, handlers.onExecutionStarted);
   socket.on(SocketEvents.EXECUTION_RENEWED, handlers.onExecutionRenewed);
@@ -503,6 +593,7 @@ export function bindSocketHandlers(socket: Socket, handlers: RoomSocketHandlers)
     socket.off("disconnect", handlers.onDisconnect);
     socket.off(SocketEvents.USER_JOINED, handlers.onUserJoined);
     socket.off(SocketEvents.USER_LEFT, handlers.onUserLeft);
+    socket.off(SocketEvents.USER_DEPARTED, handlers.onUserDeparted);
     socket.off(SocketEvents.ROOM_SYNC, handlers.onRoomSync);
     socket.off(SocketEvents.EXECUTION_STARTED, handlers.onExecutionStarted);
     socket.off(SocketEvents.EXECUTION_RENEWED, handlers.onExecutionRenewed);

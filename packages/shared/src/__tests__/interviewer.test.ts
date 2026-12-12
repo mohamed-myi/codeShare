@@ -131,12 +131,16 @@ describe("InterviewerMessage type shape", () => {
       role: "interviewer",
       text: "Walk me through your approach.",
       timestamp: new Date().toISOString(),
+      authorName: "AI interviewer",
+      problemId: "p1",
     };
     const reply: InterviewerMessage = {
       id: "m2",
       role: "user",
       text: "Hash map for O(1) lookups.",
       timestamp: new Date().toISOString(),
+      authorName: "Cam",
+      problemId: "p1",
     };
     expect(msg.role).toBe("interviewer");
     expect(reply.lineRef).toBeUndefined();

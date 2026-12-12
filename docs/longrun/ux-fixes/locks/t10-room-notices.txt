@@ -1,0 +1,2 @@
+apps/client/src/__tests__/roomNotices.test.tsx
+apps/client/src/__tests__/runningStatus.test.tsx

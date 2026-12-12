@@ -178,7 +178,11 @@ describeWithRedis("interviewer runner across 2 instances", (redis) => {
   it("takes over a dropped runner after the lease expires, without a second greeting", async () => {
     const cut = await proxy();
     const { a, b, roomCode } = await startOnA({ url: cut.url });
-    await a.supervisor.send(roomCode, { type: "interviewer_user_message", text: "Hash map." });
+    await a.supervisor.send(roomCode, {
+      type: "interviewer_user_message",
+      text: "Hash map.",
+      authorName: "Cam",
+    });
     await vi.waitFor(() => expect(repliesIn(a)).toEqual(["approach_reply"]));
     const transcript = messageIdsOf(a);
 
@@ -211,7 +215,11 @@ describeWithRedis("interviewer runner across 2 instances", (redis) => {
     agent = fakeAgentConfig({ complete });
     // A never renews, and its lease lasts until the test ends it.
     const { a, b, roomCode } = await startOnA({ leaseTtlMs: 30_000, renewIntervalMs: 60_000 });
-    await a.supervisor.send(roomCode, { type: "interviewer_user_message", text: "Hash map." });
+    await a.supervisor.send(roomCode, {
+      type: "interviewer_user_message",
+      text: "Hash map.",
+      authorName: "Cam",
+    });
     await vi.waitFor(() => expect(complete).toHaveBeenCalledTimes(1));
     // Like a process paused past its lease.
     await b.clients.command.pExpire(interviewerLeaseKey(keyPrefix, roomCode), 1);
@@ -287,7 +295,11 @@ describeWithRedis("interviewer runner across 2 instances", (redis) => {
   it("pauses during a Redis outage, tells each instance's sockets once and resumes", async () => {
     const shared = await proxy();
     const { a, b, roomCode } = await startOnA({ url: shared.url }, { url: shared.url });
-    await a.supervisor.send(roomCode, { type: "interviewer_user_message", text: "Hash map." });
+    await a.supervisor.send(roomCode, {
+      type: "interviewer_user_message",
+      text: "Hash map.",
+      authorName: "Cam",
+    });
     await vi.waitFor(() => expect(repliesIn(a)).toEqual(["approach_reply"]));
     const transcript = messageIdsOf(a);
 

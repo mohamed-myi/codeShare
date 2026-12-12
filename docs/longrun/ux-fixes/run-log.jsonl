@@ -1,0 +1,213 @@
+{"at": "2026-12-12T05:29:56Z", "task": "t01-dialog-base", "event": "dispatch", "detail": "test writer cse_016Q5BcVXPZSxX29HiqLuc41"}
+{"at": "2026-12-12T05:29:56Z", "task": "t02-notices", "event": "dispatch", "detail": "test writer cse_016Q5BcUWQFpLyyYNU9RWaiq"}
+{"at": "2026-12-12T05:29:56Z", "task": "t03-forms", "event": "dispatch", "detail": "test writer cse_016Q5BcTVNiLBJtWZLZPrssK"}
+{"at": "2026-12-12T05:29:56Z", "task": "t04-routes-shell", "event": "dispatch", "detail": "test writer cse_016Q5BcRH6yHxiNoo6JUn8Ly"}
+{"at": "2026-12-12T05:29:56Z", "task": "t05-base-styles", "event": "dispatch", "detail": "test writer cse_016Q5BcTcWq8kycBQCJobeYq"}
+{"at": "2026-12-12T05:32:17Z", "task": "t01-dialog-base", "event": "dispatch", "detail": "implementer r1 cse_016Q5BcTASRrQ5YrqYfyquEi"}
+{"at": "2026-12-12T05:32:17Z", "task": "t03-forms", "event": "dispatch", "detail": "implementer r1 cse_016Q5BcSDsXqikrVKbekxBTP"}
+{"at": "2026-12-12T05:32:17Z", "task": "t04-routes-shell", "event": "dispatch", "detail": "implementer r1 cse_016Q5BcUYmdfTyxQCzFKZJLk"}
+{"at": "2026-12-12T05:35:04Z", "task": "t02-notices", "event": "dispatch", "detail": "implementer r1 cse_016Q5BcV2FdFQxAboQjP6UN8"}
+{"at": "2026-12-12T05:35:04Z", "task": "t05-base-styles", "event": "dispatch", "detail": "implementer r1 cse_016Q5BcVLGLntc9wbv1E8cm8"}
+{"at": "2026-12-12T05:35:04Z", "task": "t01-dialog-base", "event": "note", "detail": "test writer wrote a blocked note because the stop gate blocked it; gate fixed in da7a577; note is stale"}
+{"at": "2026-12-12T05:35:04Z", "task": "t04-routes-shell", "event": "note", "detail": "same stale blocked note as t01"}
+{"at": "2026-12-12T05:36:35Z", "task": "t02-notices", "event": "tests-locked", "detail": "test writer amended its tests in 7e07504 before the implementer started; baseline moved to it"}
+{"at": "2026-12-12T05:36:35Z", "task": "t01-dialog-base", "event": "pr-opened", "detail": "#39"}
+{"at": "2026-12-12T05:36:35Z", "task": "t04-routes-shell", "event": "pr-opened", "detail": "#38"}
+{"at": "2026-12-12T05:38:18Z", "task": "t04-routes-shell", "event": "ci", "detail": "passed, Task checks 2m34s"}
+{"at": "2026-12-12T05:38:18Z", "task": "t03-forms", "event": "pr-opened", "detail": "#40"}
+{"at": "2026-12-12T05:38:18Z", "task": "t05-base-styles", "event": "pr-opened", "detail": "#41"}
+{"at": "2026-12-12T05:40:01Z", "task": "t01-dialog-base", "event": "ci", "detail": "passed"}
+{"at": "2026-12-12T05:40:01Z", "task": "t03-forms", "event": "ci", "detail": "passed"}
+{"at": "2026-12-12T05:40:01Z", "task": "t02-notices", "event": "pr-opened", "detail": "#42"}
+{"at": "2026-12-12T05:43:49Z", "task": "t04-routes-shell", "event": "review", "detail": "r1 pass, 0 blocking, 2 minor"}
+{"at": "2026-12-12T05:43:49Z", "task": "t04-routes-shell", "event": "merge", "detail": "#38 squash-merged"}
+{"at": "2026-12-12T05:45:36Z", "task": "t01-dialog-base", "event": "review", "detail": "r1 blocking: 2 blocking"}
+{"at": "2026-12-12T05:46:04Z", "task": "t01-dialog-base", "event": "dispatch", "detail": "implementer r2 cse_016Q5BcSrBabkao2eb2JH3XN"}
+{"at": "2026-12-12T05:46:04Z", "task": "t02-notices", "event": "ci", "detail": "passed"}
+{"at": "2026-12-12T05:46:04Z", "task": "t05-base-styles", "event": "ci", "detail": "passed"}
+{"at": "2026-12-12T05:46:27Z", "task": "t03-forms", "event": "review", "detail": "r1 pass, 0 blocking, 2 minor"}
+{"at": "2026-12-12T05:46:27Z", "task": "t03-forms", "event": "merge", "detail": "#40 squash-merged"}
+{"at": "2026-12-12T05:49:40Z", "task": "t05-base-styles", "event": "review", "detail": "r1 pass, 0 blocking, 2 minor"}
+{"at": "2026-12-12T05:49:40Z", "task": "t05-base-styles", "event": "merge", "detail": "#41 squash-merged"}
+{"at": "2026-12-12T05:52:32Z", "task": "t02-notices", "event": "review", "detail": "r1 pass, 0 blocking, 3 minor"}
+{"at": "2026-12-12T05:52:32Z", "task": "t02-notices", "event": "merge", "detail": "#42 squash-merged"}
+{"at": "2026-12-12T05:54:58Z", "task": "t01-dialog-base", "event": "review", "detail": "r2 pass, 0 blocking, 2 minor"}
+{"at": "2026-12-12T05:54:58Z", "task": "t01-dialog-base", "event": "merge", "detail": "#39 squash-merged"}
+{"at": "2026-12-12T06:19:25Z", "task": "t06-server-room-events", "event": "dispatch", "detail": "q001 task"}
+{"at": "2026-12-12T06:19:25Z", "task": "t09-cursors", "event": "dispatch", "detail": "q002 task"}
+{"at": "2026-12-12T06:19:25Z", "task": "t19-problem-list", "event": "dispatch", "detail": "q003 task"}
+{"at": "2026-12-12T06:19:25Z", "task": "t22-home-copy", "event": "dispatch", "detail": "q004 task"}
+{"at": "2026-12-12T06:19:25Z", "task": "t26-status-legal", "event": "dispatch", "detail": "q005 task"}
+{"at": "2026-12-12T06:19:25Z", "task": "-", "event": "note", "detail": "queued task: t06-server-room-events t09-cursors t19-problem-list t22-home-copy t26-status-legal"}
+{"at": "2026-12-12T06:28:26Z", "task": "t22-home-copy", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T06:30:54Z", "task": "t26-status-legal", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T06:32:17Z", "task": "t22-home-copy", "event": "review", "detail": "r1 pass, 0 blocking, 2 minor"}
+{"at": "2026-12-12T06:32:23Z", "task": "t22-home-copy", "event": "merge", "detail": "#44 squash-merged"}
+{"at": "2026-12-12T06:32:27Z", "task": "t19-problem-list", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T06:32:54Z", "task": "t09-cursors", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T06:34:18Z", "task": "t26-status-legal", "event": "review", "detail": "r1 blocking: 2 blocking, 0 minor"}
+{"at": "2026-12-12T06:34:18Z", "task": "t26-status-legal", "event": "dispatch", "detail": "q006 fix fix the blocking findings in docs/longrun/ux-fixes/reviews/t26-status-legal-r1.json; pull request 45 exists"}
+{"at": "2026-12-12T06:34:18Z", "task": "-", "event": "note", "detail": "queued fix: t26-status-legal"}
+{"at": "2026-12-12T06:36:45Z", "task": "t06-server-room-events", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T06:38:34Z", "task": "t19-problem-list", "event": "review", "detail": "r1 blocking: 1 blocking, 0 minor"}
+{"at": "2026-12-12T06:38:34Z", "task": "t19-problem-list", "event": "dispatch", "detail": "q007 fix fix the blocking findings in docs/longrun/ux-fixes/reviews/t19-problem-list-r1.json; pull request 46 exists"}
+{"at": "2026-12-12T06:38:34Z", "task": "-", "event": "note", "detail": "queued fix: t19-problem-list"}
+{"at": "2026-12-12T06:41:15Z", "task": "t26-status-legal", "event": "ci", "detail": "passed, review r2 started"}
+{"at": "2026-12-12T06:42:38Z", "task": "t09-cursors", "event": "review", "detail": "r1 pass, 0 blocking, 2 minor"}
+{"at": "2026-12-12T06:42:46Z", "task": "t09-cursors", "event": "merge", "detail": "#47 squash-merged"}
+{"at": "2026-12-12T06:43:17Z", "task": "t26-status-legal", "event": "review", "detail": "r2 pass, 0 blocking, 0 minor"}
+{"at": "2026-12-12T06:43:24Z", "task": "t26-status-legal", "event": "merge", "detail": "#45 squash-merged"}
+{"at": "2026-12-12T06:43:57Z", "task": "t19-problem-list", "event": "ci", "detail": "passed, review r2 started"}
+{"at": "2026-12-12T06:44:29Z", "task": "t06-server-room-events", "event": "review", "detail": "r1 blocking: 1 blocking, 1 minor"}
+{"at": "2026-12-12T06:44:29Z", "task": "t06-server-room-events", "event": "dispatch", "detail": "q008 fix fix the blocking findings in docs/longrun/ux-fixes/reviews/t06-server-room-events-r1.json; pull request 48 exists"}
+{"at": "2026-12-12T06:44:29Z", "task": "-", "event": "note", "detail": "queued fix: t06-server-room-events"}
+{"at": "2026-12-12T06:46:02Z", "task": "t19-problem-list", "event": "review", "detail": "r2 pass, 0 blocking, 0 minor"}
+{"at": "2026-12-12T06:46:09Z", "task": "t19-problem-list", "event": "merge", "detail": "#46 squash-merged"}
+{"at": "2026-12-12T06:46:17Z", "task": "t20-problem-filters", "event": "dispatch", "detail": "q009 task"}
+{"at": "2026-12-12T06:46:17Z", "task": "-", "event": "note", "detail": "queued task: t20-problem-filters"}
+{"at": "2026-12-12T06:53:50Z", "task": "t06-server-room-events", "event": "ci", "detail": "passed, review r2 started"}
+{"at": "2026-12-12T06:56:11Z", "task": "t20-problem-filters", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T06:57:26Z", "task": "t06-server-room-events", "event": "review", "detail": "r2 pass, 0 blocking, 0 minor"}
+{"at": "2026-12-12T06:57:33Z", "task": "t06-server-room-events", "event": "merge", "detail": "#48 squash-merged"}
+{"at": "2026-12-12T06:57:41Z", "task": "t07-server-timer", "event": "dispatch", "detail": "q010 task"}
+{"at": "2026-12-12T06:57:41Z", "task": "t10-room-notices", "event": "dispatch", "detail": "q011 task"}
+{"at": "2026-12-12T06:57:41Z", "task": "-", "event": "note", "detail": "queued task: t07-server-timer t10-room-notices"}
+{"at": "2026-12-12T07:02:25Z", "task": "t20-problem-filters", "event": "review", "detail": "r1 blocking: 1 blocking, 2 minor"}
+{"at": "2026-12-12T07:02:25Z", "task": "t20-problem-filters", "event": "dispatch", "detail": "q012 fix fix the blocking findings in docs/longrun/ux-fixes/reviews/t20-problem-filters-r1.json; pull request 49 exists"}
+{"at": "2026-12-12T07:02:25Z", "task": "-", "event": "note", "detail": "queued fix: t20-problem-filters"}
+{"at": "2026-12-12T07:08:23Z", "task": "t20-problem-filters", "event": "ci", "detail": "passed, review r2 started"}
+{"at": "2026-12-12T07:09:50Z", "task": "t10-room-notices", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T07:12:08Z", "task": "t20-problem-filters", "event": "review", "detail": "r2 pass, 0 blocking, 0 minor"}
+{"at": "2026-12-12T07:12:15Z", "task": "t20-problem-filters", "event": "merge", "detail": "#49 squash-merged"}
+{"at": "2026-12-12T07:14:40Z", "task": "t07-server-timer", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T07:16:58Z", "task": "t10-room-notices", "event": "review", "detail": "r1 pass, 0 blocking, 4 minor"}
+{"at": "2026-12-12T07:17:04Z", "task": "t10-room-notices", "event": "merge", "detail": "#50 squash-merged"}
+{"at": "2026-12-12T07:17:13Z", "task": "t11-invite-share", "event": "dispatch", "detail": "q013 task"}
+{"at": "2026-12-12T07:17:13Z", "task": "t14-interview-confirm", "event": "dispatch", "detail": "q014 task"}
+{"at": "2026-12-12T07:17:13Z", "task": "-", "event": "note", "detail": "queued task: t11-invite-share t14-interview-confirm"}
+{"ts":"2026-12-12T07:22:02Z","task":"t10-room-notices","event":"merged-on-draft-review","detail":"The reviewer wrote a draft (pass) and changed it to blocking 4 minutes later; the script merged on the draft. Follow-up task t10b-hint-notice added. Scripts now need the reviewer done marker."}
+{"at": "2026-12-12T07:24:59Z", "task": "t07-server-timer", "event": "review", "detail": "r1 pass, 0 blocking, 5 minor"}
+{"at": "2026-12-12T07:25:05Z", "task": "t07-server-timer", "event": "merge", "detail": "#51 squash-merged"}
+{"at": "2026-12-12T07:25:13Z", "task": "t08-server-info", "event": "dispatch", "detail": "q015 task"}
+{"at": "2026-12-12T07:25:14Z", "task": "-", "event": "note", "detail": "queued task: t08-server-info"}
+{"at": "2026-12-12T07:31:57Z", "task": "t11-invite-share", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T07:31:59Z", "task": "t14-interview-confirm", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T07:33:05Z", "task": "t10c-e2e-run-result", "event": "dispatch", "detail": "q016 build"}
+{"at": "2026-12-12T07:33:05Z", "task": "-", "event": "note", "detail": "queued build: t10c-e2e-run-result"}
+{"at": "2026-12-12T07:38:11Z", "task": "t11-invite-share", "event": "review", "detail": "r1 pass, 0 blocking, 3 minor"}
+{"at": "2026-12-12T07:38:17Z", "task": "t11-invite-share", "event": "merge", "detail": "#53 squash-merged"}
+{"at": "2026-12-12T07:38:27Z", "task": "t12-room-nav", "event": "dispatch", "detail": "q017 task"}
+{"at": "2026-12-12T07:38:27Z", "task": "-", "event": "note", "detail": "queued task: t12-room-nav"}
+{"at": "2026-12-12T07:39:01Z", "task": "t14-interview-confirm", "event": "review", "detail": "r1 pass, 0 blocking, 4 minor"}
+{"at": "2026-12-12T07:39:08Z", "task": "t14-interview-confirm", "event": "merge", "detail": "#52 squash-merged"}
+{"at": "2026-12-12T07:39:21Z", "task": "t10b-hint-notice", "event": "dispatch", "detail": "q018 task"}
+{"at": "2026-12-12T07:39:21Z", "task": "t15-scorecard", "event": "dispatch", "detail": "q019 task"}
+{"at": "2026-12-12T07:39:21Z", "task": "-", "event": "note", "detail": "queued task: t10b-hint-notice t15-scorecard"}
+{"at": "2026-12-12T07:47:07Z", "task": "t10c-e2e-run-result", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T07:49:36Z", "task": "t10b-hint-notice", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T07:50:21Z", "task": "t08-server-info", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T07:51:28Z", "task": "t10c-e2e-run-result", "event": "review", "detail": "r1 pass, 0 blocking, 1 minor"}
+{"at": "2026-12-12T07:51:35Z", "task": "t10c-e2e-run-result", "event": "merge", "detail": "#55 squash-merged"}
+{"at": "2026-12-12T07:51:41Z", "task": "t12-room-nav", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T07:54:29Z", "task": "t10b-hint-notice", "event": "review", "detail": "r1 pass, 0 blocking, 0 minor"}
+{"at": "2026-12-12T07:54:36Z", "task": "t10b-hint-notice", "event": "merge", "detail": "#56 squash-merged"}
+{"at": "2026-12-12T07:54:42Z", "task": "t15-scorecard", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T08:00:18Z", "task": "t08-server-info", "event": "review", "detail": "r1 blocking: 2 blocking, 3 minor"}
+{"at": "2026-12-12T08:00:18Z", "task": "t08-server-info", "event": "dispatch", "detail": "q020 fix fix the blocking findings in docs/longrun/ux-fixes/reviews/t08-server-info-r1.json; pull request 54 exists"}
+{"at": "2026-12-12T08:00:18Z", "task": "-", "event": "note", "detail": "queued fix: t08-server-info"}
+{"at": "2026-12-12T08:01:12Z", "task": "t15-scorecard", "event": "review", "detail": "r1 blocking: 1 blocking, 2 minor"}
+{"at": "2026-12-12T08:01:12Z", "task": "t15-scorecard", "event": "dispatch", "detail": "q021 fix fix the blocking findings in docs/longrun/ux-fixes/reviews/t15-scorecard-r1.json; pull request 57 exists"}
+{"at": "2026-12-12T08:01:12Z", "task": "-", "event": "note", "detail": "queued fix: t15-scorecard"}
+{"at": "2026-12-12T08:02:05Z", "task": "t12-room-nav", "event": "review", "detail": "r1 pass, 0 blocking, 4 minor"}
+{"at": "2026-12-12T08:02:12Z", "task": "t12-room-nav", "event": "merge", "detail": "#58 squash-merged"}
+{"at": "2026-12-12T08:02:23Z", "task": "t13-timer", "event": "dispatch", "detail": "q022 task"}
+{"at": "2026-12-12T08:02:23Z", "task": "-", "event": "note", "detail": "queued task: t13-timer"}
+{"at": "2026-12-12T08:07:00Z", "task": "t08-server-info", "event": "ci", "detail": "passed, review r2 started"}
+{"at": "2026-12-12T08:07:02Z", "task": "t15-scorecard", "event": "ci", "detail": "passed, review r2 started"}
+{"at": "2026-12-12T08:11:58Z", "task": "t15-scorecard", "event": "review", "detail": "r2 pass, 0 blocking, 3 minor"}
+{"at": "2026-12-12T08:12:05Z", "task": "t15-scorecard", "event": "merge", "detail": "#57 squash-merged"}
+{"at": "2026-12-12T08:14:25Z", "task": "t08-server-info", "event": "review", "detail": "r2 blocking: 1 blocking, 0 minor"}
+{"at": "2026-12-12T08:14:25Z", "task": "t08-server-info", "event": "dispatch", "detail": "q023 fix fix the blocking findings in docs/longrun/ux-fixes/reviews/t08-server-info-r2.json; pull request 54 exists"}
+{"at": "2026-12-12T08:14:25Z", "task": "-", "event": "note", "detail": "queued fix: t08-server-info"}
+{"at": "2026-12-12T08:24:02Z", "task": "t08-server-info", "event": "ci", "detail": "passed, review r3 started"}
+{"at": "2026-12-12T08:26:26Z", "task": "t08-server-info", "event": "review", "detail": "r3 pass, 0 blocking, 0 minor"}
+{"at": "2026-12-12T08:26:34Z", "task": "t08-server-info", "event": "merge", "detail": "#54 squash-merged"}
+{"at": "2026-12-12T08:26:45Z", "task": "t16-interview-chat", "event": "dispatch", "detail": "q024 task"}
+{"at": "2026-12-12T08:26:45Z", "task": "t17-runner-errors", "event": "dispatch", "detail": "q025 task"}
+{"at": "2026-12-12T08:26:45Z", "task": "t18-join-info", "event": "dispatch", "detail": "q026 task"}
+{"at": "2026-12-12T08:26:45Z", "task": "-", "event": "note", "detail": "queued task: t16-interview-chat t17-runner-errors t18-join-info"}
+{"at": "2026-12-12T08:38:34Z", "task": "t17-runner-errors", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T08:38:36Z", "task": "t18-join-info", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T08:43:03Z", "task": "t18-join-info", "event": "review", "detail": "r1 blocking: 1 blocking, 1 minor"}
+{"at": "2026-12-12T08:43:04Z", "task": "t18-join-info", "event": "dispatch", "detail": "q027 fix fix the blocking findings in docs/longrun/ux-fixes/reviews/t18-join-info-r1.json; pull request 59 exists"}
+{"at": "2026-12-12T08:43:04Z", "task": "-", "event": "note", "detail": "queued fix: t18-join-info"}
+{"at": "2026-12-12T08:43:09Z", "task": "t16-interview-chat", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T08:43:27Z", "task": "t17-runner-errors", "event": "review", "detail": "r1 pass, 0 blocking, 4 minor"}
+{"at": "2026-12-12T08:43:34Z", "task": "t17-runner-errors", "event": "merge", "detail": "#60 squash-merged"}
+{"at": "2026-12-12T08:49:06Z", "task": "t18-join-info", "event": "ci", "detail": "passed, review r2 started"}
+{"at": "2026-12-12T08:50:00Z", "task": "t13-timer", "event": "dispatch", "detail": "q028 build The acceptance tests and lock list are already on the task branch (commit a9c58e6). An earlier session built this but could not commit, so nothing else is on the branch. Implement from the locked tests."}
+{"at": "2026-12-12T08:50:00Z", "task": "-", "event": "note", "detail": "queued build: t13-timer"}
+{"at": "2026-12-12T08:50:38Z", "task": "t16-interview-chat", "event": "review", "detail": "r1 pass, 0 blocking, 4 minor"}
+{"at": "2026-12-12T08:51:12Z", "task": "t16-interview-chat", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T08:51:40Z", "task": "t18-join-info", "event": "review", "detail": "r2 pass, 0 blocking, 1 minor"}
+{"at": "2026-12-12T08:51:47Z", "task": "t18-join-info", "event": "merge", "detail": "#59 squash-merged"}
+{"at": "2026-12-12T08:52:34Z", "task": "t16-interview-chat", "event": "review", "detail": "r1 pass, 0 blocking, 0 minor"}
+{"at": "2026-12-12T08:52:40Z", "task": "t16-interview-chat", "event": "merge", "detail": "#61 squash-merged"}
+{"at": "2026-12-12T08:52:51Z", "task": "t21-import-flag", "event": "dispatch", "detail": "q029 task"}
+{"at": "2026-12-12T08:52:51Z", "task": "-", "event": "note", "detail": "queued task: t21-import-flag"}
+{"at": "2026-12-12T08:57:38Z", "task": "t13-timer", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T09:05:09Z", "task": "t13-timer", "event": "review", "detail": "r1 blocking: 2 blocking, 3 minor"}
+{"at": "2026-12-12T09:05:09Z", "task": "t13-timer", "event": "dispatch", "detail": "q030 fix fix the blocking findings in docs/longrun/ux-fixes/reviews/t13-timer-r1.json; pull request 62 exists"}
+{"at": "2026-12-12T09:05:10Z", "task": "-", "event": "note", "detail": "queued fix: t13-timer"}
+{"at": "2026-12-12T09:05:15Z", "task": "t21-import-flag", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T09:11:48Z", "task": "t21-import-flag", "event": "review", "detail": "r1 pass, 0 blocking, 2 minor"}
+{"at": "2026-12-12T09:11:55Z", "task": "t21-import-flag", "event": "merge", "detail": "#63 squash-merged"}
+{"at": "2026-12-12T09:13:24Z", "task": "t13-timer", "event": "ci", "detail": "passed, review r2 started"}
+{"at": "2026-12-12T09:19:52Z", "task": "t13-timer", "event": "review", "detail": "r2 blocking: 1 blocking, 5 minor"}
+{"at": "2026-12-12T09:19:52Z", "task": "t13-timer", "event": "dispatch", "detail": "q031 fix fix the blocking findings in docs/longrun/ux-fixes/reviews/t13-timer-r2.json; pull request 62 exists"}
+{"at": "2026-12-12T09:19:52Z", "task": "-", "event": "note", "detail": "queued fix: t13-timer"}
+{"at": "2026-12-12T09:28:35Z", "task": "t13-timer", "event": "ci", "detail": "passed, review r3 started"}
+{"at": "2026-12-12T09:32:02Z", "task": "t13-timer", "event": "review", "detail": "r3 pass, 0 blocking, 1 minor"}
+{"at": "2026-12-12T09:32:08Z", "task": "t13-timer", "event": "merge", "detail": "#62 squash-merged"}
+{"at": "2026-12-12T09:32:17Z", "task": "t23-help-shortcuts", "event": "dispatch", "detail": "q032 task"}
+{"at": "2026-12-12T09:32:17Z", "task": "-", "event": "note", "detail": "queued task: t23-help-shortcuts"}
+{"at": "2026-12-12T09:48:15Z", "task": "t23-help-shortcuts", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T09:59:02Z", "task": "t23-help-shortcuts", "event": "review", "detail": "r1 pass, 0 blocking, 5 minor"}
+{"at": "2026-12-12T09:59:10Z", "task": "t23-help-shortcuts", "event": "merge", "detail": "#64 squash-merged"}
+{"at": "2026-12-12T09:59:20Z", "task": "t24-solver-controls", "event": "dispatch", "detail": "q033 task"}
+{"at": "2026-12-12T09:59:21Z", "task": "-", "event": "note", "detail": "queued task: t24-solver-controls"}
+{"at": "2026-12-12T10:12:38Z", "task": "t24-solver-controls", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T10:22:08Z", "task": "t24-solver-controls", "event": "review", "detail": "r1 pass, 0 blocking, 2 minor"}
+{"at": "2026-12-12T10:22:15Z", "task": "t24-solver-controls", "event": "merge", "detail": "#65 squash-merged"}
+{"at": "2026-12-12T10:22:19Z", "task": "t25-solver-phone", "event": "dispatch", "detail": "q034 task"}
+{"at": "2026-12-12T10:22:19Z", "task": "-", "event": "note", "detail": "queued task: t25-solver-phone"}
+{"at": "2026-12-12T10:39:19Z", "task": "t25-solver-phone", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T10:50:54Z", "task": "t25-solver-phone", "event": "review", "detail": "r1 blocking: 1 blocking, 5 minor"}
+{"at": "2026-12-12T10:50:54Z", "task": "t25-solver-phone", "event": "dispatch", "detail": "q035 fix fix the blocking findings in docs/longrun/ux-fixes/reviews/t25-solver-phone-r1.json; pull request 66 exists"}
+{"at": "2026-12-12T10:50:54Z", "task": "-", "event": "note", "detail": "queued fix: t25-solver-phone"}
+{"at": "2026-12-12T10:57:21Z", "task": "t25-solver-phone", "event": "ci", "detail": "passed, review r2 started"}
+{"at": "2026-12-12T10:59:45Z", "task": "t25-solver-phone", "event": "review", "detail": "r2 pass, 0 blocking, 5 minor"}
+{"at": "2026-12-12T10:59:52Z", "task": "t25-solver-phone", "event": "merge", "detail": "#66 squash-merged"}
+{"at": "2026-12-12T10:59:55Z", "task": "t27-titles-labels", "event": "dispatch", "detail": "q036 task"}
+{"at": "2026-12-12T10:59:55Z", "task": "-", "event": "note", "detail": "queued task: t27-titles-labels"}
+{"at": "2026-12-12T11:14:51Z", "task": "t27-titles-labels", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T11:21:33Z", "task": "t27-titles-labels", "event": "review", "detail": "r1 pass, 0 blocking, 3 minor"}
+{"at": "2026-12-12T11:21:42Z", "task": "t27-titles-labels", "event": "merge", "detail": "#67 squash-merged"}
+{"at": "2026-12-12T11:21:46Z", "task": "t28-browser-tests", "event": "dispatch", "detail": "q037 build Test-only task: read the task's note in tasks.json. No acceptance tests are written first. First commit: add an empty file docs/longrun/ux-fixes/locks/t28-browser-tests.txt (the review step needs it). Run the new specs with pnpm e2e and say the result in the pull request body."}
+{"at": "2026-12-12T11:21:46Z", "task": "-", "event": "note", "detail": "queued build: t28-browser-tests"}
+{"at": "2026-12-12T11:36:09Z", "task": "t28-browser-tests", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T11:43:23Z", "task": "t28-browser-tests", "event": "review", "detail": "r1 pass, 0 blocking, 1 minor"}
+{"at": "2026-12-12T11:43:29Z", "task": "t28-browser-tests", "event": "merge", "detail": "#68 squash-merged"}
+{"at": "2026-12-12T11:51:15Z", "task": "c1-cleanup", "event": "dispatch", "detail": "q038 build"}
+{"at": "2026-12-12T11:51:15Z", "task": "c2-cleanup", "event": "dispatch", "detail": "q039 build"}
+{"at": "2026-12-12T11:51:15Z", "task": "c3-cleanup", "event": "dispatch", "detail": "q040 build"}
+{"at": "2026-12-12T11:51:15Z", "task": "-", "event": "note", "detail": "queued build: c1-cleanup c2-cleanup c3-cleanup"}
+{"at": "2026-12-12T12:11:24Z", "task": "c1-cleanup", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T12:11:26Z", "task": "c2-cleanup", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T12:11:29Z", "task": "c3-cleanup", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T12:25:31Z", "task": "c2-cleanup", "event": "review", "detail": "r1 pass, 0 blocking, 2 minor"}
+{"at": "2026-12-12T12:25:38Z", "task": "c2-cleanup", "event": "merge", "detail": "#71 squash-merged"}
+{"at": "2026-12-12T12:27:06Z", "task": "c1-cleanup", "event": "review", "detail": "r1 pass, 0 blocking, 1 minor"}
+{"at": "2026-12-12T12:27:13Z", "task": "c1-cleanup", "event": "merge", "detail": "#69 squash-merged"}
+{"at": "2026-12-12T12:27:15Z", "task": "c3-cleanup", "event": "review", "detail": "r1 pass, 0 blocking, 2 minor"}
+{"at": "2026-12-12T12:27:22Z", "task": "c3-cleanup", "event": "merge", "detail": "#70 squash-merged"}

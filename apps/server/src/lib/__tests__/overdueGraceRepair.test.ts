@@ -61,8 +61,15 @@ describe("overdue grace repair in the sweep", () => {
     await Promise.all([repair(roomCode), repair(roomCode)]);
 
     expect(await names(roomCode)).toEqual(["Bob"]);
-    expect(to.mock.calls).toEqual([[["socket-bob"]]]);
-    expect(emit).toHaveBeenCalledExactlyOnceWith(SocketEvents.YJS_TOKEN_ROTATED, {
+    // AC-F77: the removal also tells the room who left, once.
+    expect(to.mock.calls).toEqual([[["socket-bob"]], [["socket-bob"]]]);
+    expect(emit).toHaveBeenCalledTimes(2);
+    expect(emit).toHaveBeenCalledWith(SocketEvents.USER_DEPARTED, {
+      userId: expect.any(String),
+      displayName: "Alice",
+      stateVersion: expect.any(Number),
+    });
+    expect(emit).toHaveBeenCalledWith(SocketEvents.YJS_TOKEN_ROTATED, {
       yjsToken: expect.any(String),
       // The other sweep's re-check commits too, so the order decides the number.
       stateVersion: expect.any(Number),

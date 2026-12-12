@@ -42,7 +42,11 @@ e2e/playwright-report/
 load-tests/results*.json
 
 # Local tooling
-.claude/
+.claude/*
+!.claude/agents/
+!.claude/hooks/
+!.claude/settings.json
+!.claude/longrun.json
 .firecrawl/
 .serena/
 .worktrees/
@@ -60,3 +64,4 @@ docker-compose.override.yml
 *.tfvars.json
 crash.log
 crash.*.log
+.longrun/

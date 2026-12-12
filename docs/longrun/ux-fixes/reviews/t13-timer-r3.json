@@ -1,0 +1,13 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "apps/client/src/pages/RoomSessionPage.tsx",
+      "line": 121,
+      "summary": "The header End error notice keys on a change of state.interviewerError, so a refusal with the same text as the error already in state shows no notice and leaves isPending set.",
+      "failure": "AI off, the rate limit check fails twice (INTERVIEWER_UNAVAILABLE both times), or an earlier AI tab error has the same text: endInterview clears the notice, the reducer sets interviewerError to the same string, the effect doesn't run, and the header shows nothing. isPending stays true, so a later unrelated interviewer error (for example from turning the AI on) shows as the header End notice.",
+      "fix": "Clear interviewerError in room state when the header sends End, or key the effect on a counter that each INTERVIEWER_ERROR and EVENT_REJECTED for INTERVIEWER_END increments, and add a test for 2 refusals with the same text."
+    }
+  ]
+}

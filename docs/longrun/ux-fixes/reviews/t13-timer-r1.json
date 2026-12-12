@@ -1,0 +1,45 @@
+{
+  "verdict": "blocking",
+  "findings": [
+    {
+      "severity": "blocking",
+      "file": "apps/client/src/components/InterviewTimer.tsx",
+      "line": 64,
+      "summary": "AC-F12 says the timer stops only when the interviewer presses End interview and that End interview works with the AI interviewer off, but the client has no End interview control when the AI is off, and this PR (the only client task for AC-F12) doesn't add one.",
+      "failure": "Interview room, AI interviewer never enabled: InterviewerPanel.tsx:99 renders only 'Start AI interview' in its !enabled branch, and the End button exists only in the enabled branch. The interviewer can't send INTERVIEWER_END, so the timer runs forever and the target control never goes away, even though the server's handleEnd supports ending without the AI.",
+      "fix": "Give the interviewer an End interview control that works while the interview is running with the AI off (for example next to the timer, or in the AI-off panel), using ConfirmDialog with the AC-F42 text and emitting SocketEvents.INTERVIEWER_END."
+    },
+    {
+      "severity": "blocking",
+      "file": "apps/client/src/hooks/useInterviewTimer.ts",
+      "line": 41,
+      "summary": "R-1 requires Zod validation of the timer fields on the client too, but this first client consumer reads interviewStartedAt, interviewEndedAt, interviewElapsedMs and interviewTargetMinutes from room state unvalidated (onRoomSync only checks the order fields and executionStartedBy).",
+      "failure": "A ROOM_SYNC with interviewElapsedMs as a string or NaN shows 'NaN:NaN' in the header; a non-ISO interviewStartedAt starts the timer; an out-of-range or fractional interviewTargetMinutes is shown as given. minor-findings.md already routes this R-1 gap to t13.",
+      "fix": "Parse the 4 fields with interviewTimerStateSchema.partial() (older servers omit them) before use, in useInterviewTimer/InterviewTimer or where RoomSessionPage builds the props, and treat a failed parse as not started with no target."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/components/InterviewTimer.tsx",
+      "line": 45,
+      "summary": "At phone width the 'Target' button and '/ N min' stay in the header row outside the menu, so the left cluster likely overflows a 375px header.",
+      "failure": "375px, interviewer with a target set: logo (~72px) + Share and room code (~112px) + timer, target and Target button (~140px) plus gaps exceed the ~295px left for the row, so the timer text overlaps the partner list and the menu area; AC-F6 puts controls other than the timer in the menu.",
+      "fix": "Below 640px, show only the elapsed time and target in the header and move the Target control into HeaderMenu, or use a compact form that fits."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/components/InterviewTimer.tsx",
+      "line": 124,
+      "summary": "The target popover doesn't close on an outside click or when focus leaves it.",
+      "failure": "Open Target, then Tab past Set or click elsewhere in the page: the form stays open over the content until Cancel, Escape or the Target button is used.",
+      "fix": "Close it on pointerdown outside and on focusout that leaves the form, like HeaderMenu does."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/components/InterviewTimer.tsx",
+      "line": 124,
+      "summary": "R-9: the popover uses Tailwind's default 'rounded' and 'shadow-lg' instead of the index.css radius token and the existing menu surface style.",
+      "failure": "The popover's radius and shadow color come from Tailwind defaults, not --radius-md and the ui-select-menu shadow, so they drift from the token set.",
+      "fix": "Use rounded-[var(--radius-md)] and the ui-select-menu surface (or its shadow) for the popover."
+    }
+  ]
+}

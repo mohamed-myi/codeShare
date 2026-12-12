@@ -72,6 +72,8 @@ export function message(index: number, text = `message ${index}`): InterviewerMe
     role: index % 2 === 0 ? "interviewer" : "user",
     text,
     timestamp: "2026-01-01T00:00:00.000Z",
+    authorName: index % 2 === 0 ? "AI interviewer" : "Cam",
+    problemId: PROBLEM_ID,
     ...(index % 2 === 0 ? { trigger: "user_message" as const, lineRef: 3 } : {}),
   };
 }

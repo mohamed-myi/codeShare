@@ -116,6 +116,20 @@ export function markDisconnected(
   return { userId: user.id, graceEndsAtMs: request.nowMs + room.gracePeriodMs };
 }
 
+/** A user the others are told has left the room. */
+export interface DepartedUser {
+  userId: string;
+  displayName: string;
+}
+
+/** Marks the user on this socket as left. Null when no connected user has it, or already left. */
+export function markLeft(room: Room, socketId: string): DepartedUser | null {
+  const user = room.findBySocketId(socketId);
+  if (!user || user.hasLeft) return null;
+  user.hasLeft = true;
+  return { userId: user.id, displayName: user.displayName };
+}
+
 export type GraceExpiryOutcome =
   | { kind: "kept" }
   | { kind: "pending"; remainingMs: number }
@@ -127,6 +141,8 @@ export type GraceExpiryOutcome =
       connectedSocketIds: string[];
       createdAtMs: number;
       submissionsUsed: number;
+      // Null when the user pressed Leave room, so the others were already told.
+      departed: DepartedUser | null;
     };
 
 /** Removes a user whose grace period ended, if they are still disconnected. */
@@ -149,6 +165,7 @@ export function removeExpiredUser(
   }
 
   room.users = room.users.filter((candidate) => candidate.id !== request.userId);
+  const departed = user.hasLeft ? null : { userId: user.id, displayName: user.displayName };
   // Rotate even when the room is now empty, so the removed user's token stops working.
   return {
     kind: "removed",
@@ -159,6 +176,7 @@ export function removeExpiredUser(
     ),
     createdAtMs: room.createdAt.getTime(),
     submissionsUsed: room.submissionsUsed,
+    departed,
   };
 }
 
@@ -254,6 +272,7 @@ function reseat(room: Room, owner: TokenOwner, request: JoinRequest): RoomUserRe
   user.socketId = request.socketId;
   user.connectedInstanceId = boundInstance(request);
   user.disconnectedAt = null;
+  user.hasLeft = false;
   if (owner.viaReplacedToken) {
     // Works only once.
     clearReplacedToken(user);
@@ -278,6 +297,7 @@ function seatNewUser(room: Room, request: JoinRequest): RoomUserRecord {
     previousReconnectToken: null,
     previousTokenRotatedAt: null,
     connectedInstanceId: boundInstance(request),
+    hasLeft: false,
   };
   room.users.push(user);
   room.lastActivityAt = new Date(request.nowMs);

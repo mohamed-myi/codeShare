@@ -1,0 +1,29 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "apps/client/src/pages/SolverPage.tsx",
+      "line": 455,
+      "summary": "The 2 Solver resize handles are focusable controls with no accessible name, and the new sweep can't see them because it mocks react-resizable-panels and leaves role=separator out of CONTROL_SELECTOR.",
+      "failure": "A keyboard or screen reader user tabs to solver-main-separator or solver-results-separator (react-resizable-panels 4.11 renders role=\"separator\" with tabIndex=0) and hears an unnamed separator with only a value.",
+      "fix": "Pass an aria-label such as \"Resize problem panel\" and \"Resize results panel\" to each Separator, which spreads extra props onto its div."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/components/AccessGate.tsx",
+      "line": 127,
+      "summary": "usePageTitle has no cleanup and the AccessGate lock, unavailable and checking screens set no title, so they keep the title of the page shown before them.",
+      "failure": "Access expires while the person is in the Solver, codeshare:access-required fires, and the invite code screen keeps the title \"Two Sum | abc-xyz | CodeShare\".",
+      "fix": "Call usePageTitle in AccessGate's non-authorized screens (for example \"Enter invite code\"), or reset the title to SITE_NAME when the gate leaves the authorized state."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/__tests__/iconButtonLabels.test.tsx",
+      "line": 374,
+      "summary": "For /room/abc-xyz the sweep runs as soon as any main exists, which is the Join page's \"Checking room...\" loading main, so the Join form's controls are not reliably swept.",
+      "failure": "settle() resolves when the loading main appears and the RouteFallback \"Loading...\" is gone; the only control then is the Skip link, so a future unlabelled icon button on the Join form would pass this case.",
+      "fix": "For the Join path, wait for the Join form (for example the Join button or the display name field) before calling expectEveryControlLabelled."
+    }
+  ]
+}

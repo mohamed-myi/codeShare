@@ -5,6 +5,7 @@ import { WebsocketProvider } from "y-websocket";
 import * as Y from "yjs";
 import { useRoom } from "../hooks/useRoom.ts";
 import { getBrowserLogger } from "../lib/logger.ts";
+import { parseDisplayName, presenceColor } from "../lib/presenceColor.ts";
 import { getRealtimeWsBase } from "../lib/realtimeUrl.ts";
 
 interface YjsContextValue {
@@ -116,6 +117,17 @@ export function YjsProvider({ children }: { children: ReactNode }) {
       setProvider(null);
     };
   }, [roomCode, state.currentUserId, yjsToken, isRoomClosed]);
+
+  const ownDisplayName = parseDisplayName(
+    state.users?.find((user) => user.id === state.currentUserId)?.displayName,
+  );
+
+  // Presence fields for remote cursors (AC-F1): set from the display name on join.
+  useEffect(() => {
+    if (!provider || ownDisplayName === null) return;
+    provider.awareness.setLocalStateField("name", ownDisplayName);
+    provider.awareness.setLocalStateField("color", presenceColor(ownDisplayName));
+  }, [provider, ownDisplayName]);
 
   return <YjsContext value={{ doc, provider }}>{children}</YjsContext>;
 }

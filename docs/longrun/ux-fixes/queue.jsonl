@@ -1,0 +1,40 @@
+{"id": "q001", "role": "task", "task": "t06-server-room-events", "round": 1, "note": ""}
+{"id": "q002", "role": "task", "task": "t09-cursors", "round": 1, "note": ""}
+{"id": "q003", "role": "task", "task": "t19-problem-list", "round": 1, "note": ""}
+{"id": "q004", "role": "task", "task": "t22-home-copy", "round": 1, "note": ""}
+{"id": "q005", "role": "task", "task": "t26-status-legal", "round": 1, "note": ""}
+{"id": "q006", "role": "fix", "task": "t26-status-legal", "round": 2, "note": "fix the blocking findings in docs/longrun/ux-fixes/reviews/t26-status-legal-r1.json; pull request 45 exists"}
+{"id": "q007", "role": "fix", "task": "t19-problem-list", "round": 2, "note": "fix the blocking findings in docs/longrun/ux-fixes/reviews/t19-problem-list-r1.json; pull request 46 exists"}
+{"id": "q008", "role": "fix", "task": "t06-server-room-events", "round": 2, "note": "fix the blocking findings in docs/longrun/ux-fixes/reviews/t06-server-room-events-r1.json; pull request 48 exists"}
+{"id": "q009", "role": "task", "task": "t20-problem-filters", "round": 1, "note": ""}
+{"id": "q010", "role": "task", "task": "t07-server-timer", "round": 1, "note": ""}
+{"id": "q011", "role": "task", "task": "t10-room-notices", "round": 1, "note": ""}
+{"id": "q012", "role": "fix", "task": "t20-problem-filters", "round": 2, "note": "fix the blocking findings in docs/longrun/ux-fixes/reviews/t20-problem-filters-r1.json; pull request 49 exists"}
+{"id": "q013", "role": "task", "task": "t11-invite-share", "round": 1, "note": ""}
+{"id": "q014", "role": "task", "task": "t14-interview-confirm", "round": 1, "note": ""}
+{"id": "q015", "role": "task", "task": "t08-server-info", "round": 1, "note": ""}
+{"id": "q016", "role": "build", "task": "t10c-e2e-run-result", "round": 1, "note": ""}
+{"id": "q017", "role": "task", "task": "t12-room-nav", "round": 1, "note": ""}
+{"id": "q018", "role": "task", "task": "t10b-hint-notice", "round": 1, "note": ""}
+{"id": "q019", "role": "task", "task": "t15-scorecard", "round": 1, "note": ""}
+{"id": "q020", "role": "fix", "task": "t08-server-info", "round": 2, "note": "fix the blocking findings in docs/longrun/ux-fixes/reviews/t08-server-info-r1.json; pull request 54 exists"}
+{"id": "q021", "role": "fix", "task": "t15-scorecard", "round": 2, "note": "fix the blocking findings in docs/longrun/ux-fixes/reviews/t15-scorecard-r1.json; pull request 57 exists"}
+{"id": "q022", "role": "task", "task": "t13-timer", "round": 1, "note": ""}
+{"id": "q023", "role": "fix", "task": "t08-server-info", "round": 3, "note": "fix the blocking findings in docs/longrun/ux-fixes/reviews/t08-server-info-r2.json; pull request 54 exists"}
+{"id": "q024", "role": "task", "task": "t16-interview-chat", "round": 1, "note": ""}
+{"id": "q025", "role": "task", "task": "t17-runner-errors", "round": 1, "note": ""}
+{"id": "q026", "role": "task", "task": "t18-join-info", "round": 1, "note": ""}
+{"id": "q027", "role": "fix", "task": "t18-join-info", "round": 2, "note": "fix the blocking findings in docs/longrun/ux-fixes/reviews/t18-join-info-r1.json; pull request 59 exists"}
+{"id": "q028", "role": "build", "task": "t13-timer", "round": 1, "note": "The acceptance tests and lock list are already on the task branch (commit a9c58e6). An earlier session built this but could not commit, so nothing else is on the branch. Implement from the locked tests."}
+{"id": "q029", "role": "task", "task": "t21-import-flag", "round": 1, "note": ""}
+{"id": "q030", "role": "fix", "task": "t13-timer", "round": 2, "note": "fix the blocking findings in docs/longrun/ux-fixes/reviews/t13-timer-r1.json; pull request 62 exists"}
+{"id": "q031", "role": "fix", "task": "t13-timer", "round": 3, "note": "fix the blocking findings in docs/longrun/ux-fixes/reviews/t13-timer-r2.json; pull request 62 exists"}
+{"id": "q032", "role": "task", "task": "t23-help-shortcuts", "round": 1, "note": ""}
+{"id": "q033", "role": "task", "task": "t24-solver-controls", "round": 1, "note": ""}
+{"id": "q034", "role": "task", "task": "t25-solver-phone", "round": 1, "note": ""}
+{"id": "q035", "role": "fix", "task": "t25-solver-phone", "round": 2, "note": "fix the blocking findings in docs/longrun/ux-fixes/reviews/t25-solver-phone-r1.json; pull request 66 exists"}
+{"id": "q036", "role": "task", "task": "t27-titles-labels", "round": 1, "note": ""}
+{"id": "q037", "role": "build", "task": "t28-browser-tests", "round": 1, "note": "Test-only task: read the task's note in tasks.json. No acceptance tests are written first. First commit: add an empty file docs/longrun/ux-fixes/locks/t28-browser-tests.txt (the review step needs it). Run the new specs with pnpm e2e and say the result in the pull request body."}
+{"id": "q038", "role": "build", "task": "c1-cleanup", "round": 1, "note": ""}
+{"id": "q039", "role": "build", "task": "c2-cleanup", "round": 1, "note": ""}
+{"id": "q040", "role": "build", "task": "c3-cleanup", "round": 1, "note": ""}

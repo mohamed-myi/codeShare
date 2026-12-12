@@ -1,9 +1,14 @@
-import { AlertTriangle, Clock, DoorClosed, WifiOff } from "lucide-react";
-import { Link, Navigate, Outlet, useParams } from "react-router-dom";
+import { SocketEvents } from "@codeshare/shared";
+import { Check, Clock, DoorClosed, Link2, WifiOff } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from "react-router-dom";
+import { CopiedAnnouncement } from "../components/CopiedAnnouncement.tsx";
 import { Header } from "../components/Header.tsx";
 import { RoomErrorBoundary } from "../components/RoomErrorBoundary.tsx";
+import { inviteUrlFor, useCopyText } from "../hooks/useCopyText.ts";
 import { useRoom } from "../hooks/useRoom.ts";
 import { useSocket } from "../hooks/useSocket.ts";
+import { Notice, NoticeProvider } from "../providers/NoticeProvider.tsx";
 import { RoomProvider } from "../providers/RoomProvider.tsx";
 import { SocketProvider } from "../providers/SocketProvider.tsx";
 import { YjsProvider } from "../providers/YjsProvider.tsx";
@@ -22,20 +27,45 @@ export function RoomSessionPage() {
 
   return (
     <RoomErrorBoundary key={roomCode}>
-      <SocketProvider key={`socket-${roomCode}`}>
-        <RoomProvider>
-          <YjsProvider key={`yjs-${roomCode}`}>
-            <RoomSessionLayout />
-          </YjsProvider>
-        </RoomProvider>
-      </SocketProvider>
+      <NoticeProvider key={`notices-${roomCode}`}>
+        <SocketProvider key={`socket-${roomCode}`}>
+          <RoomProvider>
+            <YjsProvider key={`yjs-${roomCode}`}>
+              <RoomSessionLayout />
+            </YjsProvider>
+          </RoomProvider>
+        </SocketProvider>
+      </NoticeProvider>
     </RoomErrorBoundary>
   );
 }
 
+/** Moves this person to the Solver on each real pick or switch. A join or reload never moves. */
+function useMoveToSolverOnPick(pickCount: number) {
+  const { roomCode } = useParams<{ roomCode: string }>();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const handledCount = useRef(pickCount);
+
+  useEffect(() => {
+    if (pickCount === handledCount.current) return;
+    handledCount.current = pickCount;
+    const solverPath = `/room/${roomCode}/session/solve`;
+    if (pathname !== solverPath) navigate(solverPath);
+  }, [pickCount, pathname, roomCode, navigate]);
+}
+
 function RoomSessionLayout() {
   const { state } = useRoom();
-  const { connected } = useSocket();
+  const { socket, connected } = useSocket();
+  const setInterviewTarget = useCallback(
+    (minutes: number) => socket?.emit(SocketEvents.INTERVIEW_TARGET_SET, { minutes }),
+    [socket],
+  );
+  const { endInterview, endError, dismissEndError } = useHeaderEndInterview();
+  useMoveToSolverOnPick(state.problemPickCount);
+  // The AI panel hides its End once the AI session wraps, so the header offers it then too.
+  const isHeaderEndShown = !state.interviewerEnabled || state.interviewerPhase === "wrapped";
 
   return (
     <div className="app-screen flex h-screen flex-col bg-[var(--color-bg-primary)]">
@@ -46,19 +76,71 @@ function RoomSessionLayout() {
         connected={connected}
         isRoomClosed={state.roomClosed}
         currentUserId={state.currentUserId}
+        isProblemPicked={state.problemId !== null}
+        interviewTimer={{
+          interviewStartedAt: state.interviewStartedAt,
+          interviewEndedAt: state.interviewEndedAt,
+          interviewElapsedMs: state.interviewElapsedMs,
+          interviewTargetMinutes: state.interviewTargetMinutes,
+        }}
+        onSetInterviewTarget={setInterviewTarget}
+        onEndInterview={isHeaderEndShown ? endInterview : undefined}
       />
       <main className="flex min-h-0 flex-1 flex-col">
         <RoomBanners />
+        {endError && (
+          <Notice
+            kind="error"
+            testId="header-end-error"
+            text={endError}
+            onDismiss={dismissEndError}
+          />
+        )}
         <Outlet />
       </main>
     </div>
   );
 }
 
+/**
+ * End interview from the header. The server answers a refused End with INTERVIEWER_ERROR, which
+ * otherwise only shows in the AI tab, so an error that follows a header End shows as a notice.
+ */
+function useHeaderEndInterview() {
+  const { state, dispatch } = useRoom();
+  const { socket } = useSocket();
+  const [endError, setEndError] = useState<string | null>(null);
+  const isPending = useRef(false);
+
+  const endInterview = useCallback(() => {
+    isPending.current = true;
+    setEndError(null);
+    // Clear the last error first, so a refusal with the same text still changes state.
+    dispatch({ type: "INTERVIEWER_ERROR_CLEARED" });
+    socket?.emit(SocketEvents.INTERVIEWER_END);
+  }, [socket, dispatch]);
+
+  useEffect(() => {
+    if (!isPending.current || !state.interviewerError) return;
+    isPending.current = false;
+    setEndError(state.interviewerError);
+  }, [state.interviewerError]);
+
+  useEffect(() => {
+    if (!state.interviewEndedAt) return;
+    isPending.current = false;
+    setEndError(null);
+  }, [state.interviewEndedAt]);
+
+  const dismissEndError = useCallback(() => setEndError(null), []);
+  return { endInterview, endError, dismissEndError };
+}
+
 const ROOM_CLOSED_FALLBACK = "This room has closed.";
 
 function RoomBanners() {
-  const { state } = useRoom();
+  const { state, dispatch } = useRoom();
+  const { roomCode } = useParams<{ roomCode: string }>();
   const { connected, connectionError } = useSocket();
   const connectedCount = state.users.filter((u) => u.connected).length;
   const bannerError = connectionError ?? state.lastError;
@@ -93,33 +175,46 @@ function RoomBanners() {
         </div>
       )}
       {bannerError && (
-        <div
-          data-testid="room-error-banner"
-          className="flex items-center justify-center gap-2 border-b border-[var(--color-border-subtle)] px-6 py-2 text-center text-xs text-[var(--color-error-text)]"
-          role="alert"
-        >
-          <AlertTriangle size={12} />
-          {bannerError}
-          {state.isReloadNeeded && (
-            <button
-              type="button"
-              className="ui-ghost-button text-xs"
-              onClick={() => window.location.reload()}
-            >
-              Reload
-            </button>
-          )}
-        </div>
+        <Notice
+          kind="error"
+          testId="room-error-notice"
+          text={bannerError}
+          // Only the room's own error can be dismissed; the socket owns connectionError.
+          onDismiss={connectionError ? undefined : () => dispatch({ type: "ERROR_DISMISSED" })}
+          action={
+            state.isReloadNeeded
+              ? { label: "Reload", onClick: () => window.location.reload() }
+              : undefined
+          }
+        />
       )}
-      {connectedCount < 2 && (
-        <div
-          data-testid="waiting-banner"
-          className="flex items-center justify-center gap-2 border-b border-[var(--color-border-subtle)] px-6 py-2 text-center text-xs text-[var(--color-text-tertiary)]"
-        >
-          <Clock size={12} />
-          Waiting for partner...
-        </div>
-      )}
+      {connectedCount < 2 && <WaitingBanner roomCode={roomCode ?? state.roomCode} />}
     </>
+  );
+}
+
+/** Shown while the host waits alone, with a quick way to send the invite link. */
+function WaitingBanner({ roomCode }: { roomCode: string }) {
+  const { copiedField, copyCount, copy } = useCopyText<"invite">(roomCode);
+  const isCopied = copiedField === "invite";
+
+  return (
+    <div
+      data-testid="waiting-banner"
+      className="flex items-center justify-center gap-2 border-b border-[var(--color-border-subtle)] px-6 py-2 text-center text-xs text-[var(--color-text-tertiary)]"
+    >
+      <Clock size={12} aria-hidden="true" />
+      Waiting for partner...
+      <button
+        type="button"
+        onClick={() => copy(inviteUrlFor(roomCode), "invite")}
+        className="ui-ghost-button flex items-center gap-1 text-xs"
+        data-testid="copy-invite-button"
+      >
+        {isCopied ? <Check size={12} aria-hidden="true" /> : <Link2 size={12} aria-hidden="true" />}
+        {isCopied ? "Copied" : "Copy invite link"}
+      </button>
+      <CopiedAnnouncement isCopied={isCopied} copyCount={copyCount} />
+    </div>
   );
 }

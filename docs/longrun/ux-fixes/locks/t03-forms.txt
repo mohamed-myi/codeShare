@@ -1,0 +1,2 @@
+apps/client/src/__tests__/homePageForms.test.tsx
+apps/client/src/__tests__/joinPageForms.test.tsx

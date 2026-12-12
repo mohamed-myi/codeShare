@@ -1,4 +1,7 @@
 import {
+  displayNameSchema,
+  executionStartedBySchema,
+  interviewTargetMinutesSchema,
   ROOM_LIMITS,
   RoomMode,
   roomCodeSchema,
@@ -32,6 +35,7 @@ const serializedUserSchema = z.looseObject({
   previousReconnectToken: z.string().min(1).nullable().default(null),
   previousTokenRotatedAt: countSchema.nullable().default(null),
   connectedInstanceId: instanceIdSchema.nullable().default(null),
+  hasLeft: z.boolean().default(false),
 });
 
 /** Stored form of a Room. Validated on read because it will come from Redis. */
@@ -60,6 +64,7 @@ export const serializedRoomSchema = z.looseObject({
   executionInProgress: z.boolean(),
   executionStartedAt: isoDateSchema.nullable(),
   executionClaim: z.string().min(1).nullable(),
+  executionStartedBy: executionStartedBySchema.default(null),
   isEditorResetPending: z.boolean().default(false),
   hintStreaming: z.boolean(),
   hintStreamStartedAt: isoDateSchema.nullable(),
@@ -78,6 +83,12 @@ export const serializedRoomSchema = z.looseObject({
     })
     .nullable()
     .default(null),
+  // Defaults let rooms stored before the interview timer existed still load.
+  interviewStartedAt: isoDateSchema.nullable().default(null),
+  interviewEndedAt: isoDateSchema.nullable().default(null),
+  interviewTargetMinutes: interviewTargetMinutesSchema.nullable().default(null),
+  // Default lets rooms stored before the host name was kept load with no host.
+  hostDisplayName: displayNameSchema.nullable().default(null),
   llmCallsUsed: countSchema,
   importsUsed: countSchema,
   importLimit: countSchema,
@@ -136,6 +147,7 @@ export function serializeRoom(
     executionInProgress: room.executionInProgress,
     executionStartedAt: room.executionStartedAt?.toISOString() ?? null,
     executionClaim: room.executionClaim,
+    executionStartedBy: room.executionStartedBy && { ...room.executionStartedBy },
     isEditorResetPending: room.isEditorResetPending,
     hintStreaming: room.hintStreaming,
     hintStreamStartedAt: room.hintStreamStartedAt?.toISOString() ?? null,
@@ -149,6 +161,10 @@ export function serializeRoom(
     interviewerPendingScorecard: room.interviewerPendingScorecard && {
       ...room.interviewerPendingScorecard,
     },
+    interviewStartedAt: room.interviewStartedAt?.toISOString() ?? null,
+    interviewEndedAt: room.interviewEndedAt?.toISOString() ?? null,
+    interviewTargetMinutes: room.interviewTargetMinutes,
+    hostDisplayName: room.hostDisplayName,
     llmCallsUsed: room.llmCallsUsed,
     importsUsed: room.importsUsed,
     importLimit: room.importLimit,
@@ -178,6 +194,7 @@ export function restoreRoomState(room: Room, data: SerializedRoom): void {
   room.executionInProgress = data.executionInProgress;
   room.executionStartedAt = toDate(data.executionStartedAt);
   room.executionClaim = data.executionClaim;
+  room.executionStartedBy = data.executionStartedBy;
   room.isEditorResetPending = data.isEditorResetPending;
   room.hintStreaming = data.hintStreaming;
   room.hintStreamStartedAt = toDate(data.hintStreamStartedAt);
@@ -189,6 +206,10 @@ export function restoreRoomState(room: Room, data: SerializedRoom): void {
   room.interviewerSessionId = data.interviewerSessionId;
   room.interviewerEndedProblemId = data.interviewerEndedProblemId;
   room.interviewerPendingScorecard = data.interviewerPendingScorecard;
+  room.interviewStartedAt = toDate(data.interviewStartedAt);
+  room.interviewEndedAt = toDate(data.interviewEndedAt);
+  room.interviewTargetMinutes = data.interviewTargetMinutes;
+  room.hostDisplayName = data.hostDisplayName;
   room.llmCallsUsed = data.llmCallsUsed;
   room.importsUsed = data.importsUsed;
   room.createdAt = new Date(data.createdAt);

@@ -6,7 +6,12 @@ import type {
   Problem,
   TestCase,
 } from "@codeshare/shared";
-import { ExecutionErrorType, harnessResultSchema, SocketEvents } from "@codeshare/shared";
+import {
+  ExecutionErrorType,
+  harnessResultSchema,
+  RUNNER_UNAVAILABLE_MESSAGE,
+  SocketEvents,
+} from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server, Socket } from "socket.io";
 import type * as Y from "yjs";
@@ -37,7 +42,6 @@ import { executionService, type HarnessCase } from "../services/ExecutionService
 import type { InterviewerEvents } from "./interviewerHandler.js";
 
 const MAX_STDERR_CHARS = 500;
-const EXECUTION_UNAVAILABLE = "Code execution is unavailable right now. Try again shortly.";
 const CLAIM_LOST = "Execution was cancelled because another run started.";
 const CLAIM_EXPIRED = "The run expired or the problem was selected again. Run it again.";
 const PROBLEM_CHANGED = "The problem changed during the run. Run it again.";
@@ -133,6 +137,11 @@ function errorOutcome(
   return { kind: "error", errorType, message, scope };
 }
 
+/** Every failure that isn't the user's code or a limit the user hit: 1 type, 1 fixed text. */
+function runnerUnavailable(scope: EmissionScope = "room"): ExecutionOutcome {
+  return errorOutcome(ExecutionErrorType.RUNNER_UNAVAILABLE, RUNNER_UNAVAILABLE_MESSAGE, scope);
+}
+
 function emitToRequester(
   session: ExecutionSession,
   errorType: ExecutionErrorType,
@@ -162,7 +171,10 @@ async function openExecutionSession(context: ExecutionContext): Promise<Executio
     );
     emitExecutionError(
       { socket: context.socket },
-      { errorType: ExecutionErrorType.API_ERROR, message: EXECUTION_UNAVAILABLE },
+      {
+        errorType: ExecutionErrorType.RUNNER_UNAVAILABLE,
+        message: RUNNER_UNAVAILABLE_MESSAGE,
+      },
       "socket",
     );
     return null;
@@ -185,7 +197,8 @@ async function checkIpExecutionLimit(session: ExecutionSession): Promise<boolean
     logContext: handlerLogContext(session.roomCode, session.socket),
   });
   if (!ipCheck) {
-    emitToRequester(session, ExecutionErrorType.IP_LIMIT, EXECUTION_UNAVAILABLE);
+    // The limit couldn't be checked, which isn't a limit the user hit.
+    emitToRequester(session, ExecutionErrorType.RUNNER_UNAVAILABLE, RUNNER_UNAVAILABLE_MESSAGE);
     return false;
   }
   if (ipCheck.allowed) {
@@ -223,7 +236,8 @@ async function takeClaim(
 ): Promise<(ClaimedExecution & { stateVersion: number }) | null> {
   let committedAttempt: Committed<ClaimAttempt> | undefined;
   try {
-    committedAttempt = await session.updateRoom(committed(claimExecution));
+    const request = { socketId: session.socket.id, executionType: session.executionType };
+    committedAttempt = await session.updateRoom(committed((room) => claimExecution(room, request)));
   } catch (err) {
     session.logger.error(
       {
@@ -234,7 +248,7 @@ async function takeClaim(
       },
       "Failed to claim the room for an execution",
     );
-    emitToRequester(session, ExecutionErrorType.API_ERROR, EXECUTION_UNAVAILABLE);
+    emitToRequester(session, ExecutionErrorType.RUNNER_UNAVAILABLE, RUNNER_UNAVAILABLE_MESSAGE);
     return null;
   }
 
@@ -277,7 +291,7 @@ function codeSizeOutcome(session: ExecutionSession, code: string): ExecutionOutc
     reason: "code_too_large",
   });
   return errorOutcome(
-    ExecutionErrorType.API_ERROR,
+    ExecutionErrorType.CODE_SIZE_LIMIT,
     `Code size limit exceeded (${session.deps.maxCodeBytes} bytes).`,
   );
 }
@@ -327,7 +341,7 @@ async function loadExecutionResources(
       execution_type: session.executionType,
       problem_id: claimed.problemId,
     });
-    return errorOutcome(ExecutionErrorType.API_ERROR, "Problem configuration not found.");
+    return runnerUnavailable();
   }
 
   return { code, testCases, boilerplate, problem };
@@ -348,6 +362,8 @@ async function reserveSubmission(session: ExecutionSession): Promise<boolean> {
   return false;
 }
 
+const JUDGE0_LAST_RUNTIME_STATUS = 12;
+
 function judge0StatusOutcome(response: Judge0Response): ExecutionOutcome | null {
   const statusId = response.status.id;
   if (statusId === 6) {
@@ -356,8 +372,13 @@ function judge0StatusOutcome(response: Judge0Response): ExecutionOutcome | null 
   if (statusId === 5) {
     return errorOutcome(ExecutionErrorType.TIMEOUT, "Time limit exceeded.");
   }
-  if (statusId >= 7) {
+  // 7-12 are signals and non-zero exits of the user's code.
+  if (statusId >= 7 && statusId <= JUDGE0_LAST_RUNTIME_STATUS) {
     return errorOutcome(ExecutionErrorType.RUNTIME_ERROR, sanitizeStderr(response.stderr));
+  }
+  // 13 (Internal Error), 14 (Exec Format Error) and any newer status are the runner's.
+  if (statusId > JUDGE0_LAST_RUNTIME_STATUS) {
+    return runnerUnavailable();
   }
   return null;
 }
@@ -391,16 +412,23 @@ function acceptedResultOutcome(
   }
 
   const parsed = executionService.parseResult(stdout, nonce);
-  if (!parsed.ok) {
-    return parsed.reason === "payload_too_large"
-      ? errorOutcome(ExecutionErrorType.OUTPUT_LIMIT, "Execution output exceeded the allowed size.")
-      : errorOutcome(ExecutionErrorType.PARSE_ERROR, "Could not parse execution results.");
+  if (!parsed.ok && parsed.reason === "payload_too_large") {
+    return errorOutcome(
+      ExecutionErrorType.OUTPUT_LIMIT,
+      "Execution output exceeded the allowed size.",
+    );
   }
 
-  const validated = harnessResultSchema.safeParse(parsed.data);
-  const result = validated.success ? buildResult(session, validated.data, testCases) : null;
+  const validated = parsed.ok ? harnessResultSchema.safeParse(parsed.data) : null;
+  const result = validated?.success ? buildResult(session, validated.data, testCases) : null;
   if (!result) {
-    return errorOutcome(ExecutionErrorType.PARSE_ERROR, "Execution results failed validation.");
+    session.logger.error({
+      event: "execution_result_unreadable",
+      ...handlerLogContext(session.roomCode, session.socket),
+      execution_type: session.executionType,
+      reason: parsed.ok ? "validation_failed" : parsed.reason,
+    });
+    return runnerUnavailable();
   }
   return { kind: "result", result };
 }
@@ -486,7 +514,7 @@ async function renewExecutionClaim(
       "Failed to renew the execution claim",
     );
     // EXECUTION_STARTED already went to the room.
-    return errorOutcome(ExecutionErrorType.API_ERROR, EXECUTION_UNAVAILABLE);
+    return runnerUnavailable();
   }
   const check = renewal?.value;
   if (renewal && check?.isOwner) {
@@ -539,28 +567,23 @@ function failureOutcome(session: ExecutionSession, err: unknown): ExecutionOutco
       retry_after_seconds: err.retryAfterSeconds,
       reason: "server_capacity_reached",
     });
-    return errorOutcome(
-      ExecutionErrorType.API_ERROR,
-      `Execution service is busy. Try again in ${err.retryAfterSeconds}s.`,
-    );
+    return runnerUnavailable();
   }
 
-  const errorType =
-    err instanceof DOMException && err.name === "AbortError"
-      ? ExecutionErrorType.API_TIMEOUT
-      : ExecutionErrorType.API_ERROR;
   session.logger.error(
     {
       event: "execution_failed",
       err,
       ...handlerLogContext(session.roomCode, session.socket),
       execution_type: session.executionType,
-      execution_error_type: errorType,
+      execution_error_type: ExecutionErrorType.RUNNER_UNAVAILABLE,
+      aborted: err instanceof DOMException && err.name === "AbortError",
       ...dependencyErrorLogFields(err),
     },
     "Execution failed",
   );
-  return errorOutcome(errorType, err instanceof Error ? err.message : "Execution failed.");
+  // The cause stays in the log. The client gets only the fixed text.
+  return runnerUnavailable();
 }
 
 /** Runs the claimed execution with no room held. Never throws. */
@@ -679,6 +702,7 @@ async function handleExecution(session: ExecutionSession): Promise<void> {
   appMetrics.executionsStarted.inc();
   const started: ExecutionStartedPayload = {
     executionType: session.executionType,
+    ...(claimed.startedBy ? { startedBy: claimed.startedBy.displayName } : {}),
     ...executionStaleInField(claimed.staleAtMs),
   };
   emitVersioned(session.io.to(session.roomCode), SocketEvents.EXECUTION_STARTED, {

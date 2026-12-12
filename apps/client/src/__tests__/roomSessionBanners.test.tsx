@@ -45,7 +45,7 @@ describe("room session banners", () => {
     expect(closed).toHaveTextContent(CLOSED_REASON);
     expect(screen.getByRole("link", { name: "Back to home" })).toHaveAttribute("href", "/");
     expect(screen.queryByText(/Reconnecting/)).not.toBeInTheDocument();
-    expect(screen.queryByTestId("room-error-banner")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("room-error-notice")).not.toBeInTheDocument();
     expect(screen.queryByTestId("waiting-banner")).not.toBeInTheDocument();
   });
 
@@ -53,14 +53,14 @@ describe("room session banners", () => {
     renderSession({ isRejoining: true }, { connected: true });
 
     expect(screen.getByTestId("reconnecting-banner")).toBeInTheDocument();
-    expect(screen.queryByTestId("room-error-banner")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("room-error-notice")).not.toBeInTheDocument();
   });
 
   it("offers a reload with the refusal once the join retries run out", () => {
     const reason = "This session is already open in another tab.";
     renderSession({ isReloadNeeded: true, lastError: reason }, { connected: true });
 
-    expect(screen.getByTestId("room-error-banner")).toHaveTextContent(reason);
+    expect(screen.getByTestId("room-error-notice")).toHaveTextContent(reason);
     expect(screen.getByRole("button", { name: "Reload" })).toBeInTheDocument();
     expect(screen.queryByTestId("reconnecting-banner")).not.toBeInTheDocument();
   });

@@ -1,4 +1,5 @@
 import type { PendingHintRequest, RoomMode } from "@codeshare/shared";
+import { renderInlineCode } from "./InlineCode.tsx";
 
 export interface ProblemHintStatusProps {
   hintsUsed: number;
@@ -55,7 +56,7 @@ export function ProblemHintStatus({
         <button
           type="button"
           data-testid="request-hint-button"
-          className="ui-flat-button px-3 py-1.5 text-xs"
+          className="ui-outline-button px-3 py-1.5 text-xs"
           disabled={!canRequestHint}
           onClick={onRequestHint}
         >
@@ -95,12 +96,13 @@ export function ProblemHintStatus({
         </div>
       )}
 
+      {/* The streaming text stays outside the live region, so it isn't read chunk by chunk. */}
       {isHintStreaming && (
         <div
           className="border-l border-[var(--color-border-subtle)] pl-4 text-sm leading-7 text-[var(--color-text-secondary)]"
           data-testid="hint-output"
         >
-          <span>{hintText}</span>
+          {renderInlineCode(hintText, { isStreaming: true })}
           <span
             aria-hidden="true"
             className="ml-1 inline-block h-4 w-2 animate-pulse rounded-sm bg-[var(--color-accent)] align-middle"
@@ -108,20 +110,23 @@ export function ProblemHintStatus({
         </div>
       )}
 
-      {hasCompletedHint && (
-        <div
-          className="border-l border-[var(--color-border-subtle)] pl-4 text-sm leading-7 text-[var(--color-text-secondary)]"
-          data-testid="hint-output"
-        >
-          {hintText}
-        </div>
-      )}
+      {/* R-8: always mounted, so the finished hint is announced when it appears. */}
+      <div aria-live="polite">
+        {hasCompletedHint && (
+          <div
+            className="border-l border-[var(--color-border-subtle)] pl-4 text-sm leading-7 text-[var(--color-text-secondary)]"
+            data-testid="hint-output"
+          >
+            {renderInlineCode(hintText)}
+          </div>
+        )}
+      </div>
 
       {!pendingHintRequest && !isHintStreaming && hintsRemaining === 0 && (
         <p className="text-sm text-[var(--color-text-tertiary)]">All hints used</p>
       )}
 
-      {executionInProgress && !pendingHintRequest && !isHintStreaming && (
+      {executionInProgress && !pendingHintRequest && !isHintStreaming && hintsRemaining > 0 && (
         <p className="text-sm text-[var(--color-text-tertiary)]">
           Finish the current execution before requesting a hint.
         </p>

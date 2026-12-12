@@ -1,0 +1,2 @@
+apps/client/src/__tests__/runnerError.test.tsx
+apps/client/src/__tests__/hintExecutionMessage.test.tsx

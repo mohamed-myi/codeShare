@@ -18,8 +18,8 @@ export function observeRoomStore(
     return removed;
   };
   return {
-    create: async (mode) => {
-      const room = await store.create(mode);
+    create: async (mode, options) => {
+      const room = await store.create(mode, options);
       observer.onCreated(room.roomCode);
       return room;
     },
