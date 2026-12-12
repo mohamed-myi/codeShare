@@ -40,6 +40,26 @@ function getFocusable(container: HTMLElement): HTMLElement[] {
   return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
 }
 
+function trapTab(event: KeyboardEvent, panel: HTMLElement) {
+  const focusable = getFocusable(panel);
+  if (focusable.length === 0) {
+    event.preventDefault();
+    panel.focus();
+    return;
+  }
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  const active = document.activeElement;
+  const isInside = active instanceof Node && panel.contains(active);
+  if (event.shiftKey && (active === first || active === panel || !isInside)) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && (active === last || !isInside)) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
 /**
  * The one dialog shell every dialog renders inside. It moves focus inside on
  * open, keeps Tab inside, closes on Escape, returns focus to the control that
@@ -71,42 +91,36 @@ export function Dialog({
       target.focus();
     }
 
+    // Both listeners sit on the document so the trap still holds after focus
+    // has left the panel, for example to body after a backdrop click or when
+    // the focused control becomes disabled.
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         event.preventDefault();
         onCloseRef.current();
+      } else if (event.key === "Tab" && panelRef.current) {
+        trapTab(event, panelRef.current);
       }
     }
+    function handleFocusIn(event: FocusEvent) {
+      const current = panelRef.current;
+      const target = event.target;
+      if (!current || !(target instanceof HTMLElement) || current.contains(target)) return;
+      // Leave focus alone when it moves into another dialog stacked on top.
+      if (target.closest("[role='dialog']")) return;
+      (getFocusable(current)[0] ?? current).focus();
+    }
     document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("focusin", handleFocusIn);
 
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("focusin", handleFocusIn);
       if (opener?.isConnected) opener.focus();
     };
   }, [isOpen, initialFocusRef]);
 
   if (!isOpen) return null;
-
-  function handlePanelKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
-    if (event.key !== "Tab" || !panelRef.current) return;
-    const focusable = getFocusable(panelRef.current);
-    if (focusable.length === 0) {
-      event.preventDefault();
-      panelRef.current.focus();
-      return;
-    }
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    const active = document.activeElement;
-    const isInside = active instanceof Node && panelRef.current.contains(active);
-    if (event.shiftKey && (active === first || active === panelRef.current || !isInside)) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && (active === last || !isInside)) {
-      event.preventDefault();
-      first.focus();
-    }
-  }
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: backdrop dismiss supplements the dialog's own close control and Escape
@@ -130,7 +144,6 @@ export function Dialog({
         aria-labelledby={titleId}
         tabIndex={-1}
         data-testid={testId}
-        onKeyDown={handlePanelKeyDown}
       >
         <DialogTitleIdContext.Provider value={titleId}>{children}</DialogTitleIdContext.Provider>
       </div>

@@ -69,6 +69,30 @@ describe("Dialog", () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it("keeps Tab inside after focus leaves the panel for the backdrop", async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    await user.click(screen.getByRole("button", { name: "Open" }));
+    const dialog = screen.getByRole("dialog", { name: "Title" });
+    await user.click(screen.getByTestId("backdrop"));
+    expect(dialog.contains(document.activeElement)).toBe(false);
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "First" }));
+    await user.click(screen.getByTestId("backdrop"));
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Field" }));
+  });
+
+  it("pulls focus back into the panel when it moves outside", async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    const opener = screen.getByRole("button", { name: "Open" });
+    await user.click(opener);
+    const dialog = screen.getByRole("dialog", { name: "Title" });
+    opener.focus();
+    expect(dialog.contains(document.activeElement)).toBe(true);
+  });
+
   it("stops listening for Escape after it closes", async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
