@@ -902,10 +902,13 @@
         "e2e/tests/"
       ],
       "estimatedLines": 0,
-      "status": "building",
+      "status": "review",
       "note": "Test-only task. No acceptance tests are written first: the specs are the deliverable, and the full benchmark job on the integration branch is the check.",
       "round": 1,
-      "queuedAt": "2026-12-12T11:21:46Z"
+      "queuedAt": "2026-12-12T11:21:46Z",
+      "pr": 68,
+      "lockSha": "3eceec481a92c5958ccc8d4e9b07c925cb041249",
+      "reviewedSha": "65dc5c349670ba25610aa017db5395a4b3bfd68d"
     }
   ]
 }
