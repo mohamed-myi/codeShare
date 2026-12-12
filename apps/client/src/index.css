@@ -408,6 +408,14 @@ body::before {
   pointer-events: none;
 }
 
+/* The name hides while that person is idle (AC-D2). The cursor and selection
+   stay. No transition, so the reduced-motion rule has nothing to cover.
+   !important because Monaco writes an inline `visibility: inherit` on every
+   content widget node when it renders, and an inline style beats a class. */
+.remote-cursor-label-idle {
+  visibility: hidden !important;
+}
+
 /* Reduced motion (AC-F82, R-10): stops every animation and transition,
    including spinners, pulses and the select menu. Kept last and !important
    so it beats utilities and inline styles. */
