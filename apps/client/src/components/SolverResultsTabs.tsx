@@ -9,7 +9,7 @@ interface SolverResultsTabsProps {
 const TABS: Array<{ key: ResultsTab; label: string }> = [
   { key: "testcases", label: "Test Cases" },
   { key: "results", label: "Results" },
-  { key: "interviewer", label: "Interviewer" },
+  { key: "interviewer", label: "AI interviewer" },
 ];
 
 export function SolverResultsTabs({
