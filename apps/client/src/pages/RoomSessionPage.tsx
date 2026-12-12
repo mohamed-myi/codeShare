@@ -62,6 +62,7 @@ function RoomSessionLayout() {
     (minutes: number) => socket?.emit(SocketEvents.INTERVIEW_TARGET_SET, { minutes }),
     [socket],
   );
+  const endInterview = useCallback(() => socket?.emit(SocketEvents.INTERVIEWER_END), [socket]);
   useMoveToSolverOnPick(state.problemPickCount);
 
   return (
@@ -81,6 +82,7 @@ function RoomSessionLayout() {
           interviewTargetMinutes: state.interviewTargetMinutes,
         }}
         onSetInterviewTarget={setInterviewTarget}
+        onEndInterview={state.interviewerEnabled ? undefined : endInterview}
       />
       <main className="flex min-h-0 flex-1 flex-col">
         <RoomBanners />
