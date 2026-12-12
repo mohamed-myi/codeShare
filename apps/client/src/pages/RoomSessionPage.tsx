@@ -107,7 +107,7 @@ function RoomSessionLayout() {
  * otherwise only shows in the AI tab, so an error that follows a header End shows as a notice.
  */
 function useHeaderEndInterview() {
-  const { state } = useRoom();
+  const { state, dispatch } = useRoom();
   const { socket } = useSocket();
   const [endError, setEndError] = useState<string | null>(null);
   const isPending = useRef(false);
@@ -115,8 +115,10 @@ function useHeaderEndInterview() {
   const endInterview = useCallback(() => {
     isPending.current = true;
     setEndError(null);
+    // Clear the last error first, so a refusal with the same text still changes state.
+    dispatch({ type: "INTERVIEWER_ERROR_CLEARED" });
     socket?.emit(SocketEvents.INTERVIEWER_END);
-  }, [socket]);
+  }, [socket, dispatch]);
 
   useEffect(() => {
     if (!isPending.current || !state.interviewerError) return;
@@ -137,7 +139,8 @@ function useHeaderEndInterview() {
 const ROOM_CLOSED_FALLBACK = "This room has closed.";
 
 function RoomBanners() {
-  const { state } = useRoom();
+  const { state, dispatch } = useRoom();
+  const { roomCode } = useParams<{ roomCode: string }>();
   const { connected, connectionError } = useSocket();
   const connectedCount = state.users.filter((u) => u.connected).length;
   const bannerError = connectionError ?? state.lastError;
@@ -176,6 +179,8 @@ function RoomBanners() {
           kind="error"
           testId="room-error-notice"
           text={bannerError}
+          // Only the room's own error can be dismissed; the socket owns connectionError.
+          onDismiss={connectionError ? undefined : () => dispatch({ type: "ERROR_DISMISSED" })}
           action={
             state.isReloadNeeded
               ? { label: "Reload", onClick: () => window.location.reload() }
@@ -183,14 +188,14 @@ function RoomBanners() {
           }
         />
       )}
-      {connectedCount < 2 && <WaitingBanner roomCode={state.roomCode} />}
+      {connectedCount < 2 && <WaitingBanner roomCode={roomCode ?? state.roomCode} />}
     </>
   );
 }
 
 /** Shown while the host waits alone, with a quick way to send the invite link. */
 function WaitingBanner({ roomCode }: { roomCode: string }) {
-  const { copiedField, copy } = useCopyText<"invite">(roomCode);
+  const { copiedField, copyCount, copy } = useCopyText<"invite">(roomCode);
   const isCopied = copiedField === "invite";
 
   return (
@@ -209,7 +214,7 @@ function WaitingBanner({ roomCode }: { roomCode: string }) {
         {isCopied ? <Check size={12} aria-hidden="true" /> : <Link2 size={12} aria-hidden="true" />}
         {isCopied ? "Copied" : "Copy invite link"}
       </button>
-      <CopiedAnnouncement isCopied={isCopied} />
+      <CopiedAnnouncement isCopied={isCopied} copyCount={copyCount} />
     </div>
   );
 }

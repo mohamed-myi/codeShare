@@ -22,19 +22,18 @@ interface NoticeCardProps {
 export function NoticeCard({ kind, text, action, onDismiss, testId }: NoticeCardProps) {
   const textColor =
     kind === "error" ? "text-[var(--color-error-text)]" : "text-[var(--color-text-primary)]";
-  // The overlay covers the Solver toolbar. A notice with nothing to press lets clicks through,
-  // so it never blocks Run or Submit while it shows.
-  const pointer = action || onDismiss ? "pointer-events-auto" : "pointer-events-none";
+  // The overlay covers the Solver toolbar. The card lets clicks through and only its buttons
+  // catch them, so a notice never blocks Run or Submit while it shows.
   return (
     <div
       data-testid={testId}
-      className={`${pointer} flex w-full max-w-xl items-center gap-3 rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-bg-secondary)] px-4 py-2 text-xs ${textColor}`}
+      className={`pointer-events-none flex w-full max-w-xl items-center gap-3 rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-bg-secondary)] px-4 py-2 text-xs ${textColor}`}
     >
       <span className="flex-1">{text}</span>
       {action && (
         <button
           type="button"
-          className="ui-flat-button px-3 py-1 text-xs"
+          className="ui-flat-button pointer-events-auto px-3 py-1 text-xs"
           onClick={action.onClick}
           disabled={action.isDisabled}
         >
@@ -45,7 +44,7 @@ export function NoticeCard({ kind, text, action, onDismiss, testId }: NoticeCard
       {onDismiss && (
         <button
           type="button"
-          className="ui-ghost-button p-1"
+          className="ui-ghost-button pointer-events-auto p-1"
           aria-label="Dismiss notice"
           onClick={onDismiss}
         >
@@ -76,14 +75,14 @@ export function NoticeStack({ alertRef, politeRef, alerts, polite, hasAlerts }: 
   return (
     <div
       data-testid="notice-stack"
-      className="pointer-events-none fixed inset-x-0 top-14 z-50 flex flex-col items-center gap-2 px-4"
+      className="pointer-events-none fixed inset-x-0 top-14 z-[15] flex flex-col items-center gap-2 px-4"
     >
       {/* The region stays in the DOM; a role="alert" region is announced when it is shown. */}
-      <div role="alert" className={REGION_CLASS} hidden={!hasAlerts}>
+      <div role="alert" aria-atomic="false" className={REGION_CLASS} hidden={!hasAlerts}>
         <div ref={alertRef} className={REGION_CLASS} />
         {alerts}
       </div>
-      <div role="status" aria-live="polite" className={REGION_CLASS}>
+      <div role="status" aria-live="polite" aria-atomic="false" className={REGION_CLASS}>
         <div ref={politeRef} className={REGION_CLASS} />
         {polite}
       </div>

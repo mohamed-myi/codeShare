@@ -13,7 +13,7 @@ interface RoomCodeModalProps {
 type CopiedField = "code" | "url";
 
 export function RoomCodeModal({ isOpen, onClose, roomCode }: RoomCodeModalProps) {
-  const { copiedField, copy, reset } = useCopyText<CopiedField>(roomCode);
+  const { copiedField, copyCount, copy, reset } = useCopyText<CopiedField>(roomCode);
 
   useEffect(() => {
     if (!isOpen) reset();
@@ -102,7 +102,7 @@ export function RoomCodeModal({ isOpen, onClose, roomCode }: RoomCodeModalProps)
           </div>
         </div>
       </div>
-      <CopiedAnnouncement isCopied={copiedField !== null} />
+      <CopiedAnnouncement isCopied={copiedField !== null} copyCount={copyCount} />
     </Dialog>
   );
 }

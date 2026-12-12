@@ -10,18 +10,22 @@ const COPIED_RESET_MS = 2000;
  */
 export function useCopyText<Field extends string>(roomCode: string) {
   const [copiedField, setCopiedField] = useState<Field | null>(null);
+  // Goes up on each successful copy, so a repeat copy restarts the timer and is announced again.
+  const [copyCount, setCopyCount] = useState(0);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: copyCount restarts the reset timer on each copy
   useEffect(() => {
     if (!copiedField) return;
     const timer = setTimeout(() => setCopiedField(null), COPIED_RESET_MS);
     return () => clearTimeout(timer);
-  }, [copiedField]);
+  }, [copiedField, copyCount]);
 
   const copy = useCallback(
     async (text: string, field: Field) => {
       try {
         await navigator.clipboard.writeText(text);
         setCopiedField(field);
+        setCopyCount((count) => count + 1);
       } catch (error) {
         setCopiedField(null);
         await getBrowserLogger(window.location.pathname).warn({
@@ -37,7 +41,7 @@ export function useCopyText<Field extends string>(roomCode: string) {
 
   const reset = useCallback(() => setCopiedField(null), []);
 
-  return { copiedField, copy, reset };
+  return { copiedField, copyCount, copy, reset };
 }
 
 /** The link that opens the room's Join page. */

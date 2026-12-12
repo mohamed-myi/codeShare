@@ -54,6 +54,7 @@ export type RoomAction =
   | { type: "TESTCASE_ERROR"; payload: { message: string } }
   | { type: "SOLUTION_REVEALED"; payload: SolutionRevealedPayload }
   | { type: "EVENT_REJECTED"; payload: { event: string; reason: string } }
+  | { type: "ERROR_DISMISSED" }
   | { type: "ROOM_CLOSED"; payload: RoomClosedPayload }
   | { type: "JOIN_RETRYING" }
   | { type: "JOIN_RETRY_EXHAUSTED"; payload: { reason: string } }
@@ -62,6 +63,7 @@ export type RoomAction =
   | { type: "INTERVIEWER_STATE"; payload: InterviewerStatePayload; isUnversioned?: boolean }
   | { type: "INTERVIEWER_MESSAGE"; payload: InterviewerMessage }
   | { type: "INTERVIEWER_ERROR"; payload: { message: string } }
+  | { type: "INTERVIEWER_ERROR_CLEARED" }
   | { type: "INTERVIEWER_MARK_READ" }
   | { type: "SCORECARD_PENDING" }
   | { type: "SCORECARD_READY"; payload: Scorecard }
@@ -246,7 +248,8 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
 
     case "EXECUTION_RESULT":
       if (action.isStale) {
-        return { ...state, executionResult: action.payload, isRunnerUnavailable: false };
+        // A stale result keeps the newer run's error, so the runner error stays too.
+        return { ...state, executionResult: action.payload };
       }
       return {
         ...state,
@@ -331,6 +334,9 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       };
     }
 
+    case "ERROR_DISMISSED":
+      return state.lastError === null ? state : { ...state, lastError: null };
+
     case "ROOM_CLOSED":
       return { ...state, roomClosed: true, isRejoining: false, lastError: action.payload.reason };
 
@@ -382,6 +388,9 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
     // An error during a scorecard means it isn't coming, so End works again.
     case "INTERVIEWER_ERROR":
       return { ...state, interviewerError: action.payload.message, scorecardPending: false };
+
+    case "INTERVIEWER_ERROR_CLEARED":
+      return state.interviewerError === null ? state : { ...state, interviewerError: null };
 
     case "INTERVIEWER_MARK_READ":
       return state.interviewerUnread === 0 ? state : { ...state, interviewerUnread: 0 };

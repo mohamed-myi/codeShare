@@ -17,15 +17,18 @@ describe("notice click-through", () => {
     expect(screen.getByTestId("card")).toHaveClass("pointer-events-none");
   });
 
-  it("keeps a dismissible notice clickable", () => {
+  it("keeps a dismissible notice's button clickable, and the card click-through", () => {
     const onDismiss = vi.fn();
     render(<NoticeCard kind="info" text="Sticky" onDismiss={onDismiss} testId="card" />);
-    expect(screen.getByTestId("card")).toHaveClass("pointer-events-auto");
+    expect(screen.getByTestId("card")).toHaveClass("pointer-events-none");
+    expect(screen.getByRole("button", { name: "Dismiss notice" })).toHaveClass(
+      "pointer-events-auto",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Dismiss notice" }));
     expect(onDismiss).toHaveBeenCalledOnce();
   });
 
-  it("keeps a notice with an action clickable", () => {
+  it("keeps a notice's action clickable, and the card click-through", () => {
     const onClick = vi.fn();
     render(
       <NoticeCard
@@ -35,7 +38,8 @@ describe("notice click-through", () => {
         testId="card"
       />,
     );
-    expect(screen.getByTestId("card")).toHaveClass("pointer-events-auto");
+    expect(screen.getByTestId("card")).toHaveClass("pointer-events-none");
+    expect(screen.getByRole("button", { name: "Undo" })).toHaveClass("pointer-events-auto");
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(onClick).toHaveBeenCalledOnce();
   });
