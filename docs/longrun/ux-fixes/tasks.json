@@ -27,7 +27,7 @@
         "apps/client/src/components/ScorecardModal.tsx"
       ],
       "estimatedLines": 360,
-      "status": "building",
+      "status": "review",
       "note": "Don't touch JoinRoomDialog.tsx. t12 deletes it.",
       "session": "cse_016Q5BcTASRrQ5YrqYfyquEi",
       "round": 1,
@@ -62,7 +62,8 @@
       "note": "Runner errors keep showing as they do today; t17 changes them. Update the e2e lines that check room-error-banner.",
       "session": "cse_016Q5BcV2FdFQxAboQjP6UN8",
       "round": 1,
-      "lockSha": "7e075043c91c170554f6f0407c6447a72672ddec"
+      "lockSha": "7e075043c91c170554f6f0407c6447a72672ddec",
+      "pr": 42
     },
     {
       "id": "t03-forms",
@@ -85,7 +86,7 @@
         "apps/client/src/pages/JoinPage.tsx"
       ],
       "estimatedLines": 220,
-      "status": "building",
+      "status": "review",
       "session": "cse_016Q5BcSDsXqikrVKbekxBTP",
       "round": 1,
       "lockSha": "3d80f119d63b968633ed85677c5a65d44ce11d87",
