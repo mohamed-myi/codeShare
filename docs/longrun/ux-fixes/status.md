@@ -1,12 +1,12 @@
 # ux-fixes status
 
-Updated 2026-12-12T05:46:04Z.
+Updated 2026-12-12T05:46:27Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
 | t01-dialog-base | fixing | #39 | 2 |  |
 | t02-notices | review | #42 | 1 |  |
-| t03-forms | review | #40 | 1 |  |
+| t03-forms | merged | #40 | 1 |  |
 | t04-routes-shell | merged | #38 | 1 |  |
 | t05-base-styles | review | #41 | 1 |  |
 | t06-server-room-events | pending |  |  |  |
