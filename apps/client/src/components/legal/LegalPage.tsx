@@ -47,8 +47,8 @@ export function LegalPage({ title, children }: { title: string; children: ReactN
 
 export function LegalSection({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-2 text-sm leading-relaxed text-[var(--color-text-secondary)]">
-      <h2 className="text-sm text-[var(--color-text-primary)]">{title}</h2>
+    <section className="flex max-w-[70ch] flex-col gap-2 text-sm leading-relaxed text-[var(--color-text-secondary)]">
+      <h2 className="text-base font-medium text-[var(--color-text-primary)]">{title}</h2>
       {children}
     </section>
   );
