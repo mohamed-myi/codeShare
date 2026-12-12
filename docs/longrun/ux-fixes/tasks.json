@@ -509,7 +509,7 @@
         "apps/client/src/pages/SolverPage.tsx"
       ],
       "estimatedLines": 360,
-      "status": "review",
+      "status": "merged",
       "note": "Scorecard half of F65.",
       "round": 2,
       "queuedAt": "2026-12-12T08:01:12Z",

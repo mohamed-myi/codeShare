@@ -125,3 +125,4 @@
 {"at": "2026-12-12T08:07:00Z", "task": "t08-server-info", "event": "ci", "detail": "passed, review r2 started"}
 {"at": "2026-12-12T08:07:02Z", "task": "t15-scorecard", "event": "ci", "detail": "passed, review r2 started"}
 {"at": "2026-12-12T08:11:58Z", "task": "t15-scorecard", "event": "review", "detail": "r2 pass, 0 blocking, 3 minor"}
+{"at": "2026-12-12T08:12:05Z", "task": "t15-scorecard", "event": "merge", "detail": "#57 squash-merged"}
