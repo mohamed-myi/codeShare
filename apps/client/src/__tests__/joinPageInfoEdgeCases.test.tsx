@@ -65,3 +65,52 @@ describe("JoinPage invite line and connection error edge cases", () => {
     expect(screen.queryByRole("button", { name: /retry/i })).toBeNull();
   });
 });
+
+describe("JoinPage checks the room response with Zod (R-1)", () => {
+  it("falls back to the generic invite line when hostDisplayName is not a string", async () => {
+    mockCheckRoom.mockResolvedValueOnce({
+      exists: true,
+      mode: "collaboration",
+      userCount: 1,
+      maxUsers: 2,
+      hostDisplayName: 42,
+    });
+    renderJoinPage();
+
+    expect(
+      await screen.findByText(/^you[’']re invited to pair on a problem\.$/i),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: /display name/i })).toBeInTheDocument();
+  });
+
+  it("falls back to the generic invite line when hostDisplayName is too long", async () => {
+    mockCheckRoom.mockResolvedValueOnce({
+      exists: true,
+      mode: "collaboration",
+      userCount: 1,
+      maxUsers: 2,
+      hostDisplayName: "x".repeat(31),
+    });
+    renderJoinPage();
+
+    expect(
+      await screen.findByText(/^you[’']re invited to pair on a problem\.$/i),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the connection error, not 'Room not found', for a null body", async () => {
+    mockCheckRoom.mockResolvedValueOnce(null);
+    renderJoinPage();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/couldn[’']t reach codeshare/i);
+    expect(screen.queryByText(/room not found/i)).toBeNull();
+  });
+
+  it("shows the connection error when exists is not a boolean", async () => {
+    mockCheckRoom.mockResolvedValueOnce({ exists: "yes", userCount: 1, maxUsers: 2 });
+    renderJoinPage();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/couldn[’']t reach codeshare/i);
+    expect(screen.queryByText(/room not found/i)).toBeNull();
+  });
+});

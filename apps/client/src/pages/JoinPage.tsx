@@ -1,5 +1,9 @@
-import type { RoomInfoResponse } from "@codeshare/shared";
-import { CLIENT_LOG_EVENTS } from "@codeshare/shared";
+import {
+  CLIENT_LOG_EVENTS,
+  displayNameSchema,
+  type RoomInfoResponse,
+  roomInfoResponseSchema,
+} from "@codeshare/shared";
 import { Loader2 } from "lucide-react";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -11,12 +15,29 @@ import {
 } from "../lib/formStyles.ts";
 import { getBrowserLogger } from "../lib/logger.ts";
 
+// The host name is checked on its own so a bad or blank host name falls back to
+// the generic invite line instead of failing the whole room check.
+const roomInfoWithoutHostSchema = roomInfoResponseSchema.omit({ hostDisplayName: true });
+
+type CheckedRoomInfo = Omit<RoomInfoResponse, "hostDisplayName"> & { hostName: string | null };
+
+function parseRoomInfo(raw: unknown): CheckedRoomInfo | null {
+  const parsed = roomInfoWithoutHostSchema.safeParse(raw);
+  if (!parsed.success) return null;
+  const rawHost =
+    typeof raw === "object" && raw !== null && "hostDisplayName" in raw
+      ? raw.hostDisplayName
+      : undefined;
+  const host = displayNameSchema.safeParse(rawHost);
+  return { ...parsed.data, hostName: host.success ? host.data : null };
+}
+
 export function JoinPage() {
   const { roomCode } = useParams<{ roomCode: string }>();
   const navigate = useNavigate();
   const logger = getBrowserLogger(window.location.pathname);
   const [displayName, setDisplayName] = useState("");
-  const [roomInfo, setRoomInfo] = useState<RoomInfoResponse | null>(null);
+  const [roomInfo, setRoomInfo] = useState<CheckedRoomInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [connectionFailed, setConnectionFailed] = useState(false);
   const [checkAttempt, setCheckAttempt] = useState(0);
@@ -35,7 +56,13 @@ export function JoinPage() {
     setRoomInfo(null);
 
     checkRoom(roomCode, abortController.signal)
-      .then((nextRoomInfo) => {
+      .then((rawRoomInfo: unknown) => {
+        const nextRoomInfo = parseRoomInfo(rawRoomInfo);
+        if (!nextRoomInfo) {
+          // A malformed body is a server problem, not "room not found" (AC-F17).
+          setConnectionFailed(true);
+          return;
+        }
         setRoomInfo(nextRoomInfo);
       })
       .catch((err: unknown) => {
@@ -165,7 +192,7 @@ export function JoinPage() {
 
   const modeLabel = roomInfo.mode === "interview" ? "Mock Interview" : "Collaboration";
   const roleHint = roomInfo.mode === "interview" ? "You'll join as Candidate" : null;
-  const hostName = roomInfo.hostDisplayName?.trim();
+  const { hostName } = roomInfo;
   // Rendered as a text node only (R-11): never as HTML.
   const inviteLine = hostName
     ? `${hostName} invited you to pair on a problem.`
