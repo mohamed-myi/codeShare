@@ -48,3 +48,7 @@
 {"at": "2026-12-12T06:34:18Z", "task": "t26-status-legal", "event": "review", "detail": "r1 blocking: 2 blocking, 0 minor"}
 {"at": "2026-12-12T06:34:18Z", "task": "t26-status-legal", "event": "dispatch", "detail": "q006 fix fix the blocking findings in docs/longrun/ux-fixes/reviews/t26-status-legal-r1.json; pull request 45 exists"}
 {"at": "2026-12-12T06:34:18Z", "task": "-", "event": "note", "detail": "queued fix: t26-status-legal"}
+{"at": "2026-12-12T06:36:45Z", "task": "t06-server-room-events", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T06:38:34Z", "task": "t19-problem-list", "event": "review", "detail": "r1 blocking: 1 blocking, 0 minor"}
+{"at": "2026-12-12T06:38:34Z", "task": "t19-problem-list", "event": "dispatch", "detail": "q007 fix fix the blocking findings in docs/longrun/ux-fixes/reviews/t19-problem-list-r1.json; pull request 46 exists"}
+{"at": "2026-12-12T06:38:34Z", "task": "-", "event": "note", "detail": "queued fix: t19-problem-list"}
