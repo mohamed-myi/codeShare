@@ -44,9 +44,10 @@ export function SolverPage() {
   // The server rejects runs until the editor holds the current problem's code.
   const executionDisabled = actionsDisabled || state.isEditorResetPending;
   const canRevealSolution = state.mode === "interview" && currentUser?.role === "interviewer";
-  const canImport = state.mode === "collaboration" || currentUser?.role === "interviewer";
+  const canChangeProblem = state.mode === "collaboration" || currentUser?.role === "interviewer";
+  const canImport = state.isImportEnabled && canChangeProblem;
   // Same rule as selecting a problem.
-  const canResetEditor = canImport;
+  const canResetEditor = canChangeProblem;
   const canControlInterviewer =
     state.mode === "collaboration" || currentUser?.role === "interviewer";
   // In interview rooms at 768px and wider the chat sits next to the results; below that it's a tab.
@@ -331,7 +332,7 @@ export function SolverPage() {
       </Group>
 
       <ImportDialog
-        isOpen={showImportDialog}
+        isOpen={canImport && showImportDialog}
         onClose={() => setShowImportDialog(false)}
         onSubmit={handleImportProblem}
         importStatus={state.importStatus}

@@ -665,3 +665,37 @@ describe("roomReducer", () => {
     expect(next.isHintStreaming).toBe(false);
   });
 });
+
+describe("roomReducer import flag (t21)", () => {
+  const join = (isOwn: boolean, isImportEnabled: boolean) => ({
+    type: "USER_JOINED" as const,
+    payload: {
+      userId: isOwn ? "u1" : "u2",
+      displayName: isOwn ? "Alice" : "Bob",
+      role: "peer" as const,
+      mode: "collaboration" as const,
+      reconnectToken: isOwn ? "t".repeat(32) : "",
+      yjsToken: isOwn ? "t".repeat(32) : "",
+      stateVersion: 1,
+      isImportEnabled,
+    },
+  });
+
+  it("starts with import off", () => {
+    expect(initialRoomState.isImportEnabled).toBe(false);
+  });
+
+  it("takes the flag from this user's own join", () => {
+    expect(roomReducer(initialRoomState, join(true, true)).isImportEnabled).toBe(true);
+  });
+
+  it("ignores the flag on another user's join", () => {
+    const on = roomReducer(initialRoomState, join(true, true));
+    expect(roomReducer(on, join(false, false)).isImportEnabled).toBe(true);
+  });
+
+  it("turns import off when a later own join says it's off", () => {
+    const on = roomReducer(initialRoomState, join(true, true));
+    expect(roomReducer(on, join(true, false)).isImportEnabled).toBe(false);
+  });
+});

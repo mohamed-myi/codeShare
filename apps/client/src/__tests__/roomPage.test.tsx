@@ -5,6 +5,7 @@ import { createMockLocalStorage } from "./utils/mock-localStorage.js";
 
 const mockRoomState = vi.hoisted(() => ({
   state: {
+    isImportEnabled: true,
     roomCode: "abc-xyz",
     mode: "collaboration" as "collaboration" | "interview",
     maxUsers: 2,

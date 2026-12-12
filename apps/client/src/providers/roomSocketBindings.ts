@@ -31,6 +31,7 @@ import {
   SocketEvents,
   solutionRevealedPayloadSchema,
   userDepartedPayloadSchema,
+  userJoinedPayloadSchema,
 } from "@codeshare/shared";
 import type { Dispatch } from "react";
 import type { Socket } from "socket.io-client";
@@ -287,14 +288,19 @@ export function createRoomSocketHandlers({
       if (payload.reconnectToken) ownUserId = payload.userId;
       storeSessionValue(payload.reconnectToken, "reconnectToken", logSessionPersistFailure);
       storeSessionValue(payload.yjsToken, "yjsToken", logSessionPersistFailure);
+      // An invalid or missing import flag leaves import off.
+      const isImportEnabled =
+        userJoinedPayloadSchema.shape.isImportEnabled.safeParse(payload.isImportEnabled).data ===
+        true;
+      const joined = { ...payload, isImportEnabled };
       if (joinAckDelayMs <= 0) {
-        dispatch({ type: "USER_JOINED", payload });
+        dispatch({ type: "USER_JOINED", payload: joined });
         return;
       }
 
       const timer = window.setTimeout(() => {
         pendingTimers.delete(timer);
-        dispatch({ type: "USER_JOINED", payload });
+        dispatch({ type: "USER_JOINED", payload: joined });
       }, joinAckDelayMs);
       pendingTimers.add(timer);
     },
