@@ -152,7 +152,7 @@ Database settings:
 
 The app doesn't check these settings at startup, because Redis Cloud rejects `CONFIG GET maxmemory-policy`. Each instance opens 2 connections, and a rollout runs 2 revisions at once.
 
-The app does check the URL. With `NODE_ENV=production` and `STATE_STORE=redis`, the server exits at startup with `bootstrap_configuration_rejected` and the reason `redis_url_cleartext` unless `REDIS_URL` starts with `rediss://`. A cleartext `redis://` URL is allowed only for a loopback host (`localhost`, `127.0.0.0/8`, `::1`), a private IPv4 range (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`) or a single-label host such as the Docker Compose name `redis`. The log names the field, never the URL. Development and test runs aren't checked. The rule is in `apps/server/src/lib/redis/urlPolicy.ts`.
+The app does check the URL. With `NODE_ENV=production` and `STATE_STORE=redis`, the server exits at startup with `bootstrap_configuration_rejected` and the reason `redis_url_cleartext` unless `REDIS_URL` starts with `rediss://`. A cleartext `redis://` URL is allowed only for a loopback or private-range IP address (`127.0.0.0/8`, `::1`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, also in IPv4-mapped IPv6 form) or the host names `localhost` and `redis` (the Docker Compose service). The log names the field, never the URL. Development and test runs aren't checked. The rule is in `apps/server/src/lib/redis/urlPolicy.ts`.
 
 ### CA certificate
 
@@ -162,7 +162,17 @@ Redis Cloud's `redis_ca.pem` holds its own self-signed root CAs and the public G
 openssl s_client -connect <endpoint>:<port> -servername <endpoint> -showcerts </dev/null | grep -E 's:|i:'
 ```
 
-If the chain ends at GlobalSign, Node already trusts it, so leave `enable_redis_ca_cert_secret` off. If it ends at a Redis CA, add `redis_ca.pem` as a version of `codeshare-redis-ca-cert` and set `enable_redis_ca_cert_secret = true`. Cloud Run then mounts it at `/secrets/redis-ca/redis_ca.pem` and sets `NODE_EXTRA_CA_CERTS` to that path. Node reads every certificate in the file once, at start.
+If the chain ends at GlobalSign, Node already trusts it, so leave `enable_redis_ca_cert_secret` off. If it ends at a Redis CA, add `redis_ca.pem` as a version of `codeshare-redis-ca-cert` and set `enable_redis_ca_cert_secret = true`. Cloud Run then mounts it at `/secrets/redis-ca/redis_ca.pem` and sets `NODE_EXTRA_CA_CERTS` to that path. The file has Cloud Run's default mode 0444, so the image's non-root `codeshare` user can read it. Node reads every certificate in the file once, at start.
+
+### First deploy in a new project
+
+1. Create the database with the settings above.
+2. Apply with `enable_cloud_run_service = false`. This creates the network, Cloud SQL, the secrets and the service accounts.
+3. Add the URL as a version of `codeshare-redis-url`, with the `gcloud secrets versions add` command in step 4 of [Switch from Memorystore](#switch-from-memorystore). Add the other secret versions the service needs, such as the Judge0 key.
+4. If you need the CA certificate, add it as a version of `codeshare-redis-ca-cert` and set `enable_redis_ca_cert_secret = true`.
+5. Set `enable_cloud_run_service = true` and apply.
+
+The `removed` blocks in `infra/gcp/redis.tf` only matter in a project that had Memorystore. In a new project they do nothing.
 
 ### Switch from Memorystore
 
