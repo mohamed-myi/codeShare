@@ -16,8 +16,12 @@ import { TestCasePanel } from "../components/TestCasePanel.tsx";
 import { useHints } from "../hooks/useHints.ts";
 import { useInterviewer } from "../hooks/useInterviewer.ts";
 import { useLayoutState } from "../hooks/useLayoutState.ts";
+import { useMediaQuery } from "../hooks/useMediaQuery.ts";
 import { useRoom } from "../hooks/useRoom.ts";
 import { useSocket } from "../hooks/useSocket.ts";
+
+/** At this width and wider, the AI chat of an interview room gets its own column. */
+const CHAT_COLUMN_QUERY = "(min-width: 768px)";
 
 export function SolverPage() {
   const { state } = useRoom();
@@ -26,6 +30,7 @@ export function SolverPage() {
   const interviewer = useInterviewer();
   const layout = useLayoutState();
   const [showImportDialog, setShowImportDialog] = useState(false);
+  const isWide = useMediaQuery(CHAT_COLUMN_QUERY);
 
   const problemPanelRef = useRef<PanelImperativeHandle>(null);
   const resultsPanelRef = useRef<PanelImperativeHandle>(null);
@@ -44,6 +49,12 @@ export function SolverPage() {
   const canResetEditor = canImport;
   const canControlInterviewer =
     state.mode === "collaboration" || currentUser?.role === "interviewer";
+  // In interview rooms at 768px and wider the chat sits next to the results; below that it's a tab.
+  const hasChatColumn = state.mode === "interview" && isWide;
+  const activeTab =
+    hasChatColumn && layout.state.activeResultsTab === "interviewer"
+      ? "results"
+      : layout.state.activeResultsTab;
   const problemEmptyMessage =
     isCandidate && state.mode === "interview"
       ? "Waiting for the interviewer to select a problem."
@@ -148,6 +159,26 @@ export function SolverPage() {
     layout.toggleResultsPanel();
   }, [layout]);
 
+  const interviewerPanel = (
+    <InterviewerPanel
+      enabled={interviewer.enabled}
+      phase={interviewer.phase}
+      transcript={interviewer.transcript}
+      problemId={state.problemId}
+      viewerRole={isInterviewerRole ? "interviewer" : "candidate"}
+      error={interviewer.error}
+      scorecardPending={interviewer.scorecardPending}
+      hasScorecard={interviewer.hasScorecard}
+      onViewScorecard={interviewer.viewScorecard}
+      connected={connected}
+      canToggle={canControlInterviewer}
+      onToggle={interviewer.toggleInterviewer}
+      onSendMessage={interviewer.sendMessage}
+      onEndInterview={interviewer.endInterview}
+      onSeen={interviewer.markRead}
+    />
+  );
+
   return (
     <div className="flex flex-1 flex-col overflow-hidden" data-testid="solver-page">
       <Group orientation="horizontal" id="solver-layout">
@@ -247,52 +278,52 @@ export function SolverPage() {
               collapsible
               collapsedSize={0}
             >
-              <div className="flex h-full flex-col">
-                <SolverResultsTabs
-                  activeTab={layout.state.activeResultsTab}
-                  onTabChange={layout.setActiveResultsTab}
-                  interviewerUnread={interviewer.unread}
-                />
-                <PanelErrorBoundary name="Results">
-                  <div className="flex-1 overflow-hidden">
-                    {layout.state.activeResultsTab === "testcases" ? (
-                      <TestCasePanel
-                        testCases={state.visibleTestCases}
-                        customTestCases={state.customTestCases}
-                        parameterNames={state.parameterNames}
-                        onAddTestCase={handleAddTestCase}
-                        canAddMore={
-                          state.customTestCases.length < ROOM_LIMITS.MAX_CUSTOM_TEST_CASES
-                        }
-                      />
-                    ) : layout.state.activeResultsTab === "results" ? (
-                      <ResultsPanel
-                        executionResult={state.executionResult}
-                        executionInProgress={state.executionInProgress}
-                        executionStartedBy={state.executionStartedBy}
-                        lastError={state.lastError}
-                        isRunnerUnavailable={state.isRunnerUnavailable}
-                        onRetry={executionDisabled ? undefined : handleRun}
-                      />
-                    ) : (
-                      <InterviewerPanel
-                        enabled={interviewer.enabled}
-                        phase={interviewer.phase}
-                        transcript={interviewer.transcript}
-                        error={interviewer.error}
-                        scorecardPending={interviewer.scorecardPending}
-                        hasScorecard={interviewer.hasScorecard}
-                        onViewScorecard={interviewer.viewScorecard}
-                        connected={connected}
-                        canToggle={canControlInterviewer}
-                        onToggle={interviewer.toggleInterviewer}
-                        onSendMessage={interviewer.sendMessage}
-                        onEndInterview={interviewer.endInterview}
-                        onSeen={interviewer.markRead}
-                      />
-                    )}
-                  </div>
-                </PanelErrorBoundary>
+              <div className="flex h-full">
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <SolverResultsTabs
+                    activeTab={activeTab}
+                    onTabChange={layout.setActiveResultsTab}
+                    interviewerUnread={interviewer.unread}
+                    showInterviewerTab={!hasChatColumn}
+                  />
+                  <PanelErrorBoundary name="Results">
+                    <div className="flex-1 overflow-hidden">
+                      {activeTab === "testcases" ? (
+                        <TestCasePanel
+                          testCases={state.visibleTestCases}
+                          customTestCases={state.customTestCases}
+                          parameterNames={state.parameterNames}
+                          onAddTestCase={handleAddTestCase}
+                          canAddMore={
+                            state.customTestCases.length < ROOM_LIMITS.MAX_CUSTOM_TEST_CASES
+                          }
+                        />
+                      ) : activeTab === "results" ? (
+                        <ResultsPanel
+                          executionResult={state.executionResult}
+                          executionInProgress={state.executionInProgress}
+                          executionStartedBy={state.executionStartedBy}
+                          lastError={state.lastError}
+                          isRunnerUnavailable={state.isRunnerUnavailable}
+                          onRetry={executionDisabled ? undefined : handleRun}
+                        />
+                      ) : (
+                        interviewerPanel
+                      )}
+                    </div>
+                  </PanelErrorBoundary>
+                </div>
+                {hasChatColumn ? (
+                  <section
+                    aria-label="AI interviewer"
+                    data-testid="interviewer-column"
+                    className="flex w-2/5 min-w-0 flex-col border-l border-[var(--color-border-subtle)]"
+                  >
+                    <PanelErrorBoundary name="AI interviewer">
+                      {interviewerPanel}
+                    </PanelErrorBoundary>
+                  </section>
+                ) : null}
               </div>
             </Panel>
           </Group>

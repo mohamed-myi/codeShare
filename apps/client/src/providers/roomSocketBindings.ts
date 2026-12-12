@@ -24,6 +24,7 @@ import {
   executionRenewedPayloadSchema,
   executionStartedBySchema,
   executionStartedPayloadSchema,
+  interviewerMessageSchema,
   JOIN_REJECTION_CODES,
   problemLoadedPickSchema,
   roomClosedPayloadSchema,
@@ -495,7 +496,14 @@ export function createRoomSocketHandlers({
       dispatch({ type: "INTERVIEWER_STATE", payload, isUnversioned });
     },
     onInterviewerMessage: (payload) => {
-      dispatch({ type: "INTERVIEWER_MESSAGE", payload });
+      // A message without its author or problem can't be shown.
+      const message = parseServerPayload(
+        interviewerMessageSchema,
+        payload,
+        checkFor(SocketEvents.INTERVIEWER_MESSAGE),
+      );
+      if (!message) return;
+      dispatch({ type: "INTERVIEWER_MESSAGE", payload: message });
     },
     onInterviewerError: (payload) => {
       void logger.warn({

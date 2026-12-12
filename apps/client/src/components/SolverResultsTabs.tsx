@@ -4,6 +4,8 @@ interface SolverResultsTabsProps {
   activeTab: ResultsTab;
   onTabChange: (tab: ResultsTab) => void;
   interviewerUnread?: number;
+  /** False when the AI chat has its own column instead of a tab. */
+  showInterviewerTab?: boolean;
 }
 
 const TABS: Array<{ key: ResultsTab; label: string }> = [
@@ -16,10 +18,12 @@ export function SolverResultsTabs({
   activeTab,
   onTabChange,
   interviewerUnread = 0,
+  showInterviewerTab = true,
 }: SolverResultsTabsProps) {
+  const tabs = showInterviewerTab ? TABS : TABS.filter((tab) => tab.key !== "interviewer");
   return (
     <div className="flex min-h-11 shrink-0 items-center border-b border-[var(--color-border-subtle)] px-2">
-      {TABS.map((tab) => (
+      {tabs.map((tab) => (
         <button
           key={tab.key}
           type="button"
