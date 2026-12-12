@@ -17,7 +17,7 @@ import type {
   TestCase,
   UserJoinedPayload,
 } from "@codeshare/shared";
-import { SocketEvents } from "@codeshare/shared";
+import { ExecutionErrorType, SocketEvents } from "@codeshare/shared";
 import { withLoadedProblem, withOlderHintText, withSync } from "./roomStateApply.ts";
 import type { SyncField } from "./roomSyncFields.ts";
 
@@ -79,6 +79,8 @@ export interface ClientRoomState
   visibleTestCases: TestCase[];
   parameterNames: string[];
   lastError: string | null;
+  /** The last run failed for a reason outside the user's code; Results shows the fixed text. */
+  isRunnerUnavailable: boolean;
   /** The server destroyed the room, so nothing reconnects to it. */
   roomClosed: boolean;
   /** The seat is still held, so the join is retried. */
@@ -131,6 +133,7 @@ export const initialRoomState: ClientRoomState = {
   visibleTestCases: [],
   parameterNames: [],
   lastError: null,
+  isRunnerUnavailable: false,
   roomClosed: false,
   isRejoining: false,
   isReloadNeeded: false,
@@ -229,27 +232,36 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
           : null,
         executionResult: null,
         lastError: null,
+        isRunnerUnavailable: false,
       };
 
     case "EXECUTION_RESULT":
-      if (action.isStale) return { ...state, executionResult: action.payload };
+      if (action.isStale) {
+        return { ...state, executionResult: action.payload, isRunnerUnavailable: false };
+      }
       return {
         ...state,
         executionInProgress: false,
         executionStartedBy: null,
         executionResult: action.payload,
         lastError: null,
+        isRunnerUnavailable: false,
       };
 
     case "EXECUTION_ERROR": {
-      if (action.isStale) return { ...state, lastError: action.payload.message };
+      const isRunner = action.payload.errorType === ExecutionErrorType.RUNNER_UNAVAILABLE;
+      // A runner error shows only in Results, with fixed text, never the payload's message.
+      const shown = isRunner
+        ? { lastError: null, isRunnerUnavailable: true }
+        : { lastError: action.payload.message, isRunnerUnavailable: false };
+      if (action.isStale) return { ...state, ...shown };
       // The newer run's own result unlocks.
       const isRunActive = action.payload.isRunStillActive === true && state.executionInProgress;
       return {
         ...state,
         executionInProgress: isRunActive,
         executionStartedBy: isRunActive ? state.executionStartedBy : null,
-        lastError: action.payload.message,
+        ...shown,
       };
     }
 
