@@ -37,7 +37,7 @@ export function formatDuration(durationMs: number): string {
   }
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
-  return seconds === 0 ? `${minutes} min` : `${minutes} min ${seconds} s`;
+  return `${minutes} min ${seconds} s`;
 }
 
 /** Correctness has no score when no test ran. */

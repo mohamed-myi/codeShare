@@ -44,6 +44,8 @@ export function JoinPage() {
   const [connectionFailed, setConnectionFailed] = useState(false);
   const [checkAttempt, setCheckAttempt] = useState(0);
   const [nameError, setNameError] = useState<string | null>(null);
+  // Keys the alert, so a repeated failed submit mounts a new one that is announced again.
+  const [failedSubmits, setFailedSubmits] = useState(0);
   const fieldId = useId();
   const nameInputId = `${fieldId}-name`;
   const nameErrorId = `${fieldId}-name-error`;
@@ -91,6 +93,7 @@ export function JoinPage() {
     const trimmed = displayName.trim();
     if (!trimmed) {
       setNameError(EMPTY_DISPLAY_NAME_ERROR);
+      setFailedSubmits((count) => count + 1);
       return;
     }
     if (!roomCode) return;
@@ -128,7 +131,7 @@ export function JoinPage() {
         >
           <p className="ui-copy-kicker">Join Session</p>
           <h1 className="mt-4 text-4xl font-medium tracking-[-0.04em] text-[var(--color-text-primary)]">
-            Couldn’t reach CodeShare
+            Couldn't reach CodeShare
           </h1>
           <p className="mt-4 max-w-xl text-base leading-7 text-[var(--color-text-secondary)]">
             Check your connection and try again.
@@ -198,7 +201,7 @@ export function JoinPage() {
   // Rendered as a text node only (R-11): never as HTML.
   const inviteLine = hostName
     ? `${hostName} invited you to pair on a problem.`
-    : "You’re invited to pair on a problem.";
+    : "You're invited to pair on a problem.";
 
   return (
     <main className="app-screen flex min-h-screen items-center px-6 py-8 md:px-10">
@@ -238,7 +241,12 @@ export function JoinPage() {
               className="ui-line-control text-base"
             />
             {nameError && (
-              <p id={nameErrorId} role="alert" className={FIELD_ERROR_CLASS}>
+              <p
+                key={failedSubmits}
+                id={nameErrorId}
+                role="alert"
+                className={FIELD_ERROR_CLASS}
+              >
                 {nameError}
               </p>
             )}

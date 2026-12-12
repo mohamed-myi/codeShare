@@ -96,21 +96,22 @@ export function ProblemHintStatus({
         </div>
       )}
 
-      {/* R-8: polite live region; aria-busy holds the announcement until the hint finishes. */}
-      <div aria-live="polite" aria-busy={isHintStreaming}>
-        {isHintStreaming && (
-          <div
-            className="border-l border-[var(--color-border-subtle)] pl-4 text-sm leading-7 text-[var(--color-text-secondary)]"
-            data-testid="hint-output"
-          >
-            {renderInlineCode(hintText)}
-            <span
-              aria-hidden="true"
-              className="ml-1 inline-block h-4 w-2 animate-pulse rounded-sm bg-[var(--color-accent)] align-middle"
-            />
-          </div>
-        )}
+      {/* The streaming text stays outside the live region, so it isn't read chunk by chunk. */}
+      {isHintStreaming && (
+        <div
+          className="border-l border-[var(--color-border-subtle)] pl-4 text-sm leading-7 text-[var(--color-text-secondary)]"
+          data-testid="hint-output"
+        >
+          {renderInlineCode(hintText, { isStreaming: true })}
+          <span
+            aria-hidden="true"
+            className="ml-1 inline-block h-4 w-2 animate-pulse rounded-sm bg-[var(--color-accent)] align-middle"
+          />
+        </div>
+      )}
 
+      {/* R-8: always mounted, so the finished hint is announced when it appears. */}
+      <div aria-live="polite">
         {hasCompletedHint && (
           <div
             className="border-l border-[var(--color-border-subtle)] pl-4 text-sm leading-7 text-[var(--color-text-secondary)]"

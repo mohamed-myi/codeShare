@@ -236,7 +236,7 @@ export function Select({
                   </span>
                   <span
                     id={`${id}-option-${i}-description`}
-                    className="mt-0.5 block truncate text-xs text-[var(--color-text-tertiary)]"
+                    className="mt-0.5 block whitespace-normal text-xs text-[var(--color-text-tertiary)]"
                   >
                     {opt.description}
                   </span>

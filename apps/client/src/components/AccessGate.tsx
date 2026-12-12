@@ -1,5 +1,6 @@
 import { Loader2, LockKeyhole } from "lucide-react";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from "react";
+import { usePageTitle } from "../hooks/usePageTitle.ts";
 import { fetchAccessSession, loginWithInviteCode } from "../lib/api.js";
 
 type AccessState = "checking" | "authorized" | "locked" | "unavailable";
@@ -62,14 +63,7 @@ export function AccessGate({ children }: { children: ReactNode }) {
   }
 
   if (state === "checking") {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[var(--color-bg-primary)]">
-        <div className="flex items-center gap-2 text-sm text-[var(--color-text-tertiary)]">
-          <Loader2 size={16} className="animate-spin" />
-          Loading...
-        </div>
-      </div>
-    );
+    return <AccessChecking />;
   }
 
   if (state === "authorized") {
@@ -124,7 +118,22 @@ export function AccessGate({ children }: { children: ReactNode }) {
   );
 }
 
+// The gate's screens set the site title themselves. The gate's own body doesn't: its effect
+// would run after an authorized page's and overwrite that page's title.
+function AccessChecking() {
+  usePageTitle();
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-[var(--color-bg-primary)]">
+      <div className="flex items-center gap-2 text-sm text-[var(--color-text-tertiary)]">
+        <Loader2 size={16} className="animate-spin" />
+        Loading...
+      </div>
+    </div>
+  );
+}
+
 function AccessShell({ children }: { children: ReactNode }) {
+  usePageTitle();
   return (
     <main className="app-screen flex min-h-screen flex-col px-6 py-8 md:px-10 md:py-10">
       <div className="mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-7xl flex-1 flex-col">

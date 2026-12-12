@@ -9,7 +9,7 @@ describe("SkipLink", () => {
     render(
       <>
         <SkipLink />
-        <main tabIndex={-1}>first</main>
+        <main tabIndex={0}>first</main>
         <main>second</main>
       </>,
     );
@@ -18,7 +18,7 @@ describe("SkipLink", () => {
 
     const [first, second] = screen.getAllByRole("main");
     expect(first).toHaveFocus();
-    expect(first).toHaveAttribute("tabindex", "-1");
+    expect(first).toHaveAttribute("tabindex", "0");
     expect(second).not.toHaveAttribute("tabindex");
   });
 
@@ -30,5 +30,6 @@ describe("SkipLink", () => {
     await user.click(link);
 
     expect(link).toHaveFocus();
+    expect(window.location.hash).toBe("");
   });
 });
