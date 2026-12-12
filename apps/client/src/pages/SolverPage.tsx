@@ -73,6 +73,13 @@ export function SolverPage() {
     }
   }, [state.executionInProgress, layout.setActiveResultsTab]);
 
+  // A runner error is only shown in Results, so it must be visible.
+  useEffect(() => {
+    if (state.isRunnerUnavailable) {
+      layout.setActiveResultsTab("results");
+    }
+  }, [state.isRunnerUnavailable, layout.setActiveResultsTab]);
+
   // Surface the interviewer conversation only on the off->on transition;
   // remounting with an already-enabled agent must not steal the active tab.
   const prevInterviewerEnabled = useRef(interviewer.enabled);
@@ -297,6 +304,8 @@ export function SolverPage() {
                           executionInProgress={state.executionInProgress}
                           executionStartedBy={state.executionStartedBy}
                           lastError={state.lastError}
+                          isRunnerUnavailable={state.isRunnerUnavailable}
+                          onRetry={executionDisabled ? undefined : handleRun}
                         />
                       ) : (
                         interviewerPanel

@@ -541,9 +541,12 @@
         "apps/client/src/reducers/roomReducer.ts"
       ],
       "estimatedLines": 340,
-      "status": "building",
+      "status": "review",
       "round": 1,
-      "queuedAt": "2026-12-12T08:26:45Z"
+      "queuedAt": "2026-12-12T08:26:45Z",
+      "pr": 61,
+      "lockSha": "32f3f1e54f357dafd15e3206ec2ad3b313197d67",
+      "reviewedSha": "0bbf41169f0b6e582eab873fd208ff14d8ec0991"
     },
     {
       "id": "t17-runner-errors",
@@ -568,9 +571,12 @@
         "apps/client/src/providers/roomSocketBindings.ts"
       ],
       "estimatedLines": 280,
-      "status": "building",
+      "status": "merged",
       "round": 1,
-      "queuedAt": "2026-12-12T08:26:45Z"
+      "queuedAt": "2026-12-12T08:26:45Z",
+      "pr": 60,
+      "lockSha": "3894ffd18e2316623e3c1fb6bc685f2f8ad4f44a",
+      "reviewedSha": "88726857dd06f8b5d0b03923f781d33d6e0f673e"
     },
     {
       "id": "t18-join-info",
@@ -591,9 +597,12 @@
         "apps/client/src/pages/JoinPage.tsx"
       ],
       "estimatedLines": 200,
-      "status": "building",
-      "round": 1,
-      "queuedAt": "2026-12-12T08:26:45Z"
+      "status": "fixing",
+      "round": 2,
+      "queuedAt": "2026-12-12T08:43:04Z",
+      "pr": 59,
+      "lockSha": "da724254dc1a77b8c6ca865e7e6cb1aa7b752cf9",
+      "reviewedSha": "994e47bc0b5fe44685773e06e1451bc3fc435d95"
     },
     {
       "id": "t19-problem-list",

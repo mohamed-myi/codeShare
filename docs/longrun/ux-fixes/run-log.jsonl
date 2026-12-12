@@ -136,3 +136,11 @@
 {"at": "2026-12-12T08:26:45Z", "task": "t17-runner-errors", "event": "dispatch", "detail": "q025 task"}
 {"at": "2026-12-12T08:26:45Z", "task": "t18-join-info", "event": "dispatch", "detail": "q026 task"}
 {"at": "2026-12-12T08:26:45Z", "task": "-", "event": "note", "detail": "queued task: t16-interview-chat t17-runner-errors t18-join-info"}
+{"at": "2026-12-12T08:38:34Z", "task": "t17-runner-errors", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T08:38:36Z", "task": "t18-join-info", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T08:43:03Z", "task": "t18-join-info", "event": "review", "detail": "r1 blocking: 1 blocking, 1 minor"}
+{"at": "2026-12-12T08:43:04Z", "task": "t18-join-info", "event": "dispatch", "detail": "q027 fix fix the blocking findings in docs/longrun/ux-fixes/reviews/t18-join-info-r1.json; pull request 59 exists"}
+{"at": "2026-12-12T08:43:04Z", "task": "-", "event": "note", "detail": "queued fix: t18-join-info"}
+{"at": "2026-12-12T08:43:09Z", "task": "t16-interview-chat", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T08:43:27Z", "task": "t17-runner-errors", "event": "review", "detail": "r1 pass, 0 blocking, 4 minor"}
+{"at": "2026-12-12T08:43:34Z", "task": "t17-runner-errors", "event": "merge", "detail": "#60 squash-merged"}

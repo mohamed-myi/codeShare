@@ -5,7 +5,9 @@ import type {
   RunResult,
   SubmitResult,
 } from "@codeshare/shared";
+import { RUNNER_UNAVAILABLE_MESSAGE } from "@codeshare/shared";
 import { Check, Loader2, X } from "lucide-react";
+import { Link } from "react-router-dom";
 
 interface ResultsPanelProps {
   executionResult: ExecutionResult | null;
@@ -13,6 +15,10 @@ interface ResultsPanelProps {
   lastError: string | null;
   /** Who started the run in progress. Older servers don't say. */
   executionStartedBy?: ExecutionStartedBy;
+  /** The last run failed outside the user's code; shows the fixed runner text. */
+  isRunnerUnavailable?: boolean;
+  /** Runs the code again. Omitted while running isn't allowed. */
+  onRetry?: () => void;
 }
 
 function runningText(startedBy: ExecutionStartedBy | undefined): string {
@@ -26,6 +32,8 @@ export function ResultsPanel({
   executionInProgress,
   lastError,
   executionStartedBy,
+  isRunnerUnavailable = false,
+  onRetry,
 }: ResultsPanelProps) {
   if (executionInProgress) {
     return (
@@ -39,6 +47,10 @@ export function ResultsPanel({
         </div>
       </div>
     );
+  }
+
+  if (isRunnerUnavailable) {
+    return <RunnerErrorView onRetry={onRetry} />;
   }
 
   if (lastError) {
@@ -66,6 +78,33 @@ export function ResultsPanel({
   }
 
   return <SubmitResultView result={executionResult} />;
+}
+
+function RunnerErrorView({ onRetry }: { onRetry?: () => void }) {
+  return (
+    <div className="p-4" data-testid="results-panel">
+      <div
+        className="border-l border-[var(--color-error)] pl-4 text-sm text-[var(--color-error-text)]"
+        role="alert"
+        data-testid="runner-error"
+      >
+        {RUNNER_UNAVAILABLE_MESSAGE}
+      </div>
+      <div className="mt-3 flex items-center gap-4 pl-4">
+        <button
+          type="button"
+          className="ui-flat-button px-3 py-1.5 text-xs"
+          onClick={onRetry}
+          disabled={!onRetry}
+        >
+          Retry
+        </button>
+        <Link to="/status" className="ui-ghost-button text-xs">
+          Status
+        </Link>
+      </div>
+    </div>
+  );
 }
 
 function RunResultView({ result }: { result: RunResult }) {
