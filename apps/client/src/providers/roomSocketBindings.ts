@@ -245,6 +245,9 @@ export function createRoomSocketHandlers({
   const lockTimer = createExecutionLockTimer(() => dispatch({ type: "EXECUTION_LOCK_EXPIRED" }));
   const checkFor = (socketEvent: string) => ({ logger, roomCode, socket, socketEvent });
   let lastJoin: JoinSent | null = null;
+  // A hint request is announced once, and never to the user who made it (R-13).
+  let ownUserId: string | null = null;
+  let lastAnnouncedHintRequestId: string | null = null;
   // Checked before dispatch, so a dropped sync can't change the run lock timer.
   const order = createRoomStateOrder();
   const sendJoin = () => {
@@ -280,6 +283,7 @@ export function createRoomSocketHandlers({
       // Only this user's own join carries a token. It always applies, and keeps the order.
       const isStale = order.recordChange(payload, ["users"]);
       if (isStale && !payload.reconnectToken) return;
+      if (payload.reconnectToken) ownUserId = payload.userId;
       storeSessionValue(payload.reconnectToken, "reconnectToken", logSessionPersistFailure);
       storeSessionValue(payload.yjsToken, "yjsToken", logSessionPersistFailure);
       if (joinAckDelayMs <= 0) {
@@ -367,8 +371,13 @@ export function createRoomSocketHandlers({
     onHintPending: (payload) => {
       if (order.recordChange(payload, ["pendingHintRequest"])) return;
       dispatch({ type: "HINT_PENDING", payload });
+      const isOwnRequest = ownUserId !== null && payload.requestedBy === ownUserId;
+      const isAnnounced = payload.requestId === lastAnnouncedHintRequestId;
+      if (isOwnRequest || isAnnounced) return;
       const requester = displayNameSchema.safeParse(payload.displayName).data;
-      if (requester) notify({ kind: "info", text: `${requester} requested a hint` });
+      if (!requester) return;
+      lastAnnouncedHintRequestId = payload.requestId;
+      notify({ kind: "info", text: `${requester} requested a hint` });
     },
     onHintChunk: (payload) => {
       dispatch({ type: "HINT_CHUNK", payload });

@@ -68,6 +68,7 @@ function RoomSessionLayout() {
         connected={connected}
         isRoomClosed={state.roomClosed}
         currentUserId={state.currentUserId}
+        isProblemPicked={state.problemId !== null}
       />
       <main className="flex min-h-0 flex-1 flex-col">
         <RoomBanners />

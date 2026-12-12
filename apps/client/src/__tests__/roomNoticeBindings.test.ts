@@ -3,7 +3,7 @@ import type { Socket } from "socket.io-client";
 import { describe, expect, it, vi } from "vitest";
 import { createRoomSocketHandlers } from "../providers/roomSocketBindings.ts";
 import { type ClientRoomState, initialRoomState, roomReducer } from "../reducers/roomReducer.ts";
-import { problemLoadedAt, syncAt } from "./utils/roomOrderFixtures.ts";
+import { joinedAt, problemLoadedAt, syncAt } from "./utils/roomOrderFixtures.ts";
 
 vi.mock("../lib/testControls.ts", () => ({ getJoinAckDelayMs: () => 0 }));
 
@@ -58,6 +58,37 @@ describe("room notices from socket events", () => {
     handlers.onHintPending({ ...request, stateVersion: 6 });
 
     expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("doesn't tell the requester about their own hint request, but tells the partner", () => {
+    const own = setup();
+    const partner = setup();
+    const request = {
+      requestId: "r",
+      requestedBy: "user-1",
+      displayName: "Alice",
+      hintsUsed: 0,
+      hintLimit: 2,
+      stateVersion: 3,
+    };
+    own.handlers.onUserJoined(joinedAt(1, true));
+    partner.handlers.onUserJoined({ ...joinedAt(1, true), userId: "user-2", displayName: "Bob" });
+    own.handlers.onHintPending(request);
+    partner.handlers.onHintPending(request);
+
+    expect(own.notify).not.toHaveBeenCalled();
+    expect(partner.notify).toHaveBeenCalledTimes(1);
+  });
+
+  it("announces a request whose first copy had an invalid name once a valid copy arrives", () => {
+    const { handlers, notify } = setup();
+    const request = { requestId: "r", requestedBy: "user-2", hintsUsed: 0, hintLimit: 2 };
+    handlers.onHintPending({ ...request, displayName: "", stateVersion: 3 });
+    handlers.onHintPending({ ...request, displayName: "Bob", stateVersion: 4 });
+    handlers.onHintPending({ ...request, displayName: "Bob", stateVersion: 5 });
+
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith({ kind: "info", text: "Bob requested a hint" });
   });
 
   it("drops a synced run starter that breaks the display name rules", () => {

@@ -32,6 +32,7 @@ export function SolverPage() {
 
   const currentUser = state.users.find((u) => u.id === state.currentUserId);
   const isCandidate = currentUser?.role === "candidate";
+  const isInterviewerRole = currentUser?.role === "interviewer";
   const importDisabled = state.executionInProgress || state.isHintStreaming;
   const editorReadOnly = !state.problemId || !connected;
   const actionsDisabled = state.executionInProgress || !state.problemId || !connected;
@@ -271,6 +272,8 @@ export function SolverPage() {
                         transcript={interviewer.transcript}
                         error={interviewer.error}
                         scorecardPending={interviewer.scorecardPending}
+                        hasScorecard={interviewer.hasScorecard}
+                        onViewScorecard={interviewer.viewScorecard}
                         connected={connected}
                         canToggle={canControlInterviewer}
                         onToggle={interviewer.toggleInterviewer}
@@ -296,7 +299,11 @@ export function SolverPage() {
       />
 
       {interviewer.scorecard ? (
-        <ScorecardModal scorecard={interviewer.scorecard} onClose={interviewer.dismissScorecard} />
+        <ScorecardModal
+          scorecard={interviewer.scorecard}
+          viewer={isInterviewerRole ? "interviewer" : "candidate"}
+          onClose={interviewer.dismissScorecard}
+        />
       ) : null}
     </div>
   );

@@ -22,10 +22,13 @@ interface NoticeCardProps {
 export function NoticeCard({ kind, text, action, onDismiss, testId }: NoticeCardProps) {
   const textColor =
     kind === "error" ? "text-[var(--color-error-text)]" : "text-[var(--color-text-primary)]";
+  // The overlay covers the Solver toolbar. A notice with nothing to press lets clicks through,
+  // so it never blocks Run or Submit while it shows.
+  const pointer = action || onDismiss ? "pointer-events-auto" : "pointer-events-none";
   return (
     <div
       data-testid={testId}
-      className={`pointer-events-auto flex w-full max-w-xl items-center gap-3 rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-bg-secondary)] px-4 py-2 text-xs ${textColor}`}
+      className={`${pointer} flex w-full max-w-xl items-center gap-3 rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-bg-secondary)] px-4 py-2 text-xs ${textColor}`}
     >
       <span className="flex-1">{text}</span>
       {action && (
