@@ -1,0 +1,37 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "apps/client/src/providers/roomSocketBindings.ts",
+      "line": 370,
+      "summary": "The hint notice also fires on the HINT_PENDING the server sends again after it rejects a hint request, which restates a pending request instead of saying one happened now (R-13).",
+      "failure": "Alice double-clicks Request Hint: the 2nd request hits the 5s cooldown, and hintHandler.rejectOpenRequest sends HINT_ERROR and then HINT_PENDING with the still-pending notice to Alice's socket, so Alice sees 'Alice requested a hint' about her own request. When the approver presses Request Hint in the same moment, the approver gets 'Bob requested a hint' a 2nd time for the same request.",
+      "fix": "Skip the notice when requestedBy is this user and when the requestId was already announced, for example by keeping the last notified requestId in the handler closure."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/providers/roomSocketBindings.ts",
+      "line": 321,
+      "summary": "executionStartedBy is a sync field that no run event records, so an older ROOM_SYNC that arrives late overwrites the starter name while executionInProgress stays protected.",
+      "failure": "EXECUTION_STARTED at version 5 sets 'Alex is running visible tests...'; a ROOM_SYNC at version 4 then arrives, executionInProgress is skipped as older but executionStartedBy is applied as null, so the status falls back to 'Running...' for the rest of the run.",
+      "fix": "Add \"executionStartedBy\" to RUN_FIELDS (and to LOAD_FIELDS) so the run events record it and an older sync skips it."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/providers/roomSocketBindings.ts",
+      "line": 404,
+      "summary": "A real pick loses its notice and its move to the Solver when a room sync at the same or a newer version, which already carries the picked problem, arrives before the PROBLEM_LOADED.",
+      "failure": "problemHandler.loadProblemIntoRoom commits the switch at version V and awaits resetCodeDocument before it emits PROBLEM_LOADED; a ROOM_SYNC broadcast in that window at version V or higher sets problemId first, acceptLoad then marks problemId skipped (same version counts as stale for a load), and the pick with pickedBy shows no notice and moves nobody.",
+      "fix": "Suppress the pick only when the problem now shown is a different problem than the loaded one, and let the missing pickedBy keep handling join, reload and reconnect."
+    },
+    {
+      "severity": "minor",
+      "file": "e2e/tests/10-problem-flow.spec.ts",
+      "line": 40,
+      "summary": "The automatic move to the Solver races goToSolver in the e2e flow where the partner picks, and retries are 0.",
+      "failure": "Bob's selectProblem returns as soon as Bob's own URL changes, before the server broadcasts the pick; goToSolver(page) reads Alice's URL as /session, Alice is then moved to /solve, and the toggle click lands on the button that now reads 'Problems', so Alice goes back to Problems and the solver-page assertion fails.",
+      "fix": "After a partner's pick, wait for the move with `await expect(page).toHaveURL(/\\/solve$/)` in place of goToSolver, in this spec and any other flow that calls goToSolver right after the partner picks."
+    }
+  ]
+}

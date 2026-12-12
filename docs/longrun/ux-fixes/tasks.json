@@ -210,11 +210,13 @@
         "apps/client/src/reducers/roomSyncFields.ts"
       ],
       "estimatedLines": 380,
-      "status": "building",
+      "status": "review",
       "note": "Server half of F12. Client display is t13.",
       "round": 1,
       "queuedAt": "2026-12-12T06:57:41Z",
-      "pr": 51
+      "pr": 51,
+      "lockSha": "0017fbe5d776e2054d1c1aa3ec3d9a62f0aa1616",
+      "reviewedSha": "c2f953c2ada5b785706c3ed1bb000afed4a78d83"
     },
     {
       "id": "t08-server-info",
