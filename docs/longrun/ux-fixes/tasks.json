@@ -811,7 +811,7 @@
         "apps/client/src/components/SolverToolbar.tsx"
       ],
       "estimatedLines": 400,
-      "status": "review",
+      "status": "merged",
       "round": 2,
       "queuedAt": "2026-12-12T10:50:54Z",
       "pr": 66,

@@ -187,3 +187,4 @@
 {"at": "2026-12-12T10:50:54Z", "task": "-", "event": "note", "detail": "queued fix: t25-solver-phone"}
 {"at": "2026-12-12T10:57:21Z", "task": "t25-solver-phone", "event": "ci", "detail": "passed, review r2 started"}
 {"at": "2026-12-12T10:59:45Z", "task": "t25-solver-phone", "event": "review", "detail": "r2 pass, 0 blocking, 5 minor"}
+{"at": "2026-12-12T10:59:52Z", "task": "t25-solver-phone", "event": "merge", "detail": "#66 squash-merged"}
