@@ -156,3 +156,6 @@
 ## c2-cleanup (#71), round 1
 - `apps/client/src/__tests__/cleanupC2FocusOutline.test.ts:11`: The entry 16 guard regex only accepts variant prefixes made of [\w-] characters, so it misses several Tailwind variant forms that c2.md's 'any variant prefix' covers. Fix: Widen the variant group to any non-space run that ends in ':' (for example (?:[^\s"'`{}]+:)*) and allow an optional leading '!' before the utility, then add samples for these forms to the self-check.
 - `apps/client/src/pages/RoomSessionPage.tsx:183`: Dismissing the room error notice clears state.lastError, which SolverPage also renders in ResultsPanel, so the dismiss removes the error from Results as well (this follows c2.md's suggested ERROR_DISMISSED action). Fix: If the lead wants Results to keep the error, track the notice's dismissal separately (for example a dismissed flag reset when lastError changes) instead of clearing lastError; otherwise keep as designed.
+
+## c1-cleanup (#69), round 1
+- `apps/client/src/pages/SolverPage.tsx:89`: The End confirm's guard doesn't check that the AI interviewer is still on, so the moved confirm outlives the End button that opened it. Fix: Add interviewer.enabled to endAllowed, so the existing close effect also closes the confirm when the AI turns off.
