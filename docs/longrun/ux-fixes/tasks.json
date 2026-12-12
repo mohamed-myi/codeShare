@@ -210,7 +210,7 @@
         "apps/client/src/reducers/roomSyncFields.ts"
       ],
       "estimatedLines": 380,
-      "status": "review",
+      "status": "merged",
       "note": "Server half of F12. Client display is t13.",
       "round": 1,
       "queuedAt": "2026-12-12T06:57:41Z",

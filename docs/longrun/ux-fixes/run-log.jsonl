@@ -87,3 +87,4 @@
 {"at": "2026-12-12T07:17:13Z", "task": "-", "event": "note", "detail": "queued task: t11-invite-share t14-interview-confirm"}
 {"ts":"2026-12-12T07:22:02Z","task":"t10-room-notices","event":"merged-on-draft-review","detail":"The reviewer wrote a draft (pass) and changed it to blocking 4 minutes later; the script merged on the draft. Follow-up task t10b-hint-notice added. Scripts now need the reviewer done marker."}
 {"at": "2026-12-12T07:24:59Z", "task": "t07-server-timer", "event": "review", "detail": "r1 pass, 0 blocking, 5 minor"}
+{"at": "2026-12-12T07:25:05Z", "task": "t07-server-timer", "event": "merge", "detail": "#51 squash-merged"}
