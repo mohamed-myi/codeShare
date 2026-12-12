@@ -194,9 +194,9 @@ variable "redis_version" {
 }
 
 variable "min_instances" {
-  description = "Minimum Cloud Run instances per revision."
+  description = "Minimum Cloud Run instances per revision. 0 lets the service scale to zero when idle; the next visitor then waits for a cold start."
   type        = number
-  default     = 2
+  default     = 0
 
   validation {
     condition     = var.min_instances >= 0 && floor(var.min_instances) == var.min_instances

@@ -12,6 +12,7 @@ resource "google_cloud_run_v2_service" "app" {
     max_instance_request_concurrency = var.cloud_run_concurrency
     session_affinity                 = true # Best effort. Room state is shared in Redis, so a room works across instances.
 
+    # Scales to zero when idle by default. Rooms stay in Redis, and server timers wait for the next instance.
     scaling {
       min_instance_count = var.min_instances
       max_instance_count = var.max_instances
