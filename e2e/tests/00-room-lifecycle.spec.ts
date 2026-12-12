@@ -22,7 +22,7 @@ test.describe("MVP room lifecycle", () => {
   }) => {
     const roomCode = await createRoom(page, { displayName: "Alice" });
     await expect(page.getByTestId("waiting-banner")).toBeVisible();
-    await expect(page.getByTestId("room-code")).toHaveText(roomCode);
+    await expect(page.getByTestId("room-code")).toContainText(roomCode);
 
     const bob = await browser.newPage();
     await joinRoom(bob, roomCode, "Bob");

@@ -1,6 +1,7 @@
 import type { RoomMode, RoomUser, UserRole } from "@codeshare/shared";
 import { useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { inviteUrlFor } from "../hooks/useCopyText.ts";
 import { JoinRoomDialog } from "./JoinRoomDialog.js";
 import { RoomCodeModal } from "./RoomCodeModal.js";
 
@@ -29,7 +30,22 @@ export function Header({
   const [isJoinOpen, setIsJoinOpen] = useState(false);
 
   const isSolverActive = location.pathname.endsWith("/solve");
-  const modeLabel = mode === "interview" ? "Interview" : "Collab";
+  const modeLabel = mode === "interview" ? "Interview" : "Collaboration";
+
+  /** Opens the browser's share sheet when it has one; otherwise the copy dialog. */
+  async function handleShare() {
+    if (typeof navigator.share !== "function") {
+      setIsShareOpen(true);
+      return;
+    }
+    try {
+      await navigator.share({ title: "Join my CodeShare room", url: inviteUrlFor(roomCode) });
+    } catch (error) {
+      // Cancelling the share sheet is not an error. Any other failure falls back to copy.
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      setIsShareOpen(true);
+    }
+  }
 
   function handleNavigate() {
     const base = `/room/${routeRoomCode}/session`;
@@ -46,11 +62,15 @@ export function Header({
         <span className="text-[var(--color-text-secondary)]">{modeLabel}</span>
         <button
           type="button"
-          className="font-[var(--font-family-mono)] text-xs tracking-[0.16em] text-[var(--color-text-secondary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]"
+          className="flex items-center gap-2 text-[var(--color-text-secondary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]"
           data-testid="room-code"
-          onClick={() => setIsShareOpen(true)}
+          aria-label={`Share room ${roomCode}`}
+          onClick={handleShare}
         >
-          {roomCode}
+          <span>Share</span>
+          <span className="font-[var(--font-family-mono)] text-xs tracking-[0.16em]">
+            {roomCode}
+          </span>
         </button>
         <button
           type="button"
@@ -68,32 +88,13 @@ export function Header({
         {!connected && !isRoomClosed && (
           <span className="text-[var(--color-warning-text)]">Reconnecting...</span>
         )}
-        {users.length < 2 && connected && (
-          <div className="flex items-center gap-3 text-[var(--color-text-tertiary)]">
-            {users.map((user) => (
-              <span key={user.id} className="flex items-center gap-1.5 truncate">
-                <span
-                  className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${
-                    user.connected ? "bg-[var(--color-success)]" : "bg-[var(--color-text-tertiary)]"
-                  }`}
-                />
-                {user.displayName}
-                <RoleBadge mode={mode} role={user.role} isCurrentUser={user.id === currentUserId} />
-              </span>
-            ))}
-            <span className="text-[var(--color-text-tertiary)]">Waiting for partner</span>
-          </div>
-        )}
-        {users.length >= 2 && (
+        {(connected || users.length >= 2) && (
           <div className="flex min-w-0 items-center gap-3 truncate text-[var(--color-text-tertiary)]">
             {users.map((user) => (
               <span key={user.id} className="flex items-center gap-1.5 truncate">
-                <span
-                  className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${
-                    user.connected ? "bg-[var(--color-success)]" : "bg-[var(--color-text-tertiary)]"
-                  }`}
-                />
+                <PresenceDot name={user.displayName} isConnected={user.connected} />
                 {user.displayName}
+                {!user.connected && <span>offline</span>}
                 <RoleBadge mode={mode} role={user.role} isCurrentUser={user.id === currentUserId} />
               </span>
             ))}
@@ -121,6 +122,20 @@ export function Header({
   );
 }
 
+/** A filled dot for an online person, a hollow ring for an offline one. */
+function PresenceDot({ name, isConnected }: { name: string; isConnected: boolean }) {
+  const shape = isConnected
+    ? "bg-[var(--color-success)]"
+    : "border border-[var(--color-text-tertiary)] bg-transparent";
+  return (
+    <span
+      role="img"
+      aria-label={`${name} ${isConnected ? "online" : "offline"}`}
+      className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${shape}`}
+    />
+  );
+}
+
 function RoleBadge({
   mode,
   role,
@@ -140,7 +155,7 @@ function RoleBadge({
       : "text-[var(--color-text-tertiary)]";
 
   return (
-    <span className={`text-[10px] ${colorClass}`} data-testid={`role-badge-${role}`}>
+    <span className={`text-xs ${colorClass}`} data-testid={`role-badge-${role}`}>
       {label}
       {suffix}
     </span>
