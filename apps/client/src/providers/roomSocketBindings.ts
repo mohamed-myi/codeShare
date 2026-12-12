@@ -20,12 +20,16 @@ import type {
 } from "@codeshare/shared";
 import {
   CLIENT_LOG_EVENTS,
+  displayNameSchema,
   executionRenewedPayloadSchema,
+  executionStartedBySchema,
   executionStartedPayloadSchema,
   JOIN_REJECTION_CODES,
+  problemLoadedPickSchema,
   roomClosedPayloadSchema,
   SocketEvents,
   solutionRevealedPayloadSchema,
+  userDepartedPayloadSchema,
 } from "@codeshare/shared";
 import type { Dispatch } from "react";
 import type { Socket } from "socket.io-client";
@@ -97,6 +101,7 @@ interface RoomSocketHandlers {
   onDisconnect: () => void;
   onUserJoined: (payload: UserJoinedPayload) => void;
   onUserLeft: (payload: UserLeftPayload) => void;
+  onUserDeparted: (payload: unknown) => void;
   onRoomSync: (payload: RoomState) => void;
   onExecutionStarted: (payload: unknown) => void;
   onExecutionRenewed: (payload: unknown) => void;
@@ -217,8 +222,19 @@ function storeSessionValue(
   }
 }
 
+/** The notice for a real pick or switch, or null for a load that isn't one. */
+function pickNoticeText(payload: ProblemLoadedPayload): string | null {
+  const pick = problemLoadedPickSchema.safeParse(payload).data;
+  if (!pick?.pickedBy) return null;
+  const title = payload.problem.title;
+  if (!pick.isSwitch) return `${pick.pickedBy} picked ${title}`;
+  const reset = pick.isEditorReset ? " The editor was reset." : "";
+  return `${pick.pickedBy} switched to ${title}.${reset}`;
+}
+
 export function createRoomSocketHandlers({
   dispatch,
+  notify = () => {},
   logger,
   roomCode,
   socket,
@@ -281,6 +297,15 @@ export function createRoomSocketHandlers({
       if (order.recordChange(payload, ["users"])) return;
       dispatch({ type: "USER_LEFT", payload });
     },
+    onUserDeparted: (payload) => {
+      const departed = parseServerPayload(
+        userDepartedPayloadSchema,
+        payload,
+        checkFor(SocketEvents.USER_DEPARTED),
+      );
+      if (!departed) return;
+      notify({ kind: "info", text: `${departed.displayName} left the room` });
+    },
     onRoomSync: (payload) => {
       const { skipped, customTestCases } = order.acceptSync(payload);
       if (skipped.length > 0) {
@@ -292,7 +317,15 @@ export function createRoomSocketHandlers({
         });
       }
       if (skipped.length === SYNC_FIELDS.length) return;
-      dispatch({ type: "ROOM_SYNC", payload: { ...payload, customTestCases }, skipped });
+      // Names from another client are checked before they're shown.
+      const executionStartedBy = executionStartedBySchema.safeParse(
+        payload.executionStartedBy ?? null,
+      ).data;
+      dispatch({
+        type: "ROOM_SYNC",
+        payload: { ...payload, customTestCases, executionStartedBy: executionStartedBy ?? null },
+        skipped,
+      });
       if (skipped.includes("executionInProgress")) return;
       lockTimer.arm(payload.executionInProgress ? payload.executionStaleInMs : undefined);
     },
@@ -334,6 +367,8 @@ export function createRoomSocketHandlers({
     onHintPending: (payload) => {
       if (order.recordChange(payload, ["pendingHintRequest"])) return;
       dispatch({ type: "HINT_PENDING", payload });
+      const requester = displayNameSchema.safeParse(payload.displayName).data;
+      if (requester) notify({ kind: "info", text: `${requester} requested a hint` });
     },
     onHintChunk: (payload) => {
       dispatch({ type: "HINT_CHUNK", payload });
@@ -365,7 +400,10 @@ export function createRoomSocketHandlers({
     },
     onProblemLoaded: (payload) => {
       const { skipped, customTestCases } = order.acceptLoad(payload);
-      dispatch({ type: "PROBLEM_LOADED", payload, skipped, customTestCases });
+      // Only a real pick carries the picker. A newer problem already shown means it's old news.
+      const pickText = skipped.includes("problemId") ? null : pickNoticeText(payload);
+      dispatch({ type: "PROBLEM_LOADED", payload, skipped, customTestCases, isPick: !!pickText });
+      if (pickText) notify({ kind: "info", text: pickText });
     },
     onProblemError: (payload) => {
       dispatch({ type: "PROBLEM_ERROR", payload });
@@ -479,6 +517,7 @@ export function bindSocketHandlers(socket: Socket, handlers: RoomSocketHandlers)
   socket.on("disconnect", handlers.onDisconnect);
   socket.on(SocketEvents.USER_JOINED, handlers.onUserJoined);
   socket.on(SocketEvents.USER_LEFT, handlers.onUserLeft);
+  socket.on(SocketEvents.USER_DEPARTED, handlers.onUserDeparted);
   socket.on(SocketEvents.ROOM_SYNC, handlers.onRoomSync);
   socket.on(SocketEvents.EXECUTION_STARTED, handlers.onExecutionStarted);
   socket.on(SocketEvents.EXECUTION_RENEWED, handlers.onExecutionRenewed);
@@ -509,6 +548,7 @@ export function bindSocketHandlers(socket: Socket, handlers: RoomSocketHandlers)
     socket.off("disconnect", handlers.onDisconnect);
     socket.off(SocketEvents.USER_JOINED, handlers.onUserJoined);
     socket.off(SocketEvents.USER_LEFT, handlers.onUserLeft);
+    socket.off(SocketEvents.USER_DEPARTED, handlers.onUserDeparted);
     socket.off(SocketEvents.ROOM_SYNC, handlers.onRoomSync);
     socket.off(SocketEvents.EXECUTION_STARTED, handlers.onExecutionStarted);
     socket.off(SocketEvents.EXECUTION_RENEWED, handlers.onExecutionRenewed);
