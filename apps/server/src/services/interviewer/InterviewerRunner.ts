@@ -116,7 +116,7 @@ export class InterviewerRunner {
         await this.agent.refreshRoom();
         return;
       case "interviewer_user_message":
-        await this.agent.handleUserMessage(event.text);
+        await this.agent.handleUserMessage(event.text, event.authorName);
         return;
       case "interviewer_end":
         await this.agent.endInterview();

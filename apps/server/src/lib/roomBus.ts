@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events";
 import {
   type CustomTestCase,
+  displayNameSchema,
   type ExecutionResult,
   executionResultSchema,
   interviewerUserMessageSchema,
@@ -14,6 +15,8 @@ import { roomCodeLogFields } from "./logger.js";
 import { type RedisClients, redisErrorLogFields } from "./redis/clients.js";
 import { createRedisRoomBusTransport } from "./redis/roomBusTransport.js";
 
+const DEFAULT_USER_AUTHOR_NAME = "Guest";
+
 /** Server-to-server events about one room. */
 export type RoomEvent =
   | { type: "execution_result"; result: ExecutionResult }
@@ -23,7 +26,7 @@ export type RoomEvent =
   | { type: "interviewer_end" }
   // The runner let go of the lease on shutdown, so another instance can take it now.
   | { type: "interviewer_handover" }
-  | { type: "interviewer_user_message"; text: string };
+  | { type: "interviewer_user_message"; text: string; authorName: string };
 
 /** Server-wide notices about rooms, on one channel every instance listens to. */
 export type RoomNotice = { type: "room_destroyed"; roomCode: string; from: string };
@@ -42,6 +45,8 @@ export const roomEventSchema: z.ZodType<RoomEvent> = z.discriminatedUnion("type"
   z.object({
     type: z.literal("interviewer_user_message"),
     text: interviewerUserMessageSchema.shape.text,
+    // Set by the handler from the sender's seat. The default covers an older sender.
+    authorName: displayNameSchema.default(DEFAULT_USER_AUTHOR_NAME),
   }),
 ]);
 

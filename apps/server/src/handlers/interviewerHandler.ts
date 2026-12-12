@@ -230,7 +230,12 @@ async function handleUserMessage(session: InterviewerSession, payload: unknown):
     return;
   }
 
-  await sendEvent(session, { type: "interviewer_user_message", text: parsed.data.text });
+  // The author is the sender's own seat; anything the client sends for it is ignored.
+  await sendEvent(session, {
+    type: "interviewer_user_message",
+    text: parsed.data.text,
+    authorName: user.displayName,
+  });
 }
 
 /** The AI interviewer has a session that End can still close. Read from a snapshot. */

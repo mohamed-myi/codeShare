@@ -159,11 +159,11 @@ export class InterviewerAgent {
     await this.interventions.onTick();
   }
 
-  async handleUserMessage(text: string): Promise<void> {
+  async handleUserMessage(text: string, authorName: string): Promise<void> {
     if (this.destroyed || !this.problem || this.session.phase === "wrapped") {
       return;
     }
-    const message = appendMessage(this.session, { role: "user", text });
+    const message = appendMessage(this.session, { role: "user", text, authorName });
     const trigger: InterviewerTrigger =
       this.session.phase === "awaiting_approach" ? "approach_reply" : "user_message";
     startCoding(this.session, this.now());

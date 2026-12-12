@@ -154,7 +154,11 @@ describe("InterviewerSupervisor when a step fails", () => {
     expect(await cluster.store.acquireLease(roomCode, "other-runner")).toBe(true);
 
     const rechecked = instance.supervisor.recheckLeases();
-    await cluster.bus.publish(roomCode, { type: "interviewer_user_message", text: "Hash map." });
+    await cluster.bus.publish(roomCode, {
+      type: "interviewer_user_message",
+      text: "Hash map.",
+      authorName: "Cam",
+    });
     await rechecked;
 
     expect(instance.supervisor.isRunning(roomCode)).toBe(false);
