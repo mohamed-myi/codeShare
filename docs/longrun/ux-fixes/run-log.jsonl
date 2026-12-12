@@ -6,3 +6,7 @@
 {"at": "2026-12-12T05:32:17Z", "task": "t01-dialog-base", "event": "dispatch", "detail": "implementer r1 cse_016Q5BcTASRrQ5YrqYfyquEi"}
 {"at": "2026-12-12T05:32:17Z", "task": "t03-forms", "event": "dispatch", "detail": "implementer r1 cse_016Q5BcSDsXqikrVKbekxBTP"}
 {"at": "2026-12-12T05:32:17Z", "task": "t04-routes-shell", "event": "dispatch", "detail": "implementer r1 cse_016Q5BcUYmdfTyxQCzFKZJLk"}
+{"at": "2026-12-12T05:35:04Z", "task": "t02-notices", "event": "dispatch", "detail": "implementer r1 cse_016Q5BcV2FdFQxAboQjP6UN8"}
+{"at": "2026-12-12T05:35:04Z", "task": "t05-base-styles", "event": "dispatch", "detail": "implementer r1 cse_016Q5BcVLGLntc9wbv1E8cm8"}
+{"at": "2026-12-12T05:35:04Z", "task": "t01-dialog-base", "event": "note", "detail": "test writer wrote a blocked note because the stop gate blocked it; gate fixed in da7a577; note is stale"}
+{"at": "2026-12-12T05:35:04Z", "task": "t04-routes-shell", "event": "note", "detail": "same stale blocked note as t01"}

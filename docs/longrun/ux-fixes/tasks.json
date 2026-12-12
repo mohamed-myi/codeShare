@@ -57,10 +57,11 @@
         "apps/client/src/providers/roomSocketBindings.ts"
       ],
       "estimatedLines": 320,
-      "status": "tests",
+      "status": "building",
       "note": "Runner errors keep showing as they do today; t17 changes them. Update the e2e lines that check room-error-banner.",
-      "session": "cse_016Q5BcUWQFpLyyYNU9RWaiq",
-      "round": 0
+      "session": "cse_016Q5BcV2FdFQxAboQjP6UN8",
+      "round": 1,
+      "lockSha": "fc0ef9261a057f8347aeae337d18852e980489e7"
     },
     {
       "id": "t03-forms",
@@ -135,10 +136,11 @@
         "apps/client/src/index.css"
       ],
       "estimatedLines": 160,
-      "status": "tests",
+      "status": "building",
       "note": "Only index.css and its tests. F84 is done by redefining the full-height utilities, not by editing pages. F35 here is the minimum height; t27 does the labels.",
-      "session": "cse_016Q5BcTcWq8kycBQCJobeYq",
-      "round": 0
+      "session": "cse_016Q5BcVLGLntc9wbv1E8cm8",
+      "round": 1,
+      "lockSha": "dea98f23fb0f5637478e9e909e3eaab6c54896bf"
     },
     {
       "id": "t06-server-room-events",
