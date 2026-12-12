@@ -173,3 +173,4 @@
 {"at": "2026-12-12T09:32:17Z", "task": "-", "event": "note", "detail": "queued task: t23-help-shortcuts"}
 {"at": "2026-12-12T09:48:15Z", "task": "t23-help-shortcuts", "event": "ci", "detail": "passed, review r1 started"}
 {"at": "2026-12-12T09:59:02Z", "task": "t23-help-shortcuts", "event": "review", "detail": "r1 pass, 0 blocking, 5 minor"}
+{"at": "2026-12-12T09:59:10Z", "task": "t23-help-shortcuts", "event": "merge", "detail": "#64 squash-merged"}
