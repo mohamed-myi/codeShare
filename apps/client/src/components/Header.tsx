@@ -2,10 +2,12 @@ import type { RoomMode, RoomUser, UserRole } from "@codeshare/shared";
 import { type MouseEvent, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { inviteUrlFor } from "../hooks/useCopyText.ts";
+import { parseInterviewTimerState } from "../hooks/useInterviewTimer.ts";
 import { useLeaveRoom } from "../hooks/useLeaveRoom.ts";
 import { useMediaQuery } from "../hooks/useMediaQuery.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { HeaderMenu, type HeaderMenuItem } from "./HeaderMenu.tsx";
+import { InterviewTimer, type InterviewTimerProps } from "./InterviewTimer.tsx";
 import { RoomCodeModal } from "./RoomCodeModal.js";
 
 const PHONE_QUERY = "(max-width: 639px)";
@@ -22,6 +24,14 @@ interface HeaderProps {
   currentUserId?: string | null;
   /** Back to Solver only shows once a problem is picked. */
   isProblemPicked?: boolean;
+  /** The interview timer from room state. Only interview rooms show it. */
+  interviewTimer?: Omit<InterviewTimerProps, "canSetTarget" | "onSetTarget">;
+  onSetInterviewTarget?: (minutes: number) => void;
+  /**
+   * Ends a running interview. Passed while the AI panel has no End of its own: the AI
+   * interviewer is off, or its session has wrapped up.
+   */
+  onEndInterview?: () => void;
 }
 
 export function Header({
@@ -32,18 +42,41 @@ export function Header({
   isRoomClosed = false,
   currentUserId,
   isProblemPicked = false,
+  interviewTimer,
+  onSetInterviewTarget,
+  onEndInterview,
 }: HeaderProps) {
   const navigate = useNavigate();
   const location = useLocation();
   const { roomCode: routeRoomCode } = useParams<{ roomCode: string }>();
   const [isShareOpen, setIsShareOpen] = useState(false);
   const [isLeaveOpen, setIsLeaveOpen] = useState(false);
+  const [isEndOpen, setIsEndOpen] = useState(false);
+  const [isTargetFormOpen, setIsTargetFormOpen] = useState(false);
   const isPhone = useMediaQuery(PHONE_QUERY);
   const leaveRoom = useLeaveRoom();
   const menuButtonRef = useRef<HTMLButtonElement>(null);
 
   const isSolverActive = location.pathname.endsWith("/solve");
   const modeLabel = mode === "interview" ? "Interview" : "Collaboration";
+  const isInterviewer = users.some(
+    (user) => user.id === currentUserId && user.role === "interviewer",
+  );
+  const timer = interviewTimer ? parseInterviewTimerState({ ...interviewTimer }) : null;
+  const canEndInterview =
+    mode === "interview" &&
+    isInterviewer &&
+    onEndInterview !== undefined &&
+    timer !== null &&
+    timer.interviewStartedAt !== null &&
+    timer.interviewEndedAt === null;
+  const canSetTarget = mode === "interview" && isInterviewer && onSetInterviewTarget !== undefined;
+  // The phone header has no room for the Target button, so the menu opens the form.
+  const isTargetInMenu =
+    isPhone &&
+    canSetTarget &&
+    timer !== null &&
+    !(timer.interviewStartedAt !== null && timer.interviewEndedAt !== null);
 
   /** Opens the browser's share sheet when it has one; otherwise the copy dialog. */
   async function handleShare() {
@@ -78,6 +111,29 @@ export function Header({
     ...(viewToggleLabel
       ? [{ label: viewToggleLabel, onSelect: handleNavigate, testId: "toggle-problems-view" }]
       : []),
+    ...(isTargetInMenu
+      ? [
+          {
+            label: timer?.interviewTargetMinutes != null ? "Change target" : "Add target",
+            testId: "header-interview-target",
+            onSelect: () => setIsTargetFormOpen(true),
+          },
+        ]
+      : []),
+    // Like the desktop button, which is disabled while disconnected: an End sent then would
+    // wait in the socket buffer and end the interview on reconnect.
+    ...(canEndInterview && connected
+      ? [
+          {
+            label: "End interview",
+            testId: "header-end-interview",
+            onSelect: () => {
+              menuButtonRef.current?.focus();
+              setIsEndOpen(true);
+            },
+          },
+        ]
+      : []),
     {
       label: "Leave room",
       testId: "leave-room-button",
@@ -111,6 +167,28 @@ export function Header({
             {roomCode}
           </span>
         </button>
+        {mode === "interview" && interviewTimer && (
+          <InterviewTimer
+            {...interviewTimer}
+            canSetTarget={canSetTarget}
+            onSetTarget={(minutes) => onSetInterviewTarget?.(minutes)}
+            isTargetButtonHidden={isPhone}
+            isTargetFormOpen={isPhone ? isTargetFormOpen : undefined}
+            onTargetFormOpenChange={setIsTargetFormOpen}
+            targetReturnFocusRef={menuButtonRef}
+          />
+        )}
+        {canEndInterview && !isPhone && (
+          <button
+            type="button"
+            onClick={() => setIsEndOpen(true)}
+            disabled={!connected}
+            data-testid="header-end-interview"
+            className={`${NAV_BUTTON_CLASS} shrink-0 text-xs`}
+          >
+            End interview
+          </button>
+        )}
       </div>
 
       <div className="flex-1" />
@@ -162,6 +240,18 @@ export function Header({
         isOpen={isShareOpen}
         onClose={() => setIsShareOpen(false)}
         roomCode={roomCode}
+      />
+
+      <ConfirmDialog
+        isOpen={isEndOpen && canEndInterview}
+        title="End the interview and create the scorecard?"
+        message="The timer stops for both of you."
+        confirmLabel="End interview"
+        onConfirm={() => {
+          setIsEndOpen(false);
+          onEndInterview?.();
+        }}
+        onCancel={() => setIsEndOpen(false)}
       />
 
       <ConfirmDialog
