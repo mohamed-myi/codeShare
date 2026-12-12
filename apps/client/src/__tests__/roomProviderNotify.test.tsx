@@ -1,5 +1,6 @@
 import { SocketEvents } from "@codeshare/shared";
 import { act, render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMockSocket } from "./utils/mock-socket.ts";
 import { joinedAt, problemLoadedAt, syncAt } from "./utils/roomOrderFixtures.ts";
@@ -21,7 +22,20 @@ vi.mock("../providers/roomSocketBindings.ts", async (importOriginal) => {
   return { ...actual, createRoomSocketHandlers: vi.fn(actual.createRoomSocketHandlers) };
 });
 
-import { NoticeProvider } from "../providers/NoticeProvider.tsx";
+// The module doesn't exist until the feature is built, so it's loaded by path with its expected shape.
+type NotifyInput = {
+  kind: "error" | "info";
+  text: string;
+  action?: { label: string; onClick: () => void };
+  isSticky?: boolean;
+};
+type NoticeModule = {
+  NoticeProvider: (props: { children: ReactNode }) => ReactNode;
+  useNotify: () => (input: NotifyInput) => unknown;
+};
+const NOTICE_MODULE_PATH = "../providers/NoticeProvider.tsx";
+const { NoticeProvider } = (await import(/* @vite-ignore */ NOTICE_MODULE_PATH)) as NoticeModule;
+
 import { RoomProvider } from "../providers/RoomProvider.tsx";
 import { createRoomSocketHandlers } from "../providers/roomSocketBindings.ts";
 

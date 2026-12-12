@@ -30,7 +30,20 @@ vi.mock("react-resizable-panels", () => ({
 }));
 
 import { SolverPage } from "../pages/SolverPage.tsx";
-import { NoticeProvider } from "../providers/NoticeProvider.tsx";
+
+// The module doesn't exist until the feature is built, so it's loaded by path with its expected shape.
+type NotifyInput = {
+  kind: "error" | "info";
+  text: string;
+  action?: { label: string; onClick: () => void };
+  isSticky?: boolean;
+};
+type NoticeModule = {
+  NoticeProvider: (props: { children: ReactNode }) => ReactNode;
+  useNotify: () => (input: NotifyInput) => unknown;
+};
+const NOTICE_MODULE_PATH = "../providers/NoticeProvider.tsx";
+const { NoticeProvider } = (await import(/* @vite-ignore */ NOTICE_MODULE_PATH)) as NoticeModule;
 
 const PREVIOUS_CODE = /previous problem/;
 

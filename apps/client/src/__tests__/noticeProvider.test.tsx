@@ -1,6 +1,22 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { NoticeProvider, useNotify } from "../providers/NoticeProvider.tsx";
+
+// The module doesn't exist until the feature is built, so it's loaded by path with its expected shape.
+type NotifyInput = {
+  kind: "error" | "info";
+  text: string;
+  action?: { label: string; onClick: () => void };
+  isSticky?: boolean;
+};
+type NoticeModule = {
+  NoticeProvider: (props: { children: ReactNode }) => ReactNode;
+  useNotify: () => (input: NotifyInput) => unknown;
+};
+const NOTICE_MODULE_PATH = "../providers/NoticeProvider.tsx";
+const { NoticeProvider, useNotify } = (await import(
+  /* @vite-ignore */ NOTICE_MODULE_PATH
+)) as NoticeModule;
 
 // AC-F56, R-8, R-11: the overlay notice system.
 
