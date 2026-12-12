@@ -5,6 +5,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Group, Panel, type PanelImperativeHandle, Separator } from "react-resizable-panels";
 import { useParams } from "react-router-dom";
 import { CodeEditor } from "../components/CodeEditor.tsx";
+import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { EditorResetNotice } from "../components/EditorResetNotice.tsx";
 import { ImportDialog } from "../components/ImportDialog.tsx";
 import { InterviewerPanel } from "../components/InterviewerPanel.tsx";
@@ -28,7 +29,10 @@ import { matchShortcut } from "../lib/shortcuts.ts";
 /** At this width and wider, the AI chat of an interview room gets its own column. */
 const CHAT_COLUMN_QUERY = "(min-width: 768px)";
 /** AC-F5: below 768px the Solver shows 1 panel at a time. */
-const PHONE_QUERY = "(width < 768px)";
+// Not range syntax: Safari before 16.4 treats that as never matching.
+const PHONE_QUERY = "(max-width: 767px)";
+/** A shortcut send unlocks after this long even if the server never answers. */
+const SHORTCUT_PENDING_MS = 3000;
 
 export function SolverPage() {
   const { state } = useRoom();
@@ -45,6 +49,15 @@ export function SolverPage() {
   // AC-F48: the results start collapsed on narrow screens, whatever the saved layout says.
   const [phonePanel, setPhonePanel] = useState<SolverPanel>("problem");
   const phoneIdPrefix = useId();
+  const [confirmingReveal, setConfirmingReveal] = useState(false);
+  const [confirmingEnd, setConfirmingEnd] = useState(false);
+  // Lives here, so the chat keeps it when it remounts across the 768px line.
+  const [chatDraft, setChatDraft] = useState("");
+  // What Retry repeats: this person's last action, or the run that someone else started.
+  const [lastExecutionType, setLastExecutionType] = useState<"run" | "submit">("run");
+  // Blocks a second shortcut send before the server locks the buttons.
+  const shortcutPendingRef = useRef(false);
+  const shortcutTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const problemPanelRef = useRef<PanelImperativeHandle>(null);
   const resultsPanelRef = useRef<PanelImperativeHandle>(null);
@@ -70,6 +83,14 @@ export function SolverPage() {
     hasChatColumn && layout.state.activeResultsTab === "interviewer"
       ? "results"
       : layout.state.activeResultsTab;
+  const solutionAvailable = Boolean(state.currentProblem?.solution);
+  // The confirms keep the guards of the buttons that open them.
+  const revealAllowed = !actionsDisabled && solutionAvailable;
+  const endAllowed =
+    connected &&
+    !interviewer.scorecardPending &&
+    interviewer.phase !== "wrapped" &&
+    canControlInterviewer;
   const problemEmptyMessage =
     isCandidate && state.mode === "interview"
       ? "Waiting for the interviewer to select a problem."
@@ -81,21 +102,53 @@ export function SolverPage() {
     }
   }, [state.importStatus]);
 
-  // Auto-switch to results tab when execution starts
+  // A hidden Import dialog must not reopen by itself when the flag comes back.
   useEffect(() => {
-    if (state.executionInProgress) {
+    if (!canImport) setShowImportDialog(false);
+  }, [canImport]);
+
+  // Close a confirm whose action became unavailable, so it doesn't reopen later by itself.
+  useEffect(() => {
+    if (confirmingReveal && !revealAllowed) setConfirmingReveal(false);
+  }, [confirmingReveal, revealAllowed]);
+
+  useEffect(() => {
+    if (confirmingEnd && !endAllowed) setConfirmingEnd(false);
+  }, [confirmingEnd, endAllowed]);
+
+  // Covers a run someone else started, and a join during a run.
+  useEffect(() => {
+    if (state.executionStartedBy) setLastExecutionType(state.executionStartedBy.executionType);
+  }, [state.executionStartedBy]);
+
+  /** Brings Results forward, and opens the Results panel if it is collapsed. */
+  const revealResults = useCallback(() => {
+    if (resultsPanelRef.current?.isCollapsed()) {
+      resultsPanelRef.current.expand();
+      layout.expandResultsPanel();
+    }
+    layout.setActiveResultsTab("results");
+    setPhonePanel("results");
+  }, [layout]);
+
+  // Auto-switch to results tab when execution starts
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only on a run starting
+  useEffect(() => {
+    if (!state.executionInProgress) return;
+    if (hasChatColumn) {
+      // The chat column is inside the Results panel and must stay visible during a run.
+      revealResults();
+    } else {
       layout.setActiveResultsTab("results");
       setPhonePanel("results");
     }
   }, [state.executionInProgress, layout.setActiveResultsTab]);
 
   // A runner error is only shown in Results, so it must be visible.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only on the error appearing
   useEffect(() => {
-    if (state.isRunnerUnavailable) {
-      layout.setActiveResultsTab("results");
-      setPhonePanel("results");
-    }
-  }, [state.isRunnerUnavailable, layout.setActiveResultsTab]);
+    if (state.isRunnerUnavailable) revealResults();
+  }, [state.isRunnerUnavailable]);
 
   // Surface the interviewer conversation only on the off->on transition;
   // remounting with an already-enabled agent must not steal the active tab.
@@ -103,48 +156,72 @@ export function SolverPage() {
   useEffect(() => {
     const cameOnline = interviewer.enabled && !prevInterviewerEnabled.current;
     prevInterviewerEnabled.current = interviewer.enabled;
-    if (cameOnline) {
+    // With a chat column, the "interviewer" tab would show as Results and move off Test Cases.
+    if (cameOnline && !hasChatColumn) {
       layout.setActiveResultsTab("interviewer");
     }
-  }, [interviewer.enabled, layout.setActiveResultsTab]);
+  }, [interviewer.enabled, hasChatColumn, layout.setActiveResultsTab]);
 
   const handleRun = useCallback(() => {
-    if (resultsPanelRef.current?.isCollapsed()) {
-      resultsPanelRef.current.expand();
-      layout.expandResultsPanel();
-    }
-    layout.setActiveResultsTab("results");
-    setPhonePanel("results");
+    revealResults();
+    setLastExecutionType("run");
     socket?.emit(SocketEvents.CODE_RUN);
-  }, [socket, layout]);
+  }, [socket, revealResults]);
 
   const handleSubmit = useCallback(() => {
-    if (resultsPanelRef.current?.isCollapsed()) {
-      resultsPanelRef.current.expand();
-      layout.expandResultsPanel();
-    }
-    layout.setActiveResultsTab("results");
-    setPhonePanel("results");
+    revealResults();
+    setLastExecutionType("submit");
     socket?.emit(SocketEvents.CODE_SUBMIT);
-  }, [socket, layout]);
+  }, [socket, revealResults]);
+
+  const clearShortcutPending = useCallback(() => {
+    shortcutPendingRef.current = false;
+    if (shortcutTimerRef.current) {
+      clearTimeout(shortcutTimerRef.current);
+      shortcutTimerRef.current = null;
+    }
+  }, []);
+
+  // Any answer from the server unlocks the shortcut, so a rejected send never locks it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-run on each server answer
+  useEffect(() => {
+    clearShortcutPending();
+  }, [state.executionInProgress, state.lastError, state.isRunnerUnavailable, clearShortcutPending]);
+
+  useEffect(() => clearShortcutPending, [clearShortcutPending]);
+
+  const markShortcutPending = useCallback(() => {
+    shortcutPendingRef.current = true;
+    if (shortcutTimerRef.current) clearTimeout(shortcutTimerRef.current);
+    shortcutTimerRef.current = setTimeout(clearShortcutPending, SHORTCUT_PENDING_MS);
+  }, [clearShortcutPending]);
 
   // AC-F38: the shortcuts follow the same rule as the Run and Submit buttons.
   const handleShortcutRun = useCallback(() => {
-    if (!executionDisabled) handleRun();
-  }, [executionDisabled, handleRun]);
+    if (executionDisabled || shortcutPendingRef.current) return;
+    markShortcutPending();
+    handleRun();
+  }, [executionDisabled, handleRun, markShortcutPending]);
 
   const handleShortcutSubmit = useCallback(() => {
-    if (!executionDisabled) handleSubmit();
-  }, [executionDisabled, handleSubmit]);
+    if (executionDisabled || shortcutPendingRef.current) return;
+    markShortcutPending();
+    handleSubmit();
+  }, [executionDisabled, handleSubmit, markShortcutPending]);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
+      // Something closer to the key, such as the chat input sending on Enter, handled it.
+      if (event.defaultPrevented) return;
       const action = matchShortcut(event);
       if (!action) return;
-      // A dialog on top owns the keyboard.
+      // A dialog on top owns the keyboard, even when focus has fallen to the body.
       if (event.target instanceof Element && event.target.closest("[role='dialog']")) return;
+      if (document.querySelector("[aria-modal='true']")) return;
       // Stops a focused button from also treating the Enter as a click.
       event.preventDefault();
+      // A held key repeats; only the first press sends.
+      if (event.repeat) return;
       if (action === "run") handleShortcutRun();
       else handleShortcutSubmit();
     }
@@ -226,8 +303,10 @@ export function SolverPage() {
       canToggle={canControlInterviewer}
       onToggle={interviewer.toggleInterviewer}
       onSendMessage={interviewer.sendMessage}
-      onEndInterview={interviewer.endInterview}
+      onRequestEnd={() => setConfirmingEnd(true)}
       onSeen={interviewer.markRead}
+      draft={chatDraft}
+      onDraftChange={setChatDraft}
     />
   );
 
@@ -276,14 +355,14 @@ export function SolverPage() {
     <SolverToolbar
       onRun={handleRun}
       onSubmit={handleSubmit}
-      onRevealSolution={handleRevealSolution}
+      onRequestReveal={() => setConfirmingReveal(true)}
       onOpenImport={() => setShowImportDialog(true)}
       onToggleProblemPanel={handleToggleProblemPanel}
       onToggleResultsPanel={handleToggleResultsPanel}
       actionsDisabled={actionsDisabled}
       executionDisabled={executionDisabled}
       importDisabled={importDisabled}
-      solutionAvailable={Boolean(state.currentProblem?.solution)}
+      solutionAvailable={solutionAvailable}
       connected={connected}
       canImport={canImport}
       canRevealSolution={canRevealSolution}
@@ -345,7 +424,13 @@ export function SolverPage() {
                 executionStartedBy={state.executionStartedBy}
                 lastError={state.lastError}
                 isRunnerUnavailable={state.isRunnerUnavailable}
-                onRetry={executionDisabled ? undefined : handleRun}
+                onRetry={
+                  executionDisabled
+                    ? undefined
+                    : lastExecutionType === "submit"
+                      ? handleSubmit
+                      : handleRun
+                }
               />
             ) : resultsVisible ? (
               interviewerPanel
@@ -373,6 +458,30 @@ export function SolverPage() {
         onSubmit={handleImportProblem}
         importStatus={state.importStatus}
         disabledReason={importDisabled ? "Import is unavailable while code is running." : null}
+      />
+
+      <ConfirmDialog
+        isOpen={confirmingReveal && revealAllowed}
+        title="Show the solution to the candidate?"
+        message="This can't be undone."
+        confirmLabel="Show solution"
+        onConfirm={() => {
+          setConfirmingReveal(false);
+          handleRevealSolution();
+        }}
+        onCancel={() => setConfirmingReveal(false)}
+      />
+
+      <ConfirmDialog
+        isOpen={confirmingEnd && endAllowed}
+        title="End the interview and create the scorecard?"
+        message="The AI interviewer stops and scores the interview."
+        confirmLabel="End interview"
+        onConfirm={() => {
+          setConfirmingEnd(false);
+          interviewer.endInterview();
+        }}
+        onCancel={() => setConfirmingEnd(false)}
       />
 
       {interviewer.scorecard ? (
@@ -452,7 +561,11 @@ export function SolverPage() {
           {problemContent}
         </Panel>
 
-        <Separator id="solver-main-separator" className="solver-resize-handle" />
+        <Separator
+          id="solver-main-separator"
+          className="solver-resize-handle"
+          aria-label="Resize problem panel"
+        />
 
         <Panel id="right-col" defaultSize={60} minSize={30}>
           <Group orientation="vertical" id="right-column">
@@ -463,7 +576,11 @@ export function SolverPage() {
               </div>
             </Panel>
 
-            <Separator id="solver-results-separator" className="solver-resize-handle" />
+            <Separator
+              id="solver-results-separator"
+              className="solver-resize-handle"
+              aria-label="Resize results panel"
+            />
 
             <Panel
               id="results"

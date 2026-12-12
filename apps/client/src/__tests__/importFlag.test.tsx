@@ -255,21 +255,23 @@ describe.each(["problems", "solver"] as const)("AC-F27: Import controls on the %
     expect(importControls()).toHaveLength(0);
   });
 
-  it("keeps Import hidden after a reconnect and a later room state (R-3)", () => {
+  it("keeps Import after a reconnect and a later room state (R-3)", () => {
     renderPage(page);
-    const next = joinRoom({ isImportEnabled: false });
+    const next = joinRoom({ isImportEnabled: true });
+    expect(enabledImportControls().length).toBeGreaterThan(0);
 
     act(() => {
       mocks.socket.trigger("disconnect");
       mocks.socket.trigger("connect");
       mocks.socket.trigger(
         SocketEvents.USER_JOINED,
-        joinPayload(next, true, "peer", "collaboration", false),
+        joinPayload(next, true, "peer", "collaboration", true),
       );
       mocks.socket.trigger(SocketEvents.ROOM_SYNC, roomSync(next + 1, "peer", "collaboration"));
     });
 
-    expect(importControls()).toHaveLength(0);
+    // The later room state carries no flag, so it must not drop the one from the join.
+    expect(enabledImportControls().length).toBeGreaterThan(0);
   });
 
   it.each([
@@ -280,7 +282,7 @@ describe.each(["problems", "solver"] as const)("AC-F27: Import controls on the %
     renderPage(page);
     joinRoom({ isImportEnabled: flag });
 
-    expect(enabledImportControls()).toHaveLength(0);
+    expect(importControls()).toHaveLength(0);
   });
 });
 

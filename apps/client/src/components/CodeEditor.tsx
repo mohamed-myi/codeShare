@@ -114,14 +114,25 @@ export function CodeEditor({
     const monaco = monacoRef.current;
     if (!editor || !monaco || !mounted) return;
     // Monaco binds these keys to "insert line" and stops them at the editor, so the page
-    // shortcut never sees them. These commands take them over.
-    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => onRunRef.current?.());
-    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter, () =>
-      onSubmitRef.current?.(),
-    );
+    // shortcut never sees them. These actions take them over. Unlike addCommand, addAction
+    // returns a disposable, so a remount doesn't stack another binding.
+    const runAction = editor.addAction({
+      id: "codeshare.run",
+      label: "Run code",
+      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter],
+      run: () => onRunRef.current?.(),
+    });
+    const submitAction = editor.addAction({
+      id: "codeshare.submit",
+      label: "Submit code",
+      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter],
+      run: () => onSubmitRef.current?.(),
+    });
     const focusListener = editor.onDidFocusEditorText(() => setHasFocus(true));
     const blurListener = editor.onDidBlurEditorText(() => setHasFocus(false));
     return () => {
+      runAction.dispose();
+      submitAction.dispose();
       focusListener.dispose();
       blurListener.dispose();
     };

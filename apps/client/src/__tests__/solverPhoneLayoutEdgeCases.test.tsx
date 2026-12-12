@@ -52,11 +52,13 @@ function installMatchMedia(): void {
   vi.stubGlobal(
     "matchMedia",
     vi.fn((query: string) => {
-      const max = /\(width < (\d+)px\)/.exec(query);
+      const below = /\(width < (\d+)px\)/.exec(query);
+      const max = /\(max-width: (\d+)px\)/.exec(query);
       const min = /\(min-width: (\d+)px\)/.exec(query);
       return {
         get matches() {
-          if (max) return viewportWidth < Number(max[1]);
+          if (below) return viewportWidth < Number(below[1]);
+          if (max) return viewportWidth <= Number(max[1]);
           if (min) return viewportWidth >= Number(min[1]);
           return false;
         },
@@ -265,7 +267,7 @@ describe("SolverToolbar options", () => {
       <SolverToolbar
         onRun={vi.fn()}
         onSubmit={vi.fn()}
-        onRevealSolution={vi.fn()}
+        onRequestReveal={vi.fn()}
         onOpenImport={vi.fn()}
         onToggleProblemPanel={vi.fn()}
         onToggleResultsPanel={vi.fn()}

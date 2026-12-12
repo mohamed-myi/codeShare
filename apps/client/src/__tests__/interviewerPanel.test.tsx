@@ -1,5 +1,5 @@
 import type { InterviewerMessage } from "@codeshare/shared";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { InterviewerPanel } from "../components/InterviewerPanel.tsx";
 import * as editorHighlight from "../lib/editorHighlight.ts";
@@ -27,7 +27,7 @@ function renderPanel(overrides?: Partial<Parameters<typeof InterviewerPanel>[0]>
     canToggle: true,
     onToggle: vi.fn(),
     onSendMessage: vi.fn(),
-    onEndInterview: vi.fn(),
+    onRequestEnd: vi.fn(),
     onSeen: vi.fn(),
     ...overrides,
   };
@@ -91,22 +91,19 @@ describe("InterviewerPanel", () => {
     spy.mockRestore();
   });
 
+  // The End confirm lives in SolverPage (cleanup c1 entry 6); interviewConfirm.test.tsx covers it.
   it("offers End interview while active and hides input when wrapped", () => {
     const props = renderPanel();
     fireEvent.click(screen.getByTestId("interviewer-end-button"));
-    fireEvent.click(
-      within(screen.getByRole("dialog")).getByRole("button", { name: "End interview" }),
-    );
-    expect(props.onEndInterview).toHaveBeenCalled();
+    expect(props.onRequestEnd).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the interview running when the End interview confirm is cancelled", () => {
+  it("asks the page for the End confirm instead of opening its own dialog", () => {
     const props = renderPanel();
     fireEvent.click(screen.getByTestId("interviewer-end-button"));
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
 
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(props.onEndInterview).not.toHaveBeenCalled();
+    expect(props.onRequestEnd).toHaveBeenCalledTimes(1);
   });
 
   it("hides End interview from candidates in interview mode but keeps the chat input", () => {
