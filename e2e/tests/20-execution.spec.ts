@@ -85,7 +85,7 @@ test.describe("MVP execution flows", () => {
       { marker: "compile-error", expected: "SyntaxError" },
       { marker: "runtime-error", expected: "RuntimeError" },
       { marker: "timeout", expected: "Time limit exceeded" },
-      { marker: "api-error", expected: "Judge0 API error: 500" },
+      { marker: "api-error", expected: "The code runner isn't available right now" },
     ];
 
     for (const [index, item] of cases.entries()) {
