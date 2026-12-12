@@ -33,3 +33,9 @@
 {"at": "2026-12-12T05:52:32Z", "task": "t02-notices", "event": "merge", "detail": "#42 squash-merged"}
 {"at": "2026-12-12T05:54:58Z", "task": "t01-dialog-base", "event": "review", "detail": "r2 pass, 0 blocking, 2 minor"}
 {"at": "2026-12-12T05:54:58Z", "task": "t01-dialog-base", "event": "merge", "detail": "#39 squash-merged"}
+{"at": "2026-12-12T06:19:25Z", "task": "t06-server-room-events", "event": "dispatch", "detail": "q001 task"}
+{"at": "2026-12-12T06:19:25Z", "task": "t09-cursors", "event": "dispatch", "detail": "q002 task"}
+{"at": "2026-12-12T06:19:25Z", "task": "t19-problem-list", "event": "dispatch", "detail": "q003 task"}
+{"at": "2026-12-12T06:19:25Z", "task": "t22-home-copy", "event": "dispatch", "detail": "q004 task"}
+{"at": "2026-12-12T06:19:25Z", "task": "t26-status-legal", "event": "dispatch", "detail": "q005 task"}
+{"at": "2026-12-12T06:19:25Z", "task": "-", "event": "note", "detail": "queued task: t06-server-room-events t09-cursors t19-problem-list t22-home-copy t26-status-legal"}

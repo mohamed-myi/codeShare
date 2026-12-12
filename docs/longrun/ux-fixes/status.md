@@ -1,6 +1,6 @@
 # ux-fixes status
 
-Updated 2026-12-12T05:54:58Z.
+Updated 2026-12-12T06:19:25Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -9,10 +9,10 @@ Updated 2026-12-12T05:54:58Z.
 | t03-forms | merged | #40 | 1 |  |
 | t04-routes-shell | merged | #38 | 1 |  |
 | t05-base-styles | merged | #41 | 1 |  |
-| t06-server-room-events | pending |  |  |  |
+| t06-server-room-events | building |  | 1 |  |
 | t07-server-timer | pending |  |  |  |
 | t08-server-info | pending |  |  |  |
-| t09-cursors | pending |  |  |  |
+| t09-cursors | building |  | 1 |  |
 | t10-room-notices | pending |  |  |  |
 | t11-invite-share | pending |  |  |  |
 | t12-room-nav | pending |  |  |  |
@@ -22,13 +22,13 @@ Updated 2026-12-12T05:54:58Z.
 | t16-interview-chat | pending |  |  |  |
 | t17-runner-errors | pending |  |  |  |
 | t18-join-info | pending |  |  |  |
-| t19-problem-list | pending |  |  |  |
+| t19-problem-list | building |  | 1 |  |
 | t20-problem-filters | pending |  |  |  |
 | t21-import-flag | pending |  |  |  |
-| t22-home-copy | pending |  |  |  |
+| t22-home-copy | building |  | 1 |  |
 | t23-help-shortcuts | pending |  |  |  |
 | t24-solver-controls | pending |  |  |  |
 | t25-solver-phone | pending |  |  |  |
-| t26-status-legal | pending |  |  |  |
+| t26-status-legal | building |  | 1 |  |
 | t27-titles-labels | pending |  |  |  |
 | t28-browser-tests | pending |  |  |  |

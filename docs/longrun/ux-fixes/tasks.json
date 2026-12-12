@@ -175,8 +175,10 @@
         "apps/client/src/reducers/roomSyncFields.ts"
       ],
       "estimatedLines": 400,
-      "status": "pending",
-      "note": "Server half of F2, F77, F57. Client display is t10."
+      "status": "building",
+      "note": "Server half of F2, F77, F57. Client display is t10.",
+      "round": 1,
+      "queuedAt": "2026-12-12T06:19:25Z"
     },
     {
       "id": "t07-server-timer",
@@ -260,7 +262,9 @@
         "apps/client/src/index.css"
       ],
       "estimatedLines": 280,
-      "status": "pending"
+      "status": "building",
+      "round": 1,
+      "queuedAt": "2026-12-12T06:19:25Z"
     },
     {
       "id": "t10-room-notices",
@@ -520,8 +524,10 @@
         "apps/client/src/lib/roadmapOrder.ts"
       ],
       "estimatedLines": 380,
-      "status": "pending",
-      "note": "ProblemSelector.tsx is unused."
+      "status": "building",
+      "note": "ProblemSelector.tsx is unused.",
+      "round": 1,
+      "queuedAt": "2026-12-12T06:19:25Z"
     },
     {
       "id": "t20-problem-filters",
@@ -591,7 +597,9 @@
         "apps/client/src/pages/HomePage.tsx"
       ],
       "estimatedLines": 220,
-      "status": "pending"
+      "status": "building",
+      "round": 1,
+      "queuedAt": "2026-12-12T06:19:25Z"
     },
     {
       "id": "t23-help-shortcuts",
@@ -696,8 +704,10 @@
         "apps/client/src/components/legal/LegalPage.tsx"
       ],
       "estimatedLines": 260,
-      "status": "pending",
-      "note": "Status half of F65."
+      "status": "building",
+      "note": "Status half of F65.",
+      "round": 1,
+      "queuedAt": "2026-12-12T06:19:25Z"
     },
     {
       "id": "t27-titles-labels",
