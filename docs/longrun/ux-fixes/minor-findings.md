@@ -16,3 +16,7 @@
 - **Fix first.** `apps/client/src/components/NoticeStack.tsx:818`: in a 2-person room the error notice covers the Run and Submit buttons and catches mouse clicks, and it has no dismiss control. Move the stack so it can't overlap the toolbar row (for example to the bottom of the viewport), or give the state-bound error notice a dismiss control that clears `lastError`. Add a test.
 - `apps/client/src/components/NoticeStack.tsx:820`: set `aria-atomic="false"` on both live region containers, so only the added notice is read.
 - `apps/client/src/components/NoticeStack.tsx:818`: the stack is `z-50`, the same as the scorecard modal. Put it below the modal layer.
+
+## t01-dialog-base (#39)
+- `apps/client/src/components/Dialog.tsx:97`: with 2 dialogs open, Escape closes both and Tab can't move through the top one. Keep a module-level stack of open dialogs, and handle Escape and Tab only in the topmost one. Add a test.
+- `apps/client/src/components/ImportDialog.tsx:141`: keep an empty `role="status"` container mounted while the dialog is open for progress and success text, and render the failure text in its own `role="alert"` element.

@@ -31,3 +31,5 @@
 {"at": "2026-12-12T05:49:40Z", "task": "t05-base-styles", "event": "merge", "detail": "#41 squash-merged"}
 {"at": "2026-12-12T05:52:32Z", "task": "t02-notices", "event": "review", "detail": "r1 pass, 0 blocking, 3 minor"}
 {"at": "2026-12-12T05:52:32Z", "task": "t02-notices", "event": "merge", "detail": "#42 squash-merged"}
+{"at": "2026-12-12T05:54:58Z", "task": "t01-dialog-base", "event": "review", "detail": "r2 pass, 0 blocking, 2 minor"}
+{"at": "2026-12-12T05:54:58Z", "task": "t01-dialog-base", "event": "merge", "detail": "#39 squash-merged"}

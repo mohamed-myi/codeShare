@@ -27,7 +27,7 @@
         "apps/client/src/components/ScorecardModal.tsx"
       ],
       "estimatedLines": 360,
-      "status": "fixing",
+      "status": "merged",
       "note": "Don't touch JoinRoomDialog.tsx. t12 deletes it.",
       "session": "cse_016Q5BcSrBabkao2eb2JH3XN",
       "round": 2,
