@@ -131,3 +131,4 @@
 {"at": "2026-12-12T08:14:25Z", "task": "-", "event": "note", "detail": "queued fix: t08-server-info"}
 {"at": "2026-12-12T08:24:02Z", "task": "t08-server-info", "event": "ci", "detail": "passed, review r3 started"}
 {"at": "2026-12-12T08:26:26Z", "task": "t08-server-info", "event": "review", "detail": "r3 pass, 0 blocking, 0 minor"}
+{"at": "2026-12-12T08:26:34Z", "task": "t08-server-info", "event": "merge", "detail": "#54 squash-merged"}

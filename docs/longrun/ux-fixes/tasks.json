@@ -246,7 +246,7 @@
         "apps/server/src/handlers/executionHandler.ts"
       ],
       "estimatedLines": 380,
-      "status": "review",
+      "status": "merged",
       "note": "Server halves of F18, F27, F41, F76, F8.",
       "round": 3,
       "queuedAt": "2026-12-12T08:14:25Z",
