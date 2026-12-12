@@ -245,6 +245,13 @@ describe("phone toolbar and bottom bar", () => {
     });
     const button = screen.getByTestId("open-interviewer-button");
     expect(button).toHaveTextContent("AI interviewer1");
+    // R-9: the badge takes its font size from a token, not a raw length.
+    const rawSizes = [button, ...Array.from(button.querySelectorAll("*"))].flatMap((element) =>
+      Array.from(element.classList).filter((name) =>
+        /^text-\[(?:length:)?\d+(?:\.\d+)?(?:px|rem|em)\]$/.test(name),
+      ),
+    );
+    expect(rawSizes).toEqual([]);
 
     await user.click(button);
     expect(screen.getByText("Hello there.")).toBeVisible();

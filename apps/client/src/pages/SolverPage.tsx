@@ -418,7 +418,7 @@ export function SolverPage() {
             AI interviewer
             {interviewer.unread > 0 &&
             !(phonePanel === "results" && activeTab === "interviewer") ? (
-              <span className="rounded-full bg-[var(--color-info-subtle)] px-1.5 text-[10px] text-[var(--color-info-text)]">
+              <span className="rounded-full bg-[var(--color-info-subtle)] px-1.5 text-xs text-[var(--color-info-text)]">
                 {interviewer.unread}
               </span>
             ) : null}
