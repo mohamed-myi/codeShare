@@ -13,3 +13,6 @@
 {"at": "2026-12-12T05:36:35Z", "task": "t02-notices", "event": "tests-locked", "detail": "test writer amended its tests in 7e07504 before the implementer started; baseline moved to it"}
 {"at": "2026-12-12T05:36:35Z", "task": "t01-dialog-base", "event": "pr-opened", "detail": "#39"}
 {"at": "2026-12-12T05:36:35Z", "task": "t04-routes-shell", "event": "pr-opened", "detail": "#38"}
+{"at": "2026-12-12T05:38:18Z", "task": "t04-routes-shell", "event": "ci", "detail": "passed, Task checks 2m34s"}
+{"at": "2026-12-12T05:38:18Z", "task": "t03-forms", "event": "pr-opened", "detail": "#40"}
+{"at": "2026-12-12T05:38:18Z", "task": "t05-base-styles", "event": "pr-opened", "detail": "#41"}

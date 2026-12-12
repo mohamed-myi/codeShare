@@ -1,14 +1,14 @@
 # ux-fixes status
 
-Updated 2026-12-12T05:36:35Z.
+Updated 2026-12-12T05:38:18Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
 | t01-dialog-base | building | #39 | 1 |  |
 | t02-notices | building |  | 1 |  |
-| t03-forms | building |  | 1 |  |
-| t04-routes-shell | building | #38 | 1 |  |
-| t05-base-styles | building |  | 1 |  |
+| t03-forms | building | #40 | 1 |  |
+| t04-routes-shell | review | #38 | 1 |  |
+| t05-base-styles | building | #41 | 1 |  |
 | t06-server-room-events | pending |  |  |  |
 | t07-server-timer | pending |  |  |  |
 | t08-server-info | pending |  |  |  |

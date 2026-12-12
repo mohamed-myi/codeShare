@@ -88,7 +88,8 @@
       "status": "building",
       "session": "cse_016Q5BcSDsXqikrVKbekxBTP",
       "round": 1,
-      "lockSha": "3d80f119d63b968633ed85677c5a65d44ce11d87"
+      "lockSha": "3d80f119d63b968633ed85677c5a65d44ce11d87",
+      "pr": 40
     },
     {
       "id": "t04-routes-shell",
@@ -110,7 +111,7 @@
         "apps/client/src/pages/StatusPage.tsx"
       ],
       "estimatedLines": 260,
-      "status": "building",
+      "status": "review",
       "note": "The skip link is rendered once in App.tsx and focuses the first main element, so no other page file changes.",
       "session": "cse_016Q5BcUYmdfTyxQCzFKZJLk",
       "round": 1,
@@ -142,7 +143,8 @@
       "note": "Only index.css and its tests. F84 is done by redefining the full-height utilities, not by editing pages. F35 here is the minimum height; t27 does the labels.",
       "session": "cse_016Q5BcVLGLntc9wbv1E8cm8",
       "round": 1,
-      "lockSha": "dea98f23fb0f5637478e9e909e3eaab6c54896bf"
+      "lockSha": "dea98f23fb0f5637478e9e909e3eaab6c54896bf",
+      "pr": 41
     },
     {
       "id": "t06-server-room-events",
