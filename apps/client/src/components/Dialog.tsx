@@ -1,0 +1,149 @@
+import {
+  createContext,
+  type HTMLAttributes,
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+} from "react";
+
+const FOCUSABLE_SELECTOR = [
+  "a[href]",
+  "button:not([disabled])",
+  "input:not([disabled]):not([type='hidden'])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  "[tabindex]:not([tabindex='-1'])",
+].join(",");
+
+const DialogTitleIdContext = createContext<string | null>(null);
+
+interface DialogProps {
+  isOpen: boolean;
+  onClose: () => void;
+  children: ReactNode;
+  /** Classes for the dialog panel (the element with `role="dialog"`). */
+  className?: string;
+  /** Classes for the backdrop around the panel. */
+  overlayClassName?: string;
+  /** Close when the backdrop itself (not the panel) is clicked. */
+  closeOnBackdropClick?: boolean;
+  /** Element to focus on open. Defaults to the first focusable element in the panel. */
+  initialFocusRef?: RefObject<HTMLElement | null>;
+  testId?: string;
+  backdropTestId?: string;
+}
+
+function getFocusable(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+}
+
+/**
+ * The one dialog shell every dialog renders inside. It moves focus inside on
+ * open, keeps Tab inside, closes on Escape, returns focus to the control that
+ * was focused before it opened, and takes its accessible name from the
+ * `DialogTitle` rendered inside it.
+ */
+export function Dialog({
+  isOpen,
+  onClose,
+  children,
+  className = "ui-dialog w-full p-6",
+  overlayClassName = "ui-overlay p-4",
+  closeOnBackdropClick = false,
+  initialFocusRef,
+  testId,
+  backdropTestId,
+}: DialogProps) {
+  const titleId = useId();
+  const panelRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const panel = panelRef.current;
+    if (panel) {
+      const target = initialFocusRef?.current ?? getFocusable(panel)[0] ?? panel;
+      target.focus();
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onCloseRef.current();
+      }
+    }
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      if (opener?.isConnected) opener.focus();
+    };
+  }, [isOpen, initialFocusRef]);
+
+  if (!isOpen) return null;
+
+  function handlePanelKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "Tab" || !panelRef.current) return;
+    const focusable = getFocusable(panelRef.current);
+    if (focusable.length === 0) {
+      event.preventDefault();
+      panelRef.current.focus();
+      return;
+    }
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const active = document.activeElement;
+    const isInside = active instanceof Node && panelRef.current.contains(active);
+    if (event.shiftKey && (active === first || active === panelRef.current || !isInside)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (active === last || !isInside)) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: backdrop dismiss supplements the dialog's own close control and Escape
+    <div
+      className={overlayClassName}
+      role="presentation"
+      data-testid={backdropTestId}
+      onClick={
+        closeOnBackdropClick
+          ? (event) => {
+              if (event.target === event.currentTarget) onCloseRef.current();
+            }
+          : undefined
+      }
+    >
+      <div
+        ref={panelRef}
+        className={className}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        data-testid={testId}
+        onKeyDown={handlePanelKeyDown}
+      >
+        <DialogTitleIdContext.Provider value={titleId}>{children}</DialogTitleIdContext.Provider>
+      </div>
+    </div>
+  );
+}
+
+/** The dialog's heading. Its text is the dialog's accessible name. */
+export function DialogTitle({ children, ...props }: HTMLAttributes<HTMLHeadingElement>) {
+  const titleId = useContext(DialogTitleIdContext);
+  return (
+    <h2 {...props} id={titleId ?? undefined}>
+      {children}
+    </h2>
+  );
+}
