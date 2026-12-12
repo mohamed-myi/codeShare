@@ -1,4 +1,5 @@
 import {
+  executionStartedBySchema,
   ROOM_LIMITS,
   RoomMode,
   roomCodeSchema,
@@ -32,6 +33,7 @@ const serializedUserSchema = z.looseObject({
   previousReconnectToken: z.string().min(1).nullable().default(null),
   previousTokenRotatedAt: countSchema.nullable().default(null),
   connectedInstanceId: instanceIdSchema.nullable().default(null),
+  hasLeft: z.boolean().default(false),
 });
 
 /** Stored form of a Room. Validated on read because it will come from Redis. */
@@ -60,6 +62,7 @@ export const serializedRoomSchema = z.looseObject({
   executionInProgress: z.boolean(),
   executionStartedAt: isoDateSchema.nullable(),
   executionClaim: z.string().min(1).nullable(),
+  executionStartedBy: executionStartedBySchema.default(null),
   isEditorResetPending: z.boolean().default(false),
   hintStreaming: z.boolean(),
   hintStreamStartedAt: isoDateSchema.nullable(),
@@ -136,6 +139,7 @@ export function serializeRoom(
     executionInProgress: room.executionInProgress,
     executionStartedAt: room.executionStartedAt?.toISOString() ?? null,
     executionClaim: room.executionClaim,
+    executionStartedBy: room.executionStartedBy && { ...room.executionStartedBy },
     isEditorResetPending: room.isEditorResetPending,
     hintStreaming: room.hintStreaming,
     hintStreamStartedAt: room.hintStreamStartedAt?.toISOString() ?? null,
@@ -178,6 +182,7 @@ export function restoreRoomState(room: Room, data: SerializedRoom): void {
   room.executionInProgress = data.executionInProgress;
   room.executionStartedAt = toDate(data.executionStartedAt);
   room.executionClaim = data.executionClaim;
+  room.executionStartedBy = data.executionStartedBy;
   room.isEditorResetPending = data.isEditorResetPending;
   room.hintStreaming = data.hintStreaming;
   room.hintStreamStartedAt = toDate(data.hintStreamStartedAt);
