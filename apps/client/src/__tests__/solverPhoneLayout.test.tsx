@@ -527,7 +527,7 @@ function renderToolbar() {
     <SolverToolbar
       onRun={vi.fn()}
       onSubmit={vi.fn()}
-      onRevealSolution={vi.fn()}
+      onRequestReveal={vi.fn()}
       onOpenImport={vi.fn()}
       onToggleProblemPanel={vi.fn()}
       onToggleResultsPanel={vi.fn()}
@@ -565,9 +565,16 @@ describe("AC-F48: the toolbar wraps and results start collapsed on narrow screen
     renderToolbar();
     const toolbar = screen.getByTestId("editor-command-bar");
     expectToolbarWraps(toolbar);
-    // Every control stays inside the toolbar.
-    for (const button of within(toolbar).getAllByRole("button")) {
-      expect(toolbar.contains(button)).toBe(true);
+    // Every control is rendered inside the toolbar.
+    for (const testId of [
+      "run-code-button",
+      "submit-code-button",
+      "reveal-solution-button",
+      "solver-import-button",
+      "toggle-problem-panel",
+      "toggle-results-panel",
+    ]) {
+      expect(within(toolbar).getByTestId(testId)).toBeInTheDocument();
     }
   });
 

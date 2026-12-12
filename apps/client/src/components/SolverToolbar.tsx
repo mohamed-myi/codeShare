@@ -8,14 +8,13 @@ import {
   PanelLeftOpen,
   Play,
 } from "lucide-react";
-import { useState } from "react";
 import { getAriaKeyShortcuts, getShortcutLabels } from "../lib/shortcuts.ts";
-import { ConfirmDialog } from "./ConfirmDialog.tsx";
 
 interface SolverToolbarProps {
   onRun: () => void;
   onSubmit: () => void;
-  onRevealSolution: () => void;
+  /** Opens the Show solution confirm, which the page owns so a hidden toolbar can't trap it. */
+  onRequestReveal: () => void;
   onOpenImport: () => void;
   onToggleProblemPanel: () => void;
   onToggleResultsPanel: () => void;
@@ -38,7 +37,7 @@ interface SolverToolbarProps {
 export function SolverToolbar({
   onRun,
   onSubmit,
-  onRevealSolution,
+  onRequestReveal,
   onOpenImport,
   onToggleProblemPanel,
   onToggleResultsPanel,
@@ -54,7 +53,6 @@ export function SolverToolbar({
   showExecution = true,
   showPanelToggles = true,
 }: SolverToolbarProps) {
-  const [confirmingReveal, setConfirmingReveal] = useState(false);
   const problemLabel = problemCollapsed ? "Show problem panel" : "Hide problem panel";
   const resultsLabel = resultsCollapsed ? "Show results panel" : "Hide results panel";
 
@@ -71,7 +69,7 @@ export function SolverToolbar({
           type="button"
           data-testid="reveal-solution-button"
           className="ui-ghost-button px-0 py-1.5 text-xs"
-          onClick={() => setConfirmingReveal(true)}
+          onClick={onRequestReveal}
           disabled={actionsDisabled || !solutionAvailable}
           title={!solutionAvailable ? "No solution available for imported problems." : undefined}
         >
@@ -126,17 +124,6 @@ export function SolverToolbar({
           </button>
         </>
       )}
-      <ConfirmDialog
-        isOpen={confirmingReveal}
-        title="Show the solution to the candidate?"
-        message="This can't be undone."
-        confirmLabel="Show solution"
-        onConfirm={() => {
-          setConfirmingReveal(false);
-          onRevealSolution();
-        }}
-        onCancel={() => setConfirmingReveal(false)}
-      />
     </div>
   );
 }

@@ -227,7 +227,7 @@ function renderToolbar() {
     <SolverToolbar
       onRun={vi.fn()}
       onSubmit={vi.fn()}
-      onRevealSolution={vi.fn()}
+      onRequestReveal={vi.fn()}
       onOpenImport={vi.fn()}
       onToggleProblemPanel={vi.fn()}
       onToggleResultsPanel={vi.fn()}

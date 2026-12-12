@@ -41,6 +41,10 @@ export function ProblemsPage() {
   const isPhone = useMediaQuery(PHONE_QUERY);
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const phoneFiltersRef = useRef<HTMLDivElement>(null);
+  // Set by the Filters button, so only a click that opens the panel moves focus into it.
+  const focusPhoneFiltersRef = useRef(false);
 
   const currentUser = state.users.find((u) => u.id === state.currentUserId);
   const isCandidate = currentUser?.role === "candidate";
@@ -67,6 +71,18 @@ export function ProblemsPage() {
     }
   }, [state.importStatus]);
 
+  // A hidden Import dialog must not reopen by itself when the flag comes back.
+  useEffect(() => {
+    if (!canImport) setShowImportDialog(false);
+  }, [canImport]);
+
+  // The panel renders outside the sticky bar, so focus brings it into view after a scroll.
+  useEffect(() => {
+    if (!phoneFiltersOpen || !focusPhoneFiltersRef.current) return;
+    focusPhoneFiltersRef.current = false;
+    phoneFiltersRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
+  }, [phoneFiltersOpen]);
+
   const ordered = useMemo(() => orderByRoadmap(problems), [problems]);
   const categories = sortCategories([...new Set(problems.map((p) => p.category))]);
   const candidateLocked = isCandidate && state.mode === "interview";
@@ -92,6 +108,8 @@ export function ProblemsPage() {
     setDebouncedQuery("");
     setCategoryFilter("");
     setDifficultyFilter("");
+    // The Clear filters button unmounts itself, so focus goes back to the search.
+    searchInputRef.current?.focus();
   }
 
   const groups: Array<{ name: string; entries: RoadmapEntry[] }> = [];
@@ -228,6 +246,7 @@ export function ProblemsPage() {
       >
         <label className="relative block">
           <input
+            ref={searchInputRef}
             type="text"
             aria-label="Search problems"
             placeholder="Search"
@@ -240,7 +259,10 @@ export function ProblemsPage() {
         {isPhone ? (
           <button
             type="button"
-            onClick={() => setPhoneFiltersOpen((open) => !open)}
+            onClick={() => {
+              focusPhoneFiltersRef.current = !phoneFiltersOpen;
+              setPhoneFiltersOpen(!phoneFiltersOpen);
+            }}
             aria-expanded={phoneFiltersOpen}
             aria-controls="problems-phone-filters"
             className="ui-ghost-button text-sm"
@@ -263,7 +285,11 @@ export function ProblemsPage() {
           data-testid="problems-phone-filters"
         >
           {phoneFiltersOpen && (
-            <div id="problems-phone-filters" className="grid grid-cols-2 gap-4">
+            <div
+              id="problems-phone-filters"
+              ref={phoneFiltersRef}
+              className="grid grid-cols-2 gap-4"
+            >
               {categorySelect}
               {difficultySelect}
             </div>

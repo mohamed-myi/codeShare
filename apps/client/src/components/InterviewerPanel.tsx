@@ -3,7 +3,6 @@ import { Bot, CircleStop, ClipboardList, Loader2, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { requestLineHighlight } from "../lib/editorHighlight.ts";
 import { selectVisibleTranscript } from "../reducers/roomReducer.ts";
-import { ConfirmDialog } from "./ConfirmDialog.tsx";
 
 interface InterviewerPanelProps {
   enabled: boolean;
@@ -23,8 +22,12 @@ interface InterviewerPanelProps {
   canToggle: boolean;
   onToggle: (enabled: boolean) => void;
   onSendMessage: (text: string) => void;
-  onEndInterview: () => void;
+  /** Opens the End interview confirm, which the page owns so a remount can't drop it. */
+  onRequestEnd: () => void;
   onSeen: () => void;
+  /** The chat draft. The page owns it so it survives a remount; omitted, the panel keeps its own. */
+  draft?: string;
+  onDraftChange?: (draft: string) => void;
 }
 
 const PHASE_LABELS = {
@@ -79,11 +82,14 @@ export function InterviewerPanel({
   canToggle,
   onToggle,
   onSendMessage,
-  onEndInterview,
+  onRequestEnd,
   onSeen,
+  draft: controlledDraft,
+  onDraftChange,
 }: InterviewerPanelProps) {
-  const [draft, setDraft] = useState("");
-  const [confirmingEnd, setConfirmingEnd] = useState(false);
+  const [localDraft, setLocalDraft] = useState("");
+  const draft = controlledDraft ?? localDraft;
+  const setDraft = onDraftChange ?? setLocalDraft;
   const scrollRef = useRef<HTMLDivElement>(null);
   const { messages, hiddenCount } = selectVisibleTranscript(transcript, problemId);
 
@@ -156,7 +162,7 @@ export function InterviewerPanel({
           <button
             type="button"
             data-testid="interviewer-end-button"
-            onClick={() => setConfirmingEnd(true)}
+            onClick={onRequestEnd}
             disabled={!connected || scorecardPending}
             className="ui-ghost-button px-0 py-1 text-xs"
           >
@@ -178,15 +184,19 @@ export function InterviewerPanel({
         {messages.map((message) => (
           <MessageBubble key={message.id} message={message} />
         ))}
-        {scorecardPending ? (
-          <p
-            role="status"
-            className="flex items-center gap-1.5 text-xs text-[var(--color-text-tertiary)]"
-          >
-            <Loader2 size={12} className="animate-spin" aria-hidden="true" />
-            <span>Compiling your scorecard...</span>
-          </p>
-        ) : null}
+        {/* Stays mounted, so screen readers announce the text when it is added. */}
+        <div
+          role="status"
+          data-testid="interviewer-scorecard-status"
+          className="flex items-center gap-1.5 text-xs text-[var(--color-text-tertiary)]"
+        >
+          {scorecardPending ? (
+            <>
+              <Loader2 size={12} className="animate-spin" aria-hidden="true" />
+              <span>Compiling your scorecard...</span>
+            </>
+          ) : null}
+        </div>
         {error ? <p className="text-xs text-[var(--color-error-text)]">{error}</p> : null}
       </div>
 
@@ -198,7 +208,19 @@ export function InterviewerPanel({
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === "Enter") handleSend();
+              // Plain Enter only: Cmd/Ctrl+Enter belongs to the Run shortcut.
+              if (
+                event.key !== "Enter" ||
+                event.ctrlKey ||
+                event.metaKey ||
+                event.altKey ||
+                event.shiftKey ||
+                event.nativeEvent.isComposing
+              ) {
+                return;
+              }
+              event.preventDefault();
+              handleSend();
             }}
             placeholder="Explain your thinking..."
             maxLength={1000}
@@ -217,17 +239,6 @@ export function InterviewerPanel({
           </button>
         </div>
       ) : null}
-      <ConfirmDialog
-        isOpen={confirmingEnd}
-        title="End the interview and create the scorecard?"
-        message="The AI interviewer stops and scores the interview."
-        confirmLabel="End interview"
-        onConfirm={() => {
-          setConfirmingEnd(false);
-          onEndInterview();
-        }}
-        onCancel={() => setConfirmingEnd(false)}
-      />
     </div>
   );
 }
