@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { INTERVIEWER_LIMITS, ROOM_CODE } from "./constants.js";
+import { INTERVIEW_TIMER_LIMITS, INTERVIEWER_LIMITS, ROOM_CODE } from "./constants.js";
 import { ExecutionType } from "./enums.js";
 import { normalizeLeetCodeUrl } from "./leetcodeUrl.js";
 import type { ExecutionResult } from "./types.js";
@@ -150,6 +150,37 @@ export const roomStateOrderSchema = z.object({
 });
 
 export type RoomStateOrder = z.infer<typeof roomStateOrderSchema>;
+
+// --- Interview Timer Schemas ---
+
+/** A timer target in whole minutes, in the allowed range. */
+export const interviewTargetMinutesSchema = z
+  .number()
+  .int()
+  .min(INTERVIEW_TIMER_LIMITS.MIN_TARGET_MINUTES)
+  .max(INTERVIEW_TIMER_LIMITS.MAX_TARGET_MINUTES);
+
+/** Sent by the interviewer to set the timer's target. */
+export const interviewTargetSetSchema = z.object({
+  minutes: interviewTargetMinutesSchema,
+});
+
+export type InterviewTargetSetPayload = z.infer<typeof interviewTargetSetSchema>;
+
+/**
+ * The interview timer in room state. The elapsed time is measured by the server when it sends
+ * the state, so clients with wrong clocks still show the same time.
+ */
+export const interviewTimerStateSchema = z.object({
+  // Set at the first problem pick in an interview room. Null before it.
+  interviewStartedAt: z.iso.datetime().nullable(),
+  // Set when the interviewer presses End interview. Null before it.
+  interviewEndedAt: z.iso.datetime().nullable(),
+  interviewTargetMinutes: interviewTargetMinutesSchema.nullable(),
+  interviewElapsedMs: z.number().int().nonnegative(),
+});
+
+export type InterviewTimerState = z.infer<typeof interviewTimerStateSchema>;
 
 // --- Execution Result Schemas ---
 

@@ -52,6 +52,9 @@ export const SocketEvents = {
   SCORECARD_PENDING: "scorecard:pending", // S -> A
   SCORECARD_READY: "scorecard:ready", // S -> A
 
+  // Interview timer
+  INTERVIEW_TARGET_SET: "interview:target:set", // C -> S, the interviewer sets the target
+
   // Test cases
   TESTCASE_ADD: "testcase:add", // C -> S
   TESTCASE_ADDED: "testcase:added", // S -> A

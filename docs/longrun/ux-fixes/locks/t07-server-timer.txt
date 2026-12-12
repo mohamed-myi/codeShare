@@ -1,0 +1,4 @@
+packages/shared/src/__tests__/interviewTimer.test.ts
+apps/server/src/__tests__/integration/interviewTimer.test.ts
+apps/server/src/models/__tests__/roomInterviewTimer.test.ts
+apps/client/src/__tests__/roomSyncFieldsInterviewTimer.test.ts

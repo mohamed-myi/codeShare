@@ -40,6 +40,7 @@ import {
   type InterviewerBackend,
 } from "../services/interviewer/createInterviewers.js";
 import type { InterviewerSupervisor } from "../services/interviewer/InterviewerSupervisor.js";
+import { problemService } from "../services/ProblemService.js";
 import type { GenerationContext } from "../services/TestCaseGeneratorService.js";
 import { emptyRoomDocs, type RoomDocs } from "./roomDocs.js";
 
@@ -560,7 +561,8 @@ function interviewerAgentConfig(deps?: SocketIODeps): AgentConfig | undefined {
   if (!deps?.enableInterviewer || !deps.openaiComplete) return undefined;
   return {
     retainDoc: (deps.roomDocs ?? emptyRoomDocs).retainDoc,
-    findProblem: (problemId) => problemRepository.findById(problemId),
+    // The same lookup a pick uses, so the agent greets with the problem the room loaded.
+    findProblem: (problemId) => problemService.getById(problemId),
     complete: deps.openaiComplete,
     reserveLLMCall: () => globalCounters.reserveLLMCall(deps.interviewerDailyLimit ?? 300),
     llmLimiter: deps.operationLimiters?.llm,

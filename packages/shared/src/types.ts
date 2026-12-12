@@ -113,6 +113,15 @@ export interface RoomState extends StateVersioned {
   isInterviewerSessionEnded?: boolean;
   /** A scorecard is being made. Absent from older servers; clients then keep what they had. */
   isScorecardPending?: boolean;
+  /**
+   * The interview timer; see interviewTimerStateSchema. Absent from older servers; clients then
+   * treat the timer as not started.
+   */
+  interviewStartedAt?: string | null;
+  interviewEndedAt?: string | null;
+  interviewTargetMinutes?: number | null;
+  // Measured by the server when it sent the state.
+  interviewElapsedMs?: number;
   createdAt: string;
   lastActivityAt: string;
 }

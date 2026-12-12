@@ -126,6 +126,10 @@ export class Room {
   // and takes that session's transcript.
   interviewerEndedProblemId: string | null = null;
   interviewerPendingScorecard: PendingScorecard | null = null;
+  // The interview timer: set by the first pick in an interview room, and by End interview.
+  interviewStartedAt: Date | null = null;
+  interviewEndedAt: Date | null = null;
+  interviewTargetMinutes: number | null = null;
   llmCallsUsed = 0;
   importsUsed = 0;
   importLimit: number;
@@ -390,6 +394,29 @@ export class Room {
     // The caller resets the editor next, and marks it again if that fails.
     this.isEditorResetPending = false;
     this.lastActivityAt = new Date();
+    // The first pick starts the interview timer. Later picks keep it running.
+    if (this.mode === "interview" && this.interviewStartedAt === null) {
+      this.interviewStartedAt = new Date();
+    }
+  }
+
+  /** The interview timer has started and not ended. */
+  isInterviewRunning(): boolean {
+    return this.interviewStartedAt !== null && this.interviewEndedAt === null;
+  }
+
+  /** Stops the interview timer. False when it hasn't started or has already ended. */
+  endInterview(): boolean {
+    if (!this.isInterviewRunning()) return false;
+    this.interviewEndedAt = new Date();
+    return true;
+  }
+
+  /** Milliseconds the interview has run, measured now, or frozen at its end. */
+  interviewElapsedMs(now = Date.now()): number {
+    if (this.interviewStartedAt === null) return 0;
+    const end = this.interviewEndedAt?.getTime() ?? now;
+    return Math.max(0, end - this.interviewStartedAt.getTime());
   }
 
   isFull(): boolean {
@@ -457,6 +484,10 @@ export class Room {
       interviewerEnabled: this.interviewerEnabled,
       isInterviewerSessionEnded: this.isInterviewerSessionEnded(),
       isScorecardPending: this.pendingScorecard() !== null,
+      interviewStartedAt: this.interviewStartedAt?.toISOString() ?? null,
+      interviewEndedAt: this.interviewEndedAt?.toISOString() ?? null,
+      interviewTargetMinutes: this.interviewTargetMinutes,
+      interviewElapsedMs: this.interviewElapsedMs(),
       createdAt: this.createdAt.toISOString(),
       lastActivityAt: this.lastActivityAt.toISOString(),
       stateVersion: this.version,
