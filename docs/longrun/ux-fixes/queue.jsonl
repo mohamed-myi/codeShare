@@ -6,3 +6,4 @@
 {"id": "q006", "role": "fix", "task": "t26-status-legal", "round": 2, "note": "fix the blocking findings in docs/longrun/ux-fixes/reviews/t26-status-legal-r1.json; pull request 45 exists"}
 {"id": "q007", "role": "fix", "task": "t19-problem-list", "round": 2, "note": "fix the blocking findings in docs/longrun/ux-fixes/reviews/t19-problem-list-r1.json; pull request 46 exists"}
 {"id": "q008", "role": "fix", "task": "t06-server-room-events", "round": 2, "note": "fix the blocking findings in docs/longrun/ux-fixes/reviews/t06-server-room-events-r1.json; pull request 48 exists"}
+{"id": "q009", "role": "task", "task": "t20-problem-filters", "round": 1, "note": ""}

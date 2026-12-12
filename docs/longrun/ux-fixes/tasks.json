@@ -563,8 +563,10 @@
         "apps/client/src/components/Select.tsx"
       ],
       "estimatedLines": 300,
-      "status": "pending",
-      "note": "Update the e2e helper that clicks Confirm in the switch dialog."
+      "status": "building",
+      "note": "Update the e2e helper that clicks Confirm in the switch dialog.",
+      "round": 1,
+      "queuedAt": "2026-12-12T06:46:17Z"
     },
     {
       "id": "t21-import-flag",
