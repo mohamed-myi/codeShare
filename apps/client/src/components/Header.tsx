@@ -1,9 +1,16 @@
 import type { RoomMode, RoomUser, UserRole } from "@codeshare/shared";
-import { useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { type MouseEvent, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { inviteUrlFor } from "../hooks/useCopyText.ts";
-import { JoinRoomDialog } from "./JoinRoomDialog.js";
+import { useLeaveRoom } from "../hooks/useLeaveRoom.ts";
+import { useMediaQuery } from "../hooks/useMediaQuery.ts";
+import { ConfirmDialog } from "./ConfirmDialog.tsx";
+import { HeaderMenu, type HeaderMenuItem } from "./HeaderMenu.tsx";
 import { RoomCodeModal } from "./RoomCodeModal.js";
+
+const PHONE_QUERY = "(max-width: 639px)";
+const NAV_BUTTON_CLASS =
+  "text-sm text-[var(--color-text-secondary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]";
 
 interface HeaderProps {
   roomCode: string;
@@ -13,6 +20,8 @@ interface HeaderProps {
   /** A closed room never reconnects. */
   isRoomClosed?: boolean;
   currentUserId?: string | null;
+  /** Back to Solver only shows once a problem is picked. */
+  isProblemPicked?: boolean;
 }
 
 export function Header({
@@ -22,12 +31,16 @@ export function Header({
   connected,
   isRoomClosed = false,
   currentUserId,
+  isProblemPicked = false,
 }: HeaderProps) {
   const navigate = useNavigate();
   const location = useLocation();
   const { roomCode: routeRoomCode } = useParams<{ roomCode: string }>();
   const [isShareOpen, setIsShareOpen] = useState(false);
-  const [isJoinOpen, setIsJoinOpen] = useState(false);
+  const [isLeaveOpen, setIsLeaveOpen] = useState(false);
+  const isPhone = useMediaQuery(PHONE_QUERY);
+  const leaveRoom = useLeaveRoom();
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
 
   const isSolverActive = location.pathname.endsWith("/solve");
   const modeLabel = mode === "interview" ? "Interview" : "Collaboration";
@@ -52,14 +65,40 @@ export function Header({
     navigate(isSolverActive ? base : `${base}/solve`);
   }
 
+  /** The Home link asks first, like Leave room, so a click never drops the room by accident. */
+  function handleHomeClick(event: MouseEvent<HTMLAnchorElement>) {
+    event.preventDefault();
+    setIsLeaveOpen(true);
+  }
+
+  // The Solver view always offers Problems; the Problems view offers the Solver only once picked.
+  const viewToggleLabel = isSolverActive ? "Problems" : isProblemPicked ? "Back to Solver" : null;
+
+  const menuItems: HeaderMenuItem[] = [
+    ...(viewToggleLabel
+      ? [{ label: viewToggleLabel, onSelect: handleNavigate, testId: "toggle-problems-view" }]
+      : []),
+    {
+      label: "Leave room",
+      testId: "leave-room-button",
+      onSelect: () => {
+        // The menu item unmounts, so focus goes back to the menu button for the dialog to return to.
+        menuButtonRef.current?.focus();
+        setIsLeaveOpen(true);
+      },
+    },
+  ];
+
   return (
     <header
-      className="flex h-14 shrink-0 items-center border-b border-[var(--color-border-subtle)] px-6 text-sm md:px-8"
+      className="flex h-14 shrink-0 items-center border-b border-[var(--color-border-subtle)] px-4 text-sm sm:px-6 md:px-8"
       data-testid="room-header"
     >
-      <div className="flex min-w-0 items-center gap-6">
-        <span className="text-[var(--color-text-secondary)]">CodeShare</span>
-        <span className="text-[var(--color-text-secondary)]">{modeLabel}</span>
+      <div className="flex min-w-0 items-center gap-4 sm:gap-6">
+        <Link to="/" onClick={handleHomeClick} className={NAV_BUTTON_CLASS}>
+          CodeShare
+        </Link>
+        {!isPhone && <span className="text-[var(--color-text-secondary)]">{modeLabel}</span>}
         <button
           type="button"
           className="flex items-center gap-2 text-[var(--color-text-secondary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]"
@@ -71,14 +110,6 @@ export function Header({
           <span className="font-[var(--font-family-mono)] text-xs tracking-[0.16em]">
             {roomCode}
           </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setIsJoinOpen(true)}
-          className="text-[var(--color-text-secondary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]"
-          data-testid="join-room-button"
-        >
-          Join
         </button>
       </div>
 
@@ -102,14 +133,30 @@ export function Header({
         )}
       </div>
 
-      <button
-        type="button"
-        onClick={handleNavigate}
-        data-testid="toggle-problems-view"
-        className="ml-6 text-sm text-[var(--color-text-secondary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]"
-      >
-        {isSolverActive ? "Problems" : "Back to Solver"}
-      </button>
+      {isPhone ? (
+        <HeaderMenu ref={menuButtonRef} items={menuItems} className="ml-4" />
+      ) : (
+        <div className="ml-6 flex items-center gap-5">
+          {viewToggleLabel && (
+            <button
+              type="button"
+              onClick={handleNavigate}
+              data-testid="toggle-problems-view"
+              className={NAV_BUTTON_CLASS}
+            >
+              {viewToggleLabel}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setIsLeaveOpen(true)}
+            data-testid="leave-room-button"
+            className={NAV_BUTTON_CLASS}
+          >
+            Leave room
+          </button>
+        </div>
+      )}
 
       <RoomCodeModal
         isOpen={isShareOpen}
@@ -117,7 +164,17 @@ export function Header({
         roomCode={roomCode}
       />
 
-      <JoinRoomDialog isOpen={isJoinOpen} onClose={() => setIsJoinOpen(false)} />
+      <ConfirmDialog
+        isOpen={isLeaveOpen}
+        title="Leave this room?"
+        message="You can come back with the invite link while the room is open."
+        confirmLabel="Leave"
+        onConfirm={() => {
+          setIsLeaveOpen(false);
+          leaveRoom();
+        }}
+        onCancel={() => setIsLeaveOpen(false)}
+      />
     </header>
   );
 }

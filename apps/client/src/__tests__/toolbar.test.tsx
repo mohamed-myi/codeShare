@@ -66,7 +66,7 @@ describe("Header", () => {
   });
 
   it("shows navigation button", () => {
-    renderInRouter(<Header {...headerProps} />);
+    renderInRouter(<Header {...headerProps} isProblemPicked />);
     expect(screen.getByText("Back to Solver")).toBeDefined();
   });
 
