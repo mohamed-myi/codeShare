@@ -62,13 +62,28 @@ function toIndex(
   }
 }
 
+/** A remote cursor plus a key that changes only when the selection changes. */
+interface TrackedCursor extends RemoteCursor {
+  selectionKey: string;
+}
+
 /** Reads the remote states, dropping any that fail validation (R-11). */
 export function readRemoteCursors(
   awareness: PresenceAwareness,
   ytext: Y.Text,
   doc: Y.Doc,
 ): RemoteCursor[] {
-  const cursors: RemoteCursor[] = [];
+  return readTrackedCursors(awareness, ytext, doc).map(
+    ({ selectionKey: _selectionKey, ...cursor }) => cursor,
+  );
+}
+
+function readTrackedCursors(
+  awareness: PresenceAwareness,
+  ytext: Y.Text,
+  doc: Y.Doc,
+): TrackedCursor[] {
+  const cursors: TrackedCursor[] = [];
   for (const [clientId, raw] of awareness.getStates()) {
     if (clientId === awareness.clientID) continue;
     const parsed = remoteStateSchema.safeParse(raw);
@@ -79,7 +94,10 @@ export function readRemoteCursors(
     const anchor = toIndex(parsed.data.selection.anchor, ytext, doc);
     const head = toIndex(parsed.data.selection.head, ytext, doc);
     if (anchor === null || head === null) continue;
-    cursors.push({ clientId, name, colorClass: presenceClass(color), anchor, head });
+    // The relative positions survive edits elsewhere in the text, so the key
+    // only changes when the person moves their cursor or selection.
+    const selectionKey = JSON.stringify(parsed.data.selection);
+    cursors.push({ clientId, name, colorClass: presenceClass(color), anchor, head, selectionKey });
   }
   return cursors;
 }
@@ -87,7 +105,13 @@ export function readRemoteCursors(
 interface LabelWidget extends Monaco.editor.IContentWidget {
   node: HTMLDivElement;
   position: Monaco.IPosition;
+  selectionKey: string;
+  idle: boolean;
+  idleTimer: ReturnType<typeof setTimeout> | null;
 }
+
+/** How long a name label stays after the person's last cursor or selection change (AC-D2). */
+export const LABEL_IDLE_MS = 3000;
 
 /**
  * Draws each remote person's selection and cursor as decorations and their
@@ -108,7 +132,7 @@ export function attachRemoteCursors(
   const render = () => {
     const model = editor.getModel();
     if (!model) return;
-    const cursors = readRemoteCursors(awareness, ytext, doc);
+    const cursors = readTrackedCursors(awareness, ytext, doc);
     const next: Monaco.editor.IModelDeltaDecoration[] = [];
     const seen = new Set<number>();
 
@@ -130,7 +154,13 @@ export function attachRemoteCursors(
       seen.add(cursor.clientId);
       const existing = labels.get(cursor.clientId);
       const label = existing ?? createLabel(cursor.clientId, head);
-      label.node.className = `remote-cursor-label ${cursor.colorClass}`;
+      if (!existing || existing.selectionKey !== cursor.selectionKey) {
+        label.selectionKey = cursor.selectionKey;
+        markActive(label);
+      }
+      label.node.className = `remote-cursor-label ${cursor.colorClass}${
+        label.idle ? " remote-cursor-label-idle" : ""
+      }`;
       label.node.dataset.presence = cursor.colorClass;
       // Text node only, never HTML (R-11).
       label.node.textContent = cursor.name;
@@ -145,17 +175,37 @@ export function attachRemoteCursors(
 
     for (const [clientId, label] of labels) {
       if (seen.has(clientId)) continue;
+      clearIdleTimer(label);
       editor.removeContentWidget(label);
       labels.delete(clientId);
     }
     decorations.set(next);
   };
 
+  function clearIdleTimer(label: LabelWidget) {
+    if (label.idleTimer !== null) clearTimeout(label.idleTimer);
+    label.idleTimer = null;
+  }
+
+  // Shows the label and restarts that person's idle wait.
+  function markActive(label: LabelWidget) {
+    clearIdleTimer(label);
+    label.idle = false;
+    label.idleTimer = setTimeout(() => {
+      label.idleTimer = null;
+      label.idle = true;
+      label.node.classList.add("remote-cursor-label-idle");
+    }, LABEL_IDLE_MS);
+  }
+
   function createLabel(clientId: number, position: Monaco.IPosition): LabelWidget {
     const node = document.createElement("div");
     const widget: LabelWidget = {
       node,
       position,
+      selectionKey: "",
+      idle: false,
+      idleTimer: null,
       getId: () => `remote-cursor-label-${clientId}`,
       getDomNode: () => node,
       getPosition: () => ({
@@ -173,7 +223,10 @@ export function attachRemoteCursors(
   return () => {
     awareness.off("change", render);
     contentListener.dispose();
-    for (const label of labels.values()) editor.removeContentWidget(label);
+    for (const label of labels.values()) {
+      clearIdleTimer(label);
+      editor.removeContentWidget(label);
+    }
     labels.clear();
     decorations.clear();
   };
