@@ -42,3 +42,4 @@
 {"at": "2026-12-12T06:28:26Z", "task": "t22-home-copy", "event": "ci", "detail": "passed, review r1 started"}
 {"at": "2026-12-12T06:30:54Z", "task": "t26-status-legal", "event": "ci", "detail": "passed, review r1 started"}
 {"at": "2026-12-12T06:32:17Z", "task": "t22-home-copy", "event": "review", "detail": "r1 pass, 0 blocking, 2 minor"}
+{"at": "2026-12-12T06:32:23Z", "task": "t22-home-copy", "event": "merge", "detail": "#44 squash-merged"}

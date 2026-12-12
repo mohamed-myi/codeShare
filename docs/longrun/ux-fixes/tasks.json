@@ -599,7 +599,7 @@
         "apps/client/src/pages/HomePage.tsx"
       ],
       "estimatedLines": 220,
-      "status": "review",
+      "status": "merged",
       "round": 1,
       "queuedAt": "2026-12-12T06:19:25Z",
       "pr": 44,
