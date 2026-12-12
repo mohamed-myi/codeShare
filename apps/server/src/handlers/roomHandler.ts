@@ -2,7 +2,7 @@ import { SocketEvents } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server, Socket } from "socket.io";
 import type { RoomStore } from "../models/RoomStore.js";
-import { handleDisconnect } from "./roomDisconnectHandler.js";
+import { handleDisconnect, handleRoomLeave } from "./roomDisconnectHandler.js";
 import {
   handleUserJoin,
   type RoomHandlerContext,
@@ -10,7 +10,7 @@ import {
 } from "./roomHandlerCore.js";
 
 /**
- * Handles: user:join, disconnect
+ * Handles: user:join, room:leave, disconnect
  * Manages slot assignment, reconnect token validation, grace periods.
  */
 export function registerRoomHandler(
@@ -24,6 +24,10 @@ export function registerRoomHandler(
 
   socket.on(SocketEvents.USER_JOIN, async (rawPayload: unknown) => {
     await handleUserJoin(context, rawPayload);
+  });
+
+  socket.on(SocketEvents.ROOM_LEAVE, async () => {
+    await handleRoomLeave(context);
   });
 
   socket.on("disconnect", () => {

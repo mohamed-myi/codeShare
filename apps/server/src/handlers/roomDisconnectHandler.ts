@@ -1,7 +1,12 @@
-import { SocketEvents, type UserLeftPayload } from "@codeshare/shared";
+import { SocketEvents, type UserDepartedPayload, type UserLeftPayload } from "@codeshare/shared";
 import { handlerLogContext } from "../lib/handlerContext.js";
 import { type Committed, committed, emitVersioned } from "../lib/stateVersion.js";
-import { markDisconnected, type ReleasedUser } from "../models/roomLifecycle.js";
+import {
+  type DepartedUser,
+  markDisconnected,
+  markLeft,
+  type ReleasedUser,
+} from "../models/roomLifecycle.js";
 import { cancelDeadline } from "./deadlineContext.js";
 import { type GraceExpiry, graceKey, scheduleGraceExpiry } from "./graceExpiry.js";
 import { scheduleReleaseRetry } from "./releaseRetries.js";
@@ -30,6 +35,47 @@ export async function handleDisconnect(context: RoomHandlerContext): Promise<voi
     nowMs: Date.now(),
     attempt: 0,
   });
+}
+
+/**
+ * Leave room: tells the others who left. The seat stays until the socket closes and the grace
+ * period ends, and that removal sends no second notice. Needs no reply, since the page changes.
+ */
+export async function handleRoomLeave(context: RoomHandlerContext): Promise<void> {
+  const roomCode = context.socket.data.roomCode as string | undefined;
+  if (!roomCode) {
+    return;
+  }
+  let left: Committed<DepartedUser | null> | undefined;
+  try {
+    left = await context.store.update(
+      roomCode,
+      committed((room) => markLeft(room, context.socket.id)),
+    );
+  } catch (err) {
+    context.logger.error(
+      { event: "room_leave_failed", err, ...handlerLogContext(roomCode, context.socket) },
+      "Failed to record a leave",
+    );
+    return;
+  }
+  const departed = left?.value;
+  if (!left || !departed) {
+    return;
+  }
+  const payload: UserDepartedPayload = { ...departed };
+  emitVersioned(context.socket.to(roomCode), SocketEvents.USER_DEPARTED, {
+    ...payload,
+    stateVersion: left.stateVersion,
+  });
+  context.logger.info(
+    {
+      event: "room_user_left",
+      ...handlerLogContext(roomCode, context.socket),
+      user_id: departed.userId,
+    },
+    "User pressed Leave room",
+  );
 }
 
 /** Ends a user's grace period early, as when they come back. Never rejects. */
