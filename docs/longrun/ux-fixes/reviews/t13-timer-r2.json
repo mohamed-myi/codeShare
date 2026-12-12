@@ -1,0 +1,53 @@
+{
+  "verdict": "blocking",
+  "findings": [
+    {
+      "severity": "blocking",
+      "file": "apps/client/src/pages/RoomSessionPage.tsx",
+      "line": 85,
+      "summary": "The new header End interview is passed only while interviewerEnabled is false, but the AI panel hides its own End once the AI session wraps, so with the AI on and the problem solved, no End interview control exists and the timer can't be stopped (AC-F12).",
+      "failure": "Interview room, AI interviewer on, candidate submits a passing solution: agentScorecard.ts deliver (trigger 'solved') sets phase 'wrapped' and ends the AI session, but nothing sets interviewEndedAt (only handleEnd calls Room.endInterview). InterviewerPanel.tsx:131 hides End for phase 'wrapped', and Header gets no onEndInterview because interviewerEnabled is still true. The timer keeps running and the Target control stays until another problem is picked, although the server would accept INTERVIEWER_END here (isInterviewRunning is true).",
+      "fix": "Pass onEndInterview while the AI panel has no usable End, for example when !state.interviewerEnabled || state.interviewerPhase === 'wrapped', and add a wrapped-AI case to interviewEndControl.test.tsx."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/components/Header.tsx",
+      "line": 229,
+      "summary": "A rejected End from the header shows no error near the header: the server answers with INTERVIEWER_ERROR, which only sets interviewerError, and that text only shows inside the AI tab.",
+      "failure": "AI off, interviewer confirms End while the server's 'end' IP limit is hit or its rate-limit check fails: the timer keeps running and the header shows nothing; the message appears only if the interviewer opens the AI interviewer tab.",
+      "fix": "Show the interviewer error as an alert notice when End came from the header, or show it next to the header End control."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/components/Header.tsx",
+      "line": 106,
+      "summary": "The phone menu item 'End interview' stays active while disconnected, but the desktop button is disabled when !connected.",
+      "failure": "375px, connection lost, interviewer confirms End from the menu: socket.io buffers the emit and sends it on reconnect, so the interview ends at a later, unexpected time.",
+      "fix": "Leave the item out of the menu, or block the confirm, while connected is false."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/components/InterviewTimer.tsx",
+      "line": 60,
+      "summary": "Still present from round 1: at phone width the 'Target' button and '/ N min' stay in the header row outside the menu, so the left cluster likely overflows a 375px header.",
+      "failure": "375px, interviewer with a target set: logo, Share and room code, timer, target and the Target button exceed the row width; AC-F6 puts controls other than the timer in the menu.",
+      "fix": "Below 640px, show only the elapsed time and target in the header and move the Target control into HeaderMenu."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/components/InterviewTimer.tsx",
+      "line": 120,
+      "summary": "Still present from round 1: the target popover doesn't close on an outside click or when focus leaves it.",
+      "failure": "Open Target, then Tab past Set or click elsewhere: the form stays open over the content until Cancel, Escape or the Target button is used.",
+      "fix": "Close it on pointerdown outside and on focusout that leaves the form, like HeaderMenu does."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/components/InterviewTimer.tsx",
+      "line": 120,
+      "summary": "Still present from round 1 (R-9): the popover uses Tailwind's default 'rounded' and 'shadow-lg' instead of the index.css radius token and the menu surface style.",
+      "failure": "The popover's radius and shadow come from Tailwind defaults, not --radius-md and the ui-select-menu shadow.",
+      "fix": "Use rounded-[var(--radius-md)] and the ui-select-menu surface for the popover."
+    }
+  ]
+}

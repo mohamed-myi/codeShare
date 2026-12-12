@@ -446,11 +446,11 @@
       ],
       "estimatedLines": 280,
       "status": "fixing",
-      "round": 2,
-      "queuedAt": "2026-12-12T09:05:09Z",
+      "round": 3,
+      "queuedAt": "2026-12-12T09:19:52Z",
       "pr": 62,
       "lockSha": "a9c58e64722e14fe9e39d6ed80037f6b07e9a03f",
-      "reviewedSha": "503b0cd007658c1bd45bb3ecd7e1830d187fb16e"
+      "reviewedSha": "30befc048a0eef83e1cb316ab18b88f727da4b65"
     },
     {
       "id": "t14-interview-confirm",
