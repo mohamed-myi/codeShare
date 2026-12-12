@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCapturingLogger } from "../../../__tests__/helpers/logCaptureHelper.js";
 import {
   describeWithRedis,
@@ -54,18 +54,6 @@ describe("createRedisClient", () => {
     expect(logs.byEvent("redis_client_error")[0]?.error_message).toBe(
       "cannot reach redis://[REDACTED]@cache:6379",
     );
-  });
-
-  it("pings by default more often than a 10 minute idle limit", () => {
-    const logs = createCapturingLogger();
-    const client = createRedisClient("subscriber", {
-      url: "rediss://127.0.0.1:1",
-      connectTimeoutMs: 100,
-      logger: logs.logger,
-    });
-
-    expect(client.options?.pingInterval).toBeGreaterThan(0);
-    expect(client.options?.pingInterval).toBeLessThan(10 * 60_000);
   });
 });
 
@@ -214,29 +202,74 @@ describeWithRedis("Redis clients during an outage", (redis) => {
 });
 
 describeWithRedis("Redis clients on an idle connection", (redis) => {
-  let clients: RedisClients | undefined;
+  let proxy: RedisProxy;
+  let clients: RedisClients;
+  let logs: ReturnType<typeof createCapturingLogger>;
+  let unhandled: ProcessFailureTracker;
 
-  afterEach(async () => {
-    await clients?.close();
-    clients = undefined;
-  });
-
-  it("pings on both connections, the subscriber while subscribed", async () => {
-    const logs = createCapturingLogger();
+  beforeEach(async () => {
+    unhandled = trackProcessFailures();
+    logs = createCapturingLogger();
+    proxy = await startRedisProxy(redis.url);
     clients = await connectRedisClients({
-      url: redis.url,
+      url: proxy.url,
       connectTimeoutMs: 500,
-      commandTimeoutMs: 500,
+      commandTimeoutMs: 200,
       pingIntervalMs: 50,
       logger: logs.logger,
     });
-    await clients.subscriber.subscribe(`${redis.uniqueKeyPrefix()}idle`, () => undefined);
+  });
 
-    await Promise.all([
-      nextEvent(clients.command, "ping-interval"),
-      nextEvent(clients.subscriber, "ping-interval"),
-    ]);
+  afterEach(async () => {
+    await clients.close();
+    await proxy.stop();
+    unhandled.dispose();
+  });
 
+  async function subscribeCollector(channel: string): Promise<string[]> {
+    const received: string[] = [];
+    await clients.subscriber.subscribe(channel, (message) => {
+      received.push(message);
+    });
+    return received;
+  }
+
+  it("keeps a healthy idle connection without reconnecting it", async () => {
+    const channel = `${redis.uniqueKeyPrefix()}idle`;
+    const received = await subscribeCollector(channel);
+
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await clients.command.publish(channel, "still here");
+
+    await vi.waitFor(() => expect(received).toEqual(["still here"]));
+    expect(logs.byEvent("redis_connection_unresponsive")).toEqual([]);
+    expect(logs.byEvent("redis_ping_failed")).toEqual([]);
     expect(logs.byEvent("redis_client_error")).toEqual([]);
+  });
+
+  it("reconnects both clients after an unanswered PING and restores subscriptions", async () => {
+    const channel = `${redis.uniqueKeyPrefix()}restored`;
+    const received = await subscribeCollector(channel);
+
+    // Replies stop but the TCP connection stays up, like a link that drops packets.
+    proxy.pause();
+    await vi.waitFor(
+      () => {
+        const roles = logs.byEvent("redis_connection_unresponsive").map((e) => e.redis_client);
+        expect(roles).toEqual(expect.arrayContaining(["command", "subscriber"]));
+      },
+      { timeout: 2_000 },
+    );
+    const ready = Promise.all([
+      nextEvent(clients.command, "ready"),
+      nextEvent(clients.subscriber, "ready"),
+    ]);
+    proxy.resume();
+    await ready;
+
+    await clients.command.publish(channel, "after reconnect");
+    await vi.waitFor(() => expect(received).toEqual(["after reconnect"]));
+    await unhandled.settle();
+    expect(unhandled.failures).toEqual([]);
   });
 });

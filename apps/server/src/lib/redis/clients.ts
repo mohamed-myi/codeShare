@@ -1,6 +1,6 @@
 import type { Logger } from "pino";
 import { createClient } from "redis";
-import { withDeadline } from "./deadline.js";
+import { RedisDeadlineError, withDeadline } from "./deadline.js";
 
 export type RedisClient = ReturnType<typeof createClient>;
 export type RedisClientRole = "command" | "subscriber";
@@ -10,7 +10,7 @@ export interface RedisClientOptions {
   connectTimeoutMs: number;
   /** Deadline for each call: queue time, reply time (via withDeadline) and close(). Default 1s. */
   commandTimeoutMs?: number;
-  /** PING interval on each connection. Default 30s. */
+  /** PING interval on each connection; no reply within commandTimeoutMs forces a reconnect. Default 30s. */
   pingIntervalMs?: number;
   logger: Logger;
 }
@@ -32,6 +32,7 @@ export class RedisConnectError extends Error {
 const DEFAULT_COMMAND_TIMEOUT_MS = 1_000;
 // Node drops keepAlive for TLS sockets, so rediss:// has no TCP keepalive.
 // Cloud Run closes idle egress after 10 min (VPC) or 20 min (internet).
+// No socketTimeout: an idle instance with no CPU would trip it on every wake.
 const DEFAULT_PING_INTERVAL_MS = 30_000;
 const MAX_RECONNECT_DELAY_MS = 2_000;
 const STARTUP_CONNECT_ATTEMPTS = 3;
@@ -61,9 +62,8 @@ export function createRedisClient(role: RedisClientRole, options: RedisClientOpt
     url: options.url,
     // Fail fast while disconnected instead of queueing commands.
     disableOfflineQueue: true,
+    // Covers queue time only: node-redis drops the timeout once a command is written.
     commandOptions: { timeout: options.commandTimeoutMs ?? DEFAULT_COMMAND_TIMEOUT_MS },
-    // Keeps an idle connection open, and a write finds a dropped one so it reconnects.
-    pingInterval: options.pingIntervalMs ?? DEFAULT_PING_INTERVAL_MS,
     socket: {
       connectTimeout: options.connectTimeoutMs,
       reconnectStrategy: reconnectDelayMs,
@@ -104,11 +104,22 @@ export async function connectRedisClients(options: RedisClientOptions): Promise<
     );
   }
 
+  const watch: ConnectionWatchOptions = {
+    intervalMs: options.pingIntervalMs ?? DEFAULT_PING_INTERVAL_MS,
+    timeoutMs: commandTimeoutMs,
+    logger: options.logger,
+  };
+  const stopWatching = [
+    watchConnection(command, "command", watch),
+    watchConnection(subscriber, "subscriber", watch),
+  ];
+
   return {
     command,
     subscriber,
     commandTimeoutMs,
     close: async () => {
+      for (const stop of stopWatching) stop();
       await Promise.all([
         closeClient(command, commandTimeoutMs),
         closeClient(subscriber, commandTimeoutMs),
@@ -130,4 +141,61 @@ async function closeClient(client: RedisClient, timeoutMs: number): Promise<void
 
 function destroyClient(client: RedisClient): void {
   if (client.isOpen) client.destroy();
+}
+
+interface ConnectionWatchOptions {
+  intervalMs: number;
+  timeoutMs: number;
+  logger: Logger;
+}
+
+/**
+ * PINGs the client on an interval, which keeps an idle link open.
+ * A link that drops packets with no reset never errors, so a PING with no reply forces a reconnect.
+ * Returns a function that stops the watch.
+ */
+function watchConnection(
+  client: RedisClient,
+  role: RedisClientRole,
+  options: ConnectionWatchOptions,
+): () => void {
+  let isStopped = false;
+  let isPinging = false;
+  const ping = async () => {
+    if (isPinging || !client.isReady) return;
+    isPinging = true;
+    try {
+      await withDeadline(client.ping(), { operation: "PING", timeoutMs: options.timeoutMs });
+    } catch (error) {
+      // A client that isn't ready is already reconnecting.
+      if (isStopped || !client.isReady) return;
+      if (error instanceof RedisDeadlineError) {
+        options.logger.warn(
+          { event: "redis_connection_unresponsive", redis_client: role },
+          "Redis didn't answer a PING; reconnecting",
+        );
+        forceReconnect(client);
+        return;
+      }
+      options.logger.warn(
+        { event: "redis_ping_failed", redis_client: role, ...redisErrorLogFields(error) },
+        "Redis PING failed",
+      );
+    } finally {
+      isPinging = false;
+    }
+  };
+  const timer = setInterval(() => void ping(), options.intervalMs);
+  timer.unref();
+  return () => {
+    isStopped = true;
+    clearInterval(timer);
+  };
+}
+
+/** node-redis can't drop only the socket. Listeners and subscriptions survive, and connect() subscribes again. */
+function forceReconnect(client: RedisClient): void {
+  client.destroy();
+  // The error listener logs failed attempts, and the reconnect strategy keeps trying.
+  client.connect().catch(() => undefined);
 }
