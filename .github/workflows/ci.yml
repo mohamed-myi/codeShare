@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, "longrun/*/main"]
     # Record commits of a longrun job don't need a run and must not cancel one.
-    paths-ignore: ["docs/longrun/**"]
+    paths-ignore: ["docs/longrun/**", ".claude/**"]
   pull_request:
     branches: [main, "longrun/**"]
 
