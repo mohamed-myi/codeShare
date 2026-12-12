@@ -1,0 +1,5 @@
+packages/shared/src/__tests__/serverInfo.test.ts
+apps/server/src/__tests__/integration/roomInfoHost.test.ts
+apps/server/src/__tests__/integration/joinImportFlag.test.ts
+apps/server/src/__tests__/integration/interviewerMessageAuthor.test.ts
+apps/server/src/__tests__/integration/runnerUnavailable.test.ts
