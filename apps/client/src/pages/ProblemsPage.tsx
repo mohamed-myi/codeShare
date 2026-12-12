@@ -223,7 +223,7 @@ export function ProblemsPage() {
                       disabled={selectionDisabled || candidateLocked}
                       aria-current={isCurrent ? "true" : undefined}
                       style={{ ["--stagger-delay" as string]: `${Math.min(i * 50, 400)}ms` }}
-                      className={`fade-up-in grid h-12 w-full grid-cols-[44px_minmax(0,1fr)_minmax(0,180px)_72px] items-center gap-4 border-l-2 px-6 text-left transition-all duration-[140ms] ease-in-out hover:bg-[var(--color-hover-overlay)] disabled:opacity-40 md:px-12 ${
+                      className={`fade-up-in grid h-12 w-full grid-cols-[44px_minmax(0,2fr)_minmax(0,1fr)_72px] items-center gap-4 border-l-2 px-6 text-left transition-all duration-[140ms] ease-in-out hover:bg-[var(--color-hover-overlay)] disabled:opacity-40 md:px-12 ${
                         isCurrent
                           ? "border-l-[var(--color-accent)] bg-[var(--color-accent-subtle)]"
                           : "border-l-transparent"
@@ -232,7 +232,7 @@ export function ProblemsPage() {
                       <span className="text-sm text-[var(--color-text-tertiary)] tabular-nums">
                         {number}
                       </span>
-                      <span className="inline-flex min-w-0 items-center gap-2">
+                      <span className="inline-flex min-w-0 items-center gap-2 overflow-hidden">
                         <span className="truncate text-base tracking-[-0.02em] text-[var(--color-text-primary)]">
                           {problem.title}
                         </span>

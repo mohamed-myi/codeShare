@@ -151,4 +151,34 @@ describe("ProblemsPage", () => {
     });
     expect(mockNavigate).toHaveBeenCalledWith("/room/abc-xyz/session/solve");
   });
+  it("gives the title column a larger flexible share than the category column at any width", () => {
+    mockProblems.problems = [
+      {
+        id: "problem-1",
+        slug: "climbing-stairs",
+        title: "Climbing Stairs",
+        difficulty: "easy",
+        category: "1-D Dynamic Programming",
+      },
+    ];
+
+    render(<ProblemsPage />);
+
+    const row = screen.getByTestId("problem-option-climbing-stairs");
+    const template = [...row.classList].find((cls) => cls.startsWith("grid-cols-["));
+    expect(template).toBeDefined();
+    const tracks = (template ?? "").slice("grid-cols-[".length, -1).split("_");
+    expect(tracks).toHaveLength(4);
+    const [, titleTrack, categoryTrack] = tracks;
+    // A fixed max on the category track would claim the free width before the title's fr track.
+    const frOf = (track: string | undefined): number | null => {
+      const match = /^minmax\(0,(\d+(?:\.\d+)?)fr\)$/.exec(track ?? "");
+      return match ? Number(match[1]) : null;
+    };
+    const titleFr = frOf(titleTrack);
+    const categoryFr = frOf(categoryTrack);
+    expect(titleFr, `title track: ${titleTrack}`).not.toBeNull();
+    expect(categoryFr, `category track: ${categoryTrack}`).not.toBeNull();
+    expect(titleFr ?? 0).toBeGreaterThan(categoryFr ?? 0);
+  });
 });
