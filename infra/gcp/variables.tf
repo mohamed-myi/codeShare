@@ -159,38 +159,22 @@ variable "cloud_sql_disk_size_gb" {
   default     = 20
 }
 
-variable "redis_tier" {
-  description = "Memorystore Redis tier. BASIC has no replica, so a node failure loses the data; STANDARD_HA adds a replica."
+variable "redis_url_secret_version" {
+  description = "Secret Manager version for REDIS_URL, the external Redis URL with its password. Pin a number to roll back."
   type        = string
-  default     = "BASIC"
-
-  validation {
-    condition     = contains(["BASIC", "STANDARD_HA"], var.redis_tier)
-    error_message = "redis_tier must be BASIC or STANDARD_HA."
-  }
+  default     = "latest"
 }
 
-variable "redis_memory_size_gb" {
-  description = "Memorystore Redis memory size in GB."
-  type        = number
-  default     = 1
-
-  validation {
-    condition     = var.redis_memory_size_gb >= 1 && var.redis_memory_size_gb <= 300 && floor(var.redis_memory_size_gb) == var.redis_memory_size_gb
-    error_message = "redis_memory_size_gb must be a whole number from 1 to 300."
-  }
-}
-
-variable "redis_auth_enabled" {
-  description = "Require the Memorystore AUTH string. Terraform writes it into the REDIS_URL secret."
+variable "enable_redis_ca_cert_secret" {
+  description = "Mount the Redis CA certificate secret as a file and point NODE_EXTRA_CA_CERTS at it. Only needed when the Redis server certificate doesn't chain to a public CA. Add a secret version first."
   type        = bool
-  default     = true
+  default     = false
 }
 
-variable "redis_version" {
-  description = "Memorystore Redis version."
+variable "redis_ca_cert_secret_version" {
+  description = "Secret Manager version for the Redis CA certificate PEM."
   type        = string
-  default     = "REDIS_7_0"
+  default     = "latest"
 }
 
 variable "min_instances" {

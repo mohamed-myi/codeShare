@@ -13,7 +13,6 @@ locals {
     "compute.googleapis.com",
     "iam.googleapis.com",
     "iamcredentials.googleapis.com",
-    "redis.googleapis.com",
     "run.googleapis.com",
     "secretmanager.googleapis.com",
     "servicenetworking.googleapis.com",
@@ -27,13 +26,16 @@ locals {
     groq_api_key          = "${var.service_name}-groq-api-key"
     access_session_secret = "${var.service_name}-access-session-secret"
     redis_url             = "${var.service_name}-redis-url"
+    redis_ca_cert         = "${var.service_name}-redis-ca-cert"
     openai_api_key        = "${var.service_name}-openai-api-key"
     metrics_auth_token    = "${var.service_name}-metrics-auth-token"
   }
 
   database_url = "postgresql://${urlencode(var.database_user)}:${urlencode(random_password.database_password.result)}@${google_sql_database_instance.postgres.private_ip_address}:5432/${urlencode(var.database_name)}"
-  redis_auth   = var.redis_auth_enabled ? ":${urlencode(google_redis_instance.cache.auth_string)}@" : ""
-  redis_url    = "redis://${local.redis_auth}${google_redis_instance.cache.host}:${google_redis_instance.cache.port}"
+
+  # Outside /app, because a secret volume hides what is at its mount path.
+  redis_ca_cert_dir  = "/secrets/redis-ca"
+  redis_ca_cert_file = "redis_ca.pem"
 
   # Cloud SQL default max_connections by memory; tiers not listed have 100 or more.
   cloud_sql_default_max_connections = {

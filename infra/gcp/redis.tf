@@ -1,13 +1,18 @@
-resource "google_redis_instance" "cache" {
-  name               = "${var.service_name}-redis"
-  tier               = var.redis_tier
-  memory_size_gb     = var.redis_memory_size_gb
-  region             = var.region
-  authorized_network = google_compute_network.main.id
-  connect_mode       = "PRIVATE_SERVICE_ACCESS"
-  auth_enabled       = var.redis_auth_enabled
-  redis_version      = var.redis_version
-  labels             = local.labels
+# Redis is an external provider now. See docs/development.md#external-redis.
+# Terraform forgets the old Memorystore instance and its URL secret version without deleting them,
+# so an apply doesn't cut off running instances. Delete both with gcloud after the cutover.
+removed {
+  from = google_redis_instance.cache
 
-  depends_on = [google_service_networking_connection.private_vpc]
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = google_secret_manager_secret_version.redis_url
+
+  lifecycle {
+    destroy = false
+  }
 }
