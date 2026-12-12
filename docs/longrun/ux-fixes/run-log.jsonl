@@ -119,3 +119,4 @@
 {"at": "2026-12-12T08:01:12Z", "task": "t15-scorecard", "event": "dispatch", "detail": "q021 fix fix the blocking findings in docs/longrun/ux-fixes/reviews/t15-scorecard-r1.json; pull request 57 exists"}
 {"at": "2026-12-12T08:01:12Z", "task": "-", "event": "note", "detail": "queued fix: t15-scorecard"}
 {"at": "2026-12-12T08:02:05Z", "task": "t12-room-nav", "event": "review", "detail": "r1 pass, 0 blocking, 4 minor"}
+{"at": "2026-12-12T08:02:12Z", "task": "t12-room-nav", "event": "merge", "detail": "#58 squash-merged"}

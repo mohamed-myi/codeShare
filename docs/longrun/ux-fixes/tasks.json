@@ -416,7 +416,7 @@
         "apps/client/src/pages/RoomSessionPage.tsx"
       ],
       "estimatedLines": 340,
-      "status": "review",
+      "status": "merged",
       "note": "Leave sends ROOM_LEAVE from t06.",
       "round": 1,
       "queuedAt": "2026-12-12T07:38:27Z",
