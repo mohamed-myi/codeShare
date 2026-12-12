@@ -94,3 +94,4 @@
 {"at": "2026-12-12T07:31:59Z", "task": "t14-interview-confirm", "event": "ci", "detail": "passed, review r1 started"}
 {"at": "2026-12-12T07:33:05Z", "task": "t10c-e2e-run-result", "event": "dispatch", "detail": "q016 build"}
 {"at": "2026-12-12T07:33:05Z", "task": "-", "event": "note", "detail": "queued build: t10c-e2e-run-result"}
+{"at": "2026-12-12T07:38:11Z", "task": "t11-invite-share", "event": "review", "detail": "r1 pass, 0 blocking, 3 minor"}
