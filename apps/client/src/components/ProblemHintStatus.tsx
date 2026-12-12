@@ -121,7 +121,7 @@ export function ProblemHintStatus({
         <p className="text-sm text-[var(--color-text-tertiary)]">All hints used</p>
       )}
 
-      {executionInProgress && !pendingHintRequest && !isHintStreaming && (
+      {executionInProgress && !pendingHintRequest && !isHintStreaming && hintsRemaining > 0 && (
         <p className="text-sm text-[var(--color-text-tertiary)]">
           Finish the current execution before requesting a hint.
         </p>
