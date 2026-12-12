@@ -24,6 +24,8 @@ cloud_sql_availability_type = "ZONAL"
 
 # Redis is external (Redis Cloud). Add its rediss:// URL as a version of the
 # <service_name>-redis-url secret. See docs/development.md#external-redis.
+# Pin a version number to switch or roll back on the next apply.
+redis_url_secret_version = "latest"
 # Turn this on only if the Redis server certificate doesn't chain to a public CA.
 enable_redis_ca_cert_secret = false
 
