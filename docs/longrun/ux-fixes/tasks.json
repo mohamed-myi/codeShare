@@ -875,10 +875,13 @@
         "apps/client/src/components/"
       ],
       "estimatedLines": 240,
-      "status": "building",
+      "status": "review",
       "note": "Runs alone, after every other client task. Also finish AC-F84 here: AccessGate.tsx and HomePage.tsx use min-h-[calc(100vh-4rem)], which index.css can't reach (found by the t05 test writer).",
       "round": 1,
-      "queuedAt": "2026-12-12T10:59:55Z"
+      "queuedAt": "2026-12-12T10:59:55Z",
+      "pr": 67,
+      "lockSha": "6683172005c6d539cfcabfd23770beb10f83a992",
+      "reviewedSha": "3b7b741a04856b1ea7b005542cfa17182bc6bcd4"
     },
     {
       "id": "t28-browser-tests",
