@@ -1,5 +1,6 @@
+import { SocketEvents } from "@codeshare/shared";
 import { Check, Clock, DoorClosed, Link2, WifiOff } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from "react-router-dom";
 import { CopiedAnnouncement } from "../components/CopiedAnnouncement.tsx";
 import { Header } from "../components/Header.tsx";
@@ -56,7 +57,11 @@ function useMoveToSolverOnPick(pickCount: number) {
 
 function RoomSessionLayout() {
   const { state } = useRoom();
-  const { connected } = useSocket();
+  const { socket, connected } = useSocket();
+  const setInterviewTarget = useCallback(
+    (minutes: number) => socket?.emit(SocketEvents.INTERVIEW_TARGET_SET, { minutes }),
+    [socket],
+  );
   useMoveToSolverOnPick(state.problemPickCount);
 
   return (
@@ -69,6 +74,13 @@ function RoomSessionLayout() {
         isRoomClosed={state.roomClosed}
         currentUserId={state.currentUserId}
         isProblemPicked={state.problemId !== null}
+        interviewTimer={{
+          interviewStartedAt: state.interviewStartedAt,
+          interviewEndedAt: state.interviewEndedAt,
+          interviewElapsedMs: state.interviewElapsedMs,
+          interviewTargetMinutes: state.interviewTargetMinutes,
+        }}
+        onSetInterviewTarget={setInterviewTarget}
       />
       <main className="flex min-h-0 flex-1 flex-col">
         <RoomBanners />

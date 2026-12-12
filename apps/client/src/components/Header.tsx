@@ -6,6 +6,7 @@ import { useLeaveRoom } from "../hooks/useLeaveRoom.ts";
 import { useMediaQuery } from "../hooks/useMediaQuery.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { HeaderMenu, type HeaderMenuItem } from "./HeaderMenu.tsx";
+import { InterviewTimer, type InterviewTimerProps } from "./InterviewTimer.tsx";
 import { RoomCodeModal } from "./RoomCodeModal.js";
 
 const PHONE_QUERY = "(max-width: 639px)";
@@ -22,6 +23,9 @@ interface HeaderProps {
   currentUserId?: string | null;
   /** Back to Solver only shows once a problem is picked. */
   isProblemPicked?: boolean;
+  /** The interview timer from room state. Only interview rooms show it. */
+  interviewTimer?: Omit<InterviewTimerProps, "canSetTarget" | "onSetTarget">;
+  onSetInterviewTarget?: (minutes: number) => void;
 }
 
 export function Header({
@@ -32,6 +36,8 @@ export function Header({
   isRoomClosed = false,
   currentUserId,
   isProblemPicked = false,
+  interviewTimer,
+  onSetInterviewTarget,
 }: HeaderProps) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -44,6 +50,9 @@ export function Header({
 
   const isSolverActive = location.pathname.endsWith("/solve");
   const modeLabel = mode === "interview" ? "Interview" : "Collaboration";
+  const isInterviewer = users.some(
+    (user) => user.id === currentUserId && user.role === "interviewer",
+  );
 
   /** Opens the browser's share sheet when it has one; otherwise the copy dialog. */
   async function handleShare() {
@@ -111,6 +120,13 @@ export function Header({
             {roomCode}
           </span>
         </button>
+        {mode === "interview" && interviewTimer && (
+          <InterviewTimer
+            {...interviewTimer}
+            canSetTarget={isInterviewer && onSetInterviewTarget !== undefined}
+            onSetTarget={(minutes) => onSetInterviewTarget?.(minutes)}
+          />
+        )}
       </div>
 
       <div className="flex-1" />
