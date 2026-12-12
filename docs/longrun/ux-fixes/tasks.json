@@ -567,10 +567,10 @@
         "apps/client/src/components/Select.tsx"
       ],
       "estimatedLines": 300,
-      "status": "review",
+      "status": "fixing",
       "note": "Update the e2e helper that clicks Confirm in the switch dialog.",
-      "round": 1,
-      "queuedAt": "2026-12-12T06:46:17Z",
+      "round": 2,
+      "queuedAt": "2026-12-12T07:02:25Z",
       "pr": 49,
       "lockSha": "a46ea4293dc2904f874b762164e02217ab78eb68",
       "reviewedSha": "b86d428630712d2b6db644cd07c7384dc3611879"

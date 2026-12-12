@@ -31,3 +31,7 @@
 
 ## t06-server-room-events (#48), round 1
 - `apps/server/src/handlers/problemHandler.ts:246`: When the picker's seat isn't found by socket id, the problem-loaded event leaves out pickedBy but still sends isSwitch and isEditorReset, so 'only a real pick carries these' doesn't hold. Fix: Send all 3 pick fields or none, or record the requester's user id when the request arrives and read the name by that id at commit.
+
+## t20-problem-filters (#49), round 1
+- `apps/client/src/pages/ProblemsPage.tsx:252`: At phone width the Filters button is in the sticky bar, but the panel it opens renders in the non-sticky block above the list, so after scrolling the panel opens out of view. Fix: On open, move focus to the Category select (which scrolls the panel into view), and keep the panel outside the sticky bar.
+- `apps/client/src/pages/ProblemsPage.tsx:86`: Clear filters unmounts itself when it runs, so keyboard focus drops to document body. Fix: Focus the search input at the end of clearFilters (for example through a ref on the input).
