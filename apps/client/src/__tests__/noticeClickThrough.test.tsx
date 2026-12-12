@@ -1,0 +1,42 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { NoticeCard } from "../components/NoticeStack.tsx";
+
+// The overlay floats over the Solver toolbar. A notice with nothing to press must let
+// clicks reach the page under it, or a pick notice blocks Run for its whole lifetime.
+describe("notice click-through", () => {
+  it("lets pointer events pass through a notice with no buttons", () => {
+    render(<NoticeCard kind="info" text="Alex picked Two Sum" testId="card" />);
+    const card = screen.getByTestId("card");
+    expect(card).toHaveClass("pointer-events-none");
+    expect(card).not.toHaveClass("pointer-events-auto");
+  });
+
+  it("lets pointer events pass through an error notice with no buttons", () => {
+    render(<NoticeCard kind="error" text="Something failed" testId="card" />);
+    expect(screen.getByTestId("card")).toHaveClass("pointer-events-none");
+  });
+
+  it("keeps a dismissible notice clickable", () => {
+    const onDismiss = vi.fn();
+    render(<NoticeCard kind="info" text="Sticky" onDismiss={onDismiss} testId="card" />);
+    expect(screen.getByTestId("card")).toHaveClass("pointer-events-auto");
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss notice" }));
+    expect(onDismiss).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a notice with an action clickable", () => {
+    const onClick = vi.fn();
+    render(
+      <NoticeCard
+        kind="info"
+        text="The editor was reset."
+        action={{ label: "Undo", onClick }}
+        testId="card"
+      />,
+    );
+    expect(screen.getByTestId("card")).toHaveClass("pointer-events-auto");
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(onClick).toHaveBeenCalledOnce();
+  });
+});
