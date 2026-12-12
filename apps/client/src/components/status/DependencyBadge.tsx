@@ -1,5 +1,5 @@
 import type { StatusDependency } from "@codeshare/shared";
-import { AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, MinusCircle, XCircle } from "lucide-react";
 import { Fragment } from "react";
 
 const STATE_PRESENTATION = {
@@ -18,24 +18,56 @@ const STATE_PRESENTATION = {
     Icon: XCircle,
     className: "text-[var(--color-error-text)] bg-[var(--color-error-subtle)]",
   },
+  not_configured: {
+    label: "Not configured",
+    Icon: MinusCircle,
+    className: "text-[var(--color-text-secondary)] bg-[var(--color-bg-secondary)]",
+  },
 } as const;
 
+/** A known service the server didn't report: its provider isn't set up here. */
+export type MissingDependency = { name: string; circuitState: "not_configured" };
+export type ServiceDependency = StatusDependency | MissingDependency;
+
 /**
- * Friendly names for the server's dependency ids. One dependency can back
- * more than one feature: the AI provider serves both hints and the
- * interviewer. Unknown ids fall back to the raw id.
+ * Friendly names for the server's dependency ids (see collectDependencyStates
+ * in apps/server/src/index.ts): Groq serves hints and OpenAI serves the
+ * interviewer. A list leaves room for a dependency that backs more than one
+ * feature. Unknown ids fall back to the raw id.
  */
 const SERVICE_NAMES: Record<string, readonly string[]> = {
   judge0: ["Code runner"],
-  openai: ["AI hints", "AI interviewer"],
+  groq: ["AI hints"],
+  openai: ["AI interviewer"],
 };
 
 export function serviceNamesFor(dependencyName: string): readonly string[] {
-  return SERVICE_NAMES[dependencyName] ?? [dependencyName];
+  return Object.hasOwn(SERVICE_NAMES, dependencyName)
+    ? (SERVICE_NAMES[dependencyName] ?? [dependencyName])
+    : [dependencyName];
+}
+
+/**
+ * Every known service in a fixed order, plus any unknown ones the server
+ * reported. The server leaves out a provider without an API key, so a known
+ * service it didn't report is shown as not configured instead of disappearing.
+ */
+export function withKnownServices(dependencies: StatusDependency[]): ServiceDependency[] {
+  const known: ServiceDependency[] = Object.keys(SERVICE_NAMES).map(
+    (name) =>
+      dependencies.find((dependency) => dependency.name === name) ?? {
+        name,
+        circuitState: "not_configured",
+      },
+  );
+  const unknown = dependencies.filter(
+    (dependency) => !Object.hasOwn(SERVICE_NAMES, dependency.name),
+  );
+  return [...known, ...unknown];
 }
 
 /** Status is never color alone: every badge carries an icon and a label. */
-export function DependencyBadge({ dependency }: { dependency: StatusDependency }) {
+export function DependencyBadge({ dependency }: { dependency: ServiceDependency }) {
   const presentation = STATE_PRESENTATION[dependency.circuitState];
   const { Icon } = presentation;
 

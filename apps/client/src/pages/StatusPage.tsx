@@ -3,7 +3,7 @@ import { Activity, ArrowLeft, CheckCircle2, Loader2 } from "lucide-react";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Footer } from "../components/Footer.tsx";
-import { DependencyBadge } from "../components/status/DependencyBadge.tsx";
+import { DependencyBadge, withKnownServices } from "../components/status/DependencyBadge.tsx";
 import { StatTile } from "../components/status/StatTile.tsx";
 import { TimeSeriesChart } from "../components/status/TimeSeriesChart.tsx";
 import { fetchStatus } from "../lib/api.ts";
@@ -165,7 +165,7 @@ function StatusContent({ data }: { data: StatusResponse }) {
       <section aria-label="Services" className="flex flex-col gap-2">
         <h2 className="text-sm text-[var(--color-text-primary)]">Services</h2>
         <div className="grid gap-2 sm:grid-cols-2">
-          {data.dependencies.map((dependency) => (
+          {withKnownServices(data.dependencies).map((dependency) => (
             <DependencyBadge key={dependency.name} dependency={dependency} />
           ))}
         </div>
