@@ -27,10 +27,11 @@
         "apps/client/src/components/ScorecardModal.tsx"
       ],
       "estimatedLines": 360,
-      "status": "tests",
+      "status": "building",
       "note": "Don't touch JoinRoomDialog.tsx. t12 deletes it.",
-      "session": "cse_016Q5BcVXPZSxX29HiqLuc41",
-      "round": 0
+      "session": "cse_016Q5BcTASRrQ5YrqYfyquEi",
+      "round": 1,
+      "lockSha": "19dc5966f5768c0e92da6c28e12f5b1adef22395"
     },
     {
       "id": "t02-notices",
@@ -82,9 +83,10 @@
         "apps/client/src/pages/JoinPage.tsx"
       ],
       "estimatedLines": 220,
-      "status": "tests",
-      "session": "cse_016Q5BcTVNiLBJtWZLZPrssK",
-      "round": 0
+      "status": "building",
+      "session": "cse_016Q5BcSDsXqikrVKbekxBTP",
+      "round": 1,
+      "lockSha": "3d80f119d63b968633ed85677c5a65d44ce11d87"
     },
     {
       "id": "t04-routes-shell",
@@ -106,10 +108,11 @@
         "apps/client/src/pages/StatusPage.tsx"
       ],
       "estimatedLines": 260,
-      "status": "tests",
+      "status": "building",
       "note": "The skip link is rendered once in App.tsx and focuses the first main element, so no other page file changes.",
-      "session": "cse_016Q5BcRH6yHxiNoo6JUn8Ly",
-      "round": 0
+      "session": "cse_016Q5BcUYmdfTyxQCzFKZJLk",
+      "round": 1,
+      "lockSha": "5a00c4b9501c723bcf9fb2199a9832f91bfe99c8"
     },
     {
       "id": "t05-base-styles",
