@@ -19,6 +19,7 @@ import { useLayoutState } from "../hooks/useLayoutState.ts";
 import { useMediaQuery } from "../hooks/useMediaQuery.ts";
 import { useRoom } from "../hooks/useRoom.ts";
 import { useSocket } from "../hooks/useSocket.ts";
+import { matchShortcut } from "../lib/shortcuts.ts";
 
 /** At this width and wider, the AI chat of an interview room gets its own column. */
 const CHAT_COLUMN_QUERY = "(min-width: 768px)";
@@ -109,6 +110,30 @@ export function SolverPage() {
     layout.setActiveResultsTab("results");
     socket?.emit(SocketEvents.CODE_SUBMIT);
   }, [socket, layout]);
+
+  // AC-F38: the shortcuts follow the same rule as the Run and Submit buttons.
+  const handleShortcutRun = useCallback(() => {
+    if (!executionDisabled) handleRun();
+  }, [executionDisabled, handleRun]);
+
+  const handleShortcutSubmit = useCallback(() => {
+    if (!executionDisabled) handleSubmit();
+  }, [executionDisabled, handleSubmit]);
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      const action = matchShortcut(event);
+      if (!action) return;
+      // A dialog on top owns the keyboard.
+      if (event.target instanceof Element && event.target.closest("[role='dialog']")) return;
+      // Stops a focused button from also treating the Enter as a click.
+      event.preventDefault();
+      if (action === "run") handleShortcutRun();
+      else handleShortcutSubmit();
+    }
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [handleShortcutRun, handleShortcutSubmit]);
 
   const handleResetEditor = useCallback(() => {
     socket?.emit(SocketEvents.EDITOR_RESET);
@@ -263,7 +288,12 @@ export function SolverPage() {
                 )}
                 <PanelErrorBoundary name="Editor">
                   <div className="flex-1 overflow-hidden">
-                    <CodeEditor readOnly={editorReadOnly} connected={connected} />
+                    <CodeEditor
+                      readOnly={editorReadOnly}
+                      connected={connected}
+                      onRun={handleShortcutRun}
+                      onSubmit={handleShortcutSubmit}
+                    />
                   </div>
                 </PanelErrorBoundary>
               </div>
