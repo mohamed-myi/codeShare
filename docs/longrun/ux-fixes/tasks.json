@@ -303,7 +303,7 @@
         "apps/client/src/pages/RoomSessionPage.tsx"
       ],
       "estimatedLines": 340,
-      "status": "review",
+      "status": "merged",
       "note": "Once both people move to the Solver, the remote cursor label shows the partner's name a second time, so `page.getByText(\"Bob\")` at e2e/tests/00-room-lifecycle.spec.ts:74 will match 2 elements. Scope that lookup to the room header in this task (found by the t09 reviewer).",
       "round": 1,
       "queuedAt": "2026-12-12T06:57:41Z",
