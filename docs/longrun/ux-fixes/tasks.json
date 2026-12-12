@@ -445,7 +445,7 @@
         "apps/client/src/hooks/useInterviewTimer.ts"
       ],
       "estimatedLines": 280,
-      "status": "review",
+      "status": "merged",
       "round": 3,
       "queuedAt": "2026-12-12T09:19:52Z",
       "pr": 62,
