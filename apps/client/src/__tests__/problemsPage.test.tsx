@@ -7,6 +7,7 @@ const mockNavigate = vi.hoisted(() => vi.fn());
 
 const mockRoomState = vi.hoisted(() => ({
   state: {
+    isImportEnabled: true,
     roomCode: "abc-xyz",
     mode: "collaboration" as "collaboration" | "interview",
     maxUsers: 2,

@@ -45,7 +45,8 @@ export function ProblemsPage() {
   const hasJoinedRoom = Boolean(state.currentUserId);
   const isJoiningRoom = connected && !hasJoinedRoom;
   const importDisabled = state.executionInProgress || state.isHintStreaming;
-  const canImport = state.mode === "collaboration" || currentUser?.role === "interviewer";
+  const canChangeProblem = state.mode === "collaboration" || currentUser?.role === "interviewer";
+  const canImport = state.isImportEnabled && canChangeProblem;
   const selectionDisabled = !socket || state.executionInProgress || !connected || !hasJoinedRoom;
 
   useEffect(() => {
@@ -357,7 +358,7 @@ export function ProblemsPage() {
       />
 
       <ImportDialog
-        isOpen={showImportDialog}
+        isOpen={canImport && showImportDialog}
         onClose={() => setShowImportDialog(false)}
         onSubmit={handleImportProblem}
         importStatus={state.importStatus}

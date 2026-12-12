@@ -106,6 +106,8 @@ export interface ClientRoomState
   scorecardPending: boolean;
   /** Counts real picks and switches, so the room shell can move to the Solver on each. */
   problemPickCount: number;
+  /** The server's import setting, from this user's own join. Off until a join says it's on. */
+  isImportEnabled: boolean;
 }
 
 export const initialRoomState: ClientRoomState = {
@@ -150,6 +152,7 @@ export const initialRoomState: ClientRoomState = {
   scorecardPending: false,
   problemPickCount: 0,
   solution: null,
+  isImportEnabled: false,
 };
 
 const INTERVIEWER_REQUESTS = new Set<string>([
@@ -173,7 +176,13 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       const isOwnJoin = Boolean(action.payload.reconnectToken);
       const currentUserId = isOwnJoin ? action.payload.userId : state.currentUserId;
       const joined = isOwnJoin
-        ? { ...state, currentUserId, isRejoining: false, isReloadNeeded: false }
+        ? {
+            ...state,
+            currentUserId,
+            isRejoining: false,
+            isReloadNeeded: false,
+            isImportEnabled: action.payload.isImportEnabled === true,
+          }
         : { ...state, currentUserId };
       const existingIndex = state.users.findIndex((u) => u.id === action.payload.userId);
       if (existingIndex >= 0) {
