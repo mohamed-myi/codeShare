@@ -1,6 +1,7 @@
 import { GLOBAL_LIMITS, ROOM_LIMITS, TIMEOUTS } from "@codeshare/shared";
 import { z } from "zod";
 import { writeBootstrapLog } from "./lib/logger.js";
+import { isRedisUrlAllowedInProduction } from "./lib/redis/urlPolicy.js";
 
 const optionalSecretSchema = z
   .string()
@@ -160,26 +161,34 @@ export function loadConfig(): Config {
   const config = result.data;
 
   if (config.ENABLE_PRIVATE_ACCESS && !config.ACCESS_SESSION_SECRET) {
-    writeBootstrapLog({
-      level: "error",
-      event: "bootstrap_configuration_rejected",
-      environment: config.NODE_ENV,
-      invalid_fields: ["ACCESS_SESSION_SECRET"],
-      reason: "private_access_secret_missing",
-    });
-    process.exit(1);
+    rejectConfiguration(config, "ACCESS_SESSION_SECRET", "private_access_secret_missing");
   }
 
   if (config.STATE_STORE === "redis" && !config.REDIS_URL) {
-    writeBootstrapLog({
-      level: "error",
-      event: "bootstrap_configuration_rejected",
-      environment: config.NODE_ENV,
-      invalid_fields: ["REDIS_URL"],
-      reason: "redis_url_missing",
-    });
-    process.exit(1);
+    rejectConfiguration(config, "REDIS_URL", "redis_url_missing");
+  }
+
+  // Production Redis is reached over the internet, so the password and room data need TLS.
+  if (
+    config.NODE_ENV === "production" &&
+    config.STATE_STORE === "redis" &&
+    config.REDIS_URL &&
+    !isRedisUrlAllowedInProduction(config.REDIS_URL)
+  ) {
+    rejectConfiguration(config, "REDIS_URL", "redis_url_cleartext");
   }
 
   return config;
+}
+
+/** Logs the field and reason only, never the value. */
+function rejectConfiguration(config: Config, invalidField: string, reason: string): never {
+  writeBootstrapLog({
+    level: "error",
+    event: "bootstrap_configuration_rejected",
+    environment: config.NODE_ENV,
+    invalid_fields: [invalidField],
+    reason,
+  });
+  process.exit(1);
 }
