@@ -1,37 +1,64 @@
 {
-  "verdict": "pass",
+  "verdict": "blocking",
   "findings": [
     {
-      "severity": "minor",
+      "severity": "blocking",
       "file": "apps/client/src/providers/roomSocketBindings.ts",
       "line": 370,
-      "summary": "The hint notice also fires on the HINT_PENDING the server sends again after it rejects a hint request, which restates a pending request instead of saying one happened now (R-13).",
-      "failure": "Alice double-clicks Request Hint: the 2nd request hits the 5s cooldown, and hintHandler.rejectOpenRequest sends HINT_ERROR and then HINT_PENDING with the still-pending notice to Alice's socket, so Alice sees 'Alice requested a hint' about her own request. When the approver presses Request Hint in the same moment, the approver gets 'Bob requested a hint' a 2nd time for the same request.",
-      "fix": "Skip the notice when requestedBy is this user and when the requestId was already announced, for example by keeping the last notified requestId in the handler closure."
+      "summary": "The hint notice also fires on the HINT_PENDING that the server sends again after it rejects a hint request, which restates a request that is still pending instead of saying one happened now (R-13).",
+      "failure": "Alice double-clicks Request Hint (the button stays enabled until the ROOM_SYNC comes back): the 2nd request hits the 5s cooldown, and hintHandler.rejectOpenRequest sends HINT_ERROR and then HINT_PENDING with the pending notice to Alice's socket at the same version, which recordChange accepts, so Alice sees 'Alice requested a hint' about her own request. When the approver presses Request Hint at the same moment, the approver gets 'Bob requested a hint' a 2nd time for the same request.",
+      "fix": "Skip the notice when requestedBy is this user and when the requestId was already announced, for example by keeping the last announced requestId and this user's id in the handler closure."
     },
     {
       "severity": "minor",
       "file": "apps/client/src/providers/roomSocketBindings.ts",
       "line": 321,
-      "summary": "executionStartedBy is a sync field that no run event records, so an older ROOM_SYNC that arrives late overwrites the starter name while executionInProgress stays protected.",
-      "failure": "EXECUTION_STARTED at version 5 sets 'Alex is running visible tests...'; a ROOM_SYNC at version 4 then arrives, executionInProgress is skipped as older but executionStartedBy is applied as null, so the status falls back to 'Running...' for the rest of the run.",
-      "fix": "Add \"executionStartedBy\" to RUN_FIELDS (and to LOAD_FIELDS) so the run events record it and an older sync skips it."
+      "summary": "executionStartedBy is a sync field that no run event records, so an older ROOM_SYNC that arrives late overwrites the starter name while executionInProgress stays protected; AC-F57 holds for events delivered in order and only the reordered case falls back.",
+      "failure": "EXECUTION_STARTED at version 5 shows 'Alex is running visible tests...'; a ROOM_SYNC at version 4 then arrives, executionInProgress is skipped as older but executionStartedBy is applied as null, so the status shows the generic 'Running...' for the rest of the run while the run lock stays correct.",
+      "fix": "Add \"executionStartedBy\" to RUN_FIELDS (and to LOAD_FIELDS in roomStateOrder.ts) so the run events record it and an older sync skips it."
     },
     {
       "severity": "minor",
       "file": "apps/client/src/providers/roomSocketBindings.ts",
       "line": 404,
-      "summary": "A real pick loses its notice and its move to the Solver when a room sync at the same or a newer version, which already carries the picked problem, arrives before the PROBLEM_LOADED.",
-      "failure": "problemHandler.loadProblemIntoRoom commits the switch at version V and awaits resetCodeDocument before it emits PROBLEM_LOADED; a ROOM_SYNC broadcast in that window at version V or higher sets problemId first, acceptLoad then marks problemId skipped (same version counts as stale for a load), and the pick with pickedBy shows no notice and moves nobody.",
+      "summary": "A real pick loses its notice and its move to the Solver when another handler broadcasts a ROOM_SYNC, which already carries the picked problem, in the window between the switch commit and the PROBLEM_LOADED emit; the normal pick path works because resetCodeDocument and store.update send no sync, and the problem still shows from state (R-3).",
+      "failure": "problemHandler.loadProblemIntoRoom commits the switch at version V and awaits resetCodeDocument before it emits PROBLEM_LOADED; if the partner's action (for example a hint request) broadcasts a ROOM_SYNC at version V or higher in that window, problemId is set first, acceptLoad marks problemId skipped (same version counts as stale for a load), and the pick with pickedBy shows no notice and moves nobody.",
       "fix": "Suppress the pick only when the problem now shown is a different problem than the loaded one, and let the missing pickedBy keep handling join, reload and reconnect."
     },
     {
       "severity": "minor",
       "file": "e2e/tests/10-problem-flow.spec.ts",
       "line": 40,
-      "summary": "The automatic move to the Solver races goToSolver in the e2e flow where the partner picks, and retries are 0.",
-      "failure": "Bob's selectProblem returns as soon as Bob's own URL changes, before the server broadcasts the pick; goToSolver(page) reads Alice's URL as /session, Alice is then moved to /solve, and the toggle click lands on the button that now reads 'Problems', so Alice goes back to Problems and the solver-page assertion fails.",
-      "fix": "After a partner's pick, wait for the move with `await expect(page).toHaveURL(/\\/solve$/)` in place of goToSolver, in this spec and any other flow that calls goToSolver right after the partner picks."
+      "summary": "The new automatic move to the Solver races goToSolver in the e2e flow where the partner picks, and Playwright retries are 0.",
+      "failure": "Bob's selectProblem returns as soon as Bob's own URL changes, which ProblemsPage does on click before the server broadcasts the pick; goToSolver(page) reads Alice's URL as /session, Alice is then moved to /solve, and the toggle click lands on the button that now reads 'Problems', so Alice goes back to Problems and the solver-page assertion fails.",
+      "fix": "After a partner's pick, wait for the move with `await expect(page).toHaveURL(/\\/solve$/)` in place of goToSolver, in this spec and in any other flow that calls goToSolver right after the partner picks."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/components/ResultsPanel.tsx",
+      "line": 38,
+      "summary": "The new 'who is running' status is dynamic text that isn't in a live region (R-8); the old 'Running...' wasn't announced either, but the text now carries information a screen reader user doesn't get.",
+      "failure": "Bob starts a run; Alice's Results panel shows 'Bob is running visible tests...' but nothing announces it, because the execution-running-state div and its parents have no role=\"status\" or aria-live.",
+      "fix": "Add role=\"status\" to the execution-running-state div."
     }
+  ],
+  "confirmed": [
+    "AC-F2: pickNoticeText builds 'Alex picked Two Sum' and 'Alex switched to X. The editor was reset.', and drops the 2nd sentence when isEditorReset is false.",
+    "AC-F2: problemPickCount only increments on a load with a valid pickedBy that isn't stale, and useMoveToSolverOnPick starts its ref at the current count, so a join, reload or reconnect moves nobody and a person already in the Solver stays.",
+    "AC-F2: the server pick path (store.update, resetCodeDocument, then PROBLEM_LOADED at the switch version) sends no ROOM_SYNC before the load, so a normal pick isn't marked stale on the client.",
+    "AC-F77: onUserDeparted parses USER_DEPARTED with userDepartedPayloadSchema and shows 'Blair left the room'; USER_LEFT still shows nothing.",
+    "AC-F37: HINT_PENDING for a new request (sent only to the approver) shows 'Bob requested a hint' through the polite region from the Problems page and the Solver; the pending request in room state on a join shows nothing.",
+    "AC-F57: ResultsPanel shows 'Alex is running visible tests...' or 'Alex is submitting...' from EXECUTION_STARTED.startedBy or room state executionStartedBy, SolverPage switches to the Results tab while a run is active, and the reducer clears the starter on result, error without an active run, lock expiry and a load without a run.",
+    "R-1: executionStartedBy is in SYNC_FIELDS and Zod-checked with executionStartedBySchema in onRoomSync before dispatch.",
+    "R-2: USER_DEPARTED uses the SocketEvents constant and the shared schema; no new payload type is defined in the client.",
+    "R-3: the problem, run status and starter come from room state; a joiner during a run sees the starter from ROOM_SYNC; notices and the pick counter hold no shared state.",
+    "R-11: every name is checked with displayNameSchema (pick, departed, hint requester, EXECUTION_STARTED.startedBy, synced executionStartedBy) and rendered as a React text node in NoticeCard and ResultsPanel.",
+    "R-12: only the assertion at 00-room-lifecycle.spec.ts:74 changed, scoped to the room-header test id that exists in Header.tsx, as the task note asks; no existing test asserted 'Running...'.",
+    "R-13: apart from the hint resend above, notices fire only from PROBLEM_LOADED with pickedBy, USER_DEPARTED and HINT_PENDING; ROOM_SYNC and the join's PROBLEM_LOADED without pick fields never notify.",
+    "R-4, R-5, R-6, R-7, R-9 and R-10 aren't touched by the changed lines.",
+    "notify from NoticeProvider is a stable useCallback, so its place in the RoomProvider effect deps doesn't rebind handlers or resend the join on each notice; non-sticky notices auto-dismiss, so the stack doesn't grow without bound.",
+    "70-a11y scans use only the wcag2a and wcag2aa tags, so the new notices outside a landmark don't trip the best-practice region rule.",
+    "The SolverPage.tsx change is the 1-line prop pass needed for AC-F57, not out-of-scope work.",
+    "New tests drive the real reducer and bindings through the mock socket and can fail; no assertion was weakened or skipped."
   ]
 }

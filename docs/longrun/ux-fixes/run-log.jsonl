@@ -85,3 +85,4 @@
 {"at": "2026-12-12T07:17:13Z", "task": "t11-invite-share", "event": "dispatch", "detail": "q013 task"}
 {"at": "2026-12-12T07:17:13Z", "task": "t14-interview-confirm", "event": "dispatch", "detail": "q014 task"}
 {"at": "2026-12-12T07:17:13Z", "task": "-", "event": "note", "detail": "queued task: t11-invite-share t14-interview-confirm"}
+{"ts":"2026-12-12T07:22:02Z","task":"t10-room-notices","event":"merged-on-draft-review","detail":"The reviewer wrote a draft (pass) and changed it to blocking 4 minutes later; the script merged on the draft. Follow-up task t10b-hint-notice added. Scripts now need the reviewer done marker."}

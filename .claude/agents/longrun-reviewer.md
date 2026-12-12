@@ -21,7 +21,7 @@ A finding is **blocking** only when it breaks an acceptance criterion or a spec 
 
 On a second round you also get the earlier findings. Confirm each blocking one is fixed, and don't raise a new minor finding on lines that didn't change since the first round.
 
-Write only this JSON to the output path in your prompt. It is the only file you write. Then reply with 1 line: the verdict and the count of blocking and minor findings.
+Finish all of your analysis first. Then write this JSON to the output path in your prompt, once. Never write a draft: the orchestrator may act on the file as soon as it exists. As your last action, write a second file at the same path with `.done` added to the name (for example `t01.review.json.done`), containing the verdict word. Never change the JSON after that. These are the only 2 files you write. Then reply with 1 line: the verdict and the count of blocking and minor findings.
 
 ```json
 {

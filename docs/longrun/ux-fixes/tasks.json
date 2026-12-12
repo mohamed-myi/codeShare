@@ -312,6 +312,26 @@
       "reviewedSha": "adf805c5614ec53d4ed6affc3f84a0c9853b7c46"
     },
     {
+      "id": "t10b-hint-notice",
+      "title": "Client: the hint request notice fires once per request and not for the requester's own rejected request",
+      "wave": 2,
+      "dependsOn": [
+        "t14-interview-confirm"
+      ],
+      "criteria": [
+        "AC-F37"
+      ],
+      "rules": [
+        "R-13"
+      ],
+      "files": [
+        "apps/client/src/providers/roomSocketBindings.ts"
+      ],
+      "estimatedLines": 40,
+      "status": "pending",
+      "note": "Follow-up to t10 (#50), which was merged on a draft of its review. The final review has this blocking finding at apps/client/src/providers/roomSocketBindings.ts:370: The hint notice also fires on the HINT_PENDING that the server sends again after it rejects a hint request, which restates a request that is still pending instead of saying one happened now (R-13). Fix: Skip the notice when requestedBy is this user and when the requestId was already announced, for example by keeping the last announced requestId and this user's id in the handler closure."
+    },
+    {
       "id": "t11-invite-share",
       "title": "Invite button in the waiting banner, Share label, Copied text, navigator.share, offline state, full mode name, badge text size",
       "wave": 2,
@@ -482,7 +502,8 @@
       "wave": 2,
       "dependsOn": [
         "t14-interview-confirm",
-        "t08-server-info"
+        "t08-server-info",
+        "t10b-hint-notice"
       ],
       "criteria": [
         "AC-F8",
