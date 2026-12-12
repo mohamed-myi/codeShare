@@ -9,10 +9,13 @@ describe("SkipLink", () => {
     render(
       <>
         <SkipLink />
-        <main tabIndex={0}>first</main>
+        <main>first</main>
         <main>second</main>
       </>,
     );
+    // A value other than the -1 the link would set, so a lost tabindex shows. Set here because
+    // the a11y lint rejects tabIndex={0} on main in JSX.
+    screen.getAllByRole("main")[0]?.setAttribute("tabindex", "0");
 
     await user.click(screen.getByRole("link", { name: "Skip to content" }));
 

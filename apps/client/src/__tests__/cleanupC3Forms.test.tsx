@@ -58,7 +58,12 @@ describe("c3 entry 7: a repeated failed submit is announced again", () => {
   });
 
   it("mounts a new alert on Join for a second empty-name submit", async () => {
-    mockCheckRoom.mockResolvedValue({ exists: true, mode: "collaboration", userCount: 1, maxUsers: 2 });
+    mockCheckRoom.mockResolvedValue({
+      exists: true,
+      mode: "collaboration",
+      userCount: 1,
+      maxUsers: 2,
+    });
     const user = userEvent.setup();
     renderJoinPage();
     const submit = await screen.findByTestId("join-room-button");

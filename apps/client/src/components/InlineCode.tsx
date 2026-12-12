@@ -54,7 +54,11 @@ function segmentsOf(text: string, isStreaming: boolean): Segment[] {
     const close = findClosingRun(text, contentStart, length);
     if (close !== -1) {
       pushText(index);
-      segments.push({ isCode: true, text: codeText(text.slice(contentStart, close)), offset: index });
+      segments.push({
+        isCode: true,
+        text: codeText(text.slice(contentStart, close)),
+        offset: index,
+      });
       textStart = close + length;
       index = text.indexOf("`", textStart);
       continue;

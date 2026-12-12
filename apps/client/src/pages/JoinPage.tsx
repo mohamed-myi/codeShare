@@ -241,12 +241,7 @@ export function JoinPage() {
               className="ui-line-control text-base"
             />
             {nameError && (
-              <p
-                key={failedSubmits}
-                id={nameErrorId}
-                role="alert"
-                className={FIELD_ERROR_CLASS}
-              >
+              <p key={failedSubmits} id={nameErrorId} role="alert" className={FIELD_ERROR_CLASS}>
                 {nameError}
               </p>
             )}
