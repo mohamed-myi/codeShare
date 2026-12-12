@@ -65,7 +65,8 @@ export type RoomAction =
   | { type: "INTERVIEWER_MARK_READ" }
   | { type: "SCORECARD_PENDING" }
   | { type: "SCORECARD_READY"; payload: Scorecard }
-  | { type: "SCORECARD_DISMISS" };
+  | { type: "SCORECARD_DISMISS" }
+  | { type: "SCORECARD_VIEW" };
 
 // The stale time only arms a timer in the socket bindings; the interviewer flags set its phase.
 export interface ClientRoomState
@@ -93,9 +94,13 @@ export interface ClientRoomState
   interviewerPhase: InterviewerStatePayload["phase"];
   interviewerUnread: number;
   interviewerError: string | null;
+  /** The scorecard shown in the dialog; null while the dialog is closed. */
   scorecard: Scorecard | null;
-  /** The last scorecard received, so one sent again after a server takeover isn't shown twice. */
-  lastScorecardAt: string | null;
+  /**
+   * The last scorecard received. It stays after the dialog closes so it can be viewed again,
+   * and one sent again after a server takeover isn't shown twice.
+   */
+  latestScorecard: Scorecard | null;
   scorecardPending: boolean;
   /** Counts real picks and switches, so the room shell can move to the Solver on each. */
   problemPickCount: number;
@@ -138,7 +143,7 @@ export const initialRoomState: ClientRoomState = {
   interviewerUnread: 0,
   interviewerError: null,
   scorecard: null,
-  lastScorecardAt: null,
+  latestScorecard: null,
   scorecardPending: false,
   problemPickCount: 0,
   solution: null,
@@ -364,18 +369,21 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       return { ...state, scorecardPending: true };
 
     case "SCORECARD_READY":
-      if (action.payload.generatedAt === state.lastScorecardAt) {
+      if (action.payload.generatedAt === state.latestScorecard?.generatedAt) {
         return state.scorecardPending ? { ...state, scorecardPending: false } : state;
       }
       return {
         ...state,
         scorecard: action.payload,
-        lastScorecardAt: action.payload.generatedAt,
+        latestScorecard: action.payload,
         scorecardPending: false,
       };
 
     case "SCORECARD_DISMISS":
       return { ...state, scorecard: null };
+
+    case "SCORECARD_VIEW":
+      return state.latestScorecard ? { ...state, scorecard: state.latestScorecard } : state;
 
     default:
       return state;

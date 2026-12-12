@@ -37,6 +37,10 @@ export function useInterviewer() {
     dispatch({ type: "SCORECARD_DISMISS" });
   }, [dispatch]);
 
+  const viewScorecard = useCallback(() => {
+    dispatch({ type: "SCORECARD_VIEW" });
+  }, [dispatch]);
+
   return {
     enabled: state.interviewerEnabled,
     phase: state.interviewerPhase,
@@ -44,11 +48,13 @@ export function useInterviewer() {
     unread: state.interviewerUnread,
     error: state.interviewerError,
     scorecard: state.scorecard,
+    hasScorecard: state.latestScorecard !== null,
     scorecardPending: state.scorecardPending,
     toggleInterviewer,
     sendMessage,
     endInterview,
     markRead,
     dismissScorecard,
+    viewScorecard,
   };
 }
