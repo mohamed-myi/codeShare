@@ -161,3 +161,4 @@
 {"at": "2026-12-12T09:05:10Z", "task": "-", "event": "note", "detail": "queued fix: t13-timer"}
 {"at": "2026-12-12T09:05:15Z", "task": "t21-import-flag", "event": "ci", "detail": "passed, review r1 started"}
 {"at": "2026-12-12T09:11:48Z", "task": "t21-import-flag", "event": "review", "detail": "r1 pass, 0 blocking, 2 minor"}
+{"at": "2026-12-12T09:11:55Z", "task": "t21-import-flag", "event": "merge", "detail": "#63 squash-merged"}
