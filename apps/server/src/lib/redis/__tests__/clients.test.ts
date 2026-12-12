@@ -234,6 +234,15 @@ describeWithRedis("Redis clients on an idle connection", (redis) => {
     return received;
   }
 
+  // The Socket.io adapter subscribes with patterns.
+  async function pSubscribeCollector(channel: string): Promise<string[]> {
+    const received: string[] = [];
+    await clients.subscriber.pSubscribe(`${channel}:*`, (message) => {
+      received.push(message);
+    });
+    return received;
+  }
+
   it("keeps a healthy idle connection without reconnecting it", async () => {
     const channel = `${redis.uniqueKeyPrefix()}idle`;
     const received = await subscribeCollector(channel);
@@ -247,9 +256,15 @@ describeWithRedis("Redis clients on an idle connection", (redis) => {
     expect(logs.byEvent("redis_client_error")).toEqual([]);
   });
 
-  it("reconnects both clients after an unanswered PING and restores subscriptions", async () => {
+  it.each([
+    { kind: "channel", subscribe: subscribeCollector, publishTo: (base: string) => base },
+    { kind: "pattern", subscribe: pSubscribeCollector, publishTo: (base: string) => `${base}:x` },
+  ])("reconnects both clients after an unanswered PING and restores a $kind subscription", async ({
+    subscribe,
+    publishTo,
+  }) => {
     const channel = `${redis.uniqueKeyPrefix()}restored`;
-    const received = await subscribeCollector(channel);
+    const received = await subscribe(channel);
 
     // Replies stop but the TCP connection stays up, like a link that drops packets.
     proxy.pause();
@@ -267,9 +282,87 @@ describeWithRedis("Redis clients on an idle connection", (redis) => {
     proxy.resume();
     await ready;
 
-    await clients.command.publish(channel, "after reconnect");
+    await clients.command.publish(publishTo(channel), "after reconnect");
     await vi.waitFor(() => expect(received).toEqual(["after reconnect"]));
     await unhandled.settle();
     expect(unhandled.failures).toEqual([]);
+  });
+});
+
+describeWithRedis("Redis clients after an event loop stall", (redis) => {
+  let clients: RedisClients;
+  let logs: ReturnType<typeof createCapturingLogger>;
+  let proxy: RedisProxy | undefined;
+
+  async function connect(commandTimeoutMs: number, url: string): Promise<void> {
+    logs = createCapturingLogger();
+    clients = await connectRedisClients({
+      url,
+      connectTimeoutMs: 500,
+      commandTimeoutMs,
+      pingIntervalMs: 50,
+      logger: logs.logger,
+    });
+  }
+
+  /**
+   * Blocks the loop once, after the command client's next PING starts its deadline.
+   * "afterWrite" stalls once node-redis has written the PING, so the PONG arrives during the stall.
+   * "beforeWrite" stalls before the write, so the PING leaves only after the deadline.
+   */
+  function stallOnNextCommandPing(
+    stallMs: number,
+    when: "afterWrite" | "beforeWrite",
+  ): Promise<void> {
+    const realPing = clients.command.ping.bind(clients.command);
+    const schedule = when === "afterWrite" ? setImmediate : queueMicrotask;
+    let hasStalled = false;
+    return new Promise<void>((resolve) => {
+      vi.spyOn(clients.command, "ping").mockImplementation(() => {
+        const reply = realPing();
+        if (!hasStalled) {
+          hasStalled = true;
+          schedule(() => {
+            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, stallMs);
+            resolve();
+          });
+        }
+        return reply;
+      });
+    });
+  }
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await clients.close();
+    await proxy?.stop();
+    proxy = undefined;
+  });
+
+  it("doesn't reconnect when the PING reply is readable as its deadline fires", async () => {
+    // Direct to Redis: the in-process proxy can't forward while the loop is blocked.
+    await connect(200, redis.url);
+    // Isolates the command client: a subscriber PING queued behind the stall isn't this case.
+    vi.spyOn(clients.subscriber, "ping").mockResolvedValue("PONG");
+
+    // 50ms past the deadline: the timer fires before the waiting reply is read.
+    await stallOnNextCommandPing(250, "afterWrite");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    expect(logs.byEvent("redis_connection_unresponsive")).toEqual([]);
+    expect(logs.byEvent("redis_client_ready")).toHaveLength(2);
+  });
+
+  it("doesn't reconnect when a long stall held the PING until after its deadline", async () => {
+    // Through the proxy, the reply needs several loop turns, so it's never back in 1.
+    proxy = await startRedisProxy(redis.url);
+    await connect(100, proxy.url);
+    vi.spyOn(clients.subscriber, "ping").mockResolvedValue("PONG");
+
+    await stallOnNextCommandPing(300, "beforeWrite");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    expect(logs.byEvent("redis_connection_unresponsive")).toEqual([]);
+    expect(logs.byEvent("redis_client_ready")).toHaveLength(2);
   });
 });

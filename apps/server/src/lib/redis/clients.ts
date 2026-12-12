@@ -149,6 +149,33 @@ interface ConnectionWatchOptions {
   logger: Logger;
 }
 
+type PingOutcome =
+  | { kind: "settled" }
+  | { kind: "stalled" }
+  | { kind: "unanswered" }
+  | { kind: "failed"; error: unknown };
+
+/** PINGs with a deadline. "stalled" means the deadline fired too late to judge the link. */
+async function pingWithDeadline(client: RedisClient, timeoutMs: number): Promise<PingOutcome> {
+  const startedAt = performance.now();
+  let isSettled = false;
+  const reply = client.ping().finally(() => {
+    isSettled = true;
+  });
+  try {
+    await withDeadline(reply, { operation: "PING", timeoutMs });
+    return { kind: "settled" };
+  } catch (error) {
+    if (!(error instanceof RedisDeadlineError)) return { kind: "failed", error };
+  }
+  const lateMs = performance.now() - startedAt - timeoutMs;
+  // After a stall, timers run before socket reads, so the reply may be waiting unread.
+  await new Promise((resolve) => setImmediate(resolve));
+  if (isSettled) return { kind: "settled" };
+  // This late, the process was stalled or frozen, and the PING may not have left yet.
+  return lateMs > timeoutMs / 2 ? { kind: "stalled" } : { kind: "unanswered" };
+}
+
 /**
  * PINGs the client on an interval, which keeps an idle link open.
  * A link that drops packets with no reset never errors, so a PING with no reply forces a reconnect.
@@ -165,22 +192,21 @@ function watchConnection(
     if (isPinging || !client.isReady) return;
     isPinging = true;
     try {
-      await withDeadline(client.ping(), { operation: "PING", timeoutMs: options.timeoutMs });
-    } catch (error) {
+      const outcome = await pingWithDeadline(client, options.timeoutMs);
       // A client that isn't ready is already reconnecting.
       if (isStopped || !client.isReady) return;
-      if (error instanceof RedisDeadlineError) {
+      if (outcome.kind === "unanswered") {
         options.logger.warn(
           { event: "redis_connection_unresponsive", redis_client: role },
           "Redis didn't answer a PING; reconnecting",
         );
         forceReconnect(client);
-        return;
+      } else if (outcome.kind === "failed") {
+        options.logger.warn(
+          { event: "redis_ping_failed", redis_client: role, ...redisErrorLogFields(outcome.error) },
+          "Redis PING failed",
+        );
       }
-      options.logger.warn(
-        { event: "redis_ping_failed", redis_client: role, ...redisErrorLogFields(error) },
-        "Redis PING failed",
-      );
     } finally {
       isPinging = false;
     }
