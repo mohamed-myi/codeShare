@@ -398,6 +398,45 @@ describe("loadConfig", () => {
     expect(config.REDIS_KEY_PREFIX).toBe("codeshare-staging:");
   });
 
+  it("rejects a cleartext REDIS_URL to a public host in production, without logging it", () => {
+    setEnv({
+      NODE_ENV: "production",
+      STATE_STORE: "redis",
+      REDIS_URL: "redis://default:hunter2@cache.example.com:6379",
+    });
+    const bootstrap = captureBootstrapExit();
+
+    expect(() => loadConfig()).toThrow("process.exit:1");
+    const logEntry = bootstrap.lastLogEntry();
+    expect(logEntry).toMatchObject({
+      event: "bootstrap_configuration_rejected",
+      invalid_fields: ["REDIS_URL"],
+      reason: "redis_url_cleartext",
+    });
+    expect(JSON.stringify(logEntry)).not.toContain("hunter2");
+    expect(JSON.stringify(logEntry)).not.toContain("cache.example.com");
+  });
+
+  it.each([
+    "rediss://default:hunter2@cache.example.com:6379",
+    "redis://redis:6379",
+    "redis://:hunter2@10.12.0.3:6379",
+  ])("accepts REDIS_URL %s in production", (url) => {
+    setEnv({ NODE_ENV: "production", STATE_STORE: "redis", REDIS_URL: url });
+
+    expect(loadConfig().REDIS_URL).toBe(url);
+  });
+
+  it("ignores a cleartext REDIS_URL in production while the memory store is used", () => {
+    setEnv({
+      NODE_ENV: "production",
+      STATE_STORE: "memory",
+      REDIS_URL: "redis://cache.example.com:6379",
+    });
+
+    expect(loadConfig().STATE_STORE).toBe("memory");
+  });
+
   it("does not read the old RELIABILITY_STORE name", () => {
     setEnv({
       STATE_STORE: undefined,

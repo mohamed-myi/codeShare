@@ -113,12 +113,13 @@ resource "google_cloud_run_v2_service" "app" {
           }
         }
       }
+      # The URL holds the password. The owner adds each version; see docs/development.md#external-redis.
       env {
         name = "REDIS_URL"
         value_source {
           secret_key_ref {
             secret  = google_secret_manager_secret.app["redis_url"].secret_id
-            version = "latest"
+            version = var.redis_url_secret_version
           }
         }
       }
@@ -183,10 +184,41 @@ resource "google_cloud_run_v2_service" "app" {
           }
         }
       }
+
+      # Node reads this file once at start and trusts its CAs as well as the built-in ones.
+      dynamic "env" {
+        for_each = var.enable_redis_ca_cert_secret ? [1] : []
+        content {
+          name  = "NODE_EXTRA_CA_CERTS"
+          value = "${local.redis_ca_cert_dir}/${local.redis_ca_cert_file}"
+        }
+      }
+
+      dynamic "volume_mounts" {
+        for_each = var.enable_redis_ca_cert_secret ? [1] : []
+        content {
+          name       = "redis-ca-cert"
+          mount_path = local.redis_ca_cert_dir
+        }
+      }
+    }
+
+    dynamic "volumes" {
+      for_each = var.enable_redis_ca_cert_secret ? [1] : []
+      content {
+        name = "redis-ca-cert"
+        secret {
+          secret = google_secret_manager_secret.app["redis_ca_cert"].secret_id
+          items {
+            version = var.redis_ca_cert_secret_version
+            path    = local.redis_ca_cert_file
+          }
+        }
+      }
     }
 
     vpc_access {
-      egress = "PRIVATE_RANGES_ONLY" # Cloud SQL and Redis go through the VPC; Judge0 and LLM APIs go out directly.
+      egress = "PRIVATE_RANGES_ONLY" # Only Cloud SQL goes through the VPC. Redis, Judge0 and LLM APIs are public, so they go out directly.
       network_interfaces {
         network    = google_compute_network.main.name
         subnetwork = google_compute_subnetwork.serverless.name
@@ -210,7 +242,6 @@ resource "google_cloud_run_v2_service" "app" {
 
   depends_on = [
     google_secret_manager_secret_version.database_url,
-    google_secret_manager_secret_version.redis_url,
     google_secret_manager_secret_iam_member.runtime_accessor,
     google_artifact_registry_repository_iam_member.cloud_run_reader,
     google_project_iam_member.cloud_run_network_user,
