@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { MonacoBinding } from "y-monaco";
 import { subscribeLineHighlight } from "../lib/editorHighlight.ts";
 import "../lib/monacoEnvironment.ts";
+import { attachRemoteCursors, isPresenceAwareness } from "../lib/remoteCursors.ts";
 import { useYjsContext } from "../providers/YjsProvider.tsx";
 
 interface CodeEditorProps {
@@ -89,6 +90,15 @@ export function CodeEditor({ readOnly = false, connected = true }: CodeEditorPro
     return () => {
       binding.destroy();
     };
+  }, [doc, provider, mounted]);
+
+  // Remote cursors, selections and names (AC-F1).
+  useEffect(() => {
+    const editor = editorRef.current;
+    const monaco = monacoRef.current;
+    const awareness = provider?.awareness;
+    if (!doc || !editor || !monaco || !mounted || !isPresenceAwareness(awareness)) return;
+    return attachRemoteCursors(editor, monaco, awareness, doc.getText("monaco"), doc);
   }, [doc, provider, mounted]);
 
   useEffect(() => {
