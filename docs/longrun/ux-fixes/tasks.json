@@ -750,9 +750,12 @@
         "apps/client/src/pages/SolverPage.tsx"
       ],
       "estimatedLines": 360,
-      "status": "building",
+      "status": "review",
       "round": 1,
-      "queuedAt": "2026-12-12T09:32:17Z"
+      "queuedAt": "2026-12-12T09:32:17Z",
+      "pr": 64,
+      "lockSha": "ab001623d5c3e505dd2900f496ff1dc7d22c52e5",
+      "reviewedSha": "2def9eef9f833d8bba68f5e6c135ff7227ae37e9"
     },
     {
       "id": "t24-solver-controls",

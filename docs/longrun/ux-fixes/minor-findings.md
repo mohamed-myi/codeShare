@@ -119,3 +119,10 @@
 
 ## t13-timer (#62), round 3
 - `apps/client/src/pages/RoomSessionPage.tsx:121`: The header End error notice keys on a change of state.interviewerError, so a refusal with the same text as the error already in state shows no notice and leaves isPending set. Fix: Clear interviewerError in room state when the header sends End, or key the effect on a counter that each INTERVIEWER_ERROR and EVENT_REJECTED for INTERVIEWER_END increments, and add a test for 2 refusals with the same text.
+
+## t23-help-shortcuts (#64), round 1
+- `apps/client/src/pages/SolverPage.tsx:124`: The page shortcut also fires from the AI chat input, which sends on any Enter (InterviewerPanel.tsx:200-201), so 1 key press does 2 actions. Fix: Skip the page shortcut when the key event comes from a text field other than the editor, or make the chat input send only on plain Enter and call preventDefault so the page listener can ignore handled events.
+- `apps/client/src/pages/SolverPage.tsx:125`: Auto-repeated keydowns are not filtered, so holding the shortcut sends CODE_RUN or CODE_SUBMIT again before EXECUTION_STARTED arrives. Fix: Return early on event.repeat in the page listener, and for the editor path block a second send with a ref until the run state changes.
+- `apps/client/src/pages/SolverPage.tsx:128`: The 'dialog on top owns the keyboard' guard checks only event.target, so it misses an open modal when focus has fallen to body. Fix: Skip the shortcut when any [aria-modal='true'] element is in the document, not only when the target is inside one.
+- `apps/client/src/components/CodeEditor.tsx:118`: editor.addCommand registrations are never removed: in monaco-editor 0.55.1 addCommand drops the disposable from addDynamicKeybinding on the singleton StandaloneKeybindingService. Fix: Use editor.addAction (scoped by editorId and returns a disposable) for both keys and dispose the results in the effect cleanup.
+- `apps/client/src/components/Header.tsx:244`: The Help button uses h-5 w-5, but the base style sets button min-height: 24px (index.css:86-89), so it renders 20px wide and 24px tall. Fix: Use h-6 w-6 so the button is a 24px circle.
