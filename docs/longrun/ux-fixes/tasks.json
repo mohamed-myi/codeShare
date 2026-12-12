@@ -507,10 +507,10 @@
         "apps/client/src/pages/SolverPage.tsx"
       ],
       "estimatedLines": 360,
-      "status": "review",
+      "status": "fixing",
       "note": "Scorecard half of F65.",
-      "round": 1,
-      "queuedAt": "2026-12-12T07:39:21Z",
+      "round": 2,
+      "queuedAt": "2026-12-12T08:01:12Z",
       "pr": 57,
       "lockSha": "8d94394361902335d3d50207089c3581e9faf80d",
       "reviewedSha": "a571e5045098ee28421b64441b0dc2b2acd0de6f"
