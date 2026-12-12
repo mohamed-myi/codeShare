@@ -25,6 +25,10 @@ const SYNC_FIELD_SET: Record<SyncField, true> = {
   interviewerEnabled: true,
   isInterviewerSessionEnded: true,
   isScorecardPending: true,
+  interviewStartedAt: true,
+  interviewEndedAt: true,
+  interviewTargetMinutes: true,
+  interviewElapsedMs: true,
   createdAt: true,
   lastActivityAt: true,
 };

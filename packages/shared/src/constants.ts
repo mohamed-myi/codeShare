@@ -54,6 +54,12 @@ export const INTERVIEWER_LIMITS = {
   MAX_TRANSCRIPT_MESSAGES: 200,
 } as const;
 
+/** The range of the interview timer's target, in whole minutes. */
+export const INTERVIEW_TIMER_LIMITS = {
+  MIN_TARGET_MINUTES: 5,
+  MAX_TARGET_MINUTES: 180,
+} as const;
+
 export const DEFAULT_TIME_LIMIT_MS = 5000;
 
 export const SUPPORTED_LANGUAGES = ["python"] as const;
