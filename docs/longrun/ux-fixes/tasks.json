@@ -333,7 +333,7 @@
         "apps/client/src/providers/roomSocketBindings.ts"
       ],
       "estimatedLines": 40,
-      "status": "review",
+      "status": "merged",
       "note": "Follow-up to t10 (#50), which was merged on a draft of its review. The final review has this blocking finding at apps/client/src/providers/roomSocketBindings.ts:370: The hint notice also fires on the HINT_PENDING that the server sends again after it rejects a hint request, which restates a request that is still pending instead of saying one happened now (R-13). Fix: Skip the notice when requestedBy is this user and when the requestId was already announced, for example by keeping the last announced requestId and this user's id in the handler closure.",
       "round": 1,
       "queuedAt": "2026-12-12T07:39:21Z",
