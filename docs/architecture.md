@@ -90,6 +90,10 @@ The server renews the claim on a timer while the run waits for a Judge0 slot and
 
 `execution:started`, room sync during a run and `execution:renewed` carry `executionStaleInMs`, the time left before the claim goes stale. The server sends `execution:renewed` after each renewal. The client sets a timer from the latest value, so it unlocks itself if the instance running the code stops.
 
+`execution:started` also carries `startedBy`, the starter's display name from the room. Room state carries `executionStartedBy` (`{ displayName, executionType }`), set with the claim and cleared with it, so a person who joins during a run sees who started it.
+
+A real problem pick sends `problem:loaded` with `pickedBy`, `isSwitch` and `isEditorReset`. The load a join, reload or reconnect gets has none of them, so clients only show a notice for a real pick. `room:leave` (Leave room) and a grace period that ends send `user:departed` with the display name to the others, once per leave. `user:left` still means only that a socket disconnected.
+
 Run uses the visible test cases plus the room's custom cases and returns a result per case. Submit uses all cases and returns the pass count and the first failure only, so hidden cases stay hidden.
 
 Python is the only supported language. Adding a language means a new harness, new boilerplate rows, and a Judge0 language id.
