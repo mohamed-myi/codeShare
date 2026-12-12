@@ -445,9 +445,12 @@
         "apps/client/src/hooks/useInterviewTimer.ts"
       ],
       "estimatedLines": 280,
-      "status": "building",
-      "round": 1,
-      "queuedAt": "2026-12-12T08:50:00Z"
+      "status": "fixing",
+      "round": 2,
+      "queuedAt": "2026-12-12T09:05:09Z",
+      "pr": 62,
+      "lockSha": "a9c58e64722e14fe9e39d6ed80037f6b07e9a03f",
+      "reviewedSha": "503b0cd007658c1bd45bb3ecd7e1830d187fb16e"
     },
     {
       "id": "t14-interview-confirm",
@@ -691,7 +694,8 @@
       "estimatedLines": 160,
       "status": "building",
       "round": 1,
-      "queuedAt": "2026-12-12T08:52:51Z"
+      "queuedAt": "2026-12-12T08:52:51Z",
+      "pr": 63
     },
     {
       "id": "t22-home-copy",

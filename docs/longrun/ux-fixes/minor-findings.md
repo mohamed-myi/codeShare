@@ -100,3 +100,8 @@
 
 ## t18-join-info (#59), round 2
 - `apps/client/src/pages/JoinPage.tsx:129`: Still open from round 1: 'Couldn’t reach CodeShare' (line 129) and 'You’re invited to pair on a problem.' (line 199) use curly apostrophes, while the spec text for AC-F17 and AC-F18 uses straight ones. Fix: Use straight apostrophes in both strings.
+
+## t13-timer (#62), round 1
+- `apps/client/src/components/InterviewTimer.tsx:45`: At phone width the 'Target' button and '/ N min' stay in the header row outside the menu, so the left cluster likely overflows a 375px header. Fix: Below 640px, show only the elapsed time and target in the header and move the Target control into HeaderMenu, or use a compact form that fits.
+- `apps/client/src/components/InterviewTimer.tsx:124`: The target popover doesn't close on an outside click or when focus leaves it. Fix: Close it on pointerdown outside and on focusout that leaves the form, like HeaderMenu does.
+- `apps/client/src/components/InterviewTimer.tsx:124`: R-9: the popover uses Tailwind's default 'rounded' and 'shadow-lg' instead of the index.css radius token and the existing menu surface style. Fix: Use rounded-[var(--radius-md)] and the ui-select-menu surface (or its shadow) for the popover.

@@ -155,3 +155,7 @@
 {"at": "2026-12-12T08:52:40Z", "task": "t16-interview-chat", "event": "merge", "detail": "#61 squash-merged"}
 {"at": "2026-12-12T08:52:51Z", "task": "t21-import-flag", "event": "dispatch", "detail": "q029 task"}
 {"at": "2026-12-12T08:52:51Z", "task": "-", "event": "note", "detail": "queued task: t21-import-flag"}
+{"at": "2026-12-12T08:57:38Z", "task": "t13-timer", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T09:05:09Z", "task": "t13-timer", "event": "review", "detail": "r1 blocking: 2 blocking, 3 minor"}
+{"at": "2026-12-12T09:05:09Z", "task": "t13-timer", "event": "dispatch", "detail": "q030 fix fix the blocking findings in docs/longrun/ux-fixes/reviews/t13-timer-r1.json; pull request 62 exists"}
+{"at": "2026-12-12T09:05:10Z", "task": "-", "event": "note", "detail": "queued fix: t13-timer"}
