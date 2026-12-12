@@ -1,6 +1,6 @@
 import type { Problem } from "@codeshare/shared";
-import type { ReactNode } from "react";
-import { DIFFICULTY_COLORS } from "../lib/difficultyStyles.ts";
+import { DifficultyTag } from "./DifficultyTag.tsx";
+import { renderInlineCode } from "./InlineCode.tsx";
 import { ProblemHintStatus, type ProblemHintStatusProps } from "./ProblemHintStatus.tsx";
 
 interface ProblemPanelProps {
@@ -32,9 +32,7 @@ export function ProblemPanel({
           >
             {problem.title}
           </h2>
-          <span className={`text-sm capitalize ${DIFFICULTY_COLORS[problem.difficulty]}`}>
-            {problem.difficulty}
-          </span>
+          <DifficultyTag difficulty={problem.difficulty} />
         </div>
         <span className="mt-2 inline-block text-sm text-[var(--color-text-tertiary)]">
           {problem.category}
@@ -44,7 +42,7 @@ export function ProblemPanel({
       {hint && <ProblemHintStatus {...hint} />}
 
       <div className="whitespace-pre-wrap text-sm leading-7 text-[var(--color-text-secondary)]">
-        {renderDescription(problem.description)}
+        {renderInlineCode(problem.description)}
       </div>
 
       {problem.constraints.length > 0 && (
@@ -75,26 +73,4 @@ export function ProblemPanel({
       )}
     </div>
   );
-}
-
-function renderDescription(text: string): ReactNode {
-  const parts = text.split(/(`[^`]+`)/g);
-  let offset = 0;
-
-  return parts.map((part) => {
-    const key = `${part.startsWith("`") && part.endsWith("`") ? "code" : "text"}-${offset}`;
-    offset += part.length;
-
-    if (part.startsWith("`") && part.endsWith("`")) {
-      return (
-        <code
-          key={key}
-          className="border-b border-[var(--color-border-subtle)] px-0.5 font-[var(--font-family-mono)] text-xs text-[var(--color-text-primary)]"
-        >
-          {part.slice(1, -1)}
-        </code>
-      );
-    }
-    return <span key={key}>{part}</span>;
-  });
 }
