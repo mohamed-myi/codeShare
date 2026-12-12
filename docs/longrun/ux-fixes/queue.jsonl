@@ -34,3 +34,4 @@
 {"id": "q034", "role": "task", "task": "t25-solver-phone", "round": 1, "note": ""}
 {"id": "q035", "role": "fix", "task": "t25-solver-phone", "round": 2, "note": "fix the blocking findings in docs/longrun/ux-fixes/reviews/t25-solver-phone-r1.json; pull request 66 exists"}
 {"id": "q036", "role": "task", "task": "t27-titles-labels", "round": 1, "note": ""}
+{"id": "q037", "role": "build", "task": "t28-browser-tests", "round": 1, "note": "Test-only task: read the task's note in tasks.json. No acceptance tests are written first. First commit: add an empty file docs/longrun/ux-fixes/locks/t28-browser-tests.txt (the review step needs it). Run the new specs with pnpm e2e and say the result in the pull request body."}
