@@ -3,9 +3,46 @@ import { Check, Copy, X } from "lucide-react";
 import { useState } from "react";
 import { Dialog, DialogTitle } from "./Dialog.tsx";
 
+/** Who reads the scorecard: the candidate is addressed as "you", the interviewer reads "the candidate". */
+export type ScorecardViewer = "candidate" | "interviewer";
+
 interface ScorecardModalProps {
   scorecard: Scorecard;
+  /** Defaults to "candidate", which addresses the reader as "you". */
+  viewer?: ScorecardViewer;
   onClose: () => void;
+}
+
+// The scorecard's own labels. Text written by the AI is shown as it arrives.
+const LABELS = {
+  candidate: {
+    heading: "How you did",
+    strengths: "What you did well:",
+    improvements: "What you can improve:",
+  },
+  interviewer: {
+    heading: "How the candidate did",
+    strengths: "What the candidate did well:",
+    improvements: "What the candidate can improve:",
+  },
+} as const;
+
+const NOT_SCORED = "Not scored: the code never ran";
+
+/** "under 1 min" below 60 seconds, otherwise minutes and seconds, such as "4 min 12 s". */
+export function formatDuration(durationMs: number): string {
+  const totalSeconds = Math.floor(Math.max(0, durationMs) / 1000);
+  if (totalSeconds < 60) {
+    return "under 1 min";
+  }
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return seconds === 0 ? `${minutes} min` : `${minutes} min ${seconds} s`;
+}
+
+/** Correctness has no score when no test ran. */
+function isCorrectnessScored(scorecard: Scorecard): boolean {
+  return scorecard.correctness.total > 0;
 }
 
 const DIMENSION_LABELS: Array<{ key: keyof Scorecard & string; label: string }> = [
@@ -17,16 +54,22 @@ const DIMENSION_LABELS: Array<{ key: keyof Scorecard & string; label: string }> 
 
 function ScoreDots({ score }: { score: number }) {
   return (
-    <span role="img" className="flex items-center gap-1" aria-label={`${score} out of 4`}>
-      {[1, 2, 3, 4].map((step) => (
-        <span
-          key={step}
-          aria-hidden="true"
-          className={`h-1.5 w-4 rounded-full ${
-            step <= score ? "bg-[var(--color-text-primary)]" : "bg-[var(--color-border-strong)]"
-          }`}
-        />
-      ))}
+    <span className="flex items-center gap-2">
+      {/* Keeps the number a separate word from the label in the row's text. */}{" "}
+      <span role="img" className="flex items-center gap-1" aria-label={`${score} out of 4`}>
+        {[1, 2, 3, 4].map((step) => (
+          <span
+            key={step}
+            aria-hidden="true"
+            className={`h-1.5 w-4 rounded-full ${
+              step <= score ? "bg-[var(--color-text-primary)]" : "bg-[var(--color-border-strong)]"
+            }`}
+          />
+        ))}
+      </span>
+      <span aria-hidden="true" className="font-mono text-xs text-[var(--color-text-secondary)]">
+        {score}/4
+      </span>
     </span>
   );
 }
@@ -49,33 +92,39 @@ function DimensionRow({ label, dimension }: { label: string; dimension: Scorecar
   );
 }
 
-function toMarkdown(scorecard: Scorecard): string {
+function toMarkdown(scorecard: Scorecard, viewer: ScorecardViewer): string {
+  const labels = LABELS[viewer];
   const dimension = (label: string, d: ScorecardDimension) =>
     `- **${label}**: ${d.score}/4${d.evidence.length > 0 ? ` -- ${d.evidence.join("; ")}` : ""}`;
   return [
     `# Interview Scorecard: ${scorecard.problemTitle}`,
     "",
-    `Duration: ${Math.round(scorecard.durationMs / 60_000)} min`,
+    `Duration: ${formatDuration(scorecard.durationMs)}`,
     "",
-    `- **Correctness**: ${scorecard.correctness.score}/4 (${scorecard.correctness.passed}/${scorecard.correctness.total} tests, ${scorecard.correctness.submitAttempts} submissions)`,
+    `**Summary**: ${scorecard.summary}`,
+    "",
+    isCorrectnessScored(scorecard)
+      ? `- **Correctness**: ${scorecard.correctness.score}/4 (${scorecard.correctness.passed}/${scorecard.correctness.total} tests, ${scorecard.correctness.submitAttempts} submissions)`
+      : `- **Correctness**: ${NOT_SCORED}`,
     dimension("Complexity analysis", scorecard.complexity),
     dimension("Code quality", scorecard.codeQuality),
     dimension("Edge cases", scorecard.edgeCases),
     dimension("Communication", scorecard.communication),
     "",
-    `**Summary**: ${scorecard.summary}`,
-    "",
-    `**Strengths**: ${scorecard.strengths.join("; ") || "--"}`,
-    `**Improvements**: ${scorecard.improvements.join("; ") || "--"}`,
+    `**${labels.strengths}** ${scorecard.strengths.join("; ") || "--"}`,
+    `**${labels.improvements}** ${scorecard.improvements.join("; ") || "--"}`,
   ].join("\n");
 }
 
-export function ScorecardModal({ scorecard, onClose }: ScorecardModalProps) {
+export function ScorecardModal({ scorecard, viewer = "candidate", onClose }: ScorecardModalProps) {
   const [copied, setCopied] = useState(false);
+  const [summaryExpanded, setSummaryExpanded] = useState(false);
+  const labels = LABELS[viewer];
+  const scored = isCorrectnessScored(scorecard);
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(toMarkdown(scorecard));
+      await navigator.clipboard.writeText(toMarkdown(scorecard, viewer));
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2_000);
     } catch {
@@ -87,7 +136,7 @@ export function ScorecardModal({ scorecard, onClose }: ScorecardModalProps) {
     <Dialog
       isOpen
       onClose={onClose}
-      className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-bg-secondary)]"
+      className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-secondary)]"
       testId="scorecard-modal"
     >
       <div className="flex items-center justify-between border-b border-[var(--color-border-subtle)] px-5 py-4">
@@ -96,7 +145,7 @@ export function ScorecardModal({ scorecard, onClose }: ScorecardModalProps) {
             Interview Scorecard
           </DialogTitle>
           <p className="text-xs text-[var(--color-text-tertiary)]">
-            {scorecard.problemTitle} · {Math.round(scorecard.durationMs / 60_000)} min
+            {scorecard.problemTitle} · {formatDuration(scorecard.durationMs)}
           </p>
         </div>
         <button
@@ -110,10 +159,36 @@ export function ScorecardModal({ scorecard, onClose }: ScorecardModalProps) {
       </div>
 
       <div className="flex-1 overflow-y-auto px-5 py-2">
+        {/* The AI writes 2 to 3 sentences. The top shows 1 line, and the full text stays in place for screen readers and when expanded. */}
+        <div className="flex items-start gap-2 border-b border-[var(--color-border-subtle)] py-3">
+          <p
+            id="scorecard-summary"
+            data-testid="scorecard-summary"
+            className={`min-w-0 flex-1 text-sm text-[var(--color-text-primary)] ${
+              summaryExpanded ? "" : "line-clamp-1"
+            }`}
+          >
+            {scorecard.summary}
+          </p>
+          <button
+            type="button"
+            aria-expanded={summaryExpanded}
+            aria-controls="scorecard-summary"
+            onClick={() => setSummaryExpanded((expanded) => !expanded)}
+            className="ui-ghost-button shrink-0 px-1 py-0.5 text-xs"
+          >
+            {summaryExpanded ? "Show less" : "Show full summary"}
+          </button>
+        </div>
+        <p className="pt-3 text-xs text-[var(--color-text-tertiary)]">{labels.heading}</p>
         <div className="flex flex-col gap-1 border-b border-[var(--color-border-subtle)] py-3">
           <div className="flex items-center justify-between">
             <span className="text-sm text-[var(--color-text-primary)]">Correctness</span>
-            <ScoreDots score={scorecard.correctness.score} />
+            {scored ? (
+              <ScoreDots score={scorecard.correctness.score} />
+            ) : (
+              <span className="text-xs text-[var(--color-text-tertiary)]">{NOT_SCORED}</span>
+            )}
           </div>
           <p className="text-xs text-[var(--color-text-secondary)]">
             {scorecard.correctness.passed}/{scorecard.correctness.total} tests passed ·{" "}
@@ -129,16 +204,15 @@ export function ScorecardModal({ scorecard, onClose }: ScorecardModalProps) {
         ))}
 
         <div className="flex flex-col gap-2 py-3 text-sm text-[var(--color-text-secondary)]">
-          <p>{scorecard.summary}</p>
           {scorecard.strengths.length > 0 ? (
             <p className="text-xs">
-              <span className="text-[var(--color-success-text)]">Strengths:</span>{" "}
+              <span className="text-[var(--color-success-text)]">{labels.strengths}</span>{" "}
               {scorecard.strengths.join(" · ")}
             </p>
           ) : null}
           {scorecard.improvements.length > 0 ? (
             <p className="text-xs">
-              <span className="text-[var(--color-warning-text)]">Improve:</span>{" "}
+              <span className="text-[var(--color-warning-text)]">{labels.improvements}</span>{" "}
               {scorecard.improvements.join(" · ")}
             </p>
           ) : null}
