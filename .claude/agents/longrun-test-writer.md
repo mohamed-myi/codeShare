@@ -18,6 +18,7 @@ Steps:
 6. Commit the tests and the lock list in 1 commit, `test(<task>): acceptance tests`, and push the branch. Don't change the tests after this commit. Your tests fail at this point, and that is expected: the stop check doesn't run them for you.
 
 Rules:
+- Run project tools with `pnpm exec` or the package scripts, never with `npx`, which can install an unrelated package.
 - Test behavior, never private functions.
 - Don't edit existing tests, CI config or `.claude/`.
 - If a criterion can't be tested as written, don't guess the intent. Write the reason to `docs/longrun/<job>/blocked/<task>.md`, commit and push it on the task branch, copy it to `.longrun/blocked`, and stop.

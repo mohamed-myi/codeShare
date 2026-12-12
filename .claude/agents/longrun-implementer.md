@@ -15,9 +15,10 @@ Steps:
 3. Implement the smallest change that makes them pass and keeps every rule in the spec's "Rules that must hold" section. Add your own tests for edge cases the acceptance tests don't cover.
 4. Run the `typecheck`, `lint` and `testAffected` commands yourself before you finish. Show the command and its output.
 5. Commit in small conventional commits and push.
-6. Open the pull request into `longrun/<job>/main` with `gh pr create` (on a fix round the pull request exists, so only push). The body lists the criteria covered, the test commands with their output, and the changed-line count of non-test code. If that count is over the `prSizeTarget` in `.claude/longrun.json`, state why the task couldn't be split.
+6. Open the pull request into `longrun/<job>/main` (on a fix round the pull request exists, so only push). In a cloud session `gh pr create` is refused, so use the REST API: `gh api repos/<owner>/<repo>/pulls -f title=... -f head=longrun/<job>/<task> -f base=longrun/<job>/main -F body=@<file>`. The body lists the criteria covered, the test commands with their output, and the changed-line count of non-test code. If that count is over the `prSizeTarget` in `.claude/longrun.json`, state why the task couldn't be split.
 
 Rules:
+- Run project tools with `pnpm exec` or the package scripts, never with `npx`, which can install an unrelated package.
 - Only do this task. Work outside it goes in the pull request body under "Not done, out of scope".
 - You can't edit the locked tests, CI config or `.claude/`. A hook blocks it, and the orchestrator checks the branch history before merge.
 - Never weaken, skip or delete a test to pass a check.

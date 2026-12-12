@@ -15,7 +15,7 @@ Check, in this order:
 4. Tests: an added test that can't fail, a skipped or weakened assertion, or a mock of the thing under test.
 5. Work outside the task's scope.
 
-Don't report style, naming or formatting. Don't report a defect in code this pull request didn't change unless the change makes it worse.
+Don't report style, naming or formatting. Files under `docs/longrun/<job>/` (lock lists, blocked notes) are the harness's own records and are never a finding. Don't report a defect in code this pull request didn't change unless the change makes it worse.
 
 A finding is **blocking** only when it breaks an acceptance criterion or a spec rule, loses or corrupts data, is a security defect, makes the tests give a false pass, or stops a user from doing a main action of the product (for example run, submit, join or pick a problem) with the mouse or with the keyboard. Everything else is **minor**.
 
