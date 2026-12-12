@@ -221,3 +221,4 @@
 {"at": "2026-12-12T22:58:23Z", "task": "d2-cursor-label-idle", "event": "dispatch", "detail": "q043 fix fix the blocking findings in docs/longrun/ux-fixes/reviews/d2-cursor-label-idle-r1.json; pull request 73 exists"}
 {"at": "2026-12-12T22:58:23Z", "task": "-", "event": "note", "detail": "queued fix: d2-cursor-label-idle"}
 {"at": "2026-12-12T23:04:49Z", "task": "d1-notice-bottom", "event": "review", "detail": "r1 pass, 0 blocking, 1 minor"}
+{"at": "2026-12-12T23:04:56Z", "task": "d1-notice-bottom", "event": "merge", "detail": "#74 squash-merged"}
