@@ -3,6 +3,7 @@ import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import {
   formatElapsed,
   type InterviewTimerInput,
+  parseInterviewTimerState,
   useInterviewTimer,
 } from "../hooks/useInterviewTimer.ts";
 
@@ -20,21 +21,16 @@ export interface InterviewTimerProps extends InterviewTimerInput {
  * The shared interview timer and its target. Both come from room state, so a set target only
  * shows once the server confirms it.
  */
-export function InterviewTimer({
-  interviewStartedAt,
-  interviewEndedAt,
-  interviewElapsedMs,
-  interviewTargetMinutes,
-  canSetTarget,
-  onSetTarget,
-}: InterviewTimerProps) {
+export function InterviewTimer({ canSetTarget, onSetTarget, ...fields }: InterviewTimerProps) {
+  const { interviewStartedAt, interviewEndedAt, interviewElapsedMs, interviewTargetMinutes } =
+    parseInterviewTimerState({ ...fields });
   const { isStarted, isRunning, elapsedMs } = useInterviewTimer({
     interviewStartedAt,
     interviewEndedAt,
     interviewElapsedMs,
   });
   const isEnded = isStarted && !isRunning;
-  const target = interviewTargetMinutes ?? null;
+  const target = interviewTargetMinutes;
   const isOverTarget = target !== null && elapsedMs >= target * 60_000;
   const isControlShown = canSetTarget && !isEnded;
 

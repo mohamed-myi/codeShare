@@ -1,3 +1,4 @@
+import { interviewTimerStateSchema } from "@codeshare/shared";
 import { useEffect, useState } from "react";
 
 /** How often a running timer re-renders. Under a second, so no shown second is skipped. */
@@ -9,6 +10,43 @@ export interface InterviewTimerInput {
   interviewEndedAt?: string | null;
   /** Measured by the server when it sent the state. */
   interviewElapsedMs?: number;
+}
+
+export interface ParsedInterviewTimer {
+  interviewStartedAt: string | null;
+  interviewEndedAt: string | null;
+  interviewElapsedMs: number;
+  interviewTargetMinutes: number | null;
+}
+
+const NOT_STARTED: ParsedInterviewTimer = {
+  interviewStartedAt: null,
+  interviewEndedAt: null,
+  interviewElapsedMs: 0,
+  interviewTargetMinutes: null,
+};
+
+// Older servers omit the fields, so each one is optional.
+const roomTimerSchema = interviewTimerStateSchema.partial();
+
+/**
+ * Validates the timer fields from room state. Any invalid field makes the whole timer read as not
+ * started with no target, so a bad state never shows a wrong time.
+ */
+export function parseInterviewTimerState(fields: Record<string, unknown>): ParsedInterviewTimer {
+  const parsed = roomTimerSchema.safeParse({
+    interviewStartedAt: fields.interviewStartedAt,
+    interviewEndedAt: fields.interviewEndedAt,
+    interviewElapsedMs: fields.interviewElapsedMs,
+    interviewTargetMinutes: fields.interviewTargetMinutes,
+  });
+  if (!parsed.success) return NOT_STARTED;
+  return {
+    interviewStartedAt: parsed.data.interviewStartedAt ?? null,
+    interviewEndedAt: parsed.data.interviewEndedAt ?? null,
+    interviewElapsedMs: parsed.data.interviewElapsedMs ?? 0,
+    interviewTargetMinutes: parsed.data.interviewTargetMinutes ?? null,
+  };
 }
 
 export interface InterviewTimerView {
