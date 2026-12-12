@@ -445,12 +445,12 @@
         "apps/client/src/hooks/useInterviewTimer.ts"
       ],
       "estimatedLines": 280,
-      "status": "fixing",
+      "status": "review",
       "round": 3,
       "queuedAt": "2026-12-12T09:19:52Z",
       "pr": 62,
       "lockSha": "a9c58e64722e14fe9e39d6ed80037f6b07e9a03f",
-      "reviewedSha": "30befc048a0eef83e1cb316ab18b88f727da4b65"
+      "reviewedSha": "8e581707de7bc982bae37bfb16c009f1727086b6"
     },
     {
       "id": "t14-interview-confirm",

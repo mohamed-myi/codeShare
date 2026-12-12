@@ -1,6 +1,6 @@
 # ux-fixes status
 
-Updated 2026-12-12T09:19:52Z.
+Updated 2026-12-12T09:32:02Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -18,7 +18,7 @@ Updated 2026-12-12T09:19:52Z.
 | t10c-e2e-run-result | merged | #55 | 1 |  |
 | t11-invite-share | merged | #53 | 1 |  |
 | t12-room-nav | merged | #58 | 1 |  |
-| t13-timer | fixing | #62 | 3 |  |
+| t13-timer | review | #62 | 3 |  |
 | t14-interview-confirm | merged | #52 | 1 |  |
 | t15-scorecard | merged | #57 | 2 |  |
 | t16-interview-chat | merged | #61 | 1 |  |
