@@ -9,6 +9,8 @@ export const SocketEvents = {
   ROOM_FULL: "room:full", // S -> C
   ROOM_SYNC: "room:sync", // S -> C
   ROOM_CLOSED: "room:closed", // S -> C
+  ROOM_LEAVE: "room:leave", // C -> S, the person pressed Leave room
+  USER_DEPARTED: "user:departed", // S -> Other, a person left for good
 
   // Problem management
   PROBLEM_SELECT: "problem:select", // C -> S
