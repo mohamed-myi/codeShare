@@ -1,0 +1,37 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "apps/client/src/pages/SolverPage.tsx",
+      "line": 307,
+      "summary": "The same InterviewerPanel element moves between the results tab branch and the new chat column, so React remounts it each time the viewport crosses 768px.",
+      "failure": "A candidate types a reply (or the interviewer has the End interview confirm open) and the width crosses 768px, for example on a browser resize or a zoom change to 200%; the unsent draft and the open confirm are lost.",
+      "fix": "Keep the draft and confirm state in SolverPage or useInterviewer, or render the panel in 1 stable place and move it with layout only."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/pages/SolverPage.tsx",
+      "line": 83,
+      "summary": "At 768px and wider in an interview room, the AI coming on still stores the 'interviewer' tab, which now displays as 'results', so the left side jumps away from Test Cases.",
+      "failure": "The interviewer is on the Test Cases tab at desktop width and presses Start AI interview in the chat column; the left side switches to Results for no reason, and 'interviewer' is persisted to localStorage.",
+      "fix": "Skip setActiveResultsTab('interviewer') in the off-to-on effect when hasChatColumn is true."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/pages/SolverPage.tsx",
+      "line": 266,
+      "summary": "The chat column sits inside the collapsible results Panel, so collapsing Results also hides the AI chat at desktop width, and a partner's run only switches the tab without expanding the panel.",
+      "failure": "The candidate collapses Results at 1280px; the interviewer starts a run; the candidate sees neither the run status nor the AI chat, although AC-F39 says the chat stays visible while code runs.",
+      "fix": "Expand the results panel when a run starts from any user in interview rooms, or place the chat column outside the collapsible results Panel."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/providers/roomSocketBindings.ts",
+      "line": 493,
+      "summary": "INTERVIEWER_MESSAGE is now parsed with interviewerMessageSchema, but INTERVIEWER_STATE (the late-join and reload path) still dispatches the raw payload, while the panel now relies on authorName and problemId from that transcript.",
+      "failure": "A state transcript message without authorName renders an empty author label, and one without problemId is always hidden and counted under 'Earlier messages hidden'; R-1 asks for Zod validation of the message author on both sides. The handler is older than this pull request and the server currently always sets both fields.",
+      "fix": "Parse INTERVIEWER_STATE with interviewerStatePayloadSchema through parseServerPayload before the order check and dispatch."
+    }
+  ]
+}
