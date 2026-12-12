@@ -4,11 +4,16 @@ import { MonacoBinding } from "y-monaco";
 import { subscribeLineHighlight } from "../lib/editorHighlight.ts";
 import "../lib/monacoEnvironment.ts";
 import { attachRemoteCursors, isPresenceAwareness } from "../lib/remoteCursors.ts";
+import { getShortcutLabels } from "../lib/shortcuts.ts";
 import { useYjsContext } from "../providers/YjsProvider.tsx";
 
 interface CodeEditorProps {
   readOnly?: boolean;
   connected?: boolean;
+  /** Cmd/Ctrl+Enter inside the editor (AC-F38). */
+  onRun?: () => void;
+  /** Cmd/Ctrl+Shift+Enter inside the editor (AC-F38). */
+  onSubmit?: () => void;
 }
 
 declare global {
@@ -53,8 +58,19 @@ const handleBeforeMount: BeforeMount = (monaco) => {
   });
 };
 
-export function CodeEditor({ readOnly = false, connected = true }: CodeEditorProps) {
+export function CodeEditor({
+  readOnly = false,
+  connected = true,
+  onRun,
+  onSubmit,
+}: CodeEditorProps) {
   const { doc, provider } = useYjsContext();
+  // Monaco commands are added once on mount, so they call the latest handlers through refs.
+  const onRunRef = useRef(onRun);
+  const onSubmitRef = useRef(onSubmit);
+  onRunRef.current = onRun;
+  onSubmitRef.current = onSubmit;
+  const [hasFocus, setHasFocus] = useState(false);
   const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
   const monacoRef = useRef<Parameters<OnMount>[1] | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -91,6 +107,25 @@ export function CodeEditor({ readOnly = false, connected = true }: CodeEditorPro
       binding.destroy();
     };
   }, [doc, provider, mounted]);
+
+  // AC-F38 and AC-F4: Run and Submit keys inside the editor, and focus for the Tab hint.
+  useEffect(() => {
+    const editor = editorRef.current;
+    const monaco = monacoRef.current;
+    if (!editor || !monaco || !mounted) return;
+    // Monaco binds these keys to "insert line" and stops them at the editor, so the page
+    // shortcut never sees them. These commands take them over.
+    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => onRunRef.current?.());
+    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter, () =>
+      onSubmitRef.current?.(),
+    );
+    const focusListener = editor.onDidFocusEditorText(() => setHasFocus(true));
+    const blurListener = editor.onDidBlurEditorText(() => setHasFocus(false));
+    return () => {
+      focusListener.dispose();
+      blurListener.dispose();
+    };
+  }, [mounted]);
 
   // Remote cursors, selections and names (AC-F1).
   useEffect(() => {
@@ -196,6 +231,18 @@ export function CodeEditor({ readOnly = false, connected = true }: CodeEditorPro
           },
         }}
       />
+      {/* AC-F4: the key that makes Tab move focus out of the editor, while it has focus. */}
+      <div
+        aria-live="polite"
+        className="pointer-events-none absolute bottom-2 right-3 z-10"
+        data-testid="editor-tab-hint"
+      >
+        {hasFocus && (
+          <span className="rounded-sm border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-2 py-1 text-xs text-[var(--color-text-tertiary)]">
+            Press {getShortcutLabels().tabFocus} to make Tab move focus out of the editor
+          </span>
+        )}
+      </div>
       {!connected && (
         <div
           className="absolute inset-0 flex items-center justify-center bg-[var(--color-bg-primary)]/60"

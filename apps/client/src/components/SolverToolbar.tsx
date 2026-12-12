@@ -9,6 +9,7 @@ import {
   Play,
 } from "lucide-react";
 import { useState } from "react";
+import { getAriaKeyShortcuts, getShortcutLabels } from "../lib/shortcuts.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 
 interface SolverToolbarProps {
@@ -48,6 +49,8 @@ export function SolverToolbar({
   resultsCollapsed,
 }: SolverToolbarProps) {
   const [confirmingReveal, setConfirmingReveal] = useState(false);
+  const shortcuts = getShortcutLabels();
+  const ariaShortcuts = getAriaKeyShortcuts();
 
   return (
     <div
@@ -60,8 +63,10 @@ export function SolverToolbar({
         className="ui-ghost-button px-0 py-1.5 text-xs"
         onClick={onRun}
         disabled={executionDisabled}
+        title={`Run the visible tests (${shortcuts.run})`}
+        aria-keyshortcuts={ariaShortcuts.run}
       >
-        <Play size={12} />
+        <Play size={12} aria-hidden="true" />
         Run
       </button>
       <button
@@ -70,8 +75,10 @@ export function SolverToolbar({
         className="ui-flat-button px-3 py-1.5 text-xs"
         onClick={onSubmit}
         disabled={executionDisabled}
+        title={`Submit against all tests (${shortcuts.submit})`}
+        aria-keyshortcuts={ariaShortcuts.submit}
       >
-        <CheckCircle size={12} />
+        <CheckCircle size={12} aria-hidden="true" />
         Submit
       </button>
       {canRevealSolution && (

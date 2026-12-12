@@ -7,6 +7,7 @@ import { useLeaveRoom } from "../hooks/useLeaveRoom.ts";
 import { useMediaQuery } from "../hooks/useMediaQuery.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { HeaderMenu, type HeaderMenuItem } from "./HeaderMenu.tsx";
+import { HelpDialog } from "./HelpDialog.tsx";
 import { InterviewTimer, type InterviewTimerProps } from "./InterviewTimer.tsx";
 import { RoomCodeModal } from "./RoomCodeModal.js";
 
@@ -53,6 +54,7 @@ export function Header({
   const [isLeaveOpen, setIsLeaveOpen] = useState(false);
   const [isEndOpen, setIsEndOpen] = useState(false);
   const [isTargetFormOpen, setIsTargetFormOpen] = useState(false);
+  const [isHelpOpen, setIsHelpOpen] = useState(false);
   const isPhone = useMediaQuery(PHONE_QUERY);
   const leaveRoom = useLeaveRoom();
   const menuButtonRef = useRef<HTMLButtonElement>(null);
@@ -143,6 +145,14 @@ export function Header({
         setIsLeaveOpen(true);
       },
     },
+    {
+      label: "Help",
+      testId: "help-button",
+      onSelect: () => {
+        menuButtonRef.current?.focus();
+        setIsHelpOpen(true);
+      },
+    },
   ];
 
   return (
@@ -227,6 +237,16 @@ export function Header({
           )}
           <button
             type="button"
+            onClick={() => setIsHelpOpen(true)}
+            data-testid="help-button"
+            aria-label="Help"
+            title="Help"
+            className={`${NAV_BUTTON_CLASS} flex h-5 w-5 items-center justify-center rounded-full border border-[var(--color-border-strong)] text-xs`}
+          >
+            ?
+          </button>
+          <button
+            type="button"
             onClick={() => setIsLeaveOpen(true)}
             data-testid="leave-room-button"
             className={NAV_BUTTON_CLASS}
@@ -241,6 +261,8 @@ export function Header({
         onClose={() => setIsShareOpen(false)}
         roomCode={roomCode}
       />
+
+      <HelpDialog isOpen={isHelpOpen} onClose={() => setIsHelpOpen(false)} />
 
       <ConfirmDialog
         isOpen={isEndOpen && canEndInterview}

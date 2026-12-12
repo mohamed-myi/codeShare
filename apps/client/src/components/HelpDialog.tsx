@@ -1,0 +1,84 @@
+import { HINT_LIMIT_BY_DIFFICULTY } from "@codeshare/shared";
+import { getShortcutLabels } from "../lib/shortcuts.ts";
+import { Dialog, DialogTitle } from "./Dialog.tsx";
+
+interface HelpDialogProps {
+  isOpen: boolean;
+  onClose: () => void;
+}
+
+const SECTION_HEADING_CLASS =
+  "mb-1 text-xs uppercase tracking-[0.08em] text-[var(--color-text-tertiary)]";
+const BODY_CLASS = "text-sm leading-6 text-[var(--color-text-secondary)]";
+
+/** AC-F47: a short guide to the room, opened from the header's "?" button. */
+export function HelpDialog({ isOpen, onClose }: HelpDialogProps) {
+  const shortcuts = getShortcutLabels();
+  const { easy, medium, hard } = HINT_LIMIT_BY_DIFFICULTY;
+
+  return (
+    <Dialog
+      isOpen={isOpen}
+      onClose={onClose}
+      className="ui-dialog max-h-[90vh] w-full max-w-md overflow-y-auto p-6"
+      closeOnBackdropClick
+      testId="help-dialog"
+    >
+      <DialogTitle className="mb-4 text-lg tracking-[-0.03em] text-[var(--color-text-primary)]">
+        How this room works
+      </DialogTitle>
+
+      <div className="flex flex-col gap-4">
+        <section>
+          <h3 className={SECTION_HEADING_CLASS}>Modes and roles</h3>
+          <p className={BODY_CLASS}>
+            In Collaboration, 2 peers share the editor with equal rights. In Mock Interview, the
+            interviewer picks the problem, can show the solution and runs the AI interviewer, and
+            the candidate solves.
+          </p>
+        </section>
+
+        <section>
+          <h3 className={SECTION_HEADING_CLASS}>Hints</h3>
+          <p className={BODY_CLASS}>
+            In Collaboration, a hint needs both of you: one asks and the other has 30 seconds to
+            approve. Easy problems allow {easy}, medium {medium} and hard {hard}. Mock interviews
+            have no hints.
+          </p>
+        </section>
+
+        <section>
+          <h3 className={SECTION_HEADING_CLASS}>Run and Submit</h3>
+          <p className={BODY_CLASS}>
+            Run checks your code against the visible tests and your own test cases. Submit checks it
+            against every test, including the hidden ones.
+          </p>
+        </section>
+
+        <section>
+          <h3 className={SECTION_HEADING_CLASS}>Shortcuts</h3>
+          <dl className={`grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 ${BODY_CLASS}`}>
+            <dt>
+              <kbd>{shortcuts.run}</kbd>
+            </dt>
+            <dd>Run</dd>
+            <dt>
+              <kbd>{shortcuts.submit}</kbd>
+            </dt>
+            <dd>Submit</dd>
+            <dt>
+              <kbd>{shortcuts.tabFocus}</kbd>
+            </dt>
+            <dd>In the editor, switch Tab between indenting and moving focus</dd>
+          </dl>
+        </section>
+      </div>
+
+      <div className="mt-6 flex justify-end">
+        <button type="button" onClick={onClose} className="ui-flat-button px-3 py-1.5 text-xs">
+          Got it
+        </button>
+      </div>
+    </Dialog>
+  );
+}
