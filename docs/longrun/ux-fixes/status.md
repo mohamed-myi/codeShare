@@ -1,6 +1,6 @@
 # ux-fixes status
 
-Updated 2026-12-12T22:14:32Z.
+Updated 2026-12-12T22:58:23Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -37,5 +37,5 @@ Updated 2026-12-12T22:14:32Z.
 | c1-cleanup | merged | #69 | 1 |  |
 | c2-cleanup | merged | #71 | 1 |  |
 | c3-cleanup | merged | #70 | 1 |  |
-| d1-notice-bottom | building |  | 1 |  |
-| d2-cursor-label-idle | building |  | 1 |  |
+| d1-notice-bottom | review | #74 | 1 |  |
+| d2-cursor-label-idle | fixing | #73 | 2 |  |

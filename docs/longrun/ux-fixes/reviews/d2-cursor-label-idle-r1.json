@@ -1,0 +1,13 @@
+{
+  "verdict": "blocking",
+  "findings": [
+    {
+      "severity": "blocking",
+      "file": "apps/client/src/index.css",
+      "line": 413,
+      "summary": "The idle class can't hide the label in the real editor, because Monaco writes an inline visibility style on the same widget node and an inline style beats the class rule, so AC-D2 fails in the browser while the unit tests pass.",
+      "failure": "Monaco 0.55.1 wraps the node from getDomNode() (contentWidgets.js:138) and on the first visible render calls setVisibility('inherit') (contentWidgets.js:454), which sets node.style.visibility = 'inherit' (fastDomNode.js:198). When the 3 second timer adds remote-cursor-label-idle, the rule `.remote-cursor-label-idle { visibility: hidden; }` has no !important and loses to the inline style, so the name label stays shown over the code. Both new test files use a fake editor that never writes inline styles: isNodeHidden in remoteCursorLabelIdle.test.ts counts any class token containing 'idle' as hidden, and remoteCursorLabelIdleEdits.test.ts checks only the class name, so every test passes while the feature does nothing in the product.",
+      "fix": "Hide with a property Monaco doesn't write inline (for example `visibility: hidden !important` or `opacity: 0` on the idle class, or hide an inner span that holds the text node), and add a test that fails under Monaco's behavior, for example one that sets node.style.visibility = 'inherit' before checking, or an index.css text assertion on the chosen rule."
+    }
+  ]
+}

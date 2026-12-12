@@ -215,3 +215,8 @@
 {"at": "2026-12-12T22:14:32Z", "task": "d2-cursor-label-idle", "event": "dispatch", "detail": "q042 task"}
 {"at": "2026-12-12T22:14:32Z", "task": "-", "event": "note", "detail": "queued task: d1-notice-bottom d2-cursor-label-idle"}
 {"at": "2026-12-12T22:41:42Z", "task": "-", "event": "note", "detail": "first 2 workers for d1 and d2 took old entries q001 and q002, because the claim branches were deleted after the final report; claim branches restored and 2 workers started again"}
+{"at": "2026-12-12T22:54:23Z", "task": "d1-notice-bottom", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T22:54:38Z", "task": "d2-cursor-label-idle", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T22:58:23Z", "task": "d2-cursor-label-idle", "event": "review", "detail": "r1 blocking: 1 blocking, 0 minor"}
+{"at": "2026-12-12T22:58:23Z", "task": "d2-cursor-label-idle", "event": "dispatch", "detail": "q043 fix fix the blocking findings in docs/longrun/ux-fixes/reviews/d2-cursor-label-idle-r1.json; pull request 73 exists"}
+{"at": "2026-12-12T22:58:23Z", "task": "-", "event": "note", "detail": "queued fix: d2-cursor-label-idle"}

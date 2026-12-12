@@ -995,10 +995,13 @@
         "apps/client/src/pages/SolverPage.tsx"
       ],
       "estimatedLines": 200,
-      "status": "building",
+      "status": "review",
       "note": "Read the section 'Owner decisions after review' in SPEC.md and D1 and D3 in docs/longrun/ux-fixes/cleanup/decisions.md. D1: the overlay starts at top-14 in NoticeStack.tsx today; move it to the bottom of the viewport, above the phone action bar (data-testid solver-action-bar) when that bar shows. Keep the 2 live regions, the click-through for notices without buttons and the dismiss control. D3: the phone tab switch for a run is the pattern to follow; only switch when a hint starts streaming, not on state sent on a join or reload (R-13, R-3). Don't edit apps/client/src/lib/remoteCursors.ts or CodeEditor.tsx: task d2-cursor-label-idle runs at the same time. Update any existing test or Playwright spec that asserts the old notice position, and run pnpm e2e if the environment can run it.",
       "round": 1,
-      "queuedAt": "2026-12-12T22:41:42Z"
+      "queuedAt": "2026-12-12T22:41:42Z",
+      "pr": 74,
+      "lockSha": "3d20b3f23493e3b188f54766001c9deccbd0287b",
+      "reviewedSha": "a819fcce412c894eec8d2628c87b0e66bd3e73ae"
     },
     {
       "id": "d2-cursor-label-idle",
@@ -1020,10 +1023,13 @@
         "apps/client/src/components/CodeEditor.tsx"
       ],
       "estimatedLines": 150,
-      "status": "building",
+      "status": "fixing",
       "note": "Read the section 'Owner decisions after review' in SPEC.md and D2 in docs/longrun/ux-fixes/cleanup/decisions.md. The label is drawn in remoteCursors.ts. Hide it 3 seconds after the last change to that person's cursor or selection and show it again on the next change; the colored cursor and selection stay. Names stay DOM text nodes (R-11). Respect the reduced-motion rule if you add a transition. Clear timers when a person leaves and when the editor unmounts. Don't edit NoticeStack.tsx or SolverPage.tsx: task d1-notice-bottom runs at the same time.",
-      "round": 1,
-      "queuedAt": "2026-12-12T22:41:42Z"
+      "round": 2,
+      "queuedAt": "2026-12-12T22:58:23Z",
+      "pr": 73,
+      "lockSha": "8caf8d3c25ddf523fa3ce8914e332365cd08a4a4",
+      "reviewedSha": "df90db4fe65c24f10aa6570fb8fcdf5a485e7208"
     }
   ]
 }

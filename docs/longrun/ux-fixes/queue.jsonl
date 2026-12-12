@@ -40,3 +40,4 @@
 {"id": "q040", "role": "build", "task": "c3-cleanup", "round": 1, "note": ""}
 {"id": "q041", "role": "task", "task": "d1-notice-bottom", "round": 1, "note": ""}
 {"id": "q042", "role": "task", "task": "d2-cursor-label-idle", "round": 1, "note": ""}
+{"id": "q043", "role": "fix", "task": "d2-cursor-label-idle", "round": 2, "note": "fix the blocking findings in docs/longrun/ux-fixes/reviews/d2-cursor-label-idle-r1.json; pull request 73 exists"}
