@@ -2,12 +2,18 @@ import type { InterviewerMessage } from "@codeshare/shared";
 import { Bot, CircleStop, ClipboardList, Loader2, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { requestLineHighlight } from "../lib/editorHighlight.ts";
+import { selectVisibleTranscript } from "../reducers/roomReducer.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 
 interface InterviewerPanelProps {
   enabled: boolean;
   phase: "awaiting_approach" | "coding" | "wrapped";
+  /** The full transcript. Only the current problem's messages show. */
   transcript: InterviewerMessage[];
+  /** The current problem; null shows every message. */
+  problemId?: string | null;
+  /** Who is looking: the empty state speaks to that role, and the interviewer can't chat. */
+  viewerRole?: "interviewer" | "candidate";
   error: string | null;
   scorecardPending: boolean;
   /** A scorecard arrived on this page, so it can be opened again after its dialog closes. */
@@ -38,12 +44,10 @@ function MessageBubble({ message }: { message: InterviewerMessage }) {
             : "bg-[var(--color-info-subtle)] text-[var(--color-text-primary)]"
         }`}
       >
-        {isInterviewer ? (
-          <span className="mb-0.5 flex items-center gap-1 text-[10px] text-[var(--color-text-tertiary)]">
-            <Bot size={11} aria-hidden="true" />
-            Interviewer
-          </span>
-        ) : null}
+        <span className="mb-0.5 flex items-center gap-1 text-[10px] text-[var(--color-text-tertiary)]">
+          {isInterviewer ? <Bot size={11} aria-hidden="true" /> : null}
+          {message.authorName}
+        </span>
         <p className="whitespace-pre-wrap break-words">{message.text}</p>
         {message.lineRef ? (
           <button
@@ -65,6 +69,8 @@ export function InterviewerPanel({
   enabled,
   phase,
   transcript,
+  problemId = null,
+  viewerRole = "candidate",
   error,
   scorecardPending,
   hasScorecard = false,
@@ -79,6 +85,7 @@ export function InterviewerPanel({
   const [draft, setDraft] = useState("");
   const [confirmingEnd, setConfirmingEnd] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const { messages, hiddenCount } = selectVisibleTranscript(transcript, problemId);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll on new messages
   useEffect(() => {
@@ -86,7 +93,7 @@ export function InterviewerPanel({
     if (element) {
       element.scrollTop = element.scrollHeight;
     }
-  }, [transcript.length, scorecardPending]);
+  }, [messages.length, scorecardPending]);
 
   // Clear the unread badge whenever the panel is visible and messages arrive.
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-run per message
@@ -106,8 +113,9 @@ export function InterviewerPanel({
       <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
         <Bot size={24} className="text-[var(--color-text-tertiary)]" aria-hidden="true" />
         <p className="max-w-sm text-sm text-[var(--color-text-secondary)]">
-          The AI interviewer watches your code as you type, asks the questions a real interviewer
-          would, and scores your interview when you finish.
+          {viewerRole === "interviewer"
+            ? "The AI interviewer watches the candidate's code as they type, asks them the questions a real interviewer would, and scores the candidate when the interview ends."
+            : "The AI interviewer watches your code as you type, asks the questions a real interviewer would, and scores your interview when you finish."}
         </p>
         {canToggle ? (
           <button
@@ -159,7 +167,15 @@ export function InterviewerPanel({
       </div>
 
       <div ref={scrollRef} className="flex-1 space-y-2 overflow-y-auto p-3">
-        {transcript.map((message) => (
+        {hiddenCount > 0 ? (
+          <p
+            data-testid="interviewer-earlier-hidden"
+            className="border-b border-[var(--color-border-subtle)] pb-2 text-center text-xs text-[var(--color-text-tertiary)]"
+          >
+            Earlier messages hidden
+          </p>
+        ) : null}
+        {messages.map((message) => (
           <MessageBubble key={message.id} message={message} />
         ))}
         {scorecardPending ? (
@@ -174,7 +190,7 @@ export function InterviewerPanel({
         {error ? <p className="text-xs text-[var(--color-error-text)]">{error}</p> : null}
       </div>
 
-      {phase !== "wrapped" ? (
+      {phase !== "wrapped" && viewerRole !== "interviewer" ? (
         <div className="flex shrink-0 items-center gap-2 border-t border-[var(--color-border-subtle)] p-3">
           <input
             type="text"
