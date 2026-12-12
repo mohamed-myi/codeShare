@@ -1,0 +1,13 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "apps/client/src/pages/JoinPage.tsx",
+      "line": 129,
+      "summary": "Still open from round 1: 'Couldn’t reach CodeShare' (line 129) and 'You’re invited to pair on a problem.' (line 199) use curly apostrophes, while the spec text for AC-F17 and AC-F18 uses straight ones.",
+      "failure": "A later test or Playwright check that copies the spec text, such as getByText(\"Couldn't reach CodeShare\"), doesn't match. The PR's own tests accept both forms, so they can't catch it.",
+      "fix": "Use straight apostrophes in both strings."
+    }
+  ]
+}

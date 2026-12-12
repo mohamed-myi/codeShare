@@ -546,7 +546,7 @@
       "queuedAt": "2026-12-12T08:26:45Z",
       "pr": 61,
       "lockSha": "32f3f1e54f357dafd15e3206ec2ad3b313197d67",
-      "reviewedSha": "0bbf41169f0b6e582eab873fd208ff14d8ec0991"
+      "reviewedSha": "a4751d0f4870acffc87edc9063f7ebfa414bdd45"
     },
     {
       "id": "t17-runner-errors",
