@@ -90,3 +90,5 @@
 {"at": "2026-12-12T07:25:05Z", "task": "t07-server-timer", "event": "merge", "detail": "#51 squash-merged"}
 {"at": "2026-12-12T07:25:13Z", "task": "t08-server-info", "event": "dispatch", "detail": "q015 task"}
 {"at": "2026-12-12T07:25:14Z", "task": "-", "event": "note", "detail": "queued task: t08-server-info"}
+{"at": "2026-12-12T07:31:57Z", "task": "t11-invite-share", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T07:31:59Z", "task": "t14-interview-confirm", "event": "ci", "detail": "passed, review r1 started"}

@@ -334,6 +334,20 @@
       "note": "Follow-up to t10 (#50), which was merged on a draft of its review. The final review has this blocking finding at apps/client/src/providers/roomSocketBindings.ts:370: The hint notice also fires on the HINT_PENDING that the server sends again after it rejects a hint request, which restates a request that is still pending instead of saying one happened now (R-13). Fix: Skip the notice when requestedBy is this user and when the requestId was already announced, for example by keeping the last announced requestId and this user's id in the handler closure."
     },
     {
+      "id": "t10c-e2e-run-result",
+      "title": "Fix the full CI failure: a second room member doesn't get execution:result within 3 s in e2e/tests/zz-rate-limits.spec.ts:48",
+      "wave": 2,
+      "dependsOn": [],
+      "criteria": [],
+      "rules": [
+        "R-1"
+      ],
+      "files": [],
+      "estimatedLines": 40,
+      "status": "pending",
+      "note": "No acceptance tests are written first: the failing Playwright test is the check. First commit: add an empty file docs/longrun/ux-fixes/locks/t10c-e2e-run-result.txt (the review step needs it). Facts: full CI runs 48946097825 and 48946609738 on longrun/ux-fixes/main both fail only `e2e/tests/zz-rate-limits.spec.ts:48 enforces the global execution cap across rooms` with `Timed out waiting for event \"execution:result\" after 3000ms` at line 80 (the observer socket from connectRoomClient). Read the log with `gh run view 48946609738 --log-failed`. The test passed on the pilot code (run 48939172272), so a wave 2 merge caused it: #44 t22, #47 t09, #45 t26, #46 t19, #49 t20, #48 t06 (run events, who started a run), #50 t10 (who is running, move to the Solver), #51 t07. Find the cause first; say it in the pull request body. Fix the product code if the product is wrong. Only change the test if the test's own assumption is now wrong by the spec, and say why. Don't raise the timeout to hide a slow path. Run `pnpm e2e` if the environment can run it; if it can't, say so in the pull request body. Keep the change small, because other tasks are editing nearby files."
+    },
+    {
       "id": "t11-invite-share",
       "title": "Invite button in the waiting banner, Share label, Copied text, navigator.share, offline state, full mode name, badge text size",
       "wave": 2,
@@ -359,10 +373,13 @@
         "apps/client/src/components/RoomCodeModal.tsx"
       ],
       "estimatedLines": 300,
-      "status": "building",
+      "status": "review",
       "note": "Presence dots are inline in Header.tsx. UserPresence.tsx is unused.",
       "round": 1,
-      "queuedAt": "2026-12-12T07:17:13Z"
+      "queuedAt": "2026-12-12T07:17:13Z",
+      "pr": 53,
+      "lockSha": "8e961d88c6d6a7daa26a048bf0c24bcd2c112c2e",
+      "reviewedSha": "47ed7f545005fdea711e9d2279211f5eee5cfafb"
     },
     {
       "id": "t12-room-nav",
@@ -438,10 +455,13 @@
         "apps/client/src/providers/roomSocketBindings.ts"
       ],
       "estimatedLines": 280,
-      "status": "building",
+      "status": "review",
       "note": "Update the e2e lines that use Reveal and End interview.",
       "round": 1,
-      "queuedAt": "2026-12-12T07:17:13Z"
+      "queuedAt": "2026-12-12T07:17:13Z",
+      "pr": 52,
+      "lockSha": "23374eaab3b717f863d546af68e566088f8c76e9",
+      "reviewedSha": "72d752d9524f8b754978890b695d09773cfa9174"
     },
     {
       "id": "t15-scorecard",
@@ -775,7 +795,8 @@
         "t25-solver-phone",
         "t26-status-legal",
         "t22-home-copy",
-        "t18-join-info"
+        "t18-join-info",
+        "t10c-e2e-run-result"
       ],
       "criteria": [
         "AC-F70",
