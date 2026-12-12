@@ -98,3 +98,4 @@
 {"at": "2026-12-12T07:38:17Z", "task": "t11-invite-share", "event": "merge", "detail": "#53 squash-merged"}
 {"at": "2026-12-12T07:38:27Z", "task": "t12-room-nav", "event": "dispatch", "detail": "q017 task"}
 {"at": "2026-12-12T07:38:27Z", "task": "-", "event": "note", "detail": "queued task: t12-room-nav"}
+{"at": "2026-12-12T07:39:01Z", "task": "t14-interview-confirm", "event": "review", "detail": "r1 pass, 0 blocking, 4 minor"}
