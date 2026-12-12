@@ -118,19 +118,16 @@ export async function goToProblems(page: Page): Promise<void> {
 
 export async function goToSolver(page: Page): Promise<void> {
   // A partner's pick can move this page to the Solver on its own, which relabels the toggle
-  // to "Problems". Click only the button named "Back to Solver", so the click never goes back.
+  // to "Problems". Click only the button named "Back to Solver". The move can still relabel
+  // that button as the click lands and send the page back, so try again until the Solver shows.
   const solverPage = page.getByTestId("solver-page");
   const backToSolver = page.getByRole("button", { name: "Back to Solver" });
   await expect(solverPage.or(backToSolver).first()).toBeVisible();
-  if (!(await solverPage.isVisible())) {
-    try {
-      await backToSolver.click({ timeout: 5_000 });
-    } catch (error) {
-      // The automatic move can land between the check and the click, which removes the button.
-      if (!(await solverPage.isVisible())) throw error;
-    }
-  }
-  await expect(solverPage).toBeVisible();
+  await expect(async () => {
+    if (await solverPage.isVisible()) return;
+    await backToSolver.click({ timeout: 2_000 });
+    await expect(solverPage).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
 }
 
 export async function selectProblem(
