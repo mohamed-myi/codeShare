@@ -11,6 +11,7 @@ Each criterion keeps its review number. "Notice" means the overlay notice from A
 ### Pairing and presence
 
 - **AC-F1.** Each remote person's cursor and selection show in the editor in that person's color with their display name. Name and color are set from the display name on join. The same name always gives the same color.
+- **AC-D2.** A remote person's name label hides after 3 seconds with no change to that person's cursor or selection, and shows again on their next change. The colored cursor and selection stay visible.
 - **AC-F2.** When a person picks or switches a problem, every person in the room moves to the Solver and sees a notice: "Alex picked Two Sum" or "Alex switched to Contains Duplicate. The editor was reset." The notice and the move only happen for a real pick or switch. A join, a reload or a reconnect that receives the current problem again shows no notice and moves nobody. When the editor reset failed, the notice leaves out the second sentence.
 - **AC-F7.** While the host waits alone, the waiting banner has a "Copy invite link" button. The room code in the header is labelled "Share".
 - **AC-F36.** An offline person shows a hollow dot and the word "offline". The dot has a screen reader label with the name and the state.
@@ -48,6 +49,7 @@ Each criterion keeps its review number. "Notice" means the overlay notice from A
 - **AC-F53.** A search with no results says "No matches for 'X'" with a "Clear filters" button, and the count reads "0 of <total>".
 - **AC-F55.** "Finish the current execution before requesting a hint" only shows when hints remain. With none left, the text says no hints are left.
 - **AC-F56.** Errors and notices show as an overlay that doesn't move the layout. Errors use `role="alert"` and other notices use a polite live region. A notice can carry 1 action button and can stay until dismissed, which the editor-reset notice uses. The waiting banner stays a banner.
+- **AC-D1.** The notice overlay sits at the bottom of the viewport. It never covers the header, the Solver toolbar row, or Run and Submit. Below 768px in the Solver it sits above the bottom action bar.
 - **AC-F72.** Create and Join stay enabled. With an empty name, submit shows "Enter a display name" under the field and makes no request.
 
 ### Navigation and control
@@ -92,7 +94,8 @@ Each criterion keeps its review number. "Notice" means the overlay notice from A
 
 ### Layout and phone sizes
 
-- **AC-F5.** Below 768px wide, the Solver shows 1 panel at a time with tabs for Problem, Code and Results, and Run and Submit are in a bar at the bottom.
+- **AC-F5.** Below 768px wide, the Solver shows 1 panel at a time with tabs for Problem, Code and Results, and Run and Submit are in a bar at the bottom. In interview rooms the bar also has an "AI interviewer" button with an unread badge (accepted addition, owner decision D4).
+- **AC-D3.** Below 768px wide, when a hint starts streaming, the Solver brings the Problem tab forward, so the hint is shown and announced.
 - **AC-F6.** Below 640px wide, the room header shows the logo, a Share button, the partner avatars, the timer in interview rooms, and a menu that holds everything else, including Help and Leave room.
 - **AC-F26.** At phone width, only the search box is sticky on the Problems page, and the filters are behind a "Filters" button.
 - **AC-F48.** At 200% zoom the toolbar wraps and no control is cut off. The results panel starts collapsed on narrow screens.
@@ -171,6 +174,16 @@ The client tests run without CSS, so a test can't measure size or layout.
 - **Phone layout.** Below 768px the Solver renders 1 panel with a tab bar, reusing the existing panels. Below 640px the header collapses into a menu.
 - **Base styles.** `index.css` holds the focus outline, pointer cursor, minimum control height, text and difficulty tokens, the reduced-motion rule for every animation, and full-height utilities based on `dvh`.
 - **CI.** Task pull requests into `longrun/**` run lint, type-check, build and unit tests. The full benchmark job runs on pushes to the integration branch and on the final pull request into `main`.
+
+## Owner decisions after review (2026-12-12)
+
+The options are in `cleanup/decisions.md`.
+
+- **D1:** option (a). The notice overlay moves to the bottom of the viewport (AC-D1).
+- **D2:** option (b). The cursor name label hides while the person is idle (AC-D2).
+- **D3:** option (a). A streaming hint brings the Problem tab forward at phone width (AC-D3).
+- **D4:** option (a). The "AI interviewer" button in the phone's bottom bar stays (AC-F5).
+- **D5:** option (a), **temporary**. Timer target changes keep the toggle limit value (`RATE_LIMIT_INTERVIEWER_TOGGLE`, default 10 per hour), counted per IP address across rooms. This stays as is for now and is to be looked at again later.
 
 ## Open decisions
 
