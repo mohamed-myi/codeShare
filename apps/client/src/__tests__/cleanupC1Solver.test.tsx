@@ -1,7 +1,7 @@
 import {
   ExecutionErrorType,
-  RUNNER_UNAVAILABLE_MESSAGE,
   type RoomState,
+  RUNNER_UNAVAILABLE_MESSAGE,
   SocketEvents,
   type UserJoinedPayload,
 } from "@codeshare/shared";
@@ -80,7 +80,7 @@ vi.mock("react-resizable-panels", () => ({
   },
   Group: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   Separator: (props: Record<string, unknown>) => (
-    <div role="separator" tabIndex={0} data-testid={String(props.id)} {...props} />
+    <hr tabIndex={0} aria-valuenow={50} data-testid={String(props.id)} {...props} />
   ),
 }));
 
