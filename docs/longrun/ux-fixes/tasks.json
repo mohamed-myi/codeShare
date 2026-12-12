@@ -902,7 +902,7 @@
         "e2e/tests/"
       ],
       "estimatedLines": 0,
-      "status": "review",
+      "status": "merged",
       "note": "Test-only task. No acceptance tests are written first: the specs are the deliverable, and the full benchmark job on the integration branch is the check.",
       "round": 1,
       "queuedAt": "2026-12-12T11:21:46Z",

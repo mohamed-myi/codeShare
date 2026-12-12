@@ -197,3 +197,4 @@
 {"at": "2026-12-12T11:21:46Z", "task": "-", "event": "note", "detail": "queued build: t28-browser-tests"}
 {"at": "2026-12-12T11:36:09Z", "task": "t28-browser-tests", "event": "ci", "detail": "passed, review r1 started"}
 {"at": "2026-12-12T11:43:23Z", "task": "t28-browser-tests", "event": "review", "detail": "r1 pass, 0 blocking, 1 minor"}
+{"at": "2026-12-12T11:43:29Z", "task": "t28-browser-tests", "event": "merge", "detail": "#68 squash-merged"}
