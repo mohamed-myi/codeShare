@@ -1,7 +1,7 @@
 import type { ProblemListItem } from "@codeshare/shared";
 import { SocketEvents } from "@codeshare/shared";
 import { Download } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { ImportDialog } from "../components/ImportDialog.tsx";
@@ -10,6 +10,7 @@ import { useProblems } from "../hooks/useProblems.ts";
 import { useRoom } from "../hooks/useRoom.ts";
 import { useSocket } from "../hooks/useSocket.ts";
 import { DIFFICULTY_COLORS } from "../lib/difficultyStyles.ts";
+import { orderByRoadmap, type RoadmapEntry, sortCategories } from "../lib/roadmapOrder.ts";
 
 const DEBOUNCE_MS = 300;
 
@@ -53,15 +54,24 @@ export function ProblemsPage() {
     }
   }, [state.importStatus]);
 
-  const categories = [...new Set(problems.map((p) => p.category))].sort();
+  const ordered = useMemo(() => orderByRoadmap(problems), [problems]);
+  const categories = sortCategories([...new Set(problems.map((p) => p.category))]);
+  const candidateLocked = isCandidate && state.mode === "interview";
 
-  const filtered = problems.filter((p) => {
+  const filtered = ordered.filter(({ problem: p }) => {
     if (categoryFilter && p.category !== categoryFilter) return false;
     if (difficultyFilter && p.difficulty !== difficultyFilter) return false;
     if (debouncedQuery && !p.title.toLowerCase().includes(debouncedQuery.toLowerCase()))
       return false;
     return true;
   });
+
+  const groups: Array<{ name: string; entries: RoadmapEntry[] }> = [];
+  for (const entry of filtered) {
+    const last = groups[groups.length - 1];
+    if (last && last.name === entry.group) last.entries.push(entry);
+    else groups.push({ name: entry.group, entries: [entry] });
+  }
 
   function emitSelection(problemId: string): void {
     socket?.emit(SocketEvents.PROBLEM_SELECT, { problemId });
@@ -70,7 +80,7 @@ export function ProblemsPage() {
 
   function handleSelect(problem: ProblemListItem): void {
     if (selectionDisabled) return;
-    if (isCandidate && state.mode === "interview") return;
+    if (candidateLocked) return;
     if (problem.id === state.problemId) {
       navigate(`/room/${roomCode}/session/solve`);
       return;
@@ -113,12 +123,19 @@ export function ProblemsPage() {
   return (
     <div className="flex flex-1 flex-col overflow-y-auto" data-testid="problems-page">
       <div className="px-6 pt-14 pb-4 md:px-12">
-        <h1 className="text-[3rem] leading-none font-medium tracking-[-0.04em] text-[var(--color-text-primary)]">
-          CodeShare
-        </h1>
-        <p className="mt-5 text-sm text-[var(--color-text-tertiary)]">
-          {filtered.length} {filtered.length === 1 ? "problem" : "problems"} available
-        </p>
+        <div className="flex items-baseline gap-3">
+          <h1 className="text-2xl leading-none font-medium tracking-[-0.02em] text-[var(--color-text-primary)]">
+            Problems
+          </h1>
+          <span className="text-sm text-[var(--color-text-tertiary)]" data-testid="problem-count">
+            {filtered.length} {filtered.length === 1 ? "problem" : "problems"}
+          </span>
+        </div>
+        {candidateLocked && (
+          <p className="mt-2 text-sm text-[var(--color-text-secondary)]">
+            The interviewer picks the problem. You'll move to it automatically.
+          </p>
+        )}
         {isJoiningRoom && (
           <p
             className="mt-2 text-xs text-[var(--color-text-tertiary)]"
@@ -189,38 +206,56 @@ export function ProblemsPage() {
             </p>
           </div>
         ) : (
-          <div className="divide-y divide-[var(--color-border-subtle)]">
-            {filtered.map((problem, i) => (
-              <button
-                type="button"
-                key={problem.id}
-                onClick={() => handleSelect(problem)}
-                data-testid={`problem-option-${problem.slug}`}
-                disabled={selectionDisabled || (isCandidate && state.mode === "interview")}
-                style={{ ["--stagger-delay" as string]: `${Math.min(i * 50, 400)}ms` }}
-                className={`fade-up-in grid w-full grid-cols-[44px_minmax(0,1fr)_120px] items-center gap-6 px-6 py-7 text-left transition-all duration-[140ms] ease-in-out hover:bg-white/[0.02] disabled:opacity-40 md:px-12 ${
-                  problem.id === state.problemId ? "text-[var(--color-text-primary)]" : ""
-                }`}
-              >
-                <span className="text-left text-[1.05rem] text-[var(--color-text-tertiary)]">
-                  {i + 1}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="text-[1.1rem] tracking-[-0.03em] text-[var(--color-text-primary)]">
-                    {problem.title}
-                  </div>
-                  <div className="mt-1 text-[0.95rem] text-[var(--color-text-tertiary)]">
-                    {problem.category}
-                  </div>
-                </div>
-                <span
-                  className={`text-right text-sm capitalize ${DIFFICULTY_COLORS[problem.difficulty]}`}
-                >
-                  {problem.difficulty}
-                </span>
-              </button>
-            ))}
-          </div>
+          groups.map((group) => (
+            <section key={group.name} aria-label={group.name}>
+              <h2 className="px-6 pt-6 pb-2 text-xs font-medium tracking-[0.08em] text-[var(--color-text-tertiary)] uppercase md:px-12">
+                {group.name}
+              </h2>
+              <div className="divide-y divide-[var(--color-border-subtle)]">
+                {group.entries.map(({ problem, number }, i) => {
+                  const isCurrent = problem.id === state.problemId;
+                  return (
+                    <button
+                      type="button"
+                      key={problem.id}
+                      onClick={() => handleSelect(problem)}
+                      data-testid={`problem-option-${problem.slug}`}
+                      disabled={selectionDisabled || candidateLocked}
+                      aria-current={isCurrent ? "true" : undefined}
+                      style={{ ["--stagger-delay" as string]: `${Math.min(i * 50, 400)}ms` }}
+                      className={`fade-up-in grid h-12 w-full grid-cols-[44px_minmax(0,2fr)_minmax(0,1fr)_72px] items-center gap-4 border-l-2 px-6 text-left transition-all duration-[140ms] ease-in-out hover:bg-[var(--color-hover-overlay)] disabled:opacity-40 md:px-12 ${
+                        isCurrent
+                          ? "border-l-[var(--color-accent)] bg-[var(--color-accent-subtle)]"
+                          : "border-l-transparent"
+                      }`}
+                    >
+                      <span className="text-sm text-[var(--color-text-tertiary)] tabular-nums">
+                        {number}
+                      </span>
+                      <span className="inline-flex min-w-0 items-center gap-2 overflow-hidden">
+                        <span className="truncate text-base tracking-[-0.02em] text-[var(--color-text-primary)]">
+                          {problem.title}
+                        </span>
+                        {isCurrent && (
+                          <span className="shrink-0 rounded-[var(--radius-sm)] border border-[var(--color-border-strong)] px-1.5 text-xs text-[var(--color-text-secondary)]">
+                            Current
+                          </span>
+                        )}
+                      </span>
+                      <span className="truncate text-sm text-[var(--color-text-tertiary)]">
+                        {problem.category}
+                      </span>
+                      <span
+                        className={`text-right text-sm capitalize ${DIFFICULTY_COLORS[problem.difficulty]}`}
+                      >
+                        {problem.difficulty}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ))
         )}
       </div>
 
