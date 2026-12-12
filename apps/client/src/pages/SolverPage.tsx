@@ -3,6 +3,7 @@ import { ROOM_LIMITS, SocketEvents } from "@codeshare/shared";
 import { MessageSquare } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Group, Panel, type PanelImperativeHandle, Separator } from "react-resizable-panels";
+import { useParams } from "react-router-dom";
 import { CodeEditor } from "../components/CodeEditor.tsx";
 import { EditorResetNotice } from "../components/EditorResetNotice.tsx";
 import { ImportDialog } from "../components/ImportDialog.tsx";
@@ -19,6 +20,7 @@ import { useHints } from "../hooks/useHints.ts";
 import { useInterviewer } from "../hooks/useInterviewer.ts";
 import { useLayoutState } from "../hooks/useLayoutState.ts";
 import { useMediaQuery } from "../hooks/useMediaQuery.ts";
+import { usePageTitle } from "../hooks/usePageTitle.ts";
 import { useRoom } from "../hooks/useRoom.ts";
 import { useSocket } from "../hooks/useSocket.ts";
 import { matchShortcut } from "../lib/shortcuts.ts";
@@ -30,6 +32,8 @@ const PHONE_QUERY = "(width < 768px)";
 
 export function SolverPage() {
   const { state } = useRoom();
+  const { roomCode } = useParams<{ roomCode: string }>();
+  usePageTitle(state.currentProblem?.title ?? "Solver", roomCode);
   const { socket, connected } = useSocket();
   const { requestHint, approveHint, denyHint } = useHints();
   const interviewer = useInterviewer();

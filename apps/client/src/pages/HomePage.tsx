@@ -4,6 +4,7 @@ import { Loader2 } from "lucide-react";
 import { type FormEvent, type KeyboardEvent, useId, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Select } from "../components/Select.tsx";
+import { usePageTitle } from "../hooks/usePageTitle.ts";
 import { checkRoom, createRoom } from "../lib/api.js";
 import {
   EMPTY_DISPLAY_NAME_ERROR,
@@ -41,6 +42,7 @@ const FOOTER_LINKS = [
 ] as const;
 
 export function HomePage() {
+  usePageTitle();
   const navigate = useNavigate();
   const logger = getBrowserLogger(window.location.pathname);
   const [displayName, setDisplayName] = useState("");
@@ -203,7 +205,7 @@ export function HomePage() {
       className="app-screen flex min-h-screen flex-col px-6 py-8 md:px-10 md:py-10"
       data-testid="home-page"
     >
-      <div className="mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-7xl flex-1 flex-col">
+      <div className="mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-7xl flex-1 flex-col">
         <div className="flex h-14 shrink-0 items-center border-b border-[var(--color-border-subtle)] text-sm text-[var(--color-text-secondary)]">
           <span className="font-medium tracking-[-0.02em] text-[var(--color-text-primary)]">
             CodeShare
