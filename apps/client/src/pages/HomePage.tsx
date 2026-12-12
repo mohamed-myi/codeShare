@@ -1,14 +1,18 @@
 import type { RoomMode } from "@codeshare/shared";
 import { CLIENT_LOG_EVENTS } from "@codeshare/shared";
 import { Loader2 } from "lucide-react";
-import { useState } from "react";
+import { type FormEvent, useId, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Select } from "../components/Select.tsx";
 import { checkRoom, createRoom } from "../lib/api.js";
+import {
+  EMPTY_DISPLAY_NAME_ERROR,
+  FIELD_ERROR_CLASS,
+  FIELD_LABEL_CLASS,
+} from "../lib/formStyles.ts";
 import { getBrowserLogger } from "../lib/logger.ts";
 import {
   formatRoomCode,
-  isRoomCodeComplete,
   normalizeRoomCodeInput,
   stripRoomCodeInput,
 } from "../lib/roomCodeUtils.js";
@@ -28,28 +32,58 @@ export function HomePage() {
   const [mode, setMode] = useState<RoomMode>("collaboration");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [codeError, setCodeError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<Tab>("create");
   const [roomCodeInput, setRoomCodeInput] = useState("");
-  const [roomCodeStripped, setRoomCodeStripped] = useState("");
+  const fieldId = useId();
+  const nameInputId = `${fieldId}-name`;
+  const nameErrorId = `${fieldId}-name-error`;
+  const codeInputId = `${fieldId}-code`;
+  const codeErrorId = `${fieldId}-code-error`;
+
+  function clearErrors() {
+    setError(null);
+    setNameError(null);
+    setCodeError(null);
+  }
 
   function handleTabSwitch(tab: Tab) {
     setActiveTab(tab);
-    setError(null);
+    clearErrors();
   }
 
   function handleRoomCodeChange(raw: string) {
     const stripped = stripRoomCodeInput(raw);
-    setRoomCodeStripped(stripped);
     setRoomCodeInput(formatRoomCode(stripped));
-    if (error) setError(null);
+    setCodeError(null);
+    setError(null);
+  }
+
+  function handleDisplayNameChange(value: string) {
+    setDisplayName(value);
+    setNameError(null);
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (loading) return;
+    if (activeTab === "create") {
+      void handleCreate();
+    } else {
+      void handleJoin();
+    }
   }
 
   async function handleCreate() {
+    clearErrors();
     const trimmed = displayName.trim();
-    if (!trimmed) return;
+    if (!trimmed) {
+      setNameError(EMPTY_DISPLAY_NAME_ERROR);
+      return;
+    }
 
     setLoading(true);
-    setError(null);
 
     try {
       const { roomCode } = await createRoom(mode, trimmed);
@@ -73,22 +107,23 @@ export function HomePage() {
   }
 
   async function handleJoin() {
+    clearErrors();
     const trimmed = displayName.trim();
-    if (!trimmed) return;
-
     const normalized = normalizeRoomCodeInput(roomCodeInput);
     if (!normalized) {
-      setError("Invalid room code format.");
-      return;
+      setCodeError("Enter the 6-letter room code.");
     }
+    if (!trimmed) {
+      setNameError(EMPTY_DISPLAY_NAME_ERROR);
+    }
+    if (!normalized || !trimmed) return;
 
     setLoading(true);
-    setError(null);
 
     try {
       const info = await checkRoom(normalized);
       if (!info.exists) {
-        setError("Room not found. Check the code and try again.");
+        setCodeError("Room not found. Check the code and try again.");
         setLoading(false);
         return;
       }
@@ -97,7 +132,7 @@ export function HomePage() {
         info.maxUsers !== undefined &&
         info.userCount >= info.maxUsers
       ) {
-        setError("Room is full.");
+        setCodeError("Room is full.");
         setLoading(false);
         return;
       }
@@ -171,21 +206,64 @@ export function HomePage() {
               </button>
             </div>
 
-            <div className="mt-10 space-y-6">
-              {activeTab === "create" ? (
-                <>
-                  <label className="block">
-                    <input
-                      type="text"
-                      aria-label="Display name"
-                      placeholder="Your display name"
-                      value={displayName}
-                      onChange={(e) => setDisplayName(e.target.value)}
-                      maxLength={30}
-                      className="ui-line-control text-base"
-                    />
+            <form
+              className="mt-10 space-y-6"
+              noValidate
+              onSubmit={handleSubmit}
+              aria-label={activeTab === "create" ? "Create room" : "Join room"}
+            >
+              {activeTab === "join" && (
+                <div>
+                  <label htmlFor={codeInputId} className={FIELD_LABEL_CLASS}>
+                    Room code
                   </label>
+                  <input
+                    id={codeInputId}
+                    type="text"
+                    placeholder="abc-xyz"
+                    value={roomCodeInput}
+                    onChange={(e) => handleRoomCodeChange(e.target.value)}
+                    maxLength={7}
+                    autoComplete="off"
+                    aria-invalid={codeError ? true : undefined}
+                    aria-describedby={codeError ? codeErrorId : undefined}
+                    data-testid="room-code-input"
+                    className="ui-line-control font-[var(--font-family-mono)] text-base tracking-[0.22em]"
+                  />
+                  {codeError && (
+                    <p id={codeErrorId} role="alert" className={FIELD_ERROR_CLASS}>
+                      {codeError}
+                    </p>
+                  )}
+                </div>
+              )}
 
+              <div>
+                <label htmlFor={nameInputId} className={FIELD_LABEL_CLASS}>
+                  Display name
+                </label>
+                <input
+                  id={nameInputId}
+                  type="text"
+                  placeholder="Your display name"
+                  value={displayName}
+                  onChange={(e) => handleDisplayNameChange(e.target.value)}
+                  maxLength={30}
+                  autoComplete="nickname"
+                  aria-invalid={nameError ? true : undefined}
+                  aria-describedby={nameError ? nameErrorId : undefined}
+                  className="ui-line-control text-base"
+                />
+                {nameError && (
+                  <p id={nameErrorId} role="alert" className={FIELD_ERROR_CLASS}>
+                    {nameError}
+                  </p>
+                )}
+              </div>
+
+              {activeTab === "create" && (
+                <div>
+                  <span className={FIELD_LABEL_CLASS}>Room mode</span>
                   <Select
                     ariaLabel="Room mode"
                     value={mode}
@@ -195,62 +273,37 @@ export function HomePage() {
                       { value: "interview", label: "Mock Interview" },
                     ]}
                   />
-
-                  <button
-                    type="button"
-                    data-testid="create-room-button"
-                    onClick={handleCreate}
-                    disabled={!displayName.trim() || loading}
-                    className="ui-flat-button w-full justify-center"
-                  >
-                    {loading && <Loader2 size={16} className="animate-spin" />}
-                    {loading ? "Creating..." : "Create Room"}
-                  </button>
-                </>
-              ) : (
-                <>
-                  <label className="block">
-                    <input
-                      type="text"
-                      aria-label="Room code"
-                      placeholder="abc-xyz"
-                      value={roomCodeInput}
-                      onChange={(e) => handleRoomCodeChange(e.target.value)}
-                      maxLength={7}
-                      data-testid="room-code-input"
-                      className="ui-line-control font-[var(--font-family-mono)] text-base tracking-[0.22em]"
-                    />
-                  </label>
-
-                  <label className="block">
-                    <input
-                      type="text"
-                      aria-label="Display name"
-                      placeholder="Your display name"
-                      value={displayName}
-                      onChange={(e) => setDisplayName(e.target.value)}
-                      maxLength={30}
-                      className="ui-line-control text-base"
-                    />
-                  </label>
-
-                  <button
-                    type="button"
-                    data-testid="join-room-button"
-                    onClick={handleJoin}
-                    disabled={
-                      !isRoomCodeComplete(roomCodeStripped) || !displayName.trim() || loading
-                    }
-                    className="ui-flat-button w-full justify-center"
-                  >
-                    {loading && <Loader2 size={16} className="animate-spin" />}
-                    {loading ? "Joining..." : "Join Room"}
-                  </button>
-                </>
+                </div>
               )}
 
-              {error && <p className="text-sm text-[var(--color-error-text)]">{error}</p>}
-            </div>
+              {activeTab === "create" ? (
+                <button
+                  type="submit"
+                  data-testid="create-room-button"
+                  disabled={loading}
+                  className="ui-flat-button w-full justify-center"
+                >
+                  {loading && <Loader2 size={16} className="animate-spin" />}
+                  {loading ? "Creating..." : "Create Room"}
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  data-testid="join-room-button"
+                  disabled={loading}
+                  className="ui-flat-button w-full justify-center"
+                >
+                  {loading && <Loader2 size={16} className="animate-spin" />}
+                  {loading ? "Joining..." : "Join Room"}
+                </button>
+              )}
+
+              {error && (
+                <p role="alert" className="text-sm text-[var(--color-error-text)]">
+                  {error}
+                </p>
+              )}
+            </form>
           </section>
         </div>
         <footer className="mt-8 flex flex-wrap justify-center gap-x-6 gap-y-2">
