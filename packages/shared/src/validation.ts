@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { INTERVIEW_TIMER_LIMITS, INTERVIEWER_LIMITS, ROOM_CODE } from "./constants.js";
-import { ExecutionType } from "./enums.js";
+import { ExecutionErrorType, ExecutionType, RoomMode, UserRole } from "./enums.js";
 import { normalizeLeetCodeUrl } from "./leetcodeUrl.js";
-import type { ExecutionResult } from "./types.js";
+import type { ExecutionError, ExecutionResult, InterviewerStatePayload } from "./types.js";
 
 const roomCodePattern = new RegExp(
   `^[${ROOM_CODE.ALPHABET}]{${ROOM_CODE.SEGMENT_LENGTH}}-[${ROOM_CODE.ALPHABET}]{${ROOM_CODE.SEGMENT_LENGTH}}$`,
@@ -16,6 +16,18 @@ export const displayNameSchema = z.string().trim().min(1).max(30);
 export const userJoinSchema = z.object({
   displayName: displayNameSchema,
   reconnectToken: z.string().optional(),
+});
+
+/** The payload of USER_JOINED. Tokens are empty in the copy sent to the rest of the room. */
+export const userJoinedPayloadSchema = z.object({
+  userId: z.string().min(1),
+  displayName: z.string().min(1),
+  role: z.enum(UserRole),
+  mode: z.enum(RoomMode),
+  reconnectToken: z.string(),
+  yjsToken: z.string(),
+  stateVersion: z.number().int().nonnegative(),
+  isImportEnabled: z.boolean(),
 });
 
 export const roomCodeSchema = z.string().trim().toLowerCase().regex(roomCodePattern);
@@ -220,6 +232,14 @@ const submitResultSchema = z.object({
     .nullable(),
 });
 
+/** The payload of EXECUTION_ERROR. */
+export const executionErrorSchema: z.ZodType<ExecutionError> = z.object({
+  errorType: z.enum(ExecutionErrorType),
+  message: z.string(),
+  isRunStillActive: z.boolean().optional(),
+  stateVersion: stateVersionSchema.optional(),
+});
+
 export const executionResultSchema: z.ZodType<ExecutionResult> = z.discriminatedUnion("type", [
   runResultSchema,
   submitResultSchema,
@@ -233,6 +253,40 @@ export const interviewerTogglePayloadSchema = z.object({
 
 export const interviewerUserMessageSchema = z.object({
   text: z.string().trim().min(1).max(INTERVIEWER_LIMITS.MAX_USER_MESSAGE_CHARS),
+});
+
+const interviewerTriggerSchema = z.enum([
+  "session_start",
+  "approach_reply",
+  "premature_coding",
+  "milestone",
+  "idle_stall",
+  "churn",
+  "execution_failed",
+  "user_message",
+  "solved",
+]);
+
+/** One chat message. The server sets the author and the problem. */
+export const interviewerMessageSchema = z.object({
+  id: z.string().min(1),
+  role: z.enum(["interviewer", "user"]),
+  text: z.string(),
+  timestamp: z.string().min(1),
+  authorName: z.string().trim().min(1),
+  problemId: z.string().min(1),
+  lineRef: z.number().int().positive().optional(),
+  trigger: interviewerTriggerSchema.optional(),
+});
+
+/** The payload of INTERVIEWER_STATE. Each transcript message carries its author and problem. */
+export const interviewerStatePayloadSchema: z.ZodType<InterviewerStatePayload> = z.object({
+  enabled: z.boolean(),
+  phase: z.enum(["awaiting_approach", "coding", "wrapped"]),
+  interventionsUsed: z.number().int().nonnegative(),
+  interventionLimit: z.number().int().nonnegative(),
+  transcript: z.array(interviewerMessageSchema).max(INTERVIEWER_LIMITS.MAX_TRANSCRIPT_MESSAGES),
+  stateVersion: stateVersionSchema.optional(),
 });
 
 // LLM structured output for one intervention decision. json_schema mode emits
@@ -338,6 +392,15 @@ export const statusResponseSchema = z.object({
 export const roomCreateSchema = z.object({
   mode: z.enum(["collaboration", "interview"]),
   displayName: z.string().trim().min(1).max(30),
+});
+
+/** GET /api/rooms/:roomCode. hostDisplayName is absent or null when the host isn't known. */
+export const roomInfoResponseSchema = z.object({
+  exists: z.boolean(),
+  mode: z.enum(RoomMode).optional(),
+  userCount: z.number().int().nonnegative().optional(),
+  maxUsers: z.number().int().positive().optional(),
+  hostDisplayName: displayNameSchema.nullish(),
 });
 
 export const accessLoginSchema = z.object({

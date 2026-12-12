@@ -362,6 +362,7 @@ describe("roomReducer", () => {
         mode: "collaboration",
         reconnectToken: "",
         yjsToken: "",
+        isImportEnabled: true,
       },
     });
 
@@ -380,6 +381,7 @@ describe("roomReducer", () => {
         mode: "collaboration",
         reconnectToken: "tok",
         yjsToken: "yjs-tok",
+        isImportEnabled: true,
       },
     });
 
@@ -405,6 +407,7 @@ describe("roomReducer", () => {
         mode: "collaboration",
         reconnectToken: "",
         yjsToken: "",
+        isImportEnabled: true,
       },
     });
 

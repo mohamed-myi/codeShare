@@ -221,6 +221,9 @@ describe("Room.fromJSON validation", () => {
       "a disconnect time that is not a number",
       (json) => ((json.users as Array<{ disconnectedAt: unknown }>)[0].disconnectedAt = "now"),
     ],
+    ["an empty host name", (json) => (json.hostDisplayName = "  ")],
+    ["a host name that is not a string", (json) => (json.hostDisplayName = 7)],
+    ["a host name over 30 characters", (json) => (json.hostDisplayName = "x".repeat(31))],
   ])("rejects %s", (_label, corrupt) => {
     const json = validJson();
     corrupt(json);
@@ -230,6 +233,13 @@ describe("Room.fromJSON validation", () => {
 
   it.each([null, undefined, "room", 42, []])("rejects %j", (input) => {
     expect(() => Room.fromJSON(input)).toThrow();
+  });
+
+  it("keeps the host name through a round trip", () => {
+    const room = buildBusyRoom();
+    room.hostDisplayName = "Alex";
+
+    expect(Room.fromJSON(JSON.parse(JSON.stringify(room.toJSON()))).hostDisplayName).toBe("Alex");
   });
 
   it("accepts the output of toJSON", () => {

@@ -4,7 +4,7 @@ import type { Logger } from "pino";
 import { roomCodeLogFields } from "../lib/logger.js";
 import type { RedisCommandClient } from "../lib/reliabilityStore.js";
 import { generateRoomCode, normalizeRoomCode } from "../lib/roomCode.js";
-import { Room, type RoomOptions } from "./Room.js";
+import { type CreateRoomOptions, Room, type RoomOptions } from "./Room.js";
 import type { RoomStore } from "./RoomStore.js";
 import { RoomRedis, type StoredRoom } from "./redisRoomStore/roomRedis.js";
 import {
@@ -80,12 +80,13 @@ export class RedisRoomStore implements RoomStore {
     this.now = options.now ?? Date.now;
   }
 
-  async create(mode: RoomMode): Promise<Room> {
+  async create(mode: RoomMode, options: CreateRoomOptions = {}): Promise<Room> {
     const tried = new Set<string>();
     for (let attempt = 1; attempt <= ROOM_CODE.MAX_RETRIES; attempt++) {
       const code = roomCodeSchema.parse(this.generateCode(tried));
       tried.add(code);
       const room = new Room(code, mode, this.options.roomOptions);
+      room.hostDisplayName = options.hostDisplayName ?? null;
       const reply = await this.redis.run(CREATE_ROOM, code, [
         "0",
         String(ROOM_SCHEMA_VERSION),

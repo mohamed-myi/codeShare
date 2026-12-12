@@ -1,4 +1,5 @@
 import {
+  displayNameSchema,
   executionStartedBySchema,
   interviewTargetMinutesSchema,
   ROOM_LIMITS,
@@ -86,6 +87,8 @@ export const serializedRoomSchema = z.looseObject({
   interviewStartedAt: isoDateSchema.nullable().default(null),
   interviewEndedAt: isoDateSchema.nullable().default(null),
   interviewTargetMinutes: interviewTargetMinutesSchema.nullable().default(null),
+  // Default lets rooms stored before the host name was kept load with no host.
+  hostDisplayName: displayNameSchema.nullable().default(null),
   llmCallsUsed: countSchema,
   importsUsed: countSchema,
   importLimit: countSchema,
@@ -161,6 +164,7 @@ export function serializeRoom(
     interviewStartedAt: room.interviewStartedAt?.toISOString() ?? null,
     interviewEndedAt: room.interviewEndedAt?.toISOString() ?? null,
     interviewTargetMinutes: room.interviewTargetMinutes,
+    hostDisplayName: room.hostDisplayName,
     llmCallsUsed: room.llmCallsUsed,
     importsUsed: room.importsUsed,
     importLimit: room.importLimit,
@@ -205,6 +209,7 @@ export function restoreRoomState(room: Room, data: SerializedRoom): void {
   room.interviewStartedAt = toDate(data.interviewStartedAt);
   room.interviewEndedAt = toDate(data.interviewEndedAt);
   room.interviewTargetMinutes = data.interviewTargetMinutes;
+  room.hostDisplayName = data.hostDisplayName;
   room.llmCallsUsed = data.llmCallsUsed;
   room.importsUsed = data.importsUsed;
   room.createdAt = new Date(data.createdAt);

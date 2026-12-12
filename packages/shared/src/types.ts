@@ -191,6 +191,8 @@ export interface UserJoinedPayload extends StateVersioned {
   mode: RoomMode;
   reconnectToken: string;
   yjsToken: string;
+  // Whether problem import is on for this server. The client hides Import controls when off.
+  isImportEnabled: boolean;
 }
 
 export interface UserLeftPayload extends StateVersioned {
@@ -272,6 +274,10 @@ export interface InterviewerMessage {
   role: InterviewerRole;
   text: string;
   timestamp: string;
+  // Set by the server: the sender's display name, or the AI interviewer's name.
+  authorName: string;
+  // The room's problem when the message was sent.
+  problemId: string;
   lineRef?: number;
   trigger?: InterviewerTrigger;
 }
@@ -439,6 +445,8 @@ export interface RoomInfoResponse {
   mode?: RoomMode;
   userCount?: number;
   maxUsers?: number;
+  // Display name of the person who created the room. Absent or null when unknown.
+  hostDisplayName?: string | null;
 }
 
 export interface AccessSessionResponse {

@@ -1,5 +1,5 @@
 import type { RoomMode } from "@codeshare/shared";
-import type { Room } from "./Room.js";
+import type { CreateRoomOptions, Room } from "./Room.js";
 
 /**
  * Async access to room state, so rooms can live outside process memory.
@@ -22,7 +22,7 @@ import type { Room } from "./Room.js";
  * - `destroy` resolves to true only when a room was removed.
  */
 export interface RoomStore {
-  create(mode: RoomMode): Promise<Room>;
+  create(mode: RoomMode, options?: CreateRoomOptions): Promise<Room>;
   get(code: string): Promise<Room | undefined>;
   update<T>(code: string, mutate: (room: Room) => T): Promise<T | undefined>;
   destroyIf(code: string, shouldDestroy: (room: Room) => boolean): Promise<boolean>;

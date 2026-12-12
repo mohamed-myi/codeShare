@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import type { ExecutionResult, InterviewerMessage, InterviewerTrigger } from "@codeshare/shared";
-import { INTERVIEWER_LIMITS } from "@codeshare/shared";
+import { INTERVIEWER_AUTHOR_NAME, INTERVIEWER_LIMITS } from "@codeshare/shared";
 import {
   type AgentSnapshot,
   EDIT_BUFFER_LIMIT,
@@ -12,6 +12,8 @@ import type { EditEvent } from "./triggerEngine.js";
 export interface MessageInput {
   role: InterviewerMessage["role"];
   text: string;
+  // The sender's display name. Absent for the AI interviewer, which gets its own name.
+  authorName?: string;
   trigger?: InterviewerTrigger;
   lineRef?: number;
 }
@@ -73,12 +75,19 @@ export function armedSession(
   };
 }
 
+/** Appends a message tagged with the armed problem. Throws when no problem is armed. */
 export function appendMessage(session: AgentSnapshot, input: MessageInput): InterviewerMessage {
+  const problemId = session.armedProblemId;
+  if (problemId === null) {
+    throw new Error("Cannot add an interviewer message before a problem is armed");
+  }
   const message: InterviewerMessage = {
     id: crypto.randomUUID(),
     role: input.role,
     text: input.text,
     timestamp: new Date().toISOString(),
+    authorName: input.authorName ?? INTERVIEWER_AUTHOR_NAME,
+    problemId,
     ...(input.lineRef !== undefined ? { lineRef: input.lineRef } : {}),
     ...(input.trigger !== undefined ? { trigger: input.trigger } : {}),
   };
