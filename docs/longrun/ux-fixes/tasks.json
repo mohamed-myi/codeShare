@@ -716,13 +716,13 @@
         "apps/client/src/components/legal/LegalPage.tsx"
       ],
       "estimatedLines": 260,
-      "status": "fixing",
+      "status": "review",
       "note": "Status half of F65.",
       "round": 2,
       "queuedAt": "2026-12-12T06:34:18Z",
       "pr": 45,
       "lockSha": "0b898d513b1218439e019f174d09a88cb0d0a0ef",
-      "reviewedSha": "b4ca91b16c11711f94ac52e0d635c3bb77f4edc6"
+      "reviewedSha": "7f86d6e4f2db0b7800390e53a843dbbe56439044"
     },
     {
       "id": "t27-titles-labels",

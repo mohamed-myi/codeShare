@@ -24,3 +24,7 @@
 ## t22-home-copy (#44)
 - `apps/client/src/components/Select.tsx:7`: The pull request changes Select.tsx, which isn't in the task's files list and is claimed by the pending wave 2 task t20-problem-filters (AC-F25, Category menu width). Fix: Add Select.tsx to t22's files, or rebase t20-problem-filters on this change before it starts.
 - `apps/client/src/components/Select.tsx:234`: The mode description span uses `truncate` inside an option that is also `truncate`, so the AC-F13 line can't wrap. Fix: Let the description wrap (for example `whitespace-normal` on the description span) instead of truncating it.
+
+## t09-cursors (#47)
+- `e2e/tests/00-room-lifecycle.spec.ts:74`: The new cursor label puts the partner's display name in a second DOM element, so the page-wide lookup page.getByText("Bob") can match 2 elements once both people have the editor open. Fix: Scope the lookup to the header, for example page.getByTestId("room-header").getByText("Bob"), in this pull request or in the AC-F2 task.
+- `apps/client/src/lib/remoteCursors.ts:163`: The name label is always shown above the remote cursor and covers the code on the line above it. Fix: Hide the label after a short idle time and show it again when that person's selection changes.

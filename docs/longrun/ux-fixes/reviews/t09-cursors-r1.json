@@ -1,0 +1,21 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "e2e/tests/00-room-lifecycle.spec.ts",
+      "line": 74,
+      "summary": "The new cursor label puts the partner's display name in a second DOM element, so the page-wide lookup page.getByText(\"Bob\") can match 2 elements once both people have the editor open.",
+      "failure": "At this head Bob stays on the Problems page, so he never writes a selection and no label shows. After the AC-F2 task moves both people to the Solver, Bob's y-monaco binding writes a selection when the starter code arrives, Alice's reloaded page shows \"Bob\" in the header and in the cursor label, and Playwright fails line 74 with a strict-mode error.",
+      "fix": "Scope the lookup to the header, for example page.getByTestId(\"room-header\").getByText(\"Bob\"), in this pull request or in the AC-F2 task."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/lib/remoteCursors.ts",
+      "line": 163,
+      "summary": "The name label is always shown above the remote cursor and covers the code on the line above it.",
+      "failure": "When the partner's cursor sits on line N, the label hides the characters of line N-1 from the cursor column for the width of the name, for as long as the partner stays there. pointer-events: none lets clicks through, but the local user can't read the covered code.",
+      "fix": "Hide the label after a short idle time and show it again when that person's selection changes."
+    }
+  ]
+}
