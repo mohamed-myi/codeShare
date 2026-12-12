@@ -85,3 +85,9 @@
 
 ## t18-join-info (#59), round 1
 - `apps/client/src/pages/JoinPage.tsx:102`: 'Couldn’t reach CodeShare' and 'You’re invited to pair on a problem.' use curly apostrophes, but the spec text and the rest of the client copy ("You'll join as Candidate" on the same page, "This can't be undone.") use straight ones. Fix: Use straight apostrophes in both strings (lines 102 and 172).
+
+## t17-runner-errors (#60), round 1
+- `apps/client/src/pages/SolverPage.tsx:275`: Retry always calls handleRun, so it repeats a Run even when the execution that failed was a Submit. Fix: Keep the failed execution's type (from EXECUTION_STARTED) in state and have Retry call handleSubmit when it was a submit.
+- `apps/client/src/components/ResultsPanel.tsx:102`: The Status link navigates in the same tab, which unmounts the room session and closes the socket without the "Leave this room?" confirm the other in-room exits use. Fix: Open the Status page in a new tab with target="_blank" and rel="noopener noreferrer".
+- `apps/client/src/pages/SolverPage.tsx:66`: The new effect only switches the active tab to Results and doesn't expand a collapsed Results panel, and the runner error no longer has a notice as a fallback. Fix: Expand the Results panel through resultsPanelRef and layout.expandResultsPanel when isRunnerUnavailable becomes true, the same way handleRun does.
+- `apps/client/src/reducers/roomReducer.ts:240`: A stale EXECUTION_RESULT clears isRunnerUnavailable, so an older run's result can hide a newer runner error, but the same stale path keeps lastError for other error types. Fix: Leave isRunnerUnavailable unchanged in the stale EXECUTION_RESULT branch, like lastError, and update the "clears on a stale result too" test.
