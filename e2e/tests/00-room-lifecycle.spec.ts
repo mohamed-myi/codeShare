@@ -71,7 +71,7 @@ test.describe("MVP room lifecycle", () => {
     await expect(page).toHaveURL(new RegExp(`/room/${roomCode}/session/solve$`));
     await expect(page.getByTestId("problem-title")).toHaveText("Two Sum");
     await expect(page.getByTestId("waiting-banner")).toBeHidden();
-    await expect(page.getByText("Bob")).toBeVisible();
+    await expect(page.getByTestId("room-header").getByText("Bob")).toBeVisible();
     await expect.poll(() => readEditorCode(page)).toContain("codeshare-stub:pass-all");
 
     await bob.close();
