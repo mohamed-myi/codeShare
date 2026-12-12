@@ -1,0 +1,45 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "apps/server/src/ws/socketio.ts",
+      "line": 565,
+      "summary": "The AI interviewer's findProblem was switched from problemRepository.findById to problemService.getById, a change to the AI interviewer outside the task's files and scope that only the new AI-on timer test needs, because that test mocks ProblemService and not @codeshare/db.",
+      "failure": "Each agent problem load now also reads the visible test cases and the boilerplate, which the agent never uses. If either of those reads fails, the agent's problem load fails, where before only the problem read could fail it.",
+      "fix": "Revert the line and mock @codeshare/db in interviewTimer.test.ts the way interviewerHandler.test.ts does."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/server/src/handlers/interviewerHandler.ts",
+      "line": 86,
+      "summary": "Target changes use the toggle limit (RATE_LIMIT_INTERVIEWER_TOGGLE, default 10 per hour), in a bucket keyed by IP only, so it is shared across all rooms from that IP.",
+      "failure": "An interviewer who adjusts the target a few times, or several interviewers behind 1 office NAT, gets 'Too many timer target changes' and can't set the target for up to an hour.",
+      "fix": "Give the target its own, higher limit, or key the bucket by room as well as IP."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/server/src/handlers/interviewerHandler.ts",
+      "line": 343,
+      "summary": "Some timer failures go out on INTERVIEWER_ERROR or with AI interviewer text: a target rate-limit or rate-limit store failure (343, through checkIpLimit), a target whose room is gone (350, EVENT_REJECTED with INTERVIEWER_UNAVAILABLE), and an End with the AI off whose room is gone (305). All other target rejections use EVENT_REJECTED with timer text.",
+      "failure": "With the AI interviewer off, a store failure during End or a target change tells the interviewer 'The AI interviewer is unavailable right now', and the client routes INTERVIEWER_ERROR to the AI tab's error, which the person may not be looking at.",
+      "fix": "Send target failures as EVENT_REJECTED for INTERVIEW_TARGET_SET, and use timer-specific text for timer failures when no AI session is involved."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/server/src/handlers/problemHandler.ts",
+      "line": 267,
+      "summary": "The timer start reaches open clients only through markEditorResetPending or broadcastRoomState after the first pick, and a narrow race skips both.",
+      "failure": "The first pick's editor reset fails, and a second pick commits before markEditorResetPending runs. The mark sees another problemId and sends nothing, and the second pick has startedTimer false and wasEditorResetPending false, so it sends nothing either. Open clients get no interviewStartedAt until some later ROOM_SYNC. A late join or reload still gets the correct state.",
+      "fix": "Broadcast room state whenever check.startedTimer is true, whatever the outcome of the reset."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/providers/roomSocketBindings.ts",
+      "line": 284,
+      "summary": "R-1's client-side Zod check of the 4 timer fields has no owner: onRoomSync only checks the order fields (roomStateOrderSchema, 'other fields pass unchecked'), interviewTimerStateSchema has no production caller, and t13, which reads the fields, doesn't list R-1.",
+      "failure": "Nothing on the client reads the fields yet, so nothing goes wrong at this head. But if t13 reads interviewElapsedMs or interviewTargetMinutes straight from room state, a malformed value from the server reaches the timer display without a check.",
+      "fix": "Make sure t13 parses the timer fields with interviewTimerStateSchema (partial, for older servers) before it uses them."
+    }
+  ]
+}
