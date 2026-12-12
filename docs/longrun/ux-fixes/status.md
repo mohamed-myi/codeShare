@@ -1,6 +1,6 @@
 # ux-fixes status
 
-Updated 2026-12-12T06:42:38Z.
+Updated 2026-12-12T06:42:46Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -12,7 +12,7 @@ Updated 2026-12-12T06:42:38Z.
 | t06-server-room-events | review | #48 | 1 |  |
 | t07-server-timer | pending |  |  |  |
 | t08-server-info | pending |  |  |  |
-| t09-cursors | review | #47 | 1 |  |
+| t09-cursors | merged | #47 | 1 |  |
 | t10-room-notices | pending |  |  |  |
 | t11-invite-share | pending |  |  |  |
 | t12-room-nav | pending |  |  |  |

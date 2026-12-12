@@ -54,3 +54,4 @@
 {"at": "2026-12-12T06:38:34Z", "task": "-", "event": "note", "detail": "queued fix: t19-problem-list"}
 {"at": "2026-12-12T06:41:15Z", "task": "t26-status-legal", "event": "ci", "detail": "passed, review r2 started"}
 {"at": "2026-12-12T06:42:38Z", "task": "t09-cursors", "event": "review", "detail": "r1 pass, 0 blocking, 2 minor"}
+{"at": "2026-12-12T06:42:46Z", "task": "t09-cursors", "event": "merge", "detail": "#47 squash-merged"}

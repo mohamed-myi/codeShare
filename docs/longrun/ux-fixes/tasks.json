@@ -265,7 +265,7 @@
         "apps/client/src/index.css"
       ],
       "estimatedLines": 280,
-      "status": "review",
+      "status": "merged",
       "round": 1,
       "queuedAt": "2026-12-12T06:19:25Z",
       "pr": 47,
