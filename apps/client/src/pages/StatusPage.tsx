@@ -6,6 +6,7 @@ import { Footer } from "../components/Footer.tsx";
 import { DependencyBadge, withKnownServices } from "../components/status/DependencyBadge.tsx";
 import { StatTile } from "../components/status/StatTile.tsx";
 import { TimeSeriesChart } from "../components/status/TimeSeriesChart.tsx";
+import { usePageTitle } from "../hooks/usePageTitle.ts";
 import { fetchStatus } from "../lib/api.ts";
 
 const REFRESH_INTERVAL_MS = 15_000;
@@ -31,6 +32,7 @@ function formatUptime(totalSeconds: number): string {
 type LoadState = { kind: "loading" } | { kind: "error" } | { kind: "ready"; data: StatusResponse };
 
 export function StatusPage() {
+  usePageTitle("Status");
   const [state, setState] = useState<LoadState>({ kind: "loading" });
 
   const refresh = useCallback(async () => {

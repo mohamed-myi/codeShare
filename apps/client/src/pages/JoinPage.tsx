@@ -7,6 +7,7 @@ import {
 import { Loader2 } from "lucide-react";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { usePageTitle } from "../hooks/usePageTitle.ts";
 import { checkRoom } from "../lib/api.js";
 import {
   EMPTY_DISPLAY_NAME_ERROR,
@@ -34,6 +35,7 @@ function parseRoomInfo(raw: unknown): CheckedRoomInfo | null {
 
 export function JoinPage() {
   const { roomCode } = useParams<{ roomCode: string }>();
+  usePageTitle(`Join room ${roomCode ?? ""}`);
   const navigate = useNavigate();
   const logger = getBrowserLogger(window.location.pathname);
   const [displayName, setDisplayName] = useState("");

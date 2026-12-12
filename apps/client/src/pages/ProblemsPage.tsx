@@ -8,6 +8,7 @@ import { DifficultyTag } from "../components/DifficultyTag.tsx";
 import { ImportDialog } from "../components/ImportDialog.tsx";
 import { Select } from "../components/Select.tsx";
 import { useMediaQuery } from "../hooks/useMediaQuery.ts";
+import { usePageTitle } from "../hooks/usePageTitle.ts";
 import { useProblems } from "../hooks/useProblems.ts";
 import { useRoom } from "../hooks/useRoom.ts";
 import { useSocket } from "../hooks/useSocket.ts";
@@ -24,6 +25,7 @@ const DIFFICULTY_OPTIONS = [
 
 export function ProblemsPage() {
   const { roomCode } = useParams<{ roomCode: string }>();
+  usePageTitle("Problems", roomCode);
   const navigate = useNavigate();
   const { socket, connected } = useSocket();
   const { state } = useRoom();

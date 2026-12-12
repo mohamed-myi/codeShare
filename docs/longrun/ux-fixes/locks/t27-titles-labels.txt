@@ -1,0 +1,4 @@
+apps/client/src/__tests__/pageTitles.test.tsx
+apps/client/src/__tests__/pageTitlesRoom.test.tsx
+apps/client/src/__tests__/iconButtonLabels.test.tsx
+apps/client/src/__tests__/fullHeightUnits.test.ts

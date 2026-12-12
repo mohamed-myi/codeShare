@@ -1,6 +1,8 @@
 import { Link } from "react-router-dom";
+import { usePageTitle } from "../hooks/usePageTitle.ts";
 
 export function NotFoundPage() {
+  usePageTitle("Page not found");
   return (
     <main className="app-screen flex min-h-screen items-center justify-center px-6">
       <div className="flex flex-col items-center gap-3 text-center">
