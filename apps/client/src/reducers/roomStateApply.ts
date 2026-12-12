@@ -67,6 +67,7 @@ export function withLoadedProblem(
     solution: null,
     lastError: null,
     executionResult: null,
+    isRunnerUnavailable: false,
     importStatus: null,
     ...(applies("hintLimit")
       ? { hintLimit: HINT_LIMIT_BY_DIFFICULTY[loaded.problem.difficulty] }
