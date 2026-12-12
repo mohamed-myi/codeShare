@@ -175,10 +175,10 @@
         "apps/client/src/reducers/roomSyncFields.ts"
       ],
       "estimatedLines": 400,
-      "status": "review",
+      "status": "fixing",
       "note": "Server half of F2, F77, F57. Client display is t10.",
-      "round": 1,
-      "queuedAt": "2026-12-12T06:19:25Z",
+      "round": 2,
+      "queuedAt": "2026-12-12T06:44:29Z",
       "pr": 48,
       "lockSha": "927e08ce1eb8d06f38c5570b0a02e931379706a9",
       "reviewedSha": "c61c7f41e1efbea46b40fc1febd8a659fd3a4829"
@@ -531,13 +531,13 @@
         "apps/client/src/lib/roadmapOrder.ts"
       ],
       "estimatedLines": 380,
-      "status": "fixing",
+      "status": "review",
       "note": "ProblemSelector.tsx is unused.",
       "round": 2,
       "queuedAt": "2026-12-12T06:38:34Z",
       "pr": 46,
       "lockSha": "66a5c3b28feb2936b677a98f38b29fc65304dcd2",
-      "reviewedSha": "142cf37e0f858734c0a7bc366c82d320e54537ec"
+      "reviewedSha": "a9705a7114baee326105605386ae9330e36772b0"
     },
     {
       "id": "t20-problem-filters",

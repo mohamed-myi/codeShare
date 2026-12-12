@@ -28,3 +28,6 @@
 ## t09-cursors (#47)
 - `e2e/tests/00-room-lifecycle.spec.ts:74`: The new cursor label puts the partner's display name in a second DOM element, so the page-wide lookup page.getByText("Bob") can match 2 elements once both people have the editor open. Fix: Scope the lookup to the header, for example page.getByTestId("room-header").getByText("Bob"), in this pull request or in the AC-F2 task.
 - `apps/client/src/lib/remoteCursors.ts:163`: The name label is always shown above the remote cursor and covers the code on the line above it. Fix: Hide the label after a short idle time and show it again when that person's selection changes.
+
+## t06-server-room-events (#48), round 1
+- `apps/server/src/handlers/problemHandler.ts:246`: When the picker's seat isn't found by socket id, the problem-loaded event leaves out pickedBy but still sends isSwitch and isEditorReset, so 'only a real pick carries these' doesn't hold. Fix: Send all 3 pick fields or none, or record the requester's user id when the request arrives and read the name by that id at commit.
