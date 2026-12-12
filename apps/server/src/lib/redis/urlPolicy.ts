@@ -8,10 +8,10 @@ LOCAL_ADDRESSES.addSubnet("172.16.0.0", 12, "ipv4");
 LOCAL_ADDRESSES.addSubnet("192.168.0.0", 16, "ipv4");
 LOCAL_ADDRESSES.addAddress("::1", "ipv6");
 
-// Starts with a letter, so a number that resolves as an IPv4 address doesn't match.
-const SINGLE_LABEL_HOST = /^[a-z][a-z0-9-]*$/;
+// The names the repo's own runners use: Docker Compose's service and the loopback name.
+const LOCAL_HOST_NAMES = new Set(["localhost", "redis"]);
 
-/** True for rediss://, or redis:// to a loopback, private-range or single-label host. */
+/** True for rediss://, or redis:// to a loopback or private-range address or a listed local name. */
 export function isRedisUrlAllowedInProduction(url: string): boolean {
   let parsed: URL;
   try {
@@ -26,6 +26,7 @@ export function isRedisUrlAllowedInProduction(url: string): boolean {
   const host = parsed.hostname.toLowerCase().replace(/^\[(.*)\]$/, "$1");
   const version = isIP(host);
   if (version === 4) return LOCAL_ADDRESSES.check(host, "ipv4");
+  // IPv4-mapped IPv6 addresses are checked against the IPv4 ranges.
   if (version === 6) return LOCAL_ADDRESSES.check(host, "ipv6");
-  return SINGLE_LABEL_HOST.test(host);
+  return LOCAL_HOST_NAMES.has(host);
 }
