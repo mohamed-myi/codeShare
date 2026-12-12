@@ -99,7 +99,7 @@ test.describe("MVP execution flows", () => {
         `class Solution:\n    def twoSum(self, nums, target):\n        # codeshare-stub:${item.marker}\n        return [0, 1]\n`,
       );
       await page.getByTestId("run-code-button").click();
-      await expect(page.getByTestId("room-error-banner")).toContainText(item.expected);
+      await expect(page.getByTestId("room-error-notice")).toContainText(item.expected);
       await expect(page.getByTestId("run-code-button")).toBeEnabled();
     }
   });

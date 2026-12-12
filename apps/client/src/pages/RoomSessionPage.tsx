@@ -1,9 +1,10 @@
-import { AlertTriangle, Clock, DoorClosed, WifiOff } from "lucide-react";
+import { Clock, DoorClosed, WifiOff } from "lucide-react";
 import { Link, Navigate, Outlet, useParams } from "react-router-dom";
 import { Header } from "../components/Header.tsx";
 import { RoomErrorBoundary } from "../components/RoomErrorBoundary.tsx";
 import { useRoom } from "../hooks/useRoom.ts";
 import { useSocket } from "../hooks/useSocket.ts";
+import { Notice, NoticeProvider } from "../providers/NoticeProvider.tsx";
 import { RoomProvider } from "../providers/RoomProvider.tsx";
 import { SocketProvider } from "../providers/SocketProvider.tsx";
 import { YjsProvider } from "../providers/YjsProvider.tsx";
@@ -22,13 +23,15 @@ export function RoomSessionPage() {
 
   return (
     <RoomErrorBoundary key={roomCode}>
-      <SocketProvider key={`socket-${roomCode}`}>
-        <RoomProvider>
-          <YjsProvider key={`yjs-${roomCode}`}>
-            <RoomSessionLayout />
-          </YjsProvider>
-        </RoomProvider>
-      </SocketProvider>
+      <NoticeProvider key={`notices-${roomCode}`}>
+        <SocketProvider key={`socket-${roomCode}`}>
+          <RoomProvider>
+            <YjsProvider key={`yjs-${roomCode}`}>
+              <RoomSessionLayout />
+            </YjsProvider>
+          </RoomProvider>
+        </SocketProvider>
+      </NoticeProvider>
     </RoomErrorBoundary>
   );
 }
@@ -93,23 +96,16 @@ function RoomBanners() {
         </div>
       )}
       {bannerError && (
-        <div
-          data-testid="room-error-banner"
-          className="flex items-center justify-center gap-2 border-b border-[var(--color-border-subtle)] px-6 py-2 text-center text-xs text-[var(--color-error-text)]"
-          role="alert"
-        >
-          <AlertTriangle size={12} />
-          {bannerError}
-          {state.isReloadNeeded && (
-            <button
-              type="button"
-              className="ui-ghost-button text-xs"
-              onClick={() => window.location.reload()}
-            >
-              Reload
-            </button>
-          )}
-        </div>
+        <Notice
+          kind="error"
+          testId="room-error-notice"
+          text={bannerError}
+          action={
+            state.isReloadNeeded
+              ? { label: "Reload", onClick: () => window.location.reload() }
+              : undefined
+          }
+        />
       )}
       {connectedCount < 2 && (
         <div

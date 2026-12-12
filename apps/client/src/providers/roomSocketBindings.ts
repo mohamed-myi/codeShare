@@ -35,6 +35,7 @@ import type { RoomAction } from "../reducers/roomReducer.ts";
 import { SYNC_FIELDS, type SyncField } from "../reducers/roomSyncFields.ts";
 import { createExecutionLockTimer } from "./executionLockTimer.ts";
 import { createJoinRetry } from "./joinRetry.ts";
+import type { Notify } from "./NoticeProvider.tsx";
 import { parseServerPayload } from "./parseServerPayload.ts";
 import { createRoomStateOrder, stateVersionOf } from "./roomStateOrder.ts";
 
@@ -79,6 +80,11 @@ interface EmitJoinOptions extends SessionPersistFailureLoggerOptions {
 
 interface RoomSocketHandlerOptions extends SessionPersistFailureLoggerOptions {
   dispatch: Dispatch<RoomAction>;
+  /**
+   * Shows an overlay notice. Only call it from an event that says something happened now;
+   * room state sent on a join, a reload or a reconnect never notifies.
+   */
+  notify?: Notify;
   logSessionPersistFailure: (
     error: unknown,
     storageKey: string,

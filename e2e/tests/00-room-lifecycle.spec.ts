@@ -107,7 +107,7 @@ test.describe("MVP room lifecycle", () => {
       .poll(async () => {
         return (
           (await aliceRejoin
-            .getByTestId("room-error-banner")
+            .getByTestId("room-error-notice")
             .isVisible()
             .catch(() => false)) ||
           (await aliceRejoin
