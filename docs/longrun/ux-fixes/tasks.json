@@ -58,7 +58,7 @@
         "apps/client/src/providers/roomSocketBindings.ts"
       ],
       "estimatedLines": 320,
-      "status": "review",
+      "status": "merged",
       "note": "Runner errors keep showing as they do today; t17 changes them. Update the e2e lines that check room-error-banner.",
       "session": "cse_016Q5BcV2FdFQxAboQjP6UN8",
       "round": 1,

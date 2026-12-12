@@ -11,3 +11,8 @@
 ## t05-base-styles (#41)
 - `apps/client/src/index.css:71`: the focus rule is now in the base layer, so a Tailwind `outline-none` on an input would hide the focus ring. Add a test that scans the client `.tsx` sources for `outline-none`, `outline-hidden` and `focus:outline-*`, or keep the rule unlayered.
 - `apps/client/src/index.css:78`: `min-height` doesn't apply to inline links. Say in the rule's comment that links inside a sentence are exempt and that standalone links need a block, flex or inline-flex display.
+
+## t02-notices (#42)
+- **Fix first.** `apps/client/src/components/NoticeStack.tsx:818`: in a 2-person room the error notice covers the Run and Submit buttons and catches mouse clicks, and it has no dismiss control. Move the stack so it can't overlap the toolbar row (for example to the bottom of the viewport), or give the state-bound error notice a dismiss control that clears `lastError`. Add a test.
+- `apps/client/src/components/NoticeStack.tsx:820`: set `aria-atomic="false"` on both live region containers, so only the added notice is read.
+- `apps/client/src/components/NoticeStack.tsx:818`: the stack is `z-50`, the same as the scorecard modal. Put it below the modal layer.
