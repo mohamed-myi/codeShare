@@ -1,0 +1,13 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "apps/client/src/reducers/roomReducer.ts",
+      "line": 297,
+      "summary": "Only HINT_CHUNK moves hintStreamStartCount, but a stored hint is sent as a single HINT_DONE with no chunk (deliverStoredHint in apps/server/src/handlers/hintDelivery.ts), so a stored hint never brings the Problem tab forward.",
+      "failure": "In a Collaboration room below 768px on two-sum (which has a stored hint, as do nearly all seeded problems), Alice requests a hint, moves to the Code tab while Bob decides, and Bob approves; the hint arrives in the hidden Problem panel, so it isn't shown and its live region isn't announced, which is the D3 defect this task fixes for streamed hints only.",
+      "fix": "Also bring the Problem tab forward on a non-stale HINT_DONE that no stream came before (for example, bump the counter in the HINT_DONE case when isHintStreaming is false); HINT_DONE is never resent on a join, so R-13 still holds."
+    }
+  ]
+}

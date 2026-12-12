@@ -163,3 +163,6 @@
 ## c3-cleanup (#70), round 1
 - `apps/server/src/handlers/interviewerHandler.ts:116`: A rate-limit store failure on End in an interview room with no AI session still sends the AI interviewer text, which entry 4's fix rules out for an End with no AI session. Fix: In handleEnd, pass checkIpLimit a reject or unavailable text that uses TIMER_UNAVAILABLE when hasAgentSession is false.
 - `apps/client/src/components/InlineCode.tsx:37`: codeText drops 1 space on each side of every code span, which no c3 entry asked for, so existing single-backtick spans change too. Fix: Keep the span text as is, or confirm with the lead that the Markdown padding rule belongs to entry 10.
+
+## d1-notice-bottom (#74), round 1
+- `apps/client/src/reducers/roomReducer.ts:297`: Only HINT_CHUNK moves hintStreamStartCount, but a stored hint is sent as a single HINT_DONE with no chunk (deliverStoredHint in apps/server/src/handlers/hintDelivery.ts), so a stored hint never brings the Problem tab forward. Fix: Also bring the Problem tab forward on a non-stale HINT_DONE that no stream came before (for example, bump the counter in the HINT_DONE case when isHintStreaming is false); HINT_DONE is never resent on a join, so R-13 still holds.
