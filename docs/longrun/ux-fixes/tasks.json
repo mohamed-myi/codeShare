@@ -692,10 +692,12 @@
         "apps/client/src/reducers/roomReducer.ts"
       ],
       "estimatedLines": 160,
-      "status": "building",
+      "status": "review",
       "round": 1,
       "queuedAt": "2026-12-12T08:52:51Z",
-      "pr": 63
+      "pr": 63,
+      "lockSha": "ffb41fb394af2f78dfe20ec5da0a9a409b9b686b",
+      "reviewedSha": "2c0a3d75f3ee1983697489a642b6d4771f408bac"
     },
     {
       "id": "t22-home-copy",
