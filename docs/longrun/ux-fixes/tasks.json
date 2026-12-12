@@ -811,12 +811,12 @@
         "apps/client/src/components/SolverToolbar.tsx"
       ],
       "estimatedLines": 400,
-      "status": "fixing",
+      "status": "review",
       "round": 2,
       "queuedAt": "2026-12-12T10:50:54Z",
       "pr": 66,
       "lockSha": "bfec0d2e1ab89f584fd2abbbeb515f37fb1ef80f",
-      "reviewedSha": "0a23763edc8201529e44dc8510d6889bd98fef9b"
+      "reviewedSha": "df5460f8faa5a614f827e2c126153bf22dccd91e"
     },
     {
       "id": "t26-status-legal",
