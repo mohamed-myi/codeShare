@@ -875,7 +875,7 @@
         "apps/client/src/components/"
       ],
       "estimatedLines": 240,
-      "status": "review",
+      "status": "merged",
       "note": "Runs alone, after every other client task. Also finish AC-F84 here: AccessGate.tsx and HomePage.tsx use min-h-[calc(100vh-4rem)], which index.css can't reach (found by the t05 test writer).",
       "round": 1,
       "queuedAt": "2026-12-12T10:59:55Z",

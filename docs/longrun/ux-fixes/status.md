@@ -1,6 +1,6 @@
 # ux-fixes status
 
-Updated 2026-12-12T11:21:33Z.
+Updated 2026-12-12T11:21:42Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -32,5 +32,5 @@ Updated 2026-12-12T11:21:33Z.
 | t24-solver-controls | merged | #65 | 1 |  |
 | t25-solver-phone | merged | #66 | 2 |  |
 | t26-status-legal | merged | #45 | 2 |  |
-| t27-titles-labels | review | #67 | 1 |  |
+| t27-titles-labels | merged | #67 | 1 |  |
 | t28-browser-tests | pending |  |  |  |
