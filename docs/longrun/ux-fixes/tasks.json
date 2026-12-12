@@ -337,8 +337,10 @@
         "apps/client/src/components/RoomCodeModal.tsx"
       ],
       "estimatedLines": 300,
-      "status": "pending",
-      "note": "Presence dots are inline in Header.tsx. UserPresence.tsx is unused."
+      "status": "building",
+      "note": "Presence dots are inline in Header.tsx. UserPresence.tsx is unused.",
+      "round": 1,
+      "queuedAt": "2026-12-12T07:17:13Z"
     },
     {
       "id": "t12-room-nav",
@@ -414,8 +416,10 @@
         "apps/client/src/providers/roomSocketBindings.ts"
       ],
       "estimatedLines": 280,
-      "status": "pending",
-      "note": "Update the e2e lines that use Reveal and End interview."
+      "status": "building",
+      "note": "Update the e2e lines that use Reveal and End interview.",
+      "round": 1,
+      "queuedAt": "2026-12-12T07:17:13Z"
     },
     {
       "id": "t15-scorecard",
