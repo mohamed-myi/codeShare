@@ -1,6 +1,6 @@
 # ux-fixes status
 
-Updated 2026-12-12T12:27:06Z.
+Updated 2026-12-12T12:27:13Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -34,6 +34,6 @@ Updated 2026-12-12T12:27:06Z.
 | t26-status-legal | merged | #45 | 2 |  |
 | t27-titles-labels | merged | #67 | 1 |  |
 | t28-browser-tests | merged | #68 | 1 |  |
-| c1-cleanup | review | #69 | 1 |  |
+| c1-cleanup | merged | #69 | 1 |  |
 | c2-cleanup | merged | #71 | 1 |  |
 | c3-cleanup | review | #70 | 1 |  |
