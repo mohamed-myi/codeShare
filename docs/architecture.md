@@ -156,6 +156,10 @@ The client IP for limits and logs comes from `extractClientIp` in `apps/server/s
 
 `STATE_STORE` picks where state shared between instances lives: `memory` (default) or `redis`. With `redis`, the server opens two clients at startup (`apps/server/src/lib/redis/clients.ts`): one for commands and one for subscriptions. It exits if Redis isn't ready within 3 times `REDIS_CONNECT_TIMEOUT_MS`. Every key and channel starts with `REDIS_KEY_PREFIX` (default `codeshare:`).
 
+Redis must be 1 shard, because the Lua scripts touch several keys without hash tags. It must not evict keys (`noeviction`), because rooms, deadlines and leases live only there. On Cloud Run, Redis is an external Redis Cloud database reached over the internet with TLS (`rediss://`). In production, the server refuses a cleartext `redis://` URL unless it names a local or private host. See [External Redis](development.md#external-redis).
+
+Each client sends a PING every 30 seconds. Node doesn't apply TCP keepalive to TLS sockets, and Cloud Run closes egress connections that are idle for 20 minutes (10 through the VPC). The PING keeps the connection open. A write to a connection that was closed fails, and the client reconnects with backoff. The subscriber then subscribes to its channels again. A PING that gets no reply only logs a `redis_client_error`, and the client keeps the connection until the socket fails.
+
 The clients are shared by:
 
 - The reliability store.
@@ -236,6 +240,7 @@ On Cloud Run, the service runs 0 to 4 instances (`min_instances` and `max_instan
 
 - The first visitor after that waits for a cold start, including the page load, because the same container serves the client. The instance connects to Redis and PostgreSQL, writes its first heartbeat, and takes traffic at the first startup probe that passes. Migrations run as a separate job before each deploy, not at start.
 - Server timers run only while an instance serves a request or is starting or stopping. With request-based billing, an instance with no open requests gets no CPU, even before Cloud Run stops it. The deadline scheduler, the idle sweep, heartbeats, the room touch, the interviewer sweep and the metrics sampler wait for the next instance.
+- An idle instance's Redis connections can be closed while it has no CPU. When it gets a request again, a command on a closed connection fails within its deadline. The client reconnects as soon as the socket reports the failure.
 - About 1 second after the scheduler starts, its polls begin to claim overdue deadlines, up to 20 per poll. Each handler reads the stored room again, so a grace period or hint consent that ended long ago ends then, and a deadline whose room is gone is removed.
 - The first idle sweep runs 1 sweep interval (60 seconds) after start. Until then, a room idle for more than 30 minutes can still be joined. A room nobody wrote to or refreshed for its TTL (61 minutes) expires in Redis, and its Yjs snapshot and interviewer state expire with the same TTL.
 - Heartbeat keys and interviewer leases of stopped instances expire within 15 seconds.

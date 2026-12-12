@@ -29,7 +29,7 @@ After the first run, `pnpm db:up` and `pnpm dev` are enough.
 | `OPENAI_API_KEY` | No | Turns on the AI interviewer |
 | `GROQ_API_KEY` | No | LLM hint fallback, with `ENABLE_LLM_HINT_FALLBACK=true` |
 | `STATE_STORE` | No | `memory` (default) or `redis` for state shared between instances |
-| `REDIS_URL` | With `redis` | Redis connection string |
+| `REDIS_URL` | With `redis` | Redis connection string. `rediss://` connects with TLS. In production, `redis://` must name a local or private host. See [External Redis](#external-redis) |
 | `REDIS_KEY_PREFIX` | No | Prefix for every Redis key and channel (default `codeshare:`) |
 | `TRUSTED_PROXY_HOPS` | Behind a proxy | Number of proxies that append to `X-Forwarded-For`. See [Client IPs behind a proxy](#client-ips-behind-a-proxy). `0` (default) uses `TRUSTED_PROXY_IPS` |
 | `ENABLE_PRIVATE_ACCESS` | No | Puts the app behind invite codes |
@@ -138,6 +138,62 @@ pnpm app:up                        # build the image and start it
 ```
 
 Open `http://localhost:8080`. `pnpm app:down` stops everything. The container reads secrets from `.env`, and `docker-compose.yml` overrides the port, database host and origins.
+
+## External Redis
+
+On Cloud Run, Redis is a Redis Cloud Essentials database in the same region, reached over the internet with TLS and a password. Only Cloud SQL uses the VPC. The commands below use the default service name `codeshare` and region `us-central1`.
+
+Database settings:
+
+- 1 shard, with no clustering. The Lua scripts touch several keys without hash tags.
+- Data eviction policy: no eviction. Redis Cloud's default is `volatile-lru`, which deletes keys with a TTL first, and every room key has one.
+- TLS on, without mutual TLS. The app has no client certificate.
+- The default user with its password.
+
+The app doesn't check these settings at startup, because Redis Cloud rejects `CONFIG GET maxmemory-policy`. Each instance opens 2 connections, and a rollout runs 2 revisions at once.
+
+The app does check the URL. With `NODE_ENV=production` and `STATE_STORE=redis`, the server exits at startup with `bootstrap_configuration_rejected` and the reason `redis_url_cleartext` unless `REDIS_URL` starts with `rediss://`. A cleartext `redis://` URL is allowed only for a loopback host (`localhost`, `127.0.0.0/8`, `::1`), a private IPv4 range (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`) or a single-label host such as the Docker Compose name `redis`. The log names the field, never the URL. Development and test runs aren't checked. The rule is in `apps/server/src/lib/redis/urlPolicy.ts`.
+
+### CA certificate
+
+Redis Cloud's `redis_ca.pem` holds its own self-signed root CAs and the public GlobalSign root. Check which one signs your database's certificate:
+
+```bash
+openssl s_client -connect <endpoint>:<port> -servername <endpoint> -showcerts </dev/null | grep -E 's:|i:'
+```
+
+If the chain ends at GlobalSign, Node already trusts it, so leave `enable_redis_ca_cert_secret` off. If it ends at a Redis CA, add `redis_ca.pem` as a version of `codeshare-redis-ca-cert` and set `enable_redis_ca_cert_secret = true`. Cloud Run then mounts it at `/secrets/redis-ca/redis_ca.pem` and sets `NODE_EXTRA_CA_CERTS` to that path. Node reads every certificate in the file once, at start.
+
+### Switch from Memorystore
+
+1. Create the database with the settings above. Remove the `redis_*` lines from your `terraform.tfvars`.
+2. Find the current version of `codeshare-redis-url` with `gcloud secrets versions list codeshare-redis-url`. Set `redis_url_secret_version` to that number and apply. Terraform forgets the Memorystore instance and that version without deleting them, and creates the `codeshare-redis-ca-cert` secret. Instances keep using Memorystore.
+3. If you need the CA certificate, add it and turn it on now: `gcloud secrets versions add codeshare-redis-ca-cert --data-file=redis_ca.pem`, then apply with `enable_redis_ca_cert_secret = true`.
+4. Add the new URL. URL-encode the password.
+
+   ```bash
+   printf '%s' 'rediss://default:<password>@<endpoint>:<port>' \
+     | gcloud secrets versions add codeshare-redis-url --data-file=-
+   ```
+
+   Set `redis_url_secret_version` to the version it prints and apply. The new revision uses the new Redis. Rooms in Memorystore aren't copied, so switch when no rooms are open.
+5. Check that `/api/ready` answers 200 and that the logs show `redis_client_ready` and no `redis_client_error`. To go back, set `redis_url_secret_version` to the old number and apply.
+6. When it works, delete the old instance and the old version:
+
+   ```bash
+   gcloud redis instances delete codeshare-redis --region=us-central1
+   gcloud secrets versions destroy <old-version> --secret=codeshare-redis-url
+   ```
+
+### Tests against an external Redis
+
+`pnpm test:multi-instance` uses `TEST_REDIS_URL` when it's set. It writes under its own key prefix and deletes those keys at the end. Use a separate test database, not the production one. Add `NODE_EXTRA_CA_CERTS` if the database needs the CA certificate:
+
+```bash
+TEST_REDIS_URL='rediss://default:<password>@<endpoint>:<port>' NODE_EXTRA_CA_CERTS=./redis_ca.pem pnpm test:multi-instance
+```
+
+The Vitest Redis suites don't work with a TLS URL, because their proxy connects to `127.0.0.1` and the certificate doesn't match that name.
 
 ## Troubleshooting
 
