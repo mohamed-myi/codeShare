@@ -12,3 +12,4 @@
 {"id": "q012", "role": "fix", "task": "t20-problem-filters", "round": 2, "note": "fix the blocking findings in docs/longrun/ux-fixes/reviews/t20-problem-filters-r1.json; pull request 49 exists"}
 {"id": "q013", "role": "task", "task": "t11-invite-share", "round": 1, "note": ""}
 {"id": "q014", "role": "task", "task": "t14-interview-confirm", "round": 1, "note": ""}
+{"id": "q015", "role": "task", "task": "t08-server-info", "round": 1, "note": ""}

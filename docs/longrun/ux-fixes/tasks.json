@@ -246,8 +246,10 @@
         "apps/server/src/handlers/executionHandler.ts"
       ],
       "estimatedLines": 380,
-      "status": "pending",
-      "note": "Server halves of F18, F27, F41, F76, F8."
+      "status": "building",
+      "note": "Server halves of F18, F27, F41, F76, F8.",
+      "round": 1,
+      "queuedAt": "2026-12-12T07:25:13Z"
     },
     {
       "id": "t09-cursors",
