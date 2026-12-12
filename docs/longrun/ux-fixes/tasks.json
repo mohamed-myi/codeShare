@@ -571,7 +571,7 @@
         "apps/client/src/providers/roomSocketBindings.ts"
       ],
       "estimatedLines": 280,
-      "status": "review",
+      "status": "merged",
       "round": 1,
       "queuedAt": "2026-12-12T08:26:45Z",
       "pr": 60,

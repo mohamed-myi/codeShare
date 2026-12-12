@@ -143,3 +143,4 @@
 {"at": "2026-12-12T08:43:04Z", "task": "-", "event": "note", "detail": "queued fix: t18-join-info"}
 {"at": "2026-12-12T08:43:09Z", "task": "t16-interview-chat", "event": "ci", "detail": "passed, review r1 started"}
 {"at": "2026-12-12T08:43:27Z", "task": "t17-runner-errors", "event": "review", "detail": "r1 pass, 0 blocking, 4 minor"}
+{"at": "2026-12-12T08:43:34Z", "task": "t17-runner-errors", "event": "merge", "detail": "#60 squash-merged"}
