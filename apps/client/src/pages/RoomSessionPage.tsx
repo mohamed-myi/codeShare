@@ -1,6 +1,6 @@
 import { SocketEvents } from "@codeshare/shared";
 import { Check, Clock, DoorClosed, Link2, WifiOff } from "lucide-react";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from "react-router-dom";
 import { CopiedAnnouncement } from "../components/CopiedAnnouncement.tsx";
 import { Header } from "../components/Header.tsx";
@@ -62,8 +62,10 @@ function RoomSessionLayout() {
     (minutes: number) => socket?.emit(SocketEvents.INTERVIEW_TARGET_SET, { minutes }),
     [socket],
   );
-  const endInterview = useCallback(() => socket?.emit(SocketEvents.INTERVIEWER_END), [socket]);
+  const { endInterview, endError, dismissEndError } = useHeaderEndInterview();
   useMoveToSolverOnPick(state.problemPickCount);
+  // The AI panel hides its End once the AI session wraps, so the header offers it then too.
+  const isHeaderEndShown = !state.interviewerEnabled || state.interviewerPhase === "wrapped";
 
   return (
     <div className="app-screen flex h-screen flex-col bg-[var(--color-bg-primary)]">
@@ -82,14 +84,54 @@ function RoomSessionLayout() {
           interviewTargetMinutes: state.interviewTargetMinutes,
         }}
         onSetInterviewTarget={setInterviewTarget}
-        onEndInterview={state.interviewerEnabled ? undefined : endInterview}
+        onEndInterview={isHeaderEndShown ? endInterview : undefined}
       />
       <main className="flex min-h-0 flex-1 flex-col">
         <RoomBanners />
+        {endError && (
+          <Notice
+            kind="error"
+            testId="header-end-error"
+            text={endError}
+            onDismiss={dismissEndError}
+          />
+        )}
         <Outlet />
       </main>
     </div>
   );
+}
+
+/**
+ * End interview from the header. The server answers a refused End with INTERVIEWER_ERROR, which
+ * otherwise only shows in the AI tab, so an error that follows a header End shows as a notice.
+ */
+function useHeaderEndInterview() {
+  const { state } = useRoom();
+  const { socket } = useSocket();
+  const [endError, setEndError] = useState<string | null>(null);
+  const isPending = useRef(false);
+
+  const endInterview = useCallback(() => {
+    isPending.current = true;
+    setEndError(null);
+    socket?.emit(SocketEvents.INTERVIEWER_END);
+  }, [socket]);
+
+  useEffect(() => {
+    if (!isPending.current || !state.interviewerError) return;
+    isPending.current = false;
+    setEndError(state.interviewerError);
+  }, [state.interviewerError]);
+
+  useEffect(() => {
+    if (!state.interviewEndedAt) return;
+    isPending.current = false;
+    setEndError(null);
+  }, [state.interviewEndedAt]);
+
+  const dismissEndError = useCallback(() => setEndError(null), []);
+  return { endInterview, endError, dismissEndError };
 }
 
 const ROOM_CLOSED_FALLBACK = "This room has closed.";

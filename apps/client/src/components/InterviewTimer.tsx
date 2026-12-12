@@ -1,5 +1,5 @@
 import { INTERVIEW_TIMER_LIMITS, interviewTargetMinutesSchema } from "@codeshare/shared";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
 import {
   formatElapsed,
   type InterviewTimerInput,
@@ -15,13 +15,30 @@ export interface InterviewTimerProps extends InterviewTimerInput {
   /** Only the interviewer gets the target control; the server checks the role too. */
   canSetTarget: boolean;
   onSetTarget: (minutes: number) => void;
+  /**
+   * Hides the Target button, for the phone header where the menu opens the form instead. The
+   * caller then controls the form with isTargetFormOpen and onTargetFormOpenChange.
+   */
+  isTargetButtonHidden?: boolean;
+  isTargetFormOpen?: boolean;
+  onTargetFormOpenChange?: (isOpen: boolean) => void;
+  /** Where focus goes when the form closes and there is no Target button. */
+  targetReturnFocusRef?: RefObject<HTMLElement | null>;
 }
 
 /**
  * The shared interview timer and its target. Both come from room state, so a set target only
  * shows once the server confirms it.
  */
-export function InterviewTimer({ canSetTarget, onSetTarget, ...fields }: InterviewTimerProps) {
+export function InterviewTimer({
+  canSetTarget,
+  onSetTarget,
+  isTargetButtonHidden = false,
+  isTargetFormOpen,
+  onTargetFormOpenChange,
+  targetReturnFocusRef,
+  ...fields
+}: InterviewTimerProps) {
   const { interviewStartedAt, interviewEndedAt, interviewElapsedMs, interviewTargetMinutes } =
     parseInterviewTimerState({ ...fields });
   const { isStarted, isRunning, elapsedMs } = useInterviewTimer({
@@ -57,7 +74,16 @@ export function InterviewTimer({ canSetTarget, onSetTarget, ...fields }: Intervi
           / {target} min
         </span>
       )}
-      {isControlShown && <TargetControl hasTarget={target !== null} onSetTarget={onSetTarget} />}
+      {isControlShown && (
+        <TargetControl
+          hasTarget={target !== null}
+          onSetTarget={onSetTarget}
+          isButtonHidden={isTargetButtonHidden}
+          isOpen={isTargetFormOpen}
+          onOpenChange={onTargetFormOpenChange}
+          returnFocusRef={targetReturnFocusRef}
+        />
+      )}
     </div>
   );
 }
@@ -65,27 +91,64 @@ export function InterviewTimer({ canSetTarget, onSetTarget, ...fields }: Intervi
 function TargetControl({
   hasTarget,
   onSetTarget,
+  isButtonHidden,
+  isOpen: controlledIsOpen,
+  onOpenChange,
+  returnFocusRef,
 }: {
   hasTarget: boolean;
   onSetTarget: (minutes: number) => void;
+  isButtonHidden: boolean;
+  isOpen?: boolean;
+  onOpenChange?: (isOpen: boolean) => void;
+  returnFocusRef?: RefObject<HTMLElement | null>;
 }) {
-  const [isOpen, setIsOpen] = useState(false);
+  const [uncontrolledIsOpen, setUncontrolledIsOpen] = useState(false);
+  const isOpen = controlledIsOpen ?? uncontrolledIsOpen;
+  const formRef = useRef<HTMLFormElement>(null);
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const errorId = useId();
 
-  useEffect(() => {
-    if (isOpen) inputRef.current?.focus();
-  }, [isOpen]);
+  function setIsOpen(next: boolean) {
+    setUncontrolledIsOpen(next);
+    onOpenChange?.(next);
+  }
+
+  function reset() {
+    setValue("");
+    setError(null);
+  }
 
   function close() {
     setIsOpen(false);
-    setValue("");
-    setError(null);
-    buttonRef.current?.focus();
+    reset();
+    (buttonRef.current ?? returnFocusRef?.current)?.focus();
   }
+
+  // Latest close-without-focus, so the outside-click listener never sees a stale callback.
+  const dismissRef = useRef(() => {});
+  dismissRef.current = () => {
+    setIsOpen(false);
+    reset();
+  };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    inputRef.current?.focus();
+
+    // A click outside the form and the Target button closes it, like the header menu.
+    function handlePointerDown(event: PointerEvent) {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (formRef.current?.contains(target) || buttonRef.current?.contains(target)) return;
+      dismissRef.current();
+    }
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, [isOpen]);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -100,24 +163,36 @@ function TargetControl({
 
   return (
     <>
-      <button
-        ref={buttonRef}
-        type="button"
-        aria-label={hasTarget ? "Change interview target" : "Add interview target"}
-        aria-expanded={isOpen}
-        onClick={() => (isOpen ? close() : setIsOpen(true))}
-        className="text-[var(--color-text-secondary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]"
-      >
-        Target
-      </button>
+      {!isButtonHidden && (
+        <button
+          ref={buttonRef}
+          type="button"
+          aria-label={hasTarget ? "Change interview target" : "Add interview target"}
+          aria-expanded={isOpen}
+          onClick={() => (isOpen ? close() : setIsOpen(true))}
+          className="text-[var(--color-text-secondary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]"
+        >
+          Target
+        </button>
+      )}
       {isOpen && (
         <form
+          ref={formRef}
           noValidate
+          aria-label="Interview target"
           onSubmit={handleSubmit}
           onKeyDown={(event) => {
             if (event.key === "Escape") close();
           }}
-          className="absolute top-full right-0 z-20 mt-2 flex w-56 flex-col gap-2 rounded border border-[var(--color-border-subtle)] bg-[var(--color-bg-primary)] p-3 shadow-lg"
+          onBlur={(event) => {
+            // Focus moving out of the form, other than to the Target button, closes it.
+            const next = event.relatedTarget;
+            if (next instanceof Node && formRef.current?.contains(next)) return;
+            if (next instanceof Node && buttonRef.current?.contains(next)) return;
+            if (next === null) return;
+            dismissRef.current();
+          }}
+          className="ui-select-menu absolute top-full right-0 z-20 mt-2 flex w-56 flex-col gap-2 p-3"
         >
           <label className="flex flex-col gap-1 text-[var(--color-text-secondary)]">
             Target minutes
@@ -135,7 +210,7 @@ function TargetControl({
               }}
               aria-invalid={error !== null}
               aria-describedby={error ? errorId : undefined}
-              className="rounded border border-[var(--color-border-subtle)] bg-transparent px-2 py-1 text-[var(--color-text-primary)]"
+              className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-transparent px-2 py-1 text-[var(--color-text-primary)]"
             />
           </label>
           {error && (

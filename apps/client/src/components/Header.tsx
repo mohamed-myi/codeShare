@@ -28,8 +28,8 @@ interface HeaderProps {
   interviewTimer?: Omit<InterviewTimerProps, "canSetTarget" | "onSetTarget">;
   onSetInterviewTarget?: (minutes: number) => void;
   /**
-   * Ends a running interview. Passed while the AI interviewer is off; when it is on, its panel
-   * has its own End interview.
+   * Ends a running interview. Passed while the AI panel has no End of its own: the AI
+   * interviewer is off, or its session has wrapped up.
    */
   onEndInterview?: () => void;
 }
@@ -52,6 +52,7 @@ export function Header({
   const [isShareOpen, setIsShareOpen] = useState(false);
   const [isLeaveOpen, setIsLeaveOpen] = useState(false);
   const [isEndOpen, setIsEndOpen] = useState(false);
+  const [isTargetFormOpen, setIsTargetFormOpen] = useState(false);
   const isPhone = useMediaQuery(PHONE_QUERY);
   const leaveRoom = useLeaveRoom();
   const menuButtonRef = useRef<HTMLButtonElement>(null);
@@ -69,6 +70,13 @@ export function Header({
     timer !== null &&
     timer.interviewStartedAt !== null &&
     timer.interviewEndedAt === null;
+  const canSetTarget = mode === "interview" && isInterviewer && onSetInterviewTarget !== undefined;
+  // The phone header has no room for the Target button, so the menu opens the form.
+  const isTargetInMenu =
+    isPhone &&
+    canSetTarget &&
+    timer !== null &&
+    !(timer.interviewStartedAt !== null && timer.interviewEndedAt !== null);
 
   /** Opens the browser's share sheet when it has one; otherwise the copy dialog. */
   async function handleShare() {
@@ -103,7 +111,18 @@ export function Header({
     ...(viewToggleLabel
       ? [{ label: viewToggleLabel, onSelect: handleNavigate, testId: "toggle-problems-view" }]
       : []),
-    ...(canEndInterview
+    ...(isTargetInMenu
+      ? [
+          {
+            label: timer?.interviewTargetMinutes != null ? "Change target" : "Add target",
+            testId: "header-interview-target",
+            onSelect: () => setIsTargetFormOpen(true),
+          },
+        ]
+      : []),
+    // Like the desktop button, which is disabled while disconnected: an End sent then would
+    // wait in the socket buffer and end the interview on reconnect.
+    ...(canEndInterview && connected
       ? [
           {
             label: "End interview",
@@ -151,8 +170,12 @@ export function Header({
         {mode === "interview" && interviewTimer && (
           <InterviewTimer
             {...interviewTimer}
-            canSetTarget={isInterviewer && onSetInterviewTarget !== undefined}
+            canSetTarget={canSetTarget}
             onSetTarget={(minutes) => onSetInterviewTarget?.(minutes)}
+            isTargetButtonHidden={isPhone}
+            isTargetFormOpen={isPhone ? isTargetFormOpen : undefined}
+            onTargetFormOpenChange={setIsTargetFormOpen}
+            targetReturnFocusRef={menuButtonRef}
           />
         )}
         {canEndInterview && !isPhone && (

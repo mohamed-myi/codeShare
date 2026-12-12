@@ -1,7 +1,7 @@
 // t13-timer fix round: End interview with the AI interviewer off (AC-F12, AC-F42), and the
 // client validating the timer fields from room state (R-1).
 import { SocketEvents } from "@codeshare/shared";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -76,18 +76,30 @@ const running: Partial<ClientRoomState> = {
   interviewerEnabled: false,
 };
 
-function renderRoom(state: Partial<ClientRoomState>, width = 1280) {
-  setViewportWidth(width);
-  mocks.room.state = { ...initialRoomState, roomCode: "abc-xyz", ...state };
-  return render(
+function roomTree() {
+  return (
     <MemoryRouter initialEntries={["/room/abc-xyz/session/solve"]}>
       <Routes>
         <Route path="/room/:roomCode/session" element={<RoomSessionPage />}>
           <Route path="solve" element={<div>Solver view</div>} />
         </Route>
       </Routes>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
+}
+
+function renderRoom(state: Partial<ClientRoomState>, width = 1280) {
+  setViewportWidth(width);
+  mocks.room.state = { ...initialRoomState, roomCode: "abc-xyz", ...state };
+  const view = render(roomTree());
+  return {
+    ...view,
+    /** Replaces room state, as a reducer update would. */
+    update(next: Partial<ClientRoomState>) {
+      mocks.room.state = { ...mocks.room.state, ...next };
+      view.rerender(roomTree());
+    },
+  };
 }
 
 function header() {
@@ -100,6 +112,7 @@ function endEvents() {
 
 beforeEach(() => {
   mocks.calls.length = 0;
+  mocks.socket.connected = true;
   sessionStorage.setItem("displayName", "Ivy");
 });
 
@@ -158,6 +171,182 @@ describe("End interview with the AI interviewer off", () => {
     renderRoom({ ...running, ...overrides });
 
     expect(header().queryByRole("button", { name: "End interview" })).toBeNull();
+  });
+});
+
+describe("End interview after the AI session wraps", () => {
+  const wrapped: Partial<ClientRoomState> = {
+    ...running,
+    interviewerEnabled: true,
+    interviewerPhase: "wrapped",
+  };
+
+  it("is offered in the header, since the AI panel hides its own End", async () => {
+    const user = userEvent.setup();
+    renderRoom(wrapped);
+
+    await user.click(header().getByRole("button", { name: "End interview" }));
+    await user.click(
+      within(screen.getByTestId("confirm-dialog")).getByRole("button", { name: "End interview" }),
+    );
+
+    expect(endEvents()).toHaveLength(1);
+  });
+
+  it("is not offered while the AI session is still running", () => {
+    renderRoom({ ...wrapped, interviewerPhase: "awaiting_approach" });
+
+    expect(header().queryByRole("button", { name: "End interview" })).toBeNull();
+  });
+});
+
+describe("End interview while disconnected", () => {
+  it("is left out of the phone menu", async () => {
+    const user = userEvent.setup();
+    mocks.socket.connected = false;
+    renderRoom(running, 375);
+
+    await user.click(header().getByRole("button", { name: /menu/i }));
+
+    expect(screen.queryByRole("menuitem", { name: "End interview" })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Leave room" })).toBeInTheDocument();
+  });
+});
+
+describe("A refused End from the header", () => {
+  async function endFromHeader(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(header().getByRole("button", { name: "End interview" }));
+    await user.click(
+      within(screen.getByTestId("confirm-dialog")).getByRole("button", { name: "End interview" }),
+    );
+  }
+
+  it("shows the server's error as a notice, outside the AI tab", async () => {
+    const user = userEvent.setup();
+    const room = renderRoom(running);
+
+    await endFromHeader(user);
+    room.update({ interviewerError: "Too many requests. Try again shortly." });
+
+    expect(screen.getByTestId("header-end-error")).toHaveTextContent(
+      "Too many requests. Try again shortly.",
+    );
+  });
+
+  it("shows no notice for an interviewer error without a header End", () => {
+    const room = renderRoom(running);
+
+    room.update({ interviewerError: "Something else failed." });
+
+    expect(screen.queryByTestId("header-end-error")).toBeNull();
+  });
+
+  it("clears the notice once the interview ends", async () => {
+    const user = userEvent.setup();
+    const room = renderRoom(running);
+
+    await endFromHeader(user);
+    room.update({ interviewerError: "Too many requests. Try again shortly." });
+    room.update({ interviewEndedAt: "2026-12-12T10:30:00.000Z", interviewElapsedMs: 1_800_000 });
+
+    expect(screen.queryByTestId("header-end-error")).toBeNull();
+  });
+});
+
+describe("The target control at phone width", () => {
+  function targetEvents() {
+    return mocks.calls.filter((call) => call.event === SocketEvents.INTERVIEW_TARGET_SET);
+  }
+
+  it("moves out of the header row into the menu", async () => {
+    const user = userEvent.setup();
+    renderRoom(running, 375);
+
+    expect(header().queryByRole("button", { name: /target/i })).toBeNull();
+    await user.click(header().getByRole("button", { name: /menu/i }));
+    await user.click(screen.getByRole("menuitem", { name: "Add target" }));
+    await user.type(screen.getByRole("spinbutton", { name: /target minutes/i }), "45");
+    await user.click(screen.getByRole("button", { name: "Set" }));
+
+    expect(targetEvents()).toEqual([
+      { event: SocketEvents.INTERVIEW_TARGET_SET, args: [{ minutes: 45 }] },
+    ]);
+    expect(screen.queryByRole("spinbutton", { name: /target minutes/i })).toBeNull();
+    expect(header().getByRole("button", { name: /menu/i })).toHaveFocus();
+  });
+
+  it("is not in the menu for the candidate", async () => {
+    const user = userEvent.setup();
+    renderRoom({ ...running, currentUserId: "u2" }, 375);
+
+    await user.click(header().getByRole("button", { name: /menu/i }));
+
+    expect(screen.queryByRole("menuitem", { name: /target/i })).toBeNull();
+  });
+});
+
+describe("The target popover", () => {
+  function renderTimer() {
+    return render(
+      <div>
+        <InterviewTimer
+          interviewStartedAt="2026-12-12T10:00:00.000Z"
+          interviewEndedAt={null}
+          interviewElapsedMs={0}
+          interviewTargetMinutes={null}
+          canSetTarget
+          onSetTarget={vi.fn()}
+        />
+        <button type="button">Elsewhere</button>
+      </div>,
+    );
+  }
+
+  function form() {
+    return screen.queryByRole("form", { name: "Interview target" });
+  }
+
+  it("closes on a click outside", async () => {
+    const user = userEvent.setup();
+    renderTimer();
+
+    await user.click(screen.getByRole("button", { name: "Add interview target" }));
+    expect(form()).not.toBeNull();
+    await user.click(screen.getByRole("button", { name: "Elsewhere" }));
+
+    expect(form()).toBeNull();
+  });
+
+  it("stays open for a click inside", async () => {
+    const user = userEvent.setup();
+    renderTimer();
+
+    await user.click(screen.getByRole("button", { name: "Add interview target" }));
+    await user.click(screen.getByText("Target minutes"));
+
+    expect(form()).not.toBeNull();
+  });
+
+  it("closes when focus leaves it", async () => {
+    const user = userEvent.setup();
+    renderTimer();
+
+    await user.click(screen.getByRole("button", { name: "Add interview target" }));
+    fireEvent.blur(screen.getByRole("spinbutton"), {
+      relatedTarget: screen.getByRole("button", { name: "Elsewhere" }),
+    });
+
+    expect(form()).toBeNull();
+  });
+
+  it("uses the radius token and the menu surface", async () => {
+    const user = userEvent.setup();
+    renderTimer();
+
+    await user.click(screen.getByRole("button", { name: "Add interview target" }));
+
+    expect(form()).toHaveClass("ui-select-menu");
+    expect(form()?.className).not.toMatch(/(^|\s)(rounded|shadow-lg)(\s|$)/);
   });
 });
 
