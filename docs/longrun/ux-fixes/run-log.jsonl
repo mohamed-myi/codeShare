@@ -22,3 +22,6 @@
 {"at": "2026-12-12T05:43:49Z", "task": "t04-routes-shell", "event": "review", "detail": "r1 pass, 0 blocking, 2 minor"}
 {"at": "2026-12-12T05:43:49Z", "task": "t04-routes-shell", "event": "merge", "detail": "#38 squash-merged"}
 {"at": "2026-12-12T05:45:36Z", "task": "t01-dialog-base", "event": "review", "detail": "r1 blocking: 2 blocking"}
+{"at": "2026-12-12T05:46:04Z", "task": "t01-dialog-base", "event": "dispatch", "detail": "implementer r2 cse_016Q5BcSrBabkao2eb2JH3XN"}
+{"at": "2026-12-12T05:46:04Z", "task": "t02-notices", "event": "ci", "detail": "passed"}
+{"at": "2026-12-12T05:46:04Z", "task": "t05-base-styles", "event": "ci", "detail": "passed"}
