@@ -39,3 +39,6 @@
 {"at": "2026-12-12T06:19:25Z", "task": "t22-home-copy", "event": "dispatch", "detail": "q004 task"}
 {"at": "2026-12-12T06:19:25Z", "task": "t26-status-legal", "event": "dispatch", "detail": "q005 task"}
 {"at": "2026-12-12T06:19:25Z", "task": "-", "event": "note", "detail": "queued task: t06-server-room-events t09-cursors t19-problem-list t22-home-copy t26-status-legal"}
+{"at": "2026-12-12T06:28:26Z", "task": "t22-home-copy", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T06:30:54Z", "task": "t26-status-legal", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T06:32:17Z", "task": "t22-home-copy", "event": "review", "detail": "r1 pass, 0 blocking, 2 minor"}

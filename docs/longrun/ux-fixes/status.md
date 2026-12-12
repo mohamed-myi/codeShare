@@ -1,6 +1,6 @@
 # ux-fixes status
 
-Updated 2026-12-12T06:19:25Z.
+Updated 2026-12-12T06:32:17Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -12,7 +12,7 @@ Updated 2026-12-12T06:19:25Z.
 | t06-server-room-events | building |  | 1 |  |
 | t07-server-timer | pending |  |  |  |
 | t08-server-info | pending |  |  |  |
-| t09-cursors | building |  | 1 |  |
+| t09-cursors | building | #47 | 1 |  |
 | t10-room-notices | pending |  |  |  |
 | t11-invite-share | pending |  |  |  |
 | t12-room-nav | pending |  |  |  |
@@ -22,13 +22,13 @@ Updated 2026-12-12T06:19:25Z.
 | t16-interview-chat | pending |  |  |  |
 | t17-runner-errors | pending |  |  |  |
 | t18-join-info | pending |  |  |  |
-| t19-problem-list | building |  | 1 |  |
+| t19-problem-list | building | #46 | 1 |  |
 | t20-problem-filters | pending |  |  |  |
 | t21-import-flag | pending |  |  |  |
-| t22-home-copy | building |  | 1 |  |
+| t22-home-copy | review | #44 | 1 |  |
 | t23-help-shortcuts | pending |  |  |  |
 | t24-solver-controls | pending |  |  |  |
 | t25-solver-phone | pending |  |  |  |
-| t26-status-legal | building |  | 1 |  |
+| t26-status-legal | review | #45 | 1 |  |
 | t27-titles-labels | pending |  |  |  |
 | t28-browser-tests | pending |  |  |  |

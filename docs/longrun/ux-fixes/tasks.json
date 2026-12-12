@@ -264,7 +264,8 @@
       "estimatedLines": 280,
       "status": "building",
       "round": 1,
-      "queuedAt": "2026-12-12T06:19:25Z"
+      "queuedAt": "2026-12-12T06:19:25Z",
+      "pr": 47
     },
     {
       "id": "t10-room-notices",
@@ -527,7 +528,8 @@
       "status": "building",
       "note": "ProblemSelector.tsx is unused.",
       "round": 1,
-      "queuedAt": "2026-12-12T06:19:25Z"
+      "queuedAt": "2026-12-12T06:19:25Z",
+      "pr": 46
     },
     {
       "id": "t20-problem-filters",
@@ -597,9 +599,12 @@
         "apps/client/src/pages/HomePage.tsx"
       ],
       "estimatedLines": 220,
-      "status": "building",
+      "status": "review",
       "round": 1,
-      "queuedAt": "2026-12-12T06:19:25Z"
+      "queuedAt": "2026-12-12T06:19:25Z",
+      "pr": 44,
+      "lockSha": "dc38fa30e2ce21fcbfa03813792bdd34d5915f6a",
+      "reviewedSha": "f184f98eabec7ca016fa02ce06f493019f378b29"
     },
     {
       "id": "t23-help-shortcuts",
@@ -704,10 +709,13 @@
         "apps/client/src/components/legal/LegalPage.tsx"
       ],
       "estimatedLines": 260,
-      "status": "building",
+      "status": "review",
       "note": "Status half of F65.",
       "round": 1,
-      "queuedAt": "2026-12-12T06:19:25Z"
+      "queuedAt": "2026-12-12T06:19:25Z",
+      "pr": 45,
+      "lockSha": "0b898d513b1218439e019f174d09a88cb0d0a0ef",
+      "reviewedSha": "b4ca91b16c11711f94ac52e0d635c3bb77f4edc6"
     },
     {
       "id": "t27-titles-labels",

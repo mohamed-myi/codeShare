@@ -20,3 +20,7 @@
 ## t01-dialog-base (#39)
 - `apps/client/src/components/Dialog.tsx:97`: with 2 dialogs open, Escape closes both and Tab can't move through the top one. Keep a module-level stack of open dialogs, and handle Escape and Tab only in the topmost one. Add a test.
 - `apps/client/src/components/ImportDialog.tsx:141`: keep an empty `role="status"` container mounted while the dialog is open for progress and success text, and render the failure text in its own `role="alert"` element.
+
+## t22-home-copy (#44)
+- `apps/client/src/components/Select.tsx:7`: The pull request changes Select.tsx, which isn't in the task's files list and is claimed by the pending wave 2 task t20-problem-filters (AC-F25, Category menu width). Fix: Add Select.tsx to t22's files, or rebase t20-problem-filters on this change before it starts.
+- `apps/client/src/components/Select.tsx:234`: The mode description span uses `truncate` inside an option that is also `truncate`, so the AC-F13 line can't wrap. Fix: Let the description wrap (for example `whitespace-normal` on the description span) instead of truncating it.
