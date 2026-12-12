@@ -35,6 +35,8 @@ export type RoomAction =
       type: "PROBLEM_LOADED";
       payload: ProblemLoadedPayload;
       customTestCases?: CustomTestCase[];
+      /** A real pick or switch, which moves everyone to the Solver. */
+      isPick?: boolean;
     } & OrderedApply)
   | { type: "PROBLEM_ERROR"; payload: { message: string } }
   | { type: "EXECUTION_STARTED"; payload: ExecutionStartedPayload }
@@ -95,6 +97,8 @@ export interface ClientRoomState
   /** The last scorecard received, so one sent again after a server takeover isn't shown twice. */
   lastScorecardAt: string | null;
   scorecardPending: boolean;
+  /** Counts real picks and switches, so the room shell can move to the Solver on each. */
+  problemPickCount: number;
 }
 
 export const initialRoomState: ClientRoomState = {
@@ -112,6 +116,7 @@ export const initialRoomState: ClientRoomState = {
   submissionsUsed: 0,
   submissionLimit: 20,
   executionInProgress: false,
+  executionStartedBy: null,
   isEditorResetPending: false,
   interviewerEnabled: false,
   createdAt: "",
@@ -135,6 +140,7 @@ export const initialRoomState: ClientRoomState = {
   scorecard: null,
   lastScorecardAt: null,
   scorecardPending: false,
+  problemPickCount: 0,
   solution: null,
 };
 
@@ -178,8 +184,11 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
         ),
       };
 
-    case "PROBLEM_LOADED":
-      return withLoadedProblem(state, action);
+    case "PROBLEM_LOADED": {
+      const loaded = withLoadedProblem(state, action);
+      const withRun = loaded.executionInProgress ? loaded : { ...loaded, executionStartedBy: null };
+      return action.isPick ? { ...withRun, problemPickCount: state.problemPickCount + 1 } : withRun;
+    }
 
     case "PROBLEM_ERROR":
       return { ...state, lastError: action.payload.message };
@@ -210,6 +219,9 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       return {
         ...state,
         executionInProgress: true,
+        executionStartedBy: action.payload.startedBy
+          ? { displayName: action.payload.startedBy, executionType: action.payload.executionType }
+          : null,
         executionResult: null,
         lastError: null,
       };
@@ -219,21 +231,25 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       return {
         ...state,
         executionInProgress: false,
+        executionStartedBy: null,
         executionResult: action.payload,
         lastError: null,
       };
 
-    case "EXECUTION_ERROR":
+    case "EXECUTION_ERROR": {
       if (action.isStale) return { ...state, lastError: action.payload.message };
+      // The newer run's own result unlocks.
+      const isRunActive = action.payload.isRunStillActive === true && state.executionInProgress;
       return {
         ...state,
-        // The newer run's own result unlocks.
-        executionInProgress: action.payload.isRunStillActive === true && state.executionInProgress,
+        executionInProgress: isRunActive,
+        executionStartedBy: isRunActive ? state.executionStartedBy : null,
         lastError: action.payload.message,
       };
+    }
 
     case "EXECUTION_LOCK_EXPIRED":
-      return { ...state, executionInProgress: false };
+      return { ...state, executionInProgress: false, executionStartedBy: null };
 
     case "HINT_CHUNK":
       return { ...state, hintText: state.hintText + action.payload.text, isHintStreaming: true };
