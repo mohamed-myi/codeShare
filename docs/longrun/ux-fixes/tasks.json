@@ -352,7 +352,7 @@
       ],
       "files": [],
       "estimatedLines": 40,
-      "status": "review",
+      "status": "merged",
       "note": "No acceptance tests are written first: the failing Playwright test is the check. First commit: add an empty file docs/longrun/ux-fixes/locks/t10c-e2e-run-result.txt (the review step needs it). Facts: full CI runs 48946097825 and 48946609738 on longrun/ux-fixes/main both fail only `e2e/tests/zz-rate-limits.spec.ts:48 enforces the global execution cap across rooms` with `Timed out waiting for event \"execution:result\" after 3000ms` at line 80 (the observer socket from connectRoomClient). Read the log with `gh run view 48946609738 --log-failed`. The test passed on the pilot code (run 48939172272), so a wave 2 merge caused it: #44 t22, #47 t09, #45 t26, #46 t19, #49 t20, #48 t06 (run events, who started a run), #50 t10 (who is running, move to the Solver), #51 t07. Find the cause first; say it in the pull request body. Fix the product code if the product is wrong. Only change the test if the test's own assumption is now wrong by the spec, and say why. Don't raise the timeout to hide a slow path. Run `pnpm e2e` if the environment can run it; if it can't, say so in the pull request body. Keep the change small, because other tasks are editing nearby files.",
       "round": 1,
       "queuedAt": "2026-12-12T07:33:05Z",
