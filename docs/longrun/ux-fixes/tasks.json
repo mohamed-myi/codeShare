@@ -784,9 +784,12 @@
         "apps/client/src/index.css"
       ],
       "estimatedLines": 320,
-      "status": "building",
+      "status": "review",
       "round": 1,
-      "queuedAt": "2026-12-12T09:59:20Z"
+      "queuedAt": "2026-12-12T09:59:20Z",
+      "pr": 65,
+      "lockSha": "385741922d5f0db1072132cfbc58888fcc3d99ea",
+      "reviewedSha": "863f237f6922e54b6ff52b366d9515daeef019be"
     },
     {
       "id": "t25-solver-phone",
