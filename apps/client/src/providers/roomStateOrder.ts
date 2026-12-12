@@ -17,6 +17,7 @@ export const LOAD_FIELDS: readonly SyncField[] = [
   "customTestCases",
   "executionInProgress",
   "executionStaleInMs",
+  "executionStartedBy",
   "isInterviewerSessionEnded",
 ];
 
@@ -49,6 +50,8 @@ export interface RoomStateOrder {
   isBeforeProblemChange: (payload: unknown) => boolean;
   /** Returns true when a full list that already holds the case was applied. */
   recordTestCaseAdded: (payload: TestCaseAddedPayload) => boolean;
+  /** The problem shown now. Null when no versioned state or load was applied yet. */
+  shownProblemId: () => string | null;
 }
 
 interface Incarnation {
@@ -157,6 +160,7 @@ export function createRoomStateOrder(): RoomStateOrder {
       added.push({ version, testCase: payload.testCase });
       return false;
     },
+    shownProblemId: () => shownProblem?.id ?? null,
   };
 }
 
