@@ -22,8 +22,8 @@ interface NoticeCardProps {
 export function NoticeCard({ kind, text, action, onDismiss, testId }: NoticeCardProps) {
   const textColor =
     kind === "error" ? "text-[var(--color-error-text)]" : "text-[var(--color-text-primary)]";
-  // The overlay covers the Solver toolbar. The card lets clicks through and only its buttons
-  // catch them, so a notice never blocks Run or Submit while it shows.
+  // The card lets clicks through and only its buttons catch them, so a notice never blocks
+  // what is under it while it shows.
   return (
     <div
       data-testid={testId}
@@ -70,12 +70,15 @@ interface NoticeStackProps {
  * The overlay that holds every notice. It floats over the page so notices never move the layout.
  * Errors go in the alert region; every other notice goes in the polite live region.
  * The ref'd slot in each region holds the notices that follow room state.
+ * It sits at the bottom of the viewport, clear of the header and the Solver toolbar row (AC-D1).
+ * A page raises it with the `--notice-bottom-offset` custom property, as the phone Solver does
+ * while its bottom action bar shows.
  */
 export function NoticeStack({ alertRef, politeRef, alerts, polite, hasAlerts }: NoticeStackProps) {
   return (
     <div
       data-testid="notice-stack"
-      className="pointer-events-none fixed inset-x-0 top-14 z-[15] flex flex-col items-center gap-2 px-4"
+      className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--notice-bottom-offset,0px)+1rem)] z-[15] flex flex-col items-center gap-2 px-4"
     >
       {/* The region stays in the DOM; a role="alert" region is announced when it is shown. */}
       <div role="alert" aria-atomic="false" className={REGION_CLASS} hidden={!hasAlerts}>
