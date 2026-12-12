@@ -111,3 +111,7 @@
 {"at": "2026-12-12T07:51:41Z", "task": "t12-room-nav", "event": "ci", "detail": "passed, review r1 started"}
 {"at": "2026-12-12T07:54:29Z", "task": "t10b-hint-notice", "event": "review", "detail": "r1 pass, 0 blocking, 0 minor"}
 {"at": "2026-12-12T07:54:36Z", "task": "t10b-hint-notice", "event": "merge", "detail": "#56 squash-merged"}
+{"at": "2026-12-12T07:54:42Z", "task": "t15-scorecard", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T08:00:18Z", "task": "t08-server-info", "event": "review", "detail": "r1 blocking: 2 blocking, 3 minor"}
+{"at": "2026-12-12T08:00:18Z", "task": "t08-server-info", "event": "dispatch", "detail": "q020 fix fix the blocking findings in docs/longrun/ux-fixes/reviews/t08-server-info-r1.json; pull request 54 exists"}
+{"at": "2026-12-12T08:00:18Z", "task": "-", "event": "note", "detail": "queued fix: t08-server-info"}
