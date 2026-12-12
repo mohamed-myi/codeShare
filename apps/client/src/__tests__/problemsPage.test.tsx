@@ -82,7 +82,7 @@ describe("ProblemsPage", () => {
   it("renders a scrolling title block with a persistent controls row", () => {
     render(<ProblemsPage />);
 
-    expect(screen.getByText("CodeShare")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Problems" })).toBeInTheDocument();
     expect(screen.getByTestId("problems-filter-bar")).toBeInTheDocument();
     expect(screen.getByTestId("open-import-dialog")).toBeInTheDocument();
   });
