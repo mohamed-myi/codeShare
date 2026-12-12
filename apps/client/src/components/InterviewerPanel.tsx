@@ -2,6 +2,7 @@ import type { InterviewerMessage } from "@codeshare/shared";
 import { Bot, CircleStop, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { requestLineHighlight } from "../lib/editorHighlight.ts";
+import { ConfirmDialog } from "./ConfirmDialog.tsx";
 
 interface InterviewerPanelProps {
   enabled: boolean;
@@ -71,6 +72,7 @@ export function InterviewerPanel({
   onSeen,
 }: InterviewerPanelProps) {
   const [draft, setDraft] = useState("");
+  const [confirmingEnd, setConfirmingEnd] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll on new messages
@@ -130,7 +132,7 @@ export function InterviewerPanel({
           <button
             type="button"
             data-testid="interviewer-end-button"
-            onClick={onEndInterview}
+            onClick={() => setConfirmingEnd(true)}
             disabled={!connected || scorecardPending}
             className="ui-ghost-button px-0 py-1 text-xs"
           >
@@ -177,6 +179,17 @@ export function InterviewerPanel({
           </button>
         </div>
       ) : null}
+      <ConfirmDialog
+        isOpen={confirmingEnd}
+        title="End the interview and create the scorecard?"
+        message="The AI interviewer stops and scores the interview."
+        confirmLabel="End interview"
+        onConfirm={() => {
+          setConfirmingEnd(false);
+          onEndInterview();
+        }}
+        onCancel={() => setConfirmingEnd(false)}
+      />
     </div>
   );
 }
