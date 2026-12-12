@@ -69,6 +69,8 @@ type SwitchCheck =
       // The picker's name from the room. Null when they are no longer in it.
       pickedBy: string | null;
       isSwitch: boolean;
+      // This pick started the interview timer, so the room needs the new state.
+      startedTimer: boolean;
     }
   | { allowed: false; reason: string };
 
@@ -176,8 +178,17 @@ function switchProblem(room: Room, detail: ProblemDetail, pickerId: string | nul
   // By user id, so a picker who reconnected on a new socket during an import is still found.
   const pickedBy = room.users.find((user) => user.id === pickerId)?.displayName ?? null;
   const isSwitch = room.problemId !== null;
+  const wasTimerStopped = room.interviewStartedAt === null;
   room.switchProblem(detail.id, HINT_LIMIT_BY_DIFFICULTY[detail.difficulty]);
-  return { allowed: true, wasEditorResetPending, clearedRequestId, pickedBy, isSwitch };
+  const startedTimer = wasTimerStopped && room.interviewStartedAt !== null;
+  return {
+    allowed: true,
+    wasEditorResetPending,
+    clearedRequestId,
+    pickedBy,
+    isSwitch,
+    startedTimer,
+  };
 }
 
 function importLimitMessage(importLimit: number): string {
@@ -255,7 +266,7 @@ async function loadProblemIntoRoom(
   });
   if (!isEditorReset) {
     await markEditorResetPending(session, detail.id);
-  } else if (check.wasEditorResetPending) {
+  } else if (check.wasEditorResetPending || check.startedTimer) {
     await broadcastRoomState(session);
   }
   return { status: "switched", stateVersion: switched.stateVersion };

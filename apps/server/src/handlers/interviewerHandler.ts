@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import {
+  INTERVIEW_TIMER_LIMITS,
   interviewerTogglePayloadSchema,
   interviewerUserMessageSchema,
+  interviewTargetSetSchema,
   SocketEvents,
 } from "@codeshare/shared";
 import type { Logger } from "pino";
@@ -13,7 +15,8 @@ import { getClientIp } from "../lib/ipUtils.js";
 import type { RateLimitCheckResult } from "../lib/reliabilityStore.js";
 import type { RoomEvent } from "../lib/roomBus.js";
 import { createStoreHandlerSession, type StoreHandlerSession } from "../lib/sessionFactory.js";
-import { withStateVersion } from "../lib/stateVersion.js";
+import { type VersionedRoomState, withStateVersion } from "../lib/stateVersion.js";
+import type { Room } from "../models/Room.js";
 import type { RoomStore } from "../models/RoomStore.js";
 import {
   disabledStatePayload,
@@ -38,7 +41,7 @@ export interface InterviewerHandlerDeps {
   togglesPerHourPerIp: number;
 }
 
-type LimitedAction = "message" | "toggle" | "end";
+type LimitedAction = "message" | "toggle" | "end" | "target";
 
 const IP_LIMIT_WINDOW_MS = 60 * 60 * 1000;
 
@@ -46,7 +49,14 @@ const IP_LIMIT_MESSAGES: Record<LimitedAction, string> = {
   message: "Too many interviewer messages.",
   toggle: "Too many interviewer toggles.",
   end: "Too many End interview requests.",
+  target: "Too many timer target changes.",
 };
+
+const AGENT_OFF = "The AI interviewer is off.";
+const INTERVIEW_ALREADY_ENDED = "The interview has already ended.";
+const INTERVIEW_NOT_STARTED = "The interview starts when the first problem is picked.";
+const INVALID_TARGET = `The target must be a whole number of minutes from ${INTERVIEW_TIMER_LIMITS.MIN_TARGET_MINUTES} to ${INTERVIEW_TIMER_LIMITS.MAX_TARGET_MINUTES}.`;
+const TARGET_FORBIDDEN = "Only the interviewer can set the target in an interview room.";
 
 type InterviewerSession = StoreHandlerSession<{
   io: Server;
@@ -72,7 +82,7 @@ async function consumeLimit(
   action: LimitedAction,
   clientIp: string,
 ): Promise<RateLimitCheckResult> {
-  // End has no config of its own, so it uses the toggle limit in a separate bucket.
+  // End and target have no config of their own, so they use the toggle limit in separate buckets.
   const limit =
     action === "message" ? session.deps.messagesPerHourPerIp : session.deps.togglesPerHourPerIp;
   return session.deps.ipRateLimiter.consume(
@@ -223,20 +233,129 @@ async function handleUserMessage(session: InterviewerSession, payload: unknown):
   await sendEvent(session, { type: "interviewer_user_message", text: parsed.data.text });
 }
 
-async function handleEnd(session: InterviewerSession): Promise<void> {
+/** The AI interviewer has a session that End can still close. Read from a snapshot. */
+function isAgentSessionOpen(session: InterviewerSession): boolean {
+  const { room } = session;
+  return (
+    room.interviewerEnabled && !room.isInterviewerSessionEnded() && room.pendingScorecard() === null
+  );
+}
+
+/** Collaboration rooms have no timer, so End only reaches the AI interviewer. */
+async function endAgentOnly(session: InterviewerSession): Promise<void> {
   if (!session.room.interviewerEnabled) {
+    emitError(session, AGENT_OFF);
     return;
   }
-
-  if (!canControlInterviewer(session)) {
-    emitError(session, "Only the interviewer can end the interview in interview mode.");
-    return;
-  }
-
   if (!isSessionOpen(session) || !(await checkIpLimit(session, "end"))) {
     return;
   }
   await sendEvent(session, { type: "interviewer_end" });
+}
+
+/** Mutator: stops the timer. Null when it hadn't started or had already ended. */
+function endInterviewOn(room: Room): VersionedRoomState | null {
+  return room.endInterview() ? structuredClone(room.toSyncPayload()) : null;
+}
+
+/** Answers an End that has nothing left to stop. */
+function rejectNothingToEnd(session: InterviewerSession): void {
+  if (session.room.interviewerEnabled) {
+    // Sends the AI interviewer's own answer: ended, or a scorecard pending.
+    if (isSessionOpen(session)) emitError(session, INTERVIEW_ALREADY_ENDED);
+    return;
+  }
+  const isEnded = session.room.interviewEndedAt !== null;
+  emitError(session, isEnded ? INTERVIEW_ALREADY_ENDED : INTERVIEW_NOT_STARTED);
+}
+
+/** Stops the timer, and ends the AI interviewer's session when it has one open. */
+async function handleEnd(session: InterviewerSession): Promise<void> {
+  if (!canControlInterviewer(session)) {
+    emitError(session, "Only the interviewer can end the interview in interview mode.");
+    return;
+  }
+  if (session.room.mode !== "interview") {
+    await endAgentOnly(session);
+    return;
+  }
+
+  const hasAgentSession = isAgentSessionOpen(session);
+  if (!session.room.isInterviewRunning() && !hasAgentSession) {
+    rejectNothingToEnd(session);
+    return;
+  }
+  if (!(await checkIpLimit(session, "end"))) {
+    return;
+  }
+
+  const ended = await session.updateRoom(endInterviewOn);
+  if (ended) {
+    session.logger.info({
+      event: "interview_ended",
+      ...handlerLogContext(session.roomCode, session.socket),
+      elapsed_ms: ended.interviewElapsedMs,
+    });
+    session.io.to(session.roomCode).emit(SocketEvents.ROOM_SYNC, ended);
+  }
+  if (hasAgentSession) {
+    await sendEvent(session, { type: "interviewer_end" });
+  } else if (!ended) {
+    // Another End won the race, or the room is gone.
+    emitError(session, ended === null ? INTERVIEW_ALREADY_ENDED : INTERVIEWER_UNAVAILABLE);
+  }
+}
+
+function rejectTarget(session: InterviewerSession, reason: string): void {
+  session.logger.info({
+    event: "interview_target_rejected",
+    ...handlerLogContext(session.roomCode, session.socket),
+    reason,
+  });
+  session.socket.emit(SocketEvents.EVENT_REJECTED, {
+    event: SocketEvents.INTERVIEW_TARGET_SET,
+    reason,
+  });
+}
+
+/** Mutator: sets the target while the interview hasn't ended. Null after the end. */
+function setTargetOn(room: Room, minutes: number): VersionedRoomState | null {
+  if (room.interviewEndedAt !== null) return null;
+  room.interviewTargetMinutes = minutes;
+  return structuredClone(room.toSyncPayload());
+}
+
+/** The middleware checks the role and mode first; this checks them again on a fresh read. */
+async function handleTargetSet(session: InterviewerSession, payload: unknown): Promise<void> {
+  const parsed = interviewTargetSetSchema.safeParse(payload);
+  if (!parsed.success) {
+    rejectTarget(session, INVALID_TARGET);
+    return;
+  }
+  if (session.room.mode !== "interview" || !canControlInterviewer(session)) {
+    rejectTarget(session, TARGET_FORBIDDEN);
+    return;
+  }
+  if (session.room.interviewEndedAt !== null) {
+    rejectTarget(session, INTERVIEW_ALREADY_ENDED);
+    return;
+  }
+  if (!(await checkIpLimit(session, "target"))) {
+    return;
+  }
+
+  const { minutes } = parsed.data;
+  const updated = await session.updateRoom((room) => setTargetOn(room, minutes));
+  if (!updated) {
+    rejectTarget(session, updated === null ? INTERVIEW_ALREADY_ENDED : INTERVIEWER_UNAVAILABLE);
+    return;
+  }
+  session.logger.info({
+    event: "interview_target_set",
+    ...handlerLogContext(session.roomCode, session.socket),
+    target_minutes: minutes,
+  });
+  session.io.to(session.roomCode).emit(SocketEvents.ROOM_SYNC, updated);
 }
 
 type InterviewerAction = (session: InterviewerSession, payload: unknown) => Promise<void>;
@@ -286,4 +405,8 @@ export function registerInterviewerHandler(
     handle(handleUserMessage, SocketEvents.INTERVIEWER_USER_MESSAGE),
   );
   socket.on(SocketEvents.INTERVIEWER_END, handle(handleEnd, SocketEvents.INTERVIEWER_END));
+  socket.on(
+    SocketEvents.INTERVIEW_TARGET_SET,
+    handle(handleTargetSet, SocketEvents.INTERVIEW_TARGET_SET),
+  );
 }
