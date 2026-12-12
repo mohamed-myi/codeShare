@@ -2,6 +2,7 @@ import type { StatusResponse } from "@codeshare/shared";
 import { Activity, ArrowLeft, CheckCircle2, Loader2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { Footer } from "../components/Footer.tsx";
 import { DependencyBadge } from "../components/status/DependencyBadge.tsx";
 import { StatTile } from "../components/status/StatTile.tsx";
 import { TimeSeriesChart } from "../components/status/TimeSeriesChart.tsx";
@@ -48,38 +49,41 @@ export function StatusPage() {
   }, [refresh]);
 
   return (
-    <div className="min-h-screen bg-[var(--color-bg-primary)] px-4 py-8">
-      <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
-        <header className="flex flex-col gap-1">
-          <Link
-            to="/"
-            className="flex w-fit items-center gap-1 text-xs text-[var(--color-text-tertiary)] hover:text-[var(--color-text-secondary)]"
-          >
-            <ArrowLeft size={12} aria-hidden="true" />
-            CodeShare
-          </Link>
-          <h1 className="text-xl text-[var(--color-text-primary)]">System Status</h1>
-          <p className="text-xs text-[var(--color-text-tertiary)]">
-            Live metrics from the production server. Auto-refreshes every 15 seconds.
-          </p>
-        </header>
+    <>
+      <main className="min-h-screen bg-[var(--color-bg-primary)] px-4 py-8">
+        <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
+          <header className="flex flex-col gap-1">
+            <Link
+              to="/"
+              className="flex w-fit items-center gap-1 text-xs text-[var(--color-text-tertiary)] hover:text-[var(--color-text-secondary)]"
+            >
+              <ArrowLeft size={12} aria-hidden="true" />
+              CodeShare
+            </Link>
+            <h1 className="text-xl text-[var(--color-text-primary)]">System Status</h1>
+            <p className="text-xs text-[var(--color-text-tertiary)]">
+              Live metrics from the production server. Auto-refreshes every 15 seconds.
+            </p>
+          </header>
 
-        {state.kind === "loading" ? (
-          <div className="flex items-center gap-2 text-sm text-[var(--color-text-tertiary)]">
-            <Loader2 size={16} className="animate-spin" aria-hidden="true" />
-            Loading status...
-          </div>
-        ) : null}
+          {state.kind === "loading" ? (
+            <div className="flex items-center gap-2 text-sm text-[var(--color-text-tertiary)]">
+              <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+              Loading status...
+            </div>
+          ) : null}
 
-        {state.kind === "error" ? (
-          <div className="rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-error-subtle)] p-4 text-sm text-[var(--color-error-text)]">
-            Unable to load status right now. Please try again shortly.
-          </div>
-        ) : null}
+          {state.kind === "error" ? (
+            <div className="rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-error-subtle)] p-4 text-sm text-[var(--color-error-text)]">
+              Unable to load status right now. Please try again shortly.
+            </div>
+          ) : null}
 
-        {state.kind === "ready" ? <StatusContent data={state.data} /> : null}
-      </div>
-    </div>
+          {state.kind === "ready" ? <StatusContent data={state.data} /> : null}
+        </div>
+      </main>
+      <Footer />
+    </>
   );
 }
 

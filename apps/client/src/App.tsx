@@ -2,6 +2,7 @@ import { Loader2 } from "lucide-react";
 import { lazy, Suspense } from "react";
 import { Route, Routes } from "react-router-dom";
 import { AccessGate } from "./components/AccessGate.js";
+import { SkipLink } from "./components/SkipLink.js";
 
 const HomePage = lazy(async () => {
   const module = await import("./pages/HomePage.tsx");
@@ -33,6 +34,11 @@ const StatusPage = lazy(async () => {
   return { default: module.StatusPage };
 });
 
+const NotFoundPage = lazy(async () => {
+  const module = await import("./pages/NotFoundPage.tsx");
+  return { default: module.NotFoundPage };
+});
+
 const PrivacyPage = lazy(async () => {
   const module = await import("./pages/PrivacyPage.tsx");
   return { default: module.PrivacyPage };
@@ -45,29 +51,33 @@ const TermsPage = lazy(async () => {
 
 export function App() {
   return (
-    <Suspense fallback={<RouteFallback />}>
-      <Routes>
-        {/* Public: status and legal pages must stay reachable without an invite. */}
-        <Route path="/status" element={<StatusPage />} />
-        <Route path="/privacy" element={<PrivacyPage />} />
-        <Route path="/terms" element={<TermsPage />} />
-        <Route
-          path="*"
-          element={
-            <AccessGate>
-              <Routes>
-                <Route path="/" element={<HomePage />} />
-                <Route path="/room/:roomCode" element={<JoinPage />} />
-                <Route path="/room/:roomCode/session" element={<RoomSessionPage />}>
-                  <Route index element={<ProblemsPage />} />
-                  <Route path="solve" element={<SolverPage />} />
-                </Route>
-              </Routes>
-            </AccessGate>
-          }
-        />
-      </Routes>
-    </Suspense>
+    <>
+      <SkipLink />
+      <Suspense fallback={<RouteFallback />}>
+        <Routes>
+          {/* Public: status and legal pages must stay reachable without an invite. */}
+          <Route path="/status" element={<StatusPage />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
+          <Route path="/terms" element={<TermsPage />} />
+          <Route
+            path="*"
+            element={
+              <AccessGate>
+                <Routes>
+                  <Route path="/" element={<HomePage />} />
+                  <Route path="/room/:roomCode" element={<JoinPage />} />
+                  <Route path="/room/:roomCode/session" element={<RoomSessionPage />}>
+                    <Route index element={<ProblemsPage />} />
+                    <Route path="solve" element={<SolverPage />} />
+                  </Route>
+                  <Route path="*" element={<NotFoundPage />} />
+                </Routes>
+              </AccessGate>
+            }
+          />
+        </Routes>
+      </Suspense>
+    </>
   );
 }
 
