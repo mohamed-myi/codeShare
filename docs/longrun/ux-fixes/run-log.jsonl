@@ -181,3 +181,7 @@
 {"at": "2026-12-12T10:22:15Z", "task": "t24-solver-controls", "event": "merge", "detail": "#65 squash-merged"}
 {"at": "2026-12-12T10:22:19Z", "task": "t25-solver-phone", "event": "dispatch", "detail": "q034 task"}
 {"at": "2026-12-12T10:22:19Z", "task": "-", "event": "note", "detail": "queued task: t25-solver-phone"}
+{"at": "2026-12-12T10:39:19Z", "task": "t25-solver-phone", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T10:50:54Z", "task": "t25-solver-phone", "event": "review", "detail": "r1 blocking: 1 blocking, 5 minor"}
+{"at": "2026-12-12T10:50:54Z", "task": "t25-solver-phone", "event": "dispatch", "detail": "q035 fix fix the blocking findings in docs/longrun/ux-fixes/reviews/t25-solver-phone-r1.json; pull request 66 exists"}
+{"at": "2026-12-12T10:50:54Z", "task": "-", "event": "note", "detail": "queued fix: t25-solver-phone"}

@@ -32,3 +32,4 @@
 {"id": "q032", "role": "task", "task": "t23-help-shortcuts", "round": 1, "note": ""}
 {"id": "q033", "role": "task", "task": "t24-solver-controls", "round": 1, "note": ""}
 {"id": "q034", "role": "task", "task": "t25-solver-phone", "round": 1, "note": ""}
+{"id": "q035", "role": "fix", "task": "t25-solver-phone", "round": 2, "note": "fix the blocking findings in docs/longrun/ux-fixes/reviews/t25-solver-phone-r1.json; pull request 66 exists"}

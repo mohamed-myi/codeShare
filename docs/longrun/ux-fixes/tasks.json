@@ -811,9 +811,12 @@
         "apps/client/src/components/SolverToolbar.tsx"
       ],
       "estimatedLines": 400,
-      "status": "building",
-      "round": 1,
-      "queuedAt": "2026-12-12T10:22:19Z"
+      "status": "fixing",
+      "round": 2,
+      "queuedAt": "2026-12-12T10:50:54Z",
+      "pr": 66,
+      "lockSha": "bfec0d2e1ab89f584fd2abbbeb515f37fb1ef80f",
+      "reviewedSha": "0a23763edc8201529e44dc8510d6889bd98fef9b"
     },
     {
       "id": "t26-status-legal",
