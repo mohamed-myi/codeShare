@@ -1,3 +1,26 @@
-{"job": "selftest", "integrationBranch": "longrun/selftest/main", "approved": true, "tasks": [
- {"id": "s01-clamp", "title": "clampPercent helper", "wave": 1, "dependsOn": [], "criteria": ["AC-1"], "rules": ["R-1"], "files": ["apps/client/src/lib/clampPercent.ts"], "estimatedLines": 10, "status": "pending"}
-]}
+{
+  "job": "selftest",
+  "integrationBranch": "longrun/selftest/main",
+  "approved": true,
+  "tasks": [
+    {
+      "id": "s01-clamp",
+      "title": "clampPercent helper",
+      "wave": 1,
+      "dependsOn": [],
+      "criteria": [
+        "AC-1"
+      ],
+      "rules": [
+        "R-1"
+      ],
+      "files": [
+        "apps/client/src/lib/clampPercent.ts"
+      ],
+      "estimatedLines": 10,
+      "status": "building",
+      "round": 1,
+      "queuedAt": "2026-12-12T06:00:04Z"
+    }
+  ]
+}
