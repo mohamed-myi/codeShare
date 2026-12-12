@@ -1,6 +1,6 @@
 # ux-fixes status
 
-Updated 2026-12-12T08:02:23Z.
+Updated 2026-12-12T08:11:58Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -11,7 +11,7 @@ Updated 2026-12-12T08:02:23Z.
 | t05-base-styles | merged | #41 | 1 |  |
 | t06-server-room-events | merged | #48 | 2 |  |
 | t07-server-timer | merged | #51 | 1 |  |
-| t08-server-info | fixing | #54 | 2 |  |
+| t08-server-info | review | #54 | 2 |  |
 | t09-cursors | merged | #47 | 1 |  |
 | t10-room-notices | merged | #50 | 1 |  |
 | t10b-hint-notice | merged | #56 | 1 |  |
@@ -20,7 +20,7 @@ Updated 2026-12-12T08:02:23Z.
 | t12-room-nav | merged | #58 | 1 |  |
 | t13-timer | building |  | 1 |  |
 | t14-interview-confirm | merged | #52 | 1 |  |
-| t15-scorecard | fixing | #57 | 2 |  |
+| t15-scorecard | review | #57 | 2 |  |
 | t16-interview-chat | pending |  |  |  |
 | t17-runner-errors | pending |  |  |  |
 | t18-join-info | pending |  |  |  |

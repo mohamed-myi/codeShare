@@ -246,13 +246,13 @@
         "apps/server/src/handlers/executionHandler.ts"
       ],
       "estimatedLines": 380,
-      "status": "fixing",
+      "status": "review",
       "note": "Server halves of F18, F27, F41, F76, F8.",
       "round": 2,
       "queuedAt": "2026-12-12T08:00:18Z",
       "pr": 54,
       "lockSha": "576bc0afb4567558ec46ae4c63be5ca40b98a631",
-      "reviewedSha": "f3703de558aa9567ee92a7fcaa742ef8f2ee30e9"
+      "reviewedSha": "c7cb67af88cbb1aac400b6b2525d22c5c236cc79"
     },
     {
       "id": "t09-cursors",
@@ -509,13 +509,13 @@
         "apps/client/src/pages/SolverPage.tsx"
       ],
       "estimatedLines": 360,
-      "status": "fixing",
+      "status": "review",
       "note": "Scorecard half of F65.",
       "round": 2,
       "queuedAt": "2026-12-12T08:01:12Z",
       "pr": 57,
       "lockSha": "8d94394361902335d3d50207089c3581e9faf80d",
-      "reviewedSha": "a571e5045098ee28421b64441b0dc2b2acd0de6f"
+      "reviewedSha": "c62ea189f4a084321754169bb5adf8e8f302c10c"
     },
     {
       "id": "t16-interview-chat",

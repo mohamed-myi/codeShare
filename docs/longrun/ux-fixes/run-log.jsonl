@@ -122,3 +122,6 @@
 {"at": "2026-12-12T08:02:12Z", "task": "t12-room-nav", "event": "merge", "detail": "#58 squash-merged"}
 {"at": "2026-12-12T08:02:23Z", "task": "t13-timer", "event": "dispatch", "detail": "q022 task"}
 {"at": "2026-12-12T08:02:23Z", "task": "-", "event": "note", "detail": "queued task: t13-timer"}
+{"at": "2026-12-12T08:07:00Z", "task": "t08-server-info", "event": "ci", "detail": "passed, review r2 started"}
+{"at": "2026-12-12T08:07:02Z", "task": "t15-scorecard", "event": "ci", "detail": "passed, review r2 started"}
+{"at": "2026-12-12T08:11:58Z", "task": "t15-scorecard", "event": "review", "detail": "r2 pass, 0 blocking, 3 minor"}
