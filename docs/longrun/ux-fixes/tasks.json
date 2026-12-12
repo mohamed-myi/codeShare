@@ -531,7 +531,7 @@
         "apps/client/src/lib/roadmapOrder.ts"
       ],
       "estimatedLines": 380,
-      "status": "review",
+      "status": "merged",
       "note": "ProblemSelector.tsx is unused.",
       "round": 2,
       "queuedAt": "2026-12-12T06:38:34Z",

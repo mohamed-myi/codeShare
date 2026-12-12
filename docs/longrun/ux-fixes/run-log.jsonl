@@ -62,3 +62,4 @@
 {"at": "2026-12-12T06:44:29Z", "task": "t06-server-room-events", "event": "dispatch", "detail": "q008 fix fix the blocking findings in docs/longrun/ux-fixes/reviews/t06-server-room-events-r1.json; pull request 48 exists"}
 {"at": "2026-12-12T06:44:29Z", "task": "-", "event": "note", "detail": "queued fix: t06-server-room-events"}
 {"at": "2026-12-12T06:46:02Z", "task": "t19-problem-list", "event": "review", "detail": "r2 pass, 0 blocking, 0 minor"}
+{"at": "2026-12-12T06:46:09Z", "task": "t19-problem-list", "event": "merge", "detail": "#46 squash-merged"}
