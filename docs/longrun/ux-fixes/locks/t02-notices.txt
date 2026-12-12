@@ -1,0 +1,4 @@
+apps/client/src/__tests__/noticeProvider.test.tsx
+apps/client/src/__tests__/roomSessionNotices.test.tsx
+apps/client/src/__tests__/editorResetNotice.test.tsx
+apps/client/src/__tests__/roomProviderNotify.test.tsx
