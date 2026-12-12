@@ -43,3 +43,8 @@
 {"at": "2026-12-12T06:30:54Z", "task": "t26-status-legal", "event": "ci", "detail": "passed, review r1 started"}
 {"at": "2026-12-12T06:32:17Z", "task": "t22-home-copy", "event": "review", "detail": "r1 pass, 0 blocking, 2 minor"}
 {"at": "2026-12-12T06:32:23Z", "task": "t22-home-copy", "event": "merge", "detail": "#44 squash-merged"}
+{"at": "2026-12-12T06:32:27Z", "task": "t19-problem-list", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T06:32:54Z", "task": "t09-cursors", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T06:34:18Z", "task": "t26-status-legal", "event": "review", "detail": "r1 blocking: 2 blocking, 0 minor"}
+{"at": "2026-12-12T06:34:18Z", "task": "t26-status-legal", "event": "dispatch", "detail": "q006 fix fix the blocking findings in docs/longrun/ux-fixes/reviews/t26-status-legal-r1.json; pull request 45 exists"}
+{"at": "2026-12-12T06:34:18Z", "task": "-", "event": "note", "detail": "queued fix: t26-status-legal"}
