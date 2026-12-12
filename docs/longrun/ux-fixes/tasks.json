@@ -541,7 +541,9 @@
         "apps/client/src/reducers/roomReducer.ts"
       ],
       "estimatedLines": 340,
-      "status": "pending"
+      "status": "building",
+      "round": 1,
+      "queuedAt": "2026-12-12T08:26:45Z"
     },
     {
       "id": "t17-runner-errors",
@@ -566,7 +568,9 @@
         "apps/client/src/providers/roomSocketBindings.ts"
       ],
       "estimatedLines": 280,
-      "status": "pending"
+      "status": "building",
+      "round": 1,
+      "queuedAt": "2026-12-12T08:26:45Z"
     },
     {
       "id": "t18-join-info",
@@ -587,7 +591,9 @@
         "apps/client/src/pages/JoinPage.tsx"
       ],
       "estimatedLines": 200,
-      "status": "pending"
+      "status": "building",
+      "round": 1,
+      "queuedAt": "2026-12-12T08:26:45Z"
     },
     {
       "id": "t19-problem-list",

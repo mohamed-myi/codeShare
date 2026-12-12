@@ -132,3 +132,7 @@
 {"at": "2026-12-12T08:24:02Z", "task": "t08-server-info", "event": "ci", "detail": "passed, review r3 started"}
 {"at": "2026-12-12T08:26:26Z", "task": "t08-server-info", "event": "review", "detail": "r3 pass, 0 blocking, 0 minor"}
 {"at": "2026-12-12T08:26:34Z", "task": "t08-server-info", "event": "merge", "detail": "#54 squash-merged"}
+{"at": "2026-12-12T08:26:45Z", "task": "t16-interview-chat", "event": "dispatch", "detail": "q024 task"}
+{"at": "2026-12-12T08:26:45Z", "task": "t17-runner-errors", "event": "dispatch", "detail": "q025 task"}
+{"at": "2026-12-12T08:26:45Z", "task": "t18-join-info", "event": "dispatch", "detail": "q026 task"}
+{"at": "2026-12-12T08:26:45Z", "task": "-", "event": "note", "detail": "queued task: t16-interview-chat t17-runner-errors t18-join-info"}
