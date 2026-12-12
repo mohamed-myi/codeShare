@@ -67,9 +67,12 @@ lr_locked_patterns() {
 
 lr_path_is_locked() {
   # $1: repo-relative path, $2: branch. A pattern ending in / is a prefix.
-  local path="$1" pattern
+  # Compared in lowercase, because macOS file names ignore case.
+  local path pattern
+  path="$(tr '[:upper:]' '[:lower:]' <<<"$1")"
   while IFS= read -r pattern; do
     [[ -z "$pattern" ]] && continue
+    pattern="$(tr '[:upper:]' '[:lower:]' <<<"$pattern")"
     if [[ "$pattern" == */ ]]; then
       [[ "$path" == "$pattern"* ]] && return 0
     else

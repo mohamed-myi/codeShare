@@ -27,8 +27,10 @@
         "apps/client/src/components/ScorecardModal.tsx"
       ],
       "estimatedLines": 360,
-      "status": "pending",
-      "note": "Don't touch JoinRoomDialog.tsx. t12 deletes it."
+      "status": "tests",
+      "note": "Don't touch JoinRoomDialog.tsx. t12 deletes it.",
+      "session": "cse_016Q5BcVXPZSxX29HiqLuc41",
+      "round": 0
     },
     {
       "id": "t02-notices",
@@ -54,8 +56,10 @@
         "apps/client/src/providers/roomSocketBindings.ts"
       ],
       "estimatedLines": 320,
-      "status": "pending",
-      "note": "Runner errors keep showing as they do today; t17 changes them. Update the e2e lines that check room-error-banner."
+      "status": "tests",
+      "note": "Runner errors keep showing as they do today; t17 changes them. Update the e2e lines that check room-error-banner.",
+      "session": "cse_016Q5BcUWQFpLyyYNU9RWaiq",
+      "round": 0
     },
     {
       "id": "t03-forms",
@@ -78,7 +82,9 @@
         "apps/client/src/pages/JoinPage.tsx"
       ],
       "estimatedLines": 220,
-      "status": "pending"
+      "status": "tests",
+      "session": "cse_016Q5BcTVNiLBJtWZLZPrssK",
+      "round": 0
     },
     {
       "id": "t04-routes-shell",
@@ -100,8 +106,10 @@
         "apps/client/src/pages/StatusPage.tsx"
       ],
       "estimatedLines": 260,
-      "status": "pending",
-      "note": "The skip link is rendered once in App.tsx and focuses the first main element, so no other page file changes."
+      "status": "tests",
+      "note": "The skip link is rendered once in App.tsx and focuses the first main element, so no other page file changes.",
+      "session": "cse_016Q5BcRH6yHxiNoo6JUn8Ly",
+      "round": 0
     },
     {
       "id": "t05-base-styles",
@@ -124,8 +132,10 @@
         "apps/client/src/index.css"
       ],
       "estimatedLines": 160,
-      "status": "pending",
-      "note": "Only index.css and its tests. F84 is done by redefining the full-height utilities, not by editing pages. F35 here is the minimum height; t27 does the labels."
+      "status": "tests",
+      "note": "Only index.css and its tests. F84 is done by redefining the full-height utilities, not by editing pages. F35 here is the minimum height; t27 does the labels.",
+      "session": "cse_016Q5BcTcWq8kycBQCJobeYq",
+      "round": 0
     },
     {
       "id": "t06-server-room-events",
