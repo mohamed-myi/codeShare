@@ -717,7 +717,7 @@
         "apps/client/src/components/legal/LegalPage.tsx"
       ],
       "estimatedLines": 260,
-      "status": "review",
+      "status": "merged",
       "note": "Status half of F65.",
       "round": 2,
       "queuedAt": "2026-12-12T06:34:18Z",

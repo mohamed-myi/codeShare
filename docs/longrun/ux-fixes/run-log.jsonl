@@ -56,3 +56,4 @@
 {"at": "2026-12-12T06:42:38Z", "task": "t09-cursors", "event": "review", "detail": "r1 pass, 0 blocking, 2 minor"}
 {"at": "2026-12-12T06:42:46Z", "task": "t09-cursors", "event": "merge", "detail": "#47 squash-merged"}
 {"at": "2026-12-12T06:43:17Z", "task": "t26-status-legal", "event": "review", "detail": "r2 pass, 0 blocking, 0 minor"}
+{"at": "2026-12-12T06:43:24Z", "task": "t26-status-legal", "event": "merge", "detail": "#45 squash-merged"}
