@@ -230,6 +230,18 @@ Every name starts with `REDIS_KEY_PREFIX`.
 
 `pnpm test:multi-instance` checks all of this with 2 built servers on 1 Redis. See [development.md](development.md#two-server-processes).
 
+### Scaling to zero
+
+On Cloud Run, the service runs 0 to 4 instances (`min_instances` and `max_instances` in `infra/gcp`). When no requests come in for a while, Cloud Run stops every instance. Rooms, Yjs snapshots, deadlines and interviewer state stay in Redis.
+
+- The first visitor after that waits for a cold start, including the page load, because the same container serves the client. The instance connects to Redis and PostgreSQL, writes its first heartbeat, and takes traffic at the first startup probe that passes. Migrations run as a separate job before each deploy, not at start.
+- Server timers run only while an instance serves a request or is starting or stopping. With request-based billing, an instance with no open requests gets no CPU, even before Cloud Run stops it. The deadline scheduler, the idle sweep, heartbeats, the room touch, the interviewer sweep and the metrics sampler wait for the next instance.
+- About 1 second after the scheduler starts, its polls begin to claim overdue deadlines, up to 20 per poll. Each handler reads the stored room again, so a grace period or hint consent that ended long ago ends then, and a deadline whose room is gone is removed.
+- The first idle sweep runs 1 sweep interval (60 seconds) after start. Until then, a room idle for more than 30 minutes can still be joined. A room nobody wrote to or refreshed for its TTL (61 minutes) expires in Redis, and its Yjs snapshot and interviewer state expire with the same TTL.
+- Heartbeat keys and interviewer leases of stopped instances expire within 15 seconds.
+- Daily quotas are counted per UTC day, so they reset without a timer.
+- The status history has no rows for minutes with no instance. Rows older than 7 days are deleted only when an instance saves a sample.
+
 ## Data model
 
 | Table | Holds |
@@ -255,6 +267,7 @@ Migrations are plain SQL files in `packages/db/src/migrations`, applied in order
 ## Limits of the current design
 
 - **One server instance with `STATE_STORE=memory`.** Rooms, Yjs documents and interviewer state are in the process. With `redis`, rooms, documents, deadlines and the interviewer are shared, but release retry timers still run in one process.
+- **Cold starts.** On Cloud Run, the service scales to zero when idle. The next visitor waits for an instance to start, and server timers run only while an instance is up. See [Scaling to zero](#scaling-to-zero).
 - **A crash pauses its users.** They get their seats back at the first retry after the dead instance's heartbeat key expires, 10 to 18 seconds after the crash. A second tab with the same token gets the same retries, is refused while the first tab is live, and then shows the refusal with a Reload button.
 - **A Redis failover that loses recent writes stalls ordering.** The room keeps its `createdAt` but its version goes back. Clients then skip the full state fields they saw at a higher version until new commits pass it, or until they leave and open the room again. Nothing recovers from this automatically.
 - **The room bus isn't durable.** An interviewer event sent while no instance watches the room is lost. The next sweep starts a runner, but that event isn't replayed.
