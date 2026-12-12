@@ -140,7 +140,7 @@
         "apps/client/src/index.css"
       ],
       "estimatedLines": 160,
-      "status": "review",
+      "status": "merged",
       "note": "Only index.css and its tests. F84 is done by redefining the full-height utilities, not by editing pages. F35 here is the minimum height; t27 does the labels.",
       "session": "cse_016Q5BcVLGLntc9wbv1E8cm8",
       "round": 1,

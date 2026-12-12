@@ -27,3 +27,5 @@
 {"at": "2026-12-12T05:46:04Z", "task": "t05-base-styles", "event": "ci", "detail": "passed"}
 {"at": "2026-12-12T05:46:27Z", "task": "t03-forms", "event": "review", "detail": "r1 pass, 0 blocking, 2 minor"}
 {"at": "2026-12-12T05:46:27Z", "task": "t03-forms", "event": "merge", "detail": "#40 squash-merged"}
+{"at": "2026-12-12T05:49:40Z", "task": "t05-base-styles", "event": "review", "detail": "r1 pass, 0 blocking, 2 minor"}
+{"at": "2026-12-12T05:49:40Z", "task": "t05-base-styles", "event": "merge", "detail": "#41 squash-merged"}
