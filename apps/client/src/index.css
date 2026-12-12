@@ -84,6 +84,8 @@ body::before {
     outline-offset: 3px;
   }
 
+  /* Links inside a sentence are exempt: min-height has no effect on inline
+     elements. A standalone link needs a block, flex or inline-flex display. */
   button,
   a[href] {
     min-height: 24px;
