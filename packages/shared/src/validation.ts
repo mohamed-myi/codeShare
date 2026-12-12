@@ -116,6 +116,16 @@ export const userDepartedPayloadSchema = z.object({
 
 export type UserDepartedPayload = z.infer<typeof userDepartedPayloadSchema>;
 
+/**
+ * The server's ack to a leave, sent once the leave is saved or failed. The client waits for it,
+ * with a short timeout, before it closes the socket, so the leave isn't lost to the disconnect.
+ */
+export const roomLeaveAckSchema = z.object({
+  ok: z.boolean(),
+});
+
+export type RoomLeaveAck = z.infer<typeof roomLeaveAckSchema>;
+
 /** Sent to the room each time the running claim's stale clock restarts. */
 export const executionRenewedPayloadSchema = z.object({
   executionStaleInMs: executionStaleInMsSchema,

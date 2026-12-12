@@ -1,4 +1,9 @@
-import { SocketEvents, type UserDepartedPayload, type UserLeftPayload } from "@codeshare/shared";
+import {
+  type RoomLeaveAck,
+  SocketEvents,
+  type UserDepartedPayload,
+  type UserLeftPayload,
+} from "@codeshare/shared";
 import { handlerLogContext } from "../lib/handlerContext.js";
 import { type Committed, committed, emitVersioned } from "../lib/stateVersion.js";
 import {
@@ -39,12 +44,22 @@ export async function handleDisconnect(context: RoomHandlerContext): Promise<voi
 
 /**
  * Leave room: tells the others who left. The seat stays until the socket closes and the grace
- * period ends, and that removal sends no second notice. Needs no reply, since the page changes.
+ * period ends, and that removal sends no second notice. Acks once the leave is saved or failed,
+ * so the client can wait for it before it closes the socket.
  */
-export async function handleRoomLeave(context: RoomHandlerContext): Promise<void> {
+export async function handleRoomLeave(
+  context: RoomHandlerContext,
+  ack?: (reply: RoomLeaveAck) => void,
+): Promise<void> {
+  const ok = await recordLeave(context);
+  ack?.({ ok });
+}
+
+/** Returns false only when the leave couldn't be saved. A repeated leave counts as saved. */
+async function recordLeave(context: RoomHandlerContext): Promise<boolean> {
   const roomCode = context.socket.data.roomCode as string | undefined;
   if (!roomCode) {
-    return;
+    return false;
   }
   let left: Committed<DepartedUser | null> | undefined;
   try {
@@ -57,11 +72,11 @@ export async function handleRoomLeave(context: RoomHandlerContext): Promise<void
       { event: "room_leave_failed", err, ...handlerLogContext(roomCode, context.socket) },
       "Failed to record a leave",
     );
-    return;
+    return false;
   }
   const departed = left?.value;
   if (!left || !departed) {
-    return;
+    return true;
   }
   const payload: UserDepartedPayload = { ...departed };
   emitVersioned(context.socket.to(roomCode), SocketEvents.USER_DEPARTED, {
@@ -76,6 +91,7 @@ export async function handleRoomLeave(context: RoomHandlerContext): Promise<void
     },
     "User pressed Leave room",
   );
+  return true;
 }
 
 /** Ends a user's grace period early, as when they come back. Never rejects. */

@@ -1,4 +1,4 @@
-import { SocketEvents } from "@codeshare/shared";
+import { type RoomLeaveAck, SocketEvents } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server, Socket } from "socket.io";
 import type { RoomStore } from "../models/RoomStore.js";
@@ -26,8 +26,11 @@ export function registerRoomHandler(
     await handleUserJoin(context, rawPayload);
   });
 
-  socket.on(SocketEvents.ROOM_LEAVE, async () => {
-    await handleRoomLeave(context);
+  socket.on(SocketEvents.ROOM_LEAVE, async (...args: unknown[]) => {
+    // socket.io passes the client's ack as the last argument, when the client asked for one.
+    const last = args.at(-1);
+    const ack = typeof last === "function" ? (last as (reply: RoomLeaveAck) => void) : undefined;
+    await handleRoomLeave(context, ack);
   });
 
   socket.on("disconnect", () => {
