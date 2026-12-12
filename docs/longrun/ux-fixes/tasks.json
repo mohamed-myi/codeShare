@@ -246,11 +246,13 @@
         "apps/server/src/handlers/executionHandler.ts"
       ],
       "estimatedLines": 380,
-      "status": "building",
+      "status": "review",
       "note": "Server halves of F18, F27, F41, F76, F8.",
       "round": 1,
       "queuedAt": "2026-12-12T07:25:13Z",
-      "pr": 54
+      "pr": 54,
+      "lockSha": "576bc0afb4567558ec46ae4c63be5ca40b98a631",
+      "reviewedSha": "f3703de558aa9567ee92a7fcaa742ef8f2ee30e9"
     },
     {
       "id": "t09-cursors",
