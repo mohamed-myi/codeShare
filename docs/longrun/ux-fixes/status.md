@@ -1,6 +1,6 @@
 # ux-fixes status
 
-Updated 2026-12-12T07:39:21Z.
+Updated 2026-12-12T07:49:36Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -11,16 +11,16 @@ Updated 2026-12-12T07:39:21Z.
 | t05-base-styles | merged | #41 | 1 |  |
 | t06-server-room-events | merged | #48 | 2 |  |
 | t07-server-timer | merged | #51 | 1 |  |
-| t08-server-info | building |  | 1 |  |
+| t08-server-info | building | #54 | 1 |  |
 | t09-cursors | merged | #47 | 1 |  |
 | t10-room-notices | merged | #50 | 1 |  |
-| t10b-hint-notice | building |  | 1 |  |
-| t10c-e2e-run-result | building |  | 1 |  |
+| t10b-hint-notice | review | #56 | 1 |  |
+| t10c-e2e-run-result | review | #55 | 1 |  |
 | t11-invite-share | merged | #53 | 1 |  |
-| t12-room-nav | building |  | 1 |  |
+| t12-room-nav | building | #58 | 1 |  |
 | t13-timer | pending |  |  |  |
 | t14-interview-confirm | merged | #52 | 1 |  |
-| t15-scorecard | building |  | 1 |  |
+| t15-scorecard | building | #57 | 1 |  |
 | t16-interview-chat | pending |  |  |  |
 | t17-runner-errors | pending |  |  |  |
 | t18-join-info | pending |  |  |  |

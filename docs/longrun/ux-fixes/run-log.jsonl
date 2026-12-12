@@ -103,3 +103,5 @@
 {"at": "2026-12-12T07:39:21Z", "task": "t10b-hint-notice", "event": "dispatch", "detail": "q018 task"}
 {"at": "2026-12-12T07:39:21Z", "task": "t15-scorecard", "event": "dispatch", "detail": "q019 task"}
 {"at": "2026-12-12T07:39:21Z", "task": "-", "event": "note", "detail": "queued task: t10b-hint-notice t15-scorecard"}
+{"at": "2026-12-12T07:47:07Z", "task": "t10c-e2e-run-result", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T07:49:36Z", "task": "t10b-hint-notice", "event": "ci", "detail": "passed, review r1 started"}

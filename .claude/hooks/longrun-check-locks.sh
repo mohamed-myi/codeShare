@@ -21,7 +21,8 @@ lock="$(lr_lock_file "$branch")"
 # The baseline is the commit the orchestrator recorded, and it must still be in the branch's history.
 lock_commit="$(git rev-parse --verify --quiet "$recorded^{commit}")" || { echo "unknown lock commit $recorded" >&2; exit 2; }
 git merge-base --is-ancestor "$lock_commit" "$ref" || { echo "lock commit $recorded is not in the history of $ref" >&2; exit 1; }
-git merge-base --is-ancestor "$base" "$lock_commit" || { echo "lock commit $recorded is older than the integration branch" >&2; exit 2; }
+# The lock commit must be a commit of the task branch. A worker may merge the integration branch in, which moves the merge base past it.
+if git merge-base --is-ancestor "$lock_commit" "$integration"; then echo "lock commit $recorded is on the integration branch" >&2; exit 2; fi
 if [[ -z "$lock_commit" ]] || ! git cat-file -e "$lock_commit:$lock" 2>/dev/null; then
   echo "no lock list at $lock on $ref" >&2
   exit 2
