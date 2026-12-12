@@ -24,3 +24,4 @@
 {"id": "q024", "role": "task", "task": "t16-interview-chat", "round": 1, "note": ""}
 {"id": "q025", "role": "task", "task": "t17-runner-errors", "round": 1, "note": ""}
 {"id": "q026", "role": "task", "task": "t18-join-info", "round": 1, "note": ""}
+{"id": "q027", "role": "fix", "task": "t18-join-info", "round": 2, "note": "fix the blocking findings in docs/longrun/ux-fixes/reviews/t18-join-info-r1.json; pull request 59 exists"}

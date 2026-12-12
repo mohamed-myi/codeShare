@@ -1,0 +1,21 @@
+{
+  "verdict": "blocking",
+  "findings": [
+    {
+      "severity": "blocking",
+      "file": "apps/client/src/pages/JoinPage.tsx",
+      "line": 168,
+      "summary": "R-1 says the host name is validated with Zod on both sides, but the Join page reads hostDisplayName from the unparsed checkRoom response (api.ts:79 returns response.json() as RoomInfoResponse), and roomInfoResponseSchema still has no client caller.",
+      "failure": "The server sends hostDisplayName: 42 (or any non-string). Then .trim() throws during render and the Join page crashes, so the person can't join. A malformed body like null also shows 'Room not found', which AC-F17 reserves for the server saying the room doesn't exist.",
+      "fix": "Check the response in the effect with roomInfoResponseSchema.safeParse from @codeshare/shared and show the connection error when it fails, or at least check hostDisplayName with displayNameSchema.safeParse and use the generic invite line when it fails (so the empty and whitespace-only host tests keep passing)."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/pages/JoinPage.tsx",
+      "line": 102,
+      "summary": "'Couldn’t reach CodeShare' and 'You’re invited to pair on a problem.' use curly apostrophes, but the spec text and the rest of the client copy (\"You'll join as Candidate\" on the same page, \"This can't be undone.\") use straight ones.",
+      "failure": "A later test or Playwright check that copies the spec text, such as getByText(\"Couldn't reach CodeShare\"), doesn't match. The PR's own tests accept both forms, so they can't catch it.",
+      "fix": "Use straight apostrophes in both strings (lines 102 and 172)."
+    }
+  ]
+}
