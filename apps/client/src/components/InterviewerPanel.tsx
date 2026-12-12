@@ -1,5 +1,5 @@
 import type { InterviewerMessage } from "@codeshare/shared";
-import { Bot, CircleStop, Send } from "lucide-react";
+import { Bot, CircleStop, ClipboardList, Loader2, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { requestLineHighlight } from "../lib/editorHighlight.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
@@ -10,6 +10,9 @@ interface InterviewerPanelProps {
   transcript: InterviewerMessage[];
   error: string | null;
   scorecardPending: boolean;
+  /** A scorecard arrived on this page, so it can be opened again after its dialog closes. */
+  hasScorecard?: boolean;
+  onViewScorecard?: () => void;
   connected: boolean;
   canToggle: boolean;
   onToggle: (enabled: boolean) => void;
@@ -64,6 +67,8 @@ export function InterviewerPanel({
   transcript,
   error,
   scorecardPending,
+  hasScorecard = false,
+  onViewScorecard,
   connected,
   canToggle,
   onToggle,
@@ -128,6 +133,17 @@ export function InterviewerPanel({
     <div className="flex h-full flex-col" data-testid="interviewer-panel">
       <div className="flex shrink-0 items-center justify-between border-b border-[var(--color-border-subtle)] px-3 py-2">
         <span className="text-xs text-[var(--color-text-secondary)]">{PHASE_LABELS[phase]}</span>
+        {hasScorecard && onViewScorecard ? (
+          <button
+            type="button"
+            data-testid="interviewer-view-scorecard-button"
+            onClick={onViewScorecard}
+            className="ui-ghost-button px-0 py-1 text-xs"
+          >
+            <ClipboardList size={12} aria-hidden="true" />
+            View scorecard
+          </button>
+        ) : null}
         {phase !== "wrapped" && canToggle ? (
           <button
             type="button"
@@ -147,7 +163,13 @@ export function InterviewerPanel({
           <MessageBubble key={message.id} message={message} />
         ))}
         {scorecardPending ? (
-          <p className="text-xs text-[var(--color-text-tertiary)]">Compiling your scorecard...</p>
+          <p
+            role="status"
+            className="flex items-center gap-1.5 text-xs text-[var(--color-text-tertiary)]"
+          >
+            <Loader2 size={12} className="animate-spin" aria-hidden="true" />
+            <span>Compiling your scorecard...</span>
+          </p>
         ) : null}
         {error ? <p className="text-xs text-[var(--color-error-text)]">{error}</p> : null}
       </div>
