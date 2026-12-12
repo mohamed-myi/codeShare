@@ -1,6 +1,6 @@
 # ux-fixes status
 
-Updated 2026-12-12T09:59:10Z.
+Updated 2026-12-12T09:59:21Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -29,7 +29,7 @@ Updated 2026-12-12T09:59:10Z.
 | t21-import-flag | merged | #63 | 1 |  |
 | t22-home-copy | merged | #44 | 1 |  |
 | t23-help-shortcuts | merged | #64 | 1 |  |
-| t24-solver-controls | pending |  |  |  |
+| t24-solver-controls | building |  | 1 |  |
 | t25-solver-phone | pending |  |  |  |
 | t26-status-legal | merged | #45 | 2 |  |
 | t27-titles-labels | pending |  |  |  |

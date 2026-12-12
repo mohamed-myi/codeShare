@@ -784,7 +784,9 @@
         "apps/client/src/index.css"
       ],
       "estimatedLines": 320,
-      "status": "pending"
+      "status": "building",
+      "round": 1,
+      "queuedAt": "2026-12-12T09:59:20Z"
     },
     {
       "id": "t25-solver-phone",
