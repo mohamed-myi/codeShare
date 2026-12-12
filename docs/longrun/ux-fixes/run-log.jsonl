@@ -19,3 +19,5 @@
 {"at": "2026-12-12T05:40:01Z", "task": "t01-dialog-base", "event": "ci", "detail": "passed"}
 {"at": "2026-12-12T05:40:01Z", "task": "t03-forms", "event": "ci", "detail": "passed"}
 {"at": "2026-12-12T05:40:01Z", "task": "t02-notices", "event": "pr-opened", "detail": "#42"}
+{"at": "2026-12-12T05:43:49Z", "task": "t04-routes-shell", "event": "review", "detail": "r1 pass, 0 blocking, 2 minor"}
+{"at": "2026-12-12T05:43:49Z", "task": "t04-routes-shell", "event": "merge", "detail": "#38 squash-merged"}

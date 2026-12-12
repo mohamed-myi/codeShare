@@ -112,7 +112,7 @@
         "apps/client/src/pages/StatusPage.tsx"
       ],
       "estimatedLines": 260,
-      "status": "review",
+      "status": "merged",
       "note": "The skip link is rendered once in App.tsx and focuses the first main element, so no other page file changes.",
       "session": "cse_016Q5BcUYmdfTyxQCzFKZJLk",
       "round": 1,
