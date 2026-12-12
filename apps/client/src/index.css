@@ -31,6 +31,15 @@
   --color-difficulty-hard: rgba(255, 255, 255, 0.9);
   --color-hover-overlay: rgba(255, 255, 255, 0.03);
   --color-focus-ring: rgba(255, 255, 255, 0.64);
+  /* Remote cursor palette (AC-F1), kept in sync with lib/presenceColor.ts. */
+  --color-presence-1: #f4a6a6;
+  --color-presence-2: #f6c58f;
+  --color-presence-3: #e8e08a;
+  --color-presence-4: #a8e6a1;
+  --color-presence-5: #8fdcd0;
+  --color-presence-6: #9cc4f5;
+  --color-presence-7: #c3a8f2;
+  --color-presence-8: #f0a8d8;
   --font-family-primary: "Space Grotesk", system-ui, sans-serif;
   --font-family-mono: "JetBrains Mono", ui-monospace, monospace;
   --radius-sm: 2px;
@@ -325,6 +334,54 @@ body::before {
   transition: background 600ms ease-out;
 }
 
+/* Remote cursors, selections and name labels (AC-F1). A palette class sets
+   --presence-color; names never reach CSS. */
+.presence-1 {
+  --presence-color: var(--color-presence-1);
+}
+.presence-2 {
+  --presence-color: var(--color-presence-2);
+}
+.presence-3 {
+  --presence-color: var(--color-presence-3);
+}
+.presence-4 {
+  --presence-color: var(--color-presence-4);
+}
+.presence-5 {
+  --presence-color: var(--color-presence-5);
+}
+.presence-6 {
+  --presence-color: var(--color-presence-6);
+}
+.presence-7 {
+  --presence-color: var(--color-presence-7);
+}
+.presence-8 {
+  --presence-color: var(--color-presence-8);
+}
+
+.remote-selection {
+  background-color: color-mix(in srgb, var(--presence-color) 28%, transparent);
+}
+
+.remote-cursor {
+  border-left: 2px solid var(--presence-color);
+  margin-left: -1px;
+}
+
+.remote-cursor-label {
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  background-color: var(--presence-color);
+  color: var(--color-bg-primary);
+  font-family: var(--font-family-primary);
+  font-size: var(--text-xs, 0.75rem);
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 /* Reduced motion (AC-F82, R-10): stops every animation and transition,
    including spinners, pulses and the select menu. Kept last and !important
    so it beats utilities and inline styles. */
@@ -340,3 +397,4 @@ body::before {
     scroll-behavior: auto !important;
   }
 }
+
