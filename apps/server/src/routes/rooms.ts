@@ -32,7 +32,9 @@ export async function roomRoutes(app: FastifyInstance, opts: RoomRouteOptions): 
       }
       let room: Room;
       try {
-        room = await opts.roomStore.create(result.data.mode);
+        room = await opts.roomStore.create(result.data.mode, {
+          hostDisplayName: result.data.displayName,
+        });
       } catch (err) {
         return rejectCreate({ request, reply, opts, mode: result.data.mode, err });
       }
@@ -85,6 +87,7 @@ export async function roomRoutes(app: FastifyInstance, opts: RoomRouteOptions): 
         mode: room.mode,
         userCount: room.occupiedUserCount(),
         maxUsers: room.maxUsers,
+        hostDisplayName: room.hostDisplayName,
       } satisfies RoomInfoResponse;
     },
   );

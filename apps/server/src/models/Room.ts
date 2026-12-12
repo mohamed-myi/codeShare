@@ -76,6 +76,11 @@ interface RoomUserInternal extends RoomUser {
   hasLeft: boolean;
 }
 
+/** Per-room values given when the room is created. */
+export interface CreateRoomOptions {
+  hostDisplayName?: string;
+}
+
 export interface RoomOptions {
   submissionLimit?: number;
   importLimit?: number;
@@ -130,6 +135,8 @@ export class Room {
   interviewStartedAt: Date | null = null;
   interviewEndedAt: Date | null = null;
   interviewTargetMinutes: number | null = null;
+  // Display name of the person who created the room, for the room info response.
+  hostDisplayName: string | null = null;
   llmCallsUsed = 0;
   importsUsed = 0;
   importLimit: number;
