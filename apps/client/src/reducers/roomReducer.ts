@@ -389,3 +389,16 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       return state;
   }
 }
+
+/**
+ * The chat messages for the current problem. The full transcript stays in state, so switching
+ * back shows that problem's messages again. `hiddenCount` counts the other problems' messages.
+ */
+export function selectVisibleTranscript(
+  transcript: InterviewerMessage[],
+  problemId: string | null,
+): { messages: InterviewerMessage[]; hiddenCount: number } {
+  if (problemId === null) return { messages: transcript, hiddenCount: 0 };
+  const messages = transcript.filter((message) => message.problemId === problemId);
+  return { messages, hiddenCount: transcript.length - messages.length };
+}
