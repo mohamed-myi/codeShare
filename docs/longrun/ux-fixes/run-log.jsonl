@@ -69,3 +69,6 @@
 {"at": "2026-12-12T06:56:11Z", "task": "t20-problem-filters", "event": "ci", "detail": "passed, review r1 started"}
 {"at": "2026-12-12T06:57:26Z", "task": "t06-server-room-events", "event": "review", "detail": "r2 pass, 0 blocking, 0 minor"}
 {"at": "2026-12-12T06:57:33Z", "task": "t06-server-room-events", "event": "merge", "detail": "#48 squash-merged"}
+{"at": "2026-12-12T06:57:41Z", "task": "t07-server-timer", "event": "dispatch", "detail": "q010 task"}
+{"at": "2026-12-12T06:57:41Z", "task": "t10-room-notices", "event": "dispatch", "detail": "q011 task"}
+{"at": "2026-12-12T06:57:41Z", "task": "-", "event": "note", "detail": "queued task: t07-server-timer t10-room-notices"}
