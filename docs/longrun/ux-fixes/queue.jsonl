@@ -29,3 +29,4 @@
 {"id": "q029", "role": "task", "task": "t21-import-flag", "round": 1, "note": ""}
 {"id": "q030", "role": "fix", "task": "t13-timer", "round": 2, "note": "fix the blocking findings in docs/longrun/ux-fixes/reviews/t13-timer-r1.json; pull request 62 exists"}
 {"id": "q031", "role": "fix", "task": "t13-timer", "round": 3, "note": "fix the blocking findings in docs/longrun/ux-fixes/reviews/t13-timer-r2.json; pull request 62 exists"}
+{"id": "q032", "role": "task", "task": "t23-help-shortcuts", "round": 1, "note": ""}

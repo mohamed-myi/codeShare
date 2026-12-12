@@ -169,3 +169,5 @@
 {"at": "2026-12-12T09:28:35Z", "task": "t13-timer", "event": "ci", "detail": "passed, review r3 started"}
 {"at": "2026-12-12T09:32:02Z", "task": "t13-timer", "event": "review", "detail": "r3 pass, 0 blocking, 1 minor"}
 {"at": "2026-12-12T09:32:08Z", "task": "t13-timer", "event": "merge", "detail": "#62 squash-merged"}
+{"at": "2026-12-12T09:32:17Z", "task": "t23-help-shortcuts", "event": "dispatch", "detail": "q032 task"}
+{"at": "2026-12-12T09:32:17Z", "task": "-", "event": "note", "detail": "queued task: t23-help-shortcuts"}

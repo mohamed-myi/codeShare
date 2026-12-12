@@ -750,7 +750,9 @@
         "apps/client/src/pages/SolverPage.tsx"
       ],
       "estimatedLines": 360,
-      "status": "pending"
+      "status": "building",
+      "round": 1,
+      "queuedAt": "2026-12-12T09:32:17Z"
     },
     {
       "id": "t24-solver-controls",
