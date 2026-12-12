@@ -133,7 +133,7 @@ export async function selectProblem(
   await locator.click();
   if (options.confirmSwitch) {
     await expect(page.getByTestId("confirm-dialog")).toBeVisible();
-    await page.getByRole("button", { name: "Confirm" }).click();
+    await page.getByRole("button", { name: "Switch problem" }).click();
   }
   await expect(page).toHaveURL(/\/solve$/);
 }
