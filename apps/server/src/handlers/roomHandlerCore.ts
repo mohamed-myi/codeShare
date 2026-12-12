@@ -36,6 +36,8 @@ export interface RoomHandlerDeps {
   // Binds joined users here and judges other instances on a reconnect.
   instance: InstanceIdentity;
   disconnectWork?: PendingWork;
+  // Problem import is on for this server. Sent in the join payload. Absent means off.
+  isImportEnabled?: boolean;
 }
 
 export interface RoomHandlerContext {
@@ -291,7 +293,7 @@ async function finishJoin(
 
   await emitJoinedPayload(context, roomCode, view);
   if (seated.outcome.kind !== "duplicate") {
-    emitPresenceBroadcast(socket, roomCode, view);
+    emitPresenceBroadcast(context, roomCode, view);
   }
   logSeated(context, roomCode, { ...view, kind: seated.outcome.kind });
 }

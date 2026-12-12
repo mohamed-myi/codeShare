@@ -1,6 +1,5 @@
 import type { ProblemLoadedPayload, UserJoinedPayload } from "@codeshare/shared";
 import { SocketEvents } from "@codeshare/shared";
-import type { Socket } from "socket.io";
 import { handlerLogContext } from "../lib/handlerContext.js";
 import { emitVersioned } from "../lib/stateVersion.js";
 import { type JoinView, joinViewForSocket } from "../models/roomLifecycle.js";
@@ -20,6 +19,7 @@ export async function emitJoinedPayload(
     mode: view.mode,
     reconnectToken: view.user.reconnectToken,
     yjsToken: view.yjsToken,
+    isImportEnabled: context.deps.isImportEnabled ?? false,
   };
   emitVersioned(context.socket, SocketEvents.USER_JOINED, {
     ...joined,
@@ -56,7 +56,12 @@ export async function viewAfterRoomJoin(
 }
 
 /** Tells the rest of the room who joined, without tokens. */
-export function emitPresenceBroadcast(socket: Socket, roomCode: string, view: JoinView): void {
+export function emitPresenceBroadcast(
+  context: Pick<RoomHandlerContext, "socket" | "deps">,
+  roomCode: string,
+  view: JoinView,
+): void {
+  const { socket } = context;
   const joined: UserJoinedPayload = {
     userId: view.user.id,
     displayName: view.user.displayName,
@@ -64,6 +69,7 @@ export function emitPresenceBroadcast(socket: Socket, roomCode: string, view: Jo
     mode: view.mode,
     reconnectToken: "",
     yjsToken: "",
+    isImportEnabled: context.deps.isImportEnabled ?? false,
   };
   emitVersioned(socket.to(roomCode), SocketEvents.USER_JOINED, {
     ...joined,
