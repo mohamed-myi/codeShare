@@ -10,8 +10,11 @@ const roomCodePattern = new RegExp(
 
 // --- Socket Event Payload Schemas ---
 
+/** A display name as the server accepts it on join. */
+export const displayNameSchema = z.string().trim().min(1).max(30);
+
 export const userJoinSchema = z.object({
-  displayName: z.string().trim().min(1).max(30),
+  displayName: displayNameSchema,
   reconnectToken: z.string().optional(),
 });
 
@@ -69,14 +72,59 @@ export type SolutionRevealedPayload = z.infer<typeof solutionRevealedPayloadSche
 // Milliseconds until the run's claim goes stale, measured when the server sends it.
 const executionStaleInMsSchema = z.number().nonnegative();
 
+const executionTypeSchema = z.enum([ExecutionType.RUN, ExecutionType.SUBMIT]);
+
 export const executionStartedPayloadSchema = z.object({
-  executionType: z.enum([ExecutionType.RUN, ExecutionType.SUBMIT]),
+  executionType: executionTypeSchema,
+  // The display name of the person who started it. Older servers don't send it.
+  startedBy: displayNameSchema.optional(),
   // Optional, since servers released before it was added don't send it.
   executionStaleInMs: executionStaleInMsSchema.optional(),
   stateVersion: stateVersionSchema.optional(),
 });
 
 export type ExecutionStartedPayload = z.infer<typeof executionStartedPayloadSchema>;
+
+/** Who started the run in progress, and which action. Null with no run. */
+export const executionStartedBySchema = z
+  .object({
+    displayName: displayNameSchema,
+    executionType: executionTypeSchema,
+  })
+  .nullable();
+
+export type ExecutionStartedBy = z.infer<typeof executionStartedBySchema>;
+
+/**
+ * The fields a problem load carries only for a real pick or switch. A join, reload or
+ * reconnect sends the current problem without them.
+ */
+export const problemLoadedPickSchema = z.object({
+  pickedBy: displayNameSchema.optional(),
+  isSwitch: z.boolean().optional(),
+  isEditorReset: z.boolean().optional(),
+});
+
+export type ProblemLoadedPick = z.infer<typeof problemLoadedPickSchema>;
+
+/** Sent to the others when a person presses Leave room or stays gone past the grace period. */
+export const userDepartedPayloadSchema = z.object({
+  userId: z.string().min(1),
+  displayName: displayNameSchema,
+  stateVersion: stateVersionSchema.optional(),
+});
+
+export type UserDepartedPayload = z.infer<typeof userDepartedPayloadSchema>;
+
+/**
+ * The server's ack to a leave, sent once the leave is saved or failed. The client waits for it,
+ * with a short timeout, before it closes the socket, so the leave isn't lost to the disconnect.
+ */
+export const roomLeaveAckSchema = z.object({
+  ok: z.boolean(),
+});
+
+export type RoomLeaveAck = z.infer<typeof roomLeaveAckSchema>;
 
 /** Sent to the room each time the running claim's stale clock restarts. */
 export const executionRenewedPayloadSchema = z.object({

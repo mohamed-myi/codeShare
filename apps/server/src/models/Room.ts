@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import type {
   CustomTestCase,
+  ExecutionStartedBy,
   PendingHintRequest,
   RoomMode,
   RoomUser,
@@ -71,6 +72,8 @@ interface RoomUserInternal extends RoomUser {
   previousTokenRotatedAt: number | null;
   // Instance that holds the user's socket. Null when unknown or disconnected.
   connectedInstanceId: string | null;
+  // The user pressed Leave room, and the others were told. Cleared when they come back.
+  hasLeft: boolean;
 }
 
 export interface RoomOptions {
@@ -105,6 +108,8 @@ export class Room {
   executionStartedAt: Date | null = null;
   // Token of the current owner. A late owner with an older token can't clear the flag.
   executionClaim: string | null = null;
+  // Who took the current claim, and for which action. Cleared with the claim.
+  executionStartedBy: ExecutionStartedBy = null;
   // A switch couldn't reset the editor, so it still holds the old problem's code.
   isEditorResetPending = false;
   hintStreaming = false;
@@ -169,6 +174,7 @@ export class Room {
       previousReconnectToken: null,
       previousTokenRotatedAt: null,
       connectedInstanceId: null,
+      hasLeft: false,
     };
     this.users.push(user);
     this.lastActivityAt = new Date();
@@ -186,6 +192,7 @@ export class Room {
     user.socketId = socketId;
     user.disconnectedAt = null;
     user.connectedInstanceId = null;
+    user.hasLeft = false;
     user.reconnectToken = generateReconnectToken();
     this.lastActivityAt = new Date();
     return user;
@@ -220,11 +227,12 @@ export class Room {
   }
 
   /** Takes the execution flag and reserves 1 submission. Returns the claim token. */
-  startExecution(): string {
+  startExecution(startedBy: ExecutionStartedBy = null): string {
     const claim = crypto.randomUUID();
     this.executionInProgress = true;
     this.executionStartedAt = new Date();
     this.executionClaim = claim;
+    this.executionStartedBy = startedBy;
     this.submissionsUsed += 1;
     return claim;
   }
@@ -247,6 +255,7 @@ export class Room {
     this.executionInProgress = false;
     this.executionStartedAt = null;
     this.executionClaim = null;
+    this.executionStartedBy = null;
     if (options.refundSubmission) {
       this.submissionsUsed = Math.max(0, this.submissionsUsed - 1);
     }
@@ -377,6 +386,7 @@ export class Room {
     this.executionInProgress = false;
     this.executionStartedAt = null;
     this.executionClaim = null;
+    this.executionStartedBy = null;
     // The caller resets the editor next, and marks it again if that fails.
     this.isEditorResetPending = false;
     this.lastActivityAt = new Date();
@@ -422,6 +432,7 @@ export class Room {
           previousReconnectToken: _prt,
           previousTokenRotatedAt: _ptr,
           connectedInstanceId: _iid,
+          hasLeft: _hl,
           ...u
         }) => u,
       ),
@@ -441,6 +452,7 @@ export class Room {
       // Stale-aware, so a flag left by a failed release doesn't lock clients.
       executionInProgress: this.isExecutionActive(),
       ...executionStaleInField(this.executionStaleAtMs()),
+      executionStartedBy: this.isExecutionActive() ? this.executionStartedBy : null,
       isEditorResetPending: this.isEditorResetPending,
       interviewerEnabled: this.interviewerEnabled,
       isInterviewerSessionEnded: this.isInterviewerSessionEnded(),

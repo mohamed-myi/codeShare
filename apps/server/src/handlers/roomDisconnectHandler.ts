@@ -1,7 +1,17 @@
-import { SocketEvents, type UserLeftPayload } from "@codeshare/shared";
+import {
+  type RoomLeaveAck,
+  SocketEvents,
+  type UserDepartedPayload,
+  type UserLeftPayload,
+} from "@codeshare/shared";
 import { handlerLogContext } from "../lib/handlerContext.js";
 import { type Committed, committed, emitVersioned } from "../lib/stateVersion.js";
-import { markDisconnected, type ReleasedUser } from "../models/roomLifecycle.js";
+import {
+  type DepartedUser,
+  markDisconnected,
+  markLeft,
+  type ReleasedUser,
+} from "../models/roomLifecycle.js";
 import { cancelDeadline } from "./deadlineContext.js";
 import { type GraceExpiry, graceKey, scheduleGraceExpiry } from "./graceExpiry.js";
 import { scheduleReleaseRetry } from "./releaseRetries.js";
@@ -30,6 +40,58 @@ export async function handleDisconnect(context: RoomHandlerContext): Promise<voi
     nowMs: Date.now(),
     attempt: 0,
   });
+}
+
+/**
+ * Leave room: tells the others who left. The seat stays until the socket closes and the grace
+ * period ends, and that removal sends no second notice. Acks once the leave is saved or failed,
+ * so the client can wait for it before it closes the socket.
+ */
+export async function handleRoomLeave(
+  context: RoomHandlerContext,
+  ack?: (reply: RoomLeaveAck) => void,
+): Promise<void> {
+  const ok = await recordLeave(context);
+  ack?.({ ok });
+}
+
+/** Returns false only when the leave couldn't be saved. A repeated leave counts as saved. */
+async function recordLeave(context: RoomHandlerContext): Promise<boolean> {
+  const roomCode = context.socket.data.roomCode as string | undefined;
+  if (!roomCode) {
+    return false;
+  }
+  let left: Committed<DepartedUser | null> | undefined;
+  try {
+    left = await context.store.update(
+      roomCode,
+      committed((room) => markLeft(room, context.socket.id)),
+    );
+  } catch (err) {
+    context.logger.error(
+      { event: "room_leave_failed", err, ...handlerLogContext(roomCode, context.socket) },
+      "Failed to record a leave",
+    );
+    return false;
+  }
+  const departed = left?.value;
+  if (!left || !departed) {
+    return true;
+  }
+  const payload: UserDepartedPayload = { ...departed };
+  emitVersioned(context.socket.to(roomCode), SocketEvents.USER_DEPARTED, {
+    ...payload,
+    stateVersion: left.stateVersion,
+  });
+  context.logger.info(
+    {
+      event: "room_user_left",
+      ...handlerLogContext(roomCode, context.socket),
+      user_id: departed.userId,
+    },
+    "User pressed Leave room",
+  );
+  return true;
 }
 
 /** Ends a user's grace period early, as when they come back. Never rejects. */

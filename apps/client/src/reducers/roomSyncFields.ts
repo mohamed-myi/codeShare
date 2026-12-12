@@ -20,6 +20,7 @@ const SYNC_FIELD_SET: Record<SyncField, true> = {
   submissionLimit: true,
   executionInProgress: true,
   executionStaleInMs: true,
+  executionStartedBy: true,
   isEditorResetPending: true,
   interviewerEnabled: true,
   isInterviewerSessionEnded: true,

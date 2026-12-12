@@ -7,6 +7,7 @@ import type {
   RoomMode,
   UserRole,
 } from "./enums.js";
+import type { ExecutionStartedBy, ProblemLoadedPick } from "./validation.js";
 
 // --- Problem Domain ---
 
@@ -97,6 +98,11 @@ export interface RoomState extends StateVersioned {
   executionInProgress: boolean;
   // Milliseconds until the active run's claim goes stale, measured when sent. Absent with no run.
   executionStaleInMs?: number;
+  /**
+   * Who started the run in progress, and which action. Null with no run.
+   * Absent from older servers; clients then treat it as null.
+   */
+  executionStartedBy?: ExecutionStartedBy;
   /** A problem switch couldn't reset the editor, so it still holds the old problem's code. */
   isEditorResetPending: boolean;
   interviewerEnabled: boolean;
@@ -182,7 +188,7 @@ export interface UserLeftPayload extends StateVersioned {
   userId: string;
 }
 
-export interface ProblemLoadedPayload extends StateVersioned {
+export interface ProblemLoadedPayload extends StateVersioned, ProblemLoadedPick {
   problem: Problem;
   visibleTestCases: TestCase[];
   boilerplate: string;

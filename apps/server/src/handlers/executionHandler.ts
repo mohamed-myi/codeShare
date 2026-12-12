@@ -223,7 +223,8 @@ async function takeClaim(
 ): Promise<(ClaimedExecution & { stateVersion: number }) | null> {
   let committedAttempt: Committed<ClaimAttempt> | undefined;
   try {
-    committedAttempt = await session.updateRoom(committed(claimExecution));
+    const request = { socketId: session.socket.id, executionType: session.executionType };
+    committedAttempt = await session.updateRoom(committed((room) => claimExecution(room, request)));
   } catch (err) {
     session.logger.error(
       {
@@ -679,6 +680,7 @@ async function handleExecution(session: ExecutionSession): Promise<void> {
   appMetrics.executionsStarted.inc();
   const started: ExecutionStartedPayload = {
     executionType: session.executionType,
+    ...(claimed.startedBy ? { startedBy: claimed.startedBy.displayName } : {}),
     ...executionStaleInField(claimed.staleAtMs),
   };
   emitVersioned(session.io.to(session.roomCode), SocketEvents.EXECUTION_STARTED, {

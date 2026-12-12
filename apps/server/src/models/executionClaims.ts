@@ -1,4 +1,4 @@
-import type { CustomTestCase, SupportedLanguage } from "@codeshare/shared";
+import type { CustomTestCase, ExecutionStartedBy, SupportedLanguage } from "@codeshare/shared";
 import { ExecutionErrorType } from "@codeshare/shared";
 import type { Room } from "./Room.js";
 
@@ -15,6 +15,14 @@ export interface ClaimedExecution {
   staleAtMs: number | null;
   // How long the claim lasts without a renewal.
   staleWindowMs: number;
+  // Who took the claim. Null when the requester's seat wasn't found.
+  startedBy: ExecutionStartedBy;
+}
+
+/** The request a claim is taken for. */
+export interface ExecutionRequest {
+  socketId: string;
+  executionType: "run" | "submit";
 }
 
 export type ClaimAttempt =
@@ -44,7 +52,7 @@ export interface FinishOptions {
 }
 
 /** Mutator: checks the room limits and takes the claim, reserving 1 submission. */
-export function claimExecution(room: Room): ClaimAttempt {
+export function claimExecution(room: Room, request: ExecutionRequest): ClaimAttempt {
   if (room.isEditorResetPending) {
     return {
       ok: false,
@@ -61,14 +69,19 @@ export function claimExecution(room: Room): ClaimAttempt {
     };
   }
 
+  const starter = room.findBySocketId(request.socketId);
+  const startedBy: ExecutionStartedBy = starter
+    ? { displayName: starter.displayName, executionType: request.executionType }
+    : null;
   return {
     ok: true,
-    claim: room.startExecution(),
+    claim: room.startExecution(startedBy),
     problemId: room.problemId,
     language: room.language,
     customTestCases: structuredClone(room.customTestCases),
     staleAtMs: room.executionStaleAtMs(),
     staleWindowMs: room.executionStaleMs,
+    startedBy,
   };
 }
 
