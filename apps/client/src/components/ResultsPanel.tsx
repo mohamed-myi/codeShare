@@ -1,16 +1,31 @@
-import type { CaseResult, ExecutionResult, RunResult, SubmitResult } from "@codeshare/shared";
+import type {
+  CaseResult,
+  ExecutionResult,
+  ExecutionStartedBy,
+  RunResult,
+  SubmitResult,
+} from "@codeshare/shared";
 import { Check, Loader2, X } from "lucide-react";
 
 interface ResultsPanelProps {
   executionResult: ExecutionResult | null;
   executionInProgress: boolean;
   lastError: string | null;
+  /** Who started the run in progress. Older servers don't say. */
+  executionStartedBy?: ExecutionStartedBy;
+}
+
+function runningText(startedBy: ExecutionStartedBy | undefined): string {
+  if (!startedBy) return "Running...";
+  const action = startedBy.executionType === "submit" ? "submitting" : "running visible tests";
+  return `${startedBy.displayName} is ${action}...`;
 }
 
 export function ResultsPanel({
   executionResult,
   executionInProgress,
   lastError,
+  executionStartedBy,
 }: ResultsPanelProps) {
   if (executionInProgress) {
     return (
@@ -20,7 +35,7 @@ export function ResultsPanel({
           data-testid="execution-running-state"
         >
           <Loader2 size={16} className="animate-spin" />
-          Running...
+          {runningText(executionStartedBy)}
         </div>
       </div>
     );

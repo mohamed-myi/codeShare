@@ -1,5 +1,6 @@
 import { Clock, DoorClosed, WifiOff } from "lucide-react";
-import { Link, Navigate, Outlet, useParams } from "react-router-dom";
+import { useEffect, useRef } from "react";
+import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from "react-router-dom";
 import { Header } from "../components/Header.tsx";
 import { RoomErrorBoundary } from "../components/RoomErrorBoundary.tsx";
 import { useRoom } from "../hooks/useRoom.ts";
@@ -36,9 +37,25 @@ export function RoomSessionPage() {
   );
 }
 
+/** Moves this person to the Solver on each real pick or switch. A join or reload never moves. */
+function useMoveToSolverOnPick(pickCount: number) {
+  const { roomCode } = useParams<{ roomCode: string }>();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const handledCount = useRef(pickCount);
+
+  useEffect(() => {
+    if (pickCount === handledCount.current) return;
+    handledCount.current = pickCount;
+    const solverPath = `/room/${roomCode}/session/solve`;
+    if (pathname !== solverPath) navigate(solverPath);
+  }, [pickCount, pathname, roomCode, navigate]);
+}
+
 function RoomSessionLayout() {
   const { state } = useRoom();
   const { connected } = useSocket();
+  useMoveToSolverOnPick(state.problemPickCount);
 
   return (
     <div className="app-screen flex h-screen flex-col bg-[var(--color-bg-primary)]">

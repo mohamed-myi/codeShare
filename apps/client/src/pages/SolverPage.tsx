@@ -262,6 +262,7 @@ export function SolverPage() {
                       <ResultsPanel
                         executionResult={state.executionResult}
                         executionInProgress={state.executionInProgress}
+                        executionStartedBy={state.executionStartedBy}
                         lastError={state.lastError}
                       />
                     ) : (
