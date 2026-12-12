@@ -35,6 +35,7 @@ export function ImportDialog({
 
   const isSubmitting = importStatus?.status === "scraping";
   const disabled = isSubmitting || disabledReason !== null;
+  const isImportFailed = importStatus?.status === "failed";
   const statusMessage =
     importStatus?.status === "scraping"
       ? "Importing from LeetCode..."
@@ -138,15 +139,22 @@ export function ImportDialog({
             {validationError}
           </p>
         )}
-        {statusMessage && (
+        {/* The status region stays mounted while the dialog is open, so its text is announced. */}
+        <div role="status" data-testid="import-status-region">
+          {statusMessage && !isImportFailed && (
+            <p
+              data-testid="import-status-message"
+              className="text-sm text-[var(--color-text-secondary)]"
+            >
+              {statusMessage}
+            </p>
+          )}
+        </div>
+        {statusMessage && isImportFailed && (
           <p
             data-testid="import-status-message"
-            role={importStatus?.status === "failed" ? "alert" : "status"}
-            className={
-              importStatus?.status === "failed"
-                ? "text-sm text-[var(--color-error-text)]"
-                : "text-sm text-[var(--color-text-secondary)]"
-            }
+            role="alert"
+            className="text-sm text-[var(--color-error-text)]"
           >
             {statusMessage}
           </p>

@@ -43,7 +43,7 @@ describe("runner error state", () => {
     });
   });
 
-  it("clears on a stale result too", () => {
+  it("stays on a stale result, which is older than the runner error", () => {
     const failed = roomReducer(initialRoomState, { type: "EXECUTION_ERROR", payload: runnerError });
     const next = roomReducer(failed, {
       type: "EXECUTION_RESULT",
@@ -51,7 +51,7 @@ describe("runner error state", () => {
       payload: { type: "run", passed: 0, total: 0, cases: [], userStdout: "" },
     });
 
-    expect(next.isRunnerUnavailable).toBe(false);
+    expect(next.isRunnerUnavailable).toBe(true);
   });
 });
 

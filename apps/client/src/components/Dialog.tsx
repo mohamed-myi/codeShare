@@ -20,6 +20,16 @@ const FOCUSABLE_SELECTOR = [
 
 const DialogTitleIdContext = createContext<string | null>(null);
 
+/** Open dialogs, newest last. Only the top one handles Escape, Tab and focus moves. */
+const openDialogStack: object[] = [];
+
+/** Key events a dialog already handled, so a dialog that becomes the top during it skips them. */
+const handledKeyEvents = new WeakSet<Event>();
+
+function isTopDialog(token: object): boolean {
+  return openDialogStack[openDialogStack.length - 1] === token;
+}
+
 interface DialogProps {
   isOpen: boolean;
   onClose: () => void;
@@ -85,6 +95,8 @@ export function Dialog({
   useEffect(() => {
     if (!isOpen) return;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const token = {};
+    openDialogStack.push(token);
     const panel = panelRef.current;
     if (panel) {
       const target = initialFocusRef?.current ?? getFocusable(panel)[0] ?? panel;
@@ -95,6 +107,8 @@ export function Dialog({
     // has left the panel, for example to body after a backdrop click or when
     // the focused control becomes disabled.
     function handleKeyDown(event: KeyboardEvent) {
+      if (handledKeyEvents.has(event) || !isTopDialog(token)) return;
+      handledKeyEvents.add(event);
       if (event.key === "Escape") {
         event.preventDefault();
         onCloseRef.current();
@@ -103,6 +117,7 @@ export function Dialog({
       }
     }
     function handleFocusIn(event: FocusEvent) {
+      if (!isTopDialog(token)) return;
       const current = panelRef.current;
       const target = event.target;
       if (!current || !(target instanceof HTMLElement) || current.contains(target)) return;
@@ -114,6 +129,8 @@ export function Dialog({
     document.addEventListener("focusin", handleFocusIn);
 
     return () => {
+      const index = openDialogStack.indexOf(token);
+      if (index !== -1) openDialogStack.splice(index, 1);
       document.removeEventListener("keydown", handleKeyDown);
       document.removeEventListener("focusin", handleFocusIn);
       if (opener?.isConnected) opener.focus();

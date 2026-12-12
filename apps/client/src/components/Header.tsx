@@ -102,6 +102,9 @@ export function Header({
 
   /** The Home link asks first, like Leave room, so a click never drops the room by accident. */
   function handleHomeClick(event: MouseEvent<HTMLAnchorElement>) {
+    // A modified or non-primary click opens Home in a new tab or window, so the room stays.
+    const isModified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+    if (isModified || event.button !== 0) return;
     event.preventDefault();
     setIsLeaveOpen(true);
   }
@@ -129,29 +132,19 @@ export function Header({
           {
             label: "End interview",
             testId: "header-end-interview",
-            onSelect: () => {
-              menuButtonRef.current?.focus();
-              setIsEndOpen(true);
-            },
+            onSelect: () => setIsEndOpen(true),
           },
         ]
       : []),
     {
       label: "Leave room",
       testId: "leave-room-button",
-      onSelect: () => {
-        // The menu item unmounts, so focus goes back to the menu button for the dialog to return to.
-        menuButtonRef.current?.focus();
-        setIsLeaveOpen(true);
-      },
+      onSelect: () => setIsLeaveOpen(true),
     },
     {
       label: "Help",
       testId: "help-button",
-      onSelect: () => {
-        menuButtonRef.current?.focus();
-        setIsHelpOpen(true);
-      },
+      onSelect: () => setIsHelpOpen(true),
     },
   ];
 
@@ -222,7 +215,7 @@ export function Header({
       </div>
 
       {isPhone ? (
-        <HeaderMenu ref={menuButtonRef} items={menuItems} className="ml-4" />
+        <HeaderMenu ref={menuButtonRef} items={menuItems} label={modeLabel} className="ml-4" />
       ) : (
         <div className="ml-6 flex items-center gap-5">
           {viewToggleLabel && (
@@ -241,7 +234,7 @@ export function Header({
             data-testid="help-button"
             aria-label="Help"
             title="Help"
-            className={`${NAV_BUTTON_CLASS} flex h-5 w-5 items-center justify-center rounded-full border border-[var(--color-border-strong)] text-xs`}
+            className={`${NAV_BUTTON_CLASS} flex h-6 w-6 items-center justify-center rounded-full border border-[var(--color-border-strong)] text-xs`}
           >
             ?
           </button>

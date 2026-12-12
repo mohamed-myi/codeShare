@@ -315,6 +315,8 @@ describe("AC-F35 and R-8: accessible names on the App routes", () => {
   ])("names every control on %s", async (path) => {
     renderAppAt(path);
     await settle();
+    // The Join page shows "Checking room..." first, so wait for its form before the sweep.
+    if (path === "/room/abc-xyz") await screen.findByRole("form", { name: "Join room" });
 
     expectEveryControlLabelled();
   });

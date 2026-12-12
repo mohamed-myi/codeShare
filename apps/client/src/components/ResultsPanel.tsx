@@ -41,6 +41,7 @@ export function ResultsPanel({
         <div
           className="flex items-center gap-2 text-sm text-[var(--color-text-tertiary)]"
           data-testid="execution-running-state"
+          role="status"
         >
           <Loader2 size={16} className="animate-spin" />
           {runningText(executionStartedBy)}
@@ -99,7 +100,13 @@ function RunnerErrorView({ onRetry }: { onRetry?: () => void }) {
         >
           Retry
         </button>
-        <Link to="/status" className="ui-ghost-button text-xs">
+        {/* A new tab, so the room isn't left without the leave confirm. */}
+        <Link
+          to="/status"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="ui-ghost-button text-xs"
+        >
           Status
         </Link>
       </div>
