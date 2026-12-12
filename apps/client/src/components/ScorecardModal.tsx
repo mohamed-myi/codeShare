@@ -1,6 +1,7 @@
 import type { Scorecard, ScorecardDimension } from "@codeshare/shared";
 import { Check, Copy, X } from "lucide-react";
 import { useState } from "react";
+import { Dialog, DialogTitle } from "./Dialog.tsx";
 
 interface ScorecardModalProps {
   scorecard: Scorecard;
@@ -83,90 +84,81 @@ export function ScorecardModal({ scorecard, onClose }: ScorecardModalProps) {
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Interview scorecard"
-      data-testid="scorecard-modal"
+    <Dialog
+      isOpen
+      onClose={onClose}
+      className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-bg-secondary)]"
+      testId="scorecard-modal"
     >
-      <div className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-bg-secondary)]">
-        <div className="flex items-center justify-between border-b border-[var(--color-border-subtle)] px-5 py-4">
-          <div>
-            <h2 className="text-base text-[var(--color-text-primary)]">Interview Scorecard</h2>
-            <p className="text-xs text-[var(--color-text-tertiary)]">
-              {scorecard.problemTitle} · {Math.round(scorecard.durationMs / 60_000)} min
-            </p>
+      <div className="flex items-center justify-between border-b border-[var(--color-border-subtle)] px-5 py-4">
+        <div>
+          <DialogTitle className="text-base text-[var(--color-text-primary)]">
+            Interview Scorecard
+          </DialogTitle>
+          <p className="text-xs text-[var(--color-text-tertiary)]">
+            {scorecard.problemTitle} · {Math.round(scorecard.durationMs / 60_000)} min
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close scorecard"
+          className="ui-ghost-button px-1 py-1"
+        >
+          <X size={16} aria-hidden="true" />
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-5 py-2">
+        <div className="flex flex-col gap-1 border-b border-[var(--color-border-subtle)] py-3">
+          <div className="flex items-center justify-between">
+            <span className="text-sm text-[var(--color-text-primary)]">Correctness</span>
+            <ScoreDots score={scorecard.correctness.score} />
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close scorecard"
-            className="ui-ghost-button px-1 py-1"
-          >
-            <X size={16} aria-hidden="true" />
-          </button>
+          <p className="text-xs text-[var(--color-text-secondary)]">
+            {scorecard.correctness.passed}/{scorecard.correctness.total} tests passed ·{" "}
+            {scorecard.correctness.submitAttempts} submission
+            {scorecard.correctness.submitAttempts === 1 ? "" : "s"} ·{" "}
+            {scorecard.correctness.runAttempts} runs · {scorecard.correctness.customTestsAdded}{" "}
+            custom tests added
+          </p>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-5 py-2">
-          <div className="flex flex-col gap-1 border-b border-[var(--color-border-subtle)] py-3">
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-[var(--color-text-primary)]">Correctness</span>
-              <ScoreDots score={scorecard.correctness.score} />
-            </div>
-            <p className="text-xs text-[var(--color-text-secondary)]">
-              {scorecard.correctness.passed}/{scorecard.correctness.total} tests passed ·{" "}
-              {scorecard.correctness.submitAttempts} submission
-              {scorecard.correctness.submitAttempts === 1 ? "" : "s"} ·{" "}
-              {scorecard.correctness.runAttempts} runs · {scorecard.correctness.customTestsAdded}{" "}
-              custom tests added
+        {DIMENSION_LABELS.map(({ key, label }) => (
+          <DimensionRow key={key} label={label} dimension={scorecard[key] as ScorecardDimension} />
+        ))}
+
+        <div className="flex flex-col gap-2 py-3 text-sm text-[var(--color-text-secondary)]">
+          <p>{scorecard.summary}</p>
+          {scorecard.strengths.length > 0 ? (
+            <p className="text-xs">
+              <span className="text-[var(--color-success-text)]">Strengths:</span>{" "}
+              {scorecard.strengths.join(" · ")}
             </p>
-          </div>
-
-          {DIMENSION_LABELS.map(({ key, label }) => (
-            <DimensionRow
-              key={key}
-              label={label}
-              dimension={scorecard[key] as ScorecardDimension}
-            />
-          ))}
-
-          <div className="flex flex-col gap-2 py-3 text-sm text-[var(--color-text-secondary)]">
-            <p>{scorecard.summary}</p>
-            {scorecard.strengths.length > 0 ? (
-              <p className="text-xs">
-                <span className="text-[var(--color-success-text)]">Strengths:</span>{" "}
-                {scorecard.strengths.join(" · ")}
-              </p>
-            ) : null}
-            {scorecard.improvements.length > 0 ? (
-              <p className="text-xs">
-                <span className="text-[var(--color-warning-text)]">Improve:</span>{" "}
-                {scorecard.improvements.join(" · ")}
-              </p>
-            ) : null}
-          </div>
-        </div>
-
-        <div className="flex items-center justify-end gap-2 border-t border-[var(--color-border-subtle)] px-5 py-3">
-          <button
-            type="button"
-            data-testid="scorecard-copy-button"
-            onClick={handleCopy}
-            className="ui-ghost-button px-2 py-1.5 text-xs"
-          >
-            {copied ? (
-              <Check size={13} aria-hidden="true" />
-            ) : (
-              <Copy size={13} aria-hidden="true" />
-            )}
-            {copied ? "Copied" : "Copy as Markdown"}
-          </button>
-          <button type="button" onClick={onClose} className="ui-flat-button px-3 py-1.5 text-xs">
-            Done
-          </button>
+          ) : null}
+          {scorecard.improvements.length > 0 ? (
+            <p className="text-xs">
+              <span className="text-[var(--color-warning-text)]">Improve:</span>{" "}
+              {scorecard.improvements.join(" · ")}
+            </p>
+          ) : null}
         </div>
       </div>
-    </div>
+
+      <div className="flex items-center justify-end gap-2 border-t border-[var(--color-border-subtle)] px-5 py-3">
+        <button
+          type="button"
+          data-testid="scorecard-copy-button"
+          onClick={handleCopy}
+          className="ui-ghost-button px-2 py-1.5 text-xs"
+        >
+          {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+          {copied ? "Copied" : "Copy as Markdown"}
+        </button>
+        <button type="button" onClick={onClose} className="ui-flat-button px-3 py-1.5 text-xs">
+          Done
+        </button>
+      </div>
+    </Dialog>
   );
 }
