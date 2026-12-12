@@ -1,5 +1,6 @@
 import {
   executionStartedBySchema,
+  interviewTargetMinutesSchema,
   ROOM_LIMITS,
   RoomMode,
   roomCodeSchema,
@@ -81,6 +82,10 @@ export const serializedRoomSchema = z.looseObject({
     })
     .nullable()
     .default(null),
+  // Defaults let rooms stored before the interview timer existed still load.
+  interviewStartedAt: isoDateSchema.nullable().default(null),
+  interviewEndedAt: isoDateSchema.nullable().default(null),
+  interviewTargetMinutes: interviewTargetMinutesSchema.nullable().default(null),
   llmCallsUsed: countSchema,
   importsUsed: countSchema,
   importLimit: countSchema,
@@ -153,6 +158,9 @@ export function serializeRoom(
     interviewerPendingScorecard: room.interviewerPendingScorecard && {
       ...room.interviewerPendingScorecard,
     },
+    interviewStartedAt: room.interviewStartedAt?.toISOString() ?? null,
+    interviewEndedAt: room.interviewEndedAt?.toISOString() ?? null,
+    interviewTargetMinutes: room.interviewTargetMinutes,
     llmCallsUsed: room.llmCallsUsed,
     importsUsed: room.importsUsed,
     importLimit: room.importLimit,
@@ -194,6 +202,9 @@ export function restoreRoomState(room: Room, data: SerializedRoom): void {
   room.interviewerSessionId = data.interviewerSessionId;
   room.interviewerEndedProblemId = data.interviewerEndedProblemId;
   room.interviewerPendingScorecard = data.interviewerPendingScorecard;
+  room.interviewStartedAt = toDate(data.interviewStartedAt);
+  room.interviewEndedAt = toDate(data.interviewEndedAt);
+  room.interviewTargetMinutes = data.interviewTargetMinutes;
   room.llmCallsUsed = data.llmCallsUsed;
   room.importsUsed = data.importsUsed;
   room.createdAt = new Date(data.createdAt);
