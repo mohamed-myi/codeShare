@@ -4,6 +4,8 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 export interface SelectOption {
   value: string;
   label: string;
+  /** Optional second line shown under the label in the menu. */
+  description?: string;
 }
 
 interface SelectProps {
@@ -215,12 +217,28 @@ export function Select({
               role="option"
               tabIndex={-1}
               aria-selected={opt.value === value}
+              aria-labelledby={opt.description ? `${id}-option-${i}-label` : undefined}
+              aria-describedby={opt.description ? `${id}-option-${i}-description` : undefined}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => selectOption(opt)}
               onMouseEnter={() => setFocusedIndex(i)}
               className={optionClassName(focusedIndex === i, opt.value === value)}
             >
-              {opt.label}
+              {opt.description ? (
+                <>
+                  <span id={`${id}-option-${i}-label`} className="block truncate">
+                    {opt.label}
+                  </span>
+                  <span
+                    id={`${id}-option-${i}-description`}
+                    className="mt-0.5 block truncate text-xs text-[var(--color-text-tertiary)]"
+                  >
+                    {opt.description}
+                  </span>
+                </>
+              ) : (
+                opt.label
+              )}
             </div>
           ))}
         </div>
