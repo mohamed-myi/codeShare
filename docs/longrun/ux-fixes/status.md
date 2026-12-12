@@ -1,6 +1,6 @@
 # ux-fixes status
 
-Updated 2026-12-12T07:38:11Z.
+Updated 2026-12-12T07:38:17Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -16,7 +16,7 @@ Updated 2026-12-12T07:38:11Z.
 | t10-room-notices | merged | #50 | 1 |  |
 | t10b-hint-notice | pending |  |  |  |
 | t10c-e2e-run-result | building |  | 1 |  |
-| t11-invite-share | review | #53 | 1 |  |
+| t11-invite-share | merged | #53 | 1 |  |
 | t12-room-nav | pending |  |  |  |
 | t13-timer | pending |  |  |  |
 | t14-interview-confirm | review | #52 | 1 |  |

@@ -375,7 +375,7 @@
         "apps/client/src/components/RoomCodeModal.tsx"
       ],
       "estimatedLines": 300,
-      "status": "review",
+      "status": "merged",
       "note": "Presence dots are inline in Header.tsx. UserPresence.tsx is unused.",
       "round": 1,
       "queuedAt": "2026-12-12T07:17:13Z",
