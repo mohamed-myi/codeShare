@@ -150,3 +150,4 @@
 {"at": "2026-12-12T08:50:38Z", "task": "t16-interview-chat", "event": "review", "detail": "r1 pass, 0 blocking, 4 minor"}
 {"at": "2026-12-12T08:51:12Z", "task": "t16-interview-chat", "event": "ci", "detail": "passed, review r1 started"}
 {"at": "2026-12-12T08:51:40Z", "task": "t18-join-info", "event": "review", "detail": "r2 pass, 0 blocking, 1 minor"}
+{"at": "2026-12-12T08:51:47Z", "task": "t18-join-info", "event": "merge", "detail": "#59 squash-merged"}
