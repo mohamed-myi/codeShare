@@ -19,23 +19,19 @@ if ! config="$(lr_trusted_config "$branch")" || [[ -z "$config" ]]; then
   exit 2
 fi
 
-# Test-writer state: the branch only adds locked tests, which must fail until the
-# feature exists. Only lint runs then.
-lr_only_locked_tests() {
-  local integration lock job task path
+# Test-writer phase: the locked tests must fail until the feature exists, so only lint runs.
+# The phase comes from tasks.json on the integration branch, which a worker can't change.
+lr_is_test_phase() {
+  local integration job task status
   integration="$(lr_integration_ref "$branch")" || return 1
-  lock="$(lr_lock_file "$branch")"
-  [[ -s "$lock" ]] || return 1
   job="$(cut -d/ -f2 <<<"$branch")"; task="$(cut -d/ -f3 <<<"$branch")"
-  while IFS= read -r -d '' path; do
-    [[ "$path" == "$lock" || "$path" == "docs/longrun/$job/blocked/$task.md" ]] && continue
-    grep -qxF -- "$path" "$lock" || return 1
-  done < <(git -c core.quotePath=false diff -z --name-only "$integration"; git ls-files -z --others --exclude-standard)
-  return 0
+  status="$(git show "$integration:docs/longrun/$job/tasks.json" 2>/dev/null \
+    | jq -r --arg t "$task" '.tasks[]? | select(.id == $t) | .status' 2>/dev/null)" || return 1
+  [[ "$status" == "tests" ]]
 }
 
 checks=(typecheck lint testAffected)
-lr_only_locked_tests && checks=(lint)
+lr_is_test_phase && checks=(lint)
 
 for name in "${checks[@]}"; do
   cmd="$(jq -r --arg n "$name" '.commands[$n] // empty' <<<"$config")"
