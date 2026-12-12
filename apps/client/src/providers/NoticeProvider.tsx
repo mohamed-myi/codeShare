@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -34,6 +35,8 @@ interface NoticeContextValue {
   notify: Notify;
   alertTarget: HTMLElement | null;
   politeTarget: HTMLElement | null;
+  /** Counts a state-bound error notice while it is rendered. Returns the cleanup. */
+  registerBoundAlert: () => () => void;
 }
 
 const NOTICE_TIMEOUT_MS = 6_000;
@@ -47,6 +50,7 @@ export function NoticeProvider({ children }: { children: ReactNode }) {
   const [notices, setNotices] = useState<ShownNotice[]>([]);
   const [alertTarget, setAlertTarget] = useState<HTMLDivElement | null>(null);
   const [politeTarget, setPoliteTarget] = useState<HTMLDivElement | null>(null);
+  const [boundAlertCount, setBoundAlertCount] = useState(0);
   const nextId = useRef(0);
   const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
 
@@ -73,6 +77,11 @@ export function NoticeProvider({ children }: { children: ReactNode }) {
     [dismiss],
   );
 
+  const registerBoundAlert = useCallback(() => {
+    setBoundAlertCount((count) => count + 1);
+    return () => setBoundAlertCount((count) => count - 1);
+  }, []);
+
   useEffect(() => {
     const pending = timers.current;
     return () => {
@@ -82,8 +91,8 @@ export function NoticeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ notify, alertTarget, politeTarget }),
-    [notify, alertTarget, politeTarget],
+    () => ({ notify, alertTarget, politeTarget, registerBoundAlert }),
+    [notify, alertTarget, politeTarget, registerBoundAlert],
   );
 
   const renderNotice = (notice: ShownNotice) => (
@@ -96,13 +105,16 @@ export function NoticeProvider({ children }: { children: ReactNode }) {
     />
   );
 
+  const alertNotices = notices.filter((notice) => notice.kind === "error");
+
   return (
     <NoticeContext value={value}>
       {children}
       <NoticeStack
         alertRef={setAlertTarget}
         politeRef={setPoliteTarget}
-        alerts={notices.filter((notice) => notice.kind === "error").map(renderNotice)}
+        alerts={alertNotices.map(renderNotice)}
+        hasAlerts={alertNotices.length > 0 || boundAlertCount > 0}
         polite={notices.filter((notice) => notice.kind !== "error").map(renderNotice)}
       />
     </NoticeContext>
@@ -128,6 +140,12 @@ interface NoticeProps {
  */
 export function Notice(props: NoticeProps) {
   const context = useContext(NoticeContext);
+  const registerBoundAlert = context?.registerBoundAlert;
+  const isError = props.kind === "error";
+  useLayoutEffect(() => {
+    if (!isError || !registerBoundAlert) return;
+    return registerBoundAlert();
+  }, [isError, registerBoundAlert]);
   const card = <NoticeCard {...props} />;
   if (!context) return card;
   const target = props.kind === "error" ? context.alertTarget : context.politeTarget;

@@ -1,7 +1,7 @@
-import { CLIENT_LOG_EVENTS } from "@codeshare/shared";
 import { Check, Copy, X } from "lucide-react";
-import { useEffect, useState } from "react";
-import { getBrowserLogger } from "../lib/logger.ts";
+import { useEffect } from "react";
+import { inviteUrlFor, useCopyText } from "../hooks/useCopyText.ts";
+import { CopiedAnnouncement } from "./CopiedAnnouncement.tsx";
 import { Dialog, DialogTitle } from "./Dialog.tsx";
 
 interface RoomCodeModalProps {
@@ -10,39 +10,16 @@ interface RoomCodeModalProps {
   roomCode: string;
 }
 
-type CopiedField = "code" | "url" | null;
+type CopiedField = "code" | "url";
 
 export function RoomCodeModal({ isOpen, onClose, roomCode }: RoomCodeModalProps) {
-  const [copiedField, setCopiedField] = useState<CopiedField>(null);
-  const logger = getBrowserLogger(window.location.pathname);
+  const { copiedField, copy, reset } = useCopyText<CopiedField>(roomCode);
 
   useEffect(() => {
-    if (!isOpen) setCopiedField(null);
-  }, [isOpen]);
+    if (!isOpen) reset();
+  }, [isOpen, reset]);
 
-  useEffect(() => {
-    if (!copiedField) return;
-    const timer = setTimeout(() => setCopiedField(null), 2000);
-    return () => clearTimeout(timer);
-  }, [copiedField]);
-
-  const shareUrl = `${window.location.origin}/room/${roomCode}`;
-
-  async function handleCopy(text: string, field: CopiedField) {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedField(field);
-    } catch (error) {
-      await logger.warn({
-        event: CLIENT_LOG_EVENTS.CLIENT_CLIPBOARD_COPY_FAILED,
-        roomCode,
-        error: error instanceof Error ? error : new Error("Clipboard copy failed."),
-        context: {
-          copied_field: field,
-        },
-      });
-    }
-  }
+  const shareUrl = inviteUrlFor(roomCode);
 
   return (
     <Dialog
@@ -80,15 +57,18 @@ export function RoomCodeModal({ isOpen, onClose, roomCode }: RoomCodeModalProps)
             </span>
             <button
               type="button"
-              onClick={() => handleCopy(roomCode, "code")}
+              onClick={() => copy(roomCode, "code")}
               data-testid="copy-code-button"
-              className="text-[var(--color-text-secondary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]"
-              aria-label="Copy room code"
+              className="flex items-center gap-1 text-xs text-[var(--color-text-secondary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]"
+              aria-label={copiedField === "code" ? "Copied" : "Copy room code"}
             >
               {copiedField === "code" ? (
-                <Check size={16} className="text-[var(--color-success)]" />
+                <>
+                  <Check size={16} aria-hidden="true" className="text-[var(--color-success)]" />
+                  Copied
+                </>
               ) : (
-                <Copy size={16} />
+                <Copy size={16} aria-hidden="true" />
               )}
             </button>
           </div>
@@ -105,20 +85,24 @@ export function RoomCodeModal({ isOpen, onClose, roomCode }: RoomCodeModalProps)
             </span>
             <button
               type="button"
-              onClick={() => handleCopy(shareUrl, "url")}
+              onClick={() => copy(shareUrl, "url")}
               data-testid="copy-url-button"
-              className="text-[var(--color-text-secondary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]"
-              aria-label="Copy shareable link"
+              className="flex items-center gap-1 text-xs text-[var(--color-text-secondary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]"
+              aria-label={copiedField === "url" ? "Copied" : "Copy shareable link"}
             >
               {copiedField === "url" ? (
-                <Check size={16} className="text-[var(--color-success)]" />
+                <>
+                  <Check size={16} aria-hidden="true" className="text-[var(--color-success)]" />
+                  Copied
+                </>
               ) : (
-                <Copy size={16} />
+                <Copy size={16} aria-hidden="true" />
               )}
             </button>
           </div>
         </div>
       </div>
+      <CopiedAnnouncement isCopied={copiedField !== null} />
     </Dialog>
   );
 }

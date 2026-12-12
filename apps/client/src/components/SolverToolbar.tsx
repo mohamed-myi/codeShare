@@ -8,6 +8,8 @@ import {
   PanelLeftOpen,
   Play,
 } from "lucide-react";
+import { useState } from "react";
+import { ConfirmDialog } from "./ConfirmDialog.tsx";
 
 interface SolverToolbarProps {
   onRun: () => void;
@@ -26,7 +28,6 @@ interface SolverToolbarProps {
   canRevealSolution: boolean;
   problemCollapsed: boolean;
   resultsCollapsed: boolean;
-  isInterviewMode: boolean;
 }
 
 export function SolverToolbar({
@@ -45,8 +46,9 @@ export function SolverToolbar({
   canRevealSolution,
   problemCollapsed,
   resultsCollapsed,
-  isInterviewMode,
 }: SolverToolbarProps) {
+  const [confirmingReveal, setConfirmingReveal] = useState(false);
+
   return (
     <div
       className="flex h-12 shrink-0 items-center gap-4 border-b border-[var(--color-border-subtle)] px-4"
@@ -77,12 +79,12 @@ export function SolverToolbar({
           type="button"
           data-testid="reveal-solution-button"
           className="ui-ghost-button px-0 py-1.5 text-xs"
-          onClick={onRevealSolution}
+          onClick={() => setConfirmingReveal(true)}
           disabled={actionsDisabled || !solutionAvailable}
           title={!solutionAvailable ? "No solution available for imported problems." : undefined}
         >
           <Eye size={12} />
-          Reveal
+          Show solution
         </button>
       )}
       {canImport && (
@@ -96,15 +98,6 @@ export function SolverToolbar({
           <Download size={12} />
           Import
         </button>
-      )}
-
-      {isInterviewMode && (
-        <span
-          data-testid="interview-mode-badge"
-          className="rounded-sm border border-[var(--color-border-subtle)] px-2 py-0.5 text-[10px] text-[var(--color-text-tertiary)]"
-        >
-          Interview Mode
-        </span>
       )}
 
       <div className="flex-1" />
@@ -127,6 +120,17 @@ export function SolverToolbar({
       >
         {resultsCollapsed ? <PanelBottomOpen size={14} /> : <PanelBottomClose size={14} />}
       </button>
+      <ConfirmDialog
+        isOpen={confirmingReveal}
+        title="Show the solution to the candidate?"
+        message="This can't be undone."
+        confirmLabel="Show solution"
+        onConfirm={() => {
+          setConfirmingReveal(false);
+          onRevealSolution();
+        }}
+        onCancel={() => setConfirmingReveal(false)}
+      />
     </div>
   );
 }

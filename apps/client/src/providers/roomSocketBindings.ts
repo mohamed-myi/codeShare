@@ -457,6 +457,11 @@ export function createRoomSocketHandlers({
       );
       if (!revealed) return;
       dispatch({ type: "SOLUTION_REVEALED", payload: revealed });
+      // The server only sends this when the interviewer shows it now. One for an older
+      // problem is old news.
+      if (!order.isBeforeProblemChange(revealed)) {
+        notify({ kind: "info", text: "The interviewer showed the solution" });
+      }
     },
     onRoomClosed: (payload) => {
       const closed = parseServerPayload(

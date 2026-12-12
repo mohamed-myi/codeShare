@@ -13,3 +13,7 @@
 {"id": "q013", "role": "task", "task": "t11-invite-share", "round": 1, "note": ""}
 {"id": "q014", "role": "task", "task": "t14-interview-confirm", "round": 1, "note": ""}
 {"id": "q015", "role": "task", "task": "t08-server-info", "round": 1, "note": ""}
+{"id": "q016", "role": "build", "task": "t10c-e2e-run-result", "round": 1, "note": ""}
+{"id": "q017", "role": "task", "task": "t12-room-nav", "round": 1, "note": ""}
+{"id": "q018", "role": "task", "task": "t10b-hint-notice", "round": 1, "note": ""}
+{"id": "q019", "role": "task", "task": "t15-scorecard", "round": 1, "note": ""}

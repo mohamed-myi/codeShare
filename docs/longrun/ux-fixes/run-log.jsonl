@@ -90,3 +90,16 @@
 {"at": "2026-12-12T07:25:05Z", "task": "t07-server-timer", "event": "merge", "detail": "#51 squash-merged"}
 {"at": "2026-12-12T07:25:13Z", "task": "t08-server-info", "event": "dispatch", "detail": "q015 task"}
 {"at": "2026-12-12T07:25:14Z", "task": "-", "event": "note", "detail": "queued task: t08-server-info"}
+{"at": "2026-12-12T07:31:57Z", "task": "t11-invite-share", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T07:31:59Z", "task": "t14-interview-confirm", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-12T07:33:05Z", "task": "t10c-e2e-run-result", "event": "dispatch", "detail": "q016 build"}
+{"at": "2026-12-12T07:33:05Z", "task": "-", "event": "note", "detail": "queued build: t10c-e2e-run-result"}
+{"at": "2026-12-12T07:38:11Z", "task": "t11-invite-share", "event": "review", "detail": "r1 pass, 0 blocking, 3 minor"}
+{"at": "2026-12-12T07:38:17Z", "task": "t11-invite-share", "event": "merge", "detail": "#53 squash-merged"}
+{"at": "2026-12-12T07:38:27Z", "task": "t12-room-nav", "event": "dispatch", "detail": "q017 task"}
+{"at": "2026-12-12T07:38:27Z", "task": "-", "event": "note", "detail": "queued task: t12-room-nav"}
+{"at": "2026-12-12T07:39:01Z", "task": "t14-interview-confirm", "event": "review", "detail": "r1 pass, 0 blocking, 4 minor"}
+{"at": "2026-12-12T07:39:08Z", "task": "t14-interview-confirm", "event": "merge", "detail": "#52 squash-merged"}
+{"at": "2026-12-12T07:39:21Z", "task": "t10b-hint-notice", "event": "dispatch", "detail": "q018 task"}
+{"at": "2026-12-12T07:39:21Z", "task": "t15-scorecard", "event": "dispatch", "detail": "q019 task"}
+{"at": "2026-12-12T07:39:21Z", "task": "-", "event": "note", "detail": "queued task: t10b-hint-notice t15-scorecard"}

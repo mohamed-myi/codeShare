@@ -213,7 +213,6 @@ export function SolverPage() {
                   canRevealSolution={canRevealSolution}
                   problemCollapsed={layout.state.problemCollapsed}
                   resultsCollapsed={layout.state.resultsCollapsed}
-                  isInterviewMode={state.mode === "interview"}
                 />
                 {state.isEditorResetPending && (
                   <EditorResetNotice

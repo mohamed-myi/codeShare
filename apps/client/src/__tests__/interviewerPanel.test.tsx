@@ -1,5 +1,5 @@
 import type { InterviewerMessage } from "@codeshare/shared";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { InterviewerPanel } from "../components/InterviewerPanel.tsx";
 import * as editorHighlight from "../lib/editorHighlight.ts";
@@ -94,7 +94,19 @@ describe("InterviewerPanel", () => {
   it("offers End interview while active and hides input when wrapped", () => {
     const props = renderPanel();
     fireEvent.click(screen.getByTestId("interviewer-end-button"));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "End interview" }),
+    );
     expect(props.onEndInterview).toHaveBeenCalled();
+  });
+
+  it("keeps the interview running when the End interview confirm is cancelled", () => {
+    const props = renderPanel();
+    fireEvent.click(screen.getByTestId("interviewer-end-button"));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(props.onEndInterview).not.toHaveBeenCalled();
   });
 
   it("hides End interview from candidates in interview mode but keeps the chat input", () => {
