@@ -15,7 +15,7 @@ Steps:
 3. Write tests for every acceptance criterion the task lists, at the public boundary the spec names. Cover invalid input and each rule in the spec's "Rules that must hold" section that this task touches. Follow the project's existing test layout and helpers.
 4. Run the new tests. Each one must fail because the feature is missing, and for no other reason. Fix a test that fails on a typo or an import error.
 5. Write `docs/longrun/<job>/locks/<task>.txt` with 1 repository-relative path per line for every test file you created.
-6. Commit the tests and the lock list in 1 commit, `test(<task>): acceptance tests`, and push the branch.
+6. Commit the tests and the lock list in 1 commit, `test(<task>): acceptance tests`, and push the branch. Don't change the tests after this commit. Your tests fail at this point, and that is expected: the stop check doesn't run them for you.
 
 Rules:
 - Test behavior, never private functions.
