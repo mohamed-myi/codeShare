@@ -31,7 +31,8 @@
       "note": "Don't touch JoinRoomDialog.tsx. t12 deletes it.",
       "session": "cse_016Q5BcTASRrQ5YrqYfyquEi",
       "round": 1,
-      "lockSha": "19dc5966f5768c0e92da6c28e12f5b1adef22395"
+      "lockSha": "19dc5966f5768c0e92da6c28e12f5b1adef22395",
+      "pr": 39
     },
     {
       "id": "t02-notices",
@@ -61,7 +62,7 @@
       "note": "Runner errors keep showing as they do today; t17 changes them. Update the e2e lines that check room-error-banner.",
       "session": "cse_016Q5BcV2FdFQxAboQjP6UN8",
       "round": 1,
-      "lockSha": "fc0ef9261a057f8347aeae337d18852e980489e7"
+      "lockSha": "7e075043c91c170554f6f0407c6447a72672ddec"
     },
     {
       "id": "t03-forms",
@@ -113,7 +114,8 @@
       "note": "The skip link is rendered once in App.tsx and focuses the first main element, so no other page file changes.",
       "session": "cse_016Q5BcUYmdfTyxQCzFKZJLk",
       "round": 1,
-      "lockSha": "5a00c4b9501c723bcf9fb2199a9832f91bfe99c8"
+      "lockSha": "5a00c4b9501c723bcf9fb2199a9832f91bfe99c8",
+      "pr": 38
     },
     {
       "id": "t05-base-styles",
@@ -719,7 +721,7 @@
       ],
       "estimatedLines": 240,
       "status": "pending",
-      "note": "Runs alone, after every other client task."
+      "note": "Runs alone, after every other client task. Also finish AC-F84 here: AccessGate.tsx and HomePage.tsx use min-h-[calc(100vh-4rem)], which index.css can't reach (found by the t05 test writer)."
     },
     {
       "id": "t28-browser-tests",

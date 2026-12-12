@@ -10,3 +10,6 @@
 {"at": "2026-12-12T05:35:04Z", "task": "t05-base-styles", "event": "dispatch", "detail": "implementer r1 cse_016Q5BcVLGLntc9wbv1E8cm8"}
 {"at": "2026-12-12T05:35:04Z", "task": "t01-dialog-base", "event": "note", "detail": "test writer wrote a blocked note because the stop gate blocked it; gate fixed in da7a577; note is stale"}
 {"at": "2026-12-12T05:35:04Z", "task": "t04-routes-shell", "event": "note", "detail": "same stale blocked note as t01"}
+{"at": "2026-12-12T05:36:35Z", "task": "t02-notices", "event": "tests-locked", "detail": "test writer amended its tests in 7e07504 before the implementer started; baseline moved to it"}
+{"at": "2026-12-12T05:36:35Z", "task": "t01-dialog-base", "event": "pr-opened", "detail": "#39"}
+{"at": "2026-12-12T05:36:35Z", "task": "t04-routes-shell", "event": "pr-opened", "detail": "#38"}
