@@ -1,6 +1,6 @@
 # ux-fixes status
 
-Updated 2026-12-12T07:02:25Z.
+Updated 2026-12-12T07:12:08Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -10,10 +10,10 @@ Updated 2026-12-12T07:02:25Z.
 | t04-routes-shell | merged | #38 | 1 |  |
 | t05-base-styles | merged | #41 | 1 |  |
 | t06-server-room-events | merged | #48 | 2 |  |
-| t07-server-timer | building |  | 1 |  |
+| t07-server-timer | building | #51 | 1 |  |
 | t08-server-info | pending |  |  |  |
 | t09-cursors | merged | #47 | 1 |  |
-| t10-room-notices | building |  | 1 |  |
+| t10-room-notices | review | #50 | 1 |  |
 | t11-invite-share | pending |  |  |  |
 | t12-room-nav | pending |  |  |  |
 | t13-timer | pending |  |  |  |
@@ -23,7 +23,7 @@ Updated 2026-12-12T07:02:25Z.
 | t17-runner-errors | pending |  |  |  |
 | t18-join-info | pending |  |  |  |
 | t19-problem-list | merged | #46 | 2 |  |
-| t20-problem-filters | fixing | #49 | 2 |  |
+| t20-problem-filters | review | #49 | 2 |  |
 | t21-import-flag | pending |  |  |  |
 | t22-home-copy | merged | #44 | 1 |  |
 | t23-help-shortcuts | pending |  |  |  |

@@ -213,7 +213,8 @@
       "status": "building",
       "note": "Server half of F12. Client display is t13.",
       "round": 1,
-      "queuedAt": "2026-12-12T06:57:41Z"
+      "queuedAt": "2026-12-12T06:57:41Z",
+      "pr": 51
     },
     {
       "id": "t08-server-info",
@@ -300,10 +301,13 @@
         "apps/client/src/pages/RoomSessionPage.tsx"
       ],
       "estimatedLines": 340,
-      "status": "building",
+      "status": "review",
       "note": "Once both people move to the Solver, the remote cursor label shows the partner's name a second time, so `page.getByText(\"Bob\")` at e2e/tests/00-room-lifecycle.spec.ts:74 will match 2 elements. Scope that lookup to the room header in this task (found by the t09 reviewer).",
       "round": 1,
-      "queuedAt": "2026-12-12T06:57:41Z"
+      "queuedAt": "2026-12-12T06:57:41Z",
+      "pr": 50,
+      "lockSha": "5022cba0bf8259f5ef8e62be499c7153c0fd5f8f",
+      "reviewedSha": "adf805c5614ec53d4ed6affc3f84a0c9853b7c46"
     },
     {
       "id": "t11-invite-share",
@@ -567,13 +571,13 @@
         "apps/client/src/components/Select.tsx"
       ],
       "estimatedLines": 300,
-      "status": "fixing",
+      "status": "review",
       "note": "Update the e2e helper that clicks Confirm in the switch dialog.",
       "round": 2,
       "queuedAt": "2026-12-12T07:02:25Z",
       "pr": 49,
       "lockSha": "a46ea4293dc2904f874b762164e02217ab78eb68",
-      "reviewedSha": "b86d428630712d2b6db644cd07c7384dc3611879"
+      "reviewedSha": "db6bcc8d73b9e8f53b19941c0c46ebc674e77181"
     },
     {
       "id": "t21-import-flag",
