@@ -68,3 +68,4 @@
 {"at": "2026-12-12T06:53:50Z", "task": "t06-server-room-events", "event": "ci", "detail": "passed, review r2 started"}
 {"at": "2026-12-12T06:56:11Z", "task": "t20-problem-filters", "event": "ci", "detail": "passed, review r1 started"}
 {"at": "2026-12-12T06:57:26Z", "task": "t06-server-room-events", "event": "review", "detail": "r2 pass, 0 blocking, 0 minor"}
+{"at": "2026-12-12T06:57:33Z", "task": "t06-server-room-events", "event": "merge", "detail": "#48 squash-merged"}
