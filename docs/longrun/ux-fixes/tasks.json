@@ -1,0 +1,732 @@
+{
+  "job": "ux-fixes",
+  "integrationBranch": "longrun/ux-fixes/main",
+  "approved": true,
+  "pilotWave": 1,
+  "tasks": [
+    {
+      "id": "t01-dialog-base",
+      "title": "Shared dialog component, and move Import, Confirm, Room code and Scorecard onto it",
+      "wave": 1,
+      "dependsOn": [],
+      "criteria": [
+        "AC-F29",
+        "AC-F30",
+        "AC-F31",
+        "AC-F32"
+      ],
+      "rules": [
+        "R-7",
+        "R-8"
+      ],
+      "files": [
+        "apps/client/src/components/Dialog.tsx",
+        "apps/client/src/components/ImportDialog.tsx",
+        "apps/client/src/components/ConfirmDialog.tsx",
+        "apps/client/src/components/RoomCodeModal.tsx",
+        "apps/client/src/components/ScorecardModal.tsx"
+      ],
+      "estimatedLines": 360,
+      "status": "pending",
+      "note": "Don't touch JoinRoomDialog.tsx. t12 deletes it."
+    },
+    {
+      "id": "t02-notices",
+      "title": "Overlay notice system with live regions; move the error banner and the editor-reset notice onto it; pass notify into the socket bindings",
+      "wave": 1,
+      "dependsOn": [],
+      "criteria": [
+        "AC-F56"
+      ],
+      "rules": [
+        "R-3",
+        "R-8",
+        "R-11",
+        "R-13"
+      ],
+      "files": [
+        "apps/client/src/providers/NoticeProvider.tsx",
+        "apps/client/src/components/NoticeStack.tsx",
+        "apps/client/src/components/EditorResetNotice.tsx",
+        "apps/client/src/pages/RoomSessionPage.tsx",
+        "apps/client/src/pages/SolverPage.tsx",
+        "apps/client/src/providers/RoomProvider.tsx",
+        "apps/client/src/providers/roomSocketBindings.ts"
+      ],
+      "estimatedLines": 320,
+      "status": "pending",
+      "note": "Runner errors keep showing as they do today; t17 changes them. Update the e2e lines that check room-error-banner."
+    },
+    {
+      "id": "t03-forms",
+      "title": "Home and Join forms: labels, Enter to submit, announced errors, enabled buttons, autofill",
+      "wave": 1,
+      "dependsOn": [],
+      "criteria": [
+        "AC-F14",
+        "AC-F15",
+        "AC-F16",
+        "AC-F72",
+        "AC-F87"
+      ],
+      "rules": [
+        "R-8",
+        "R-12"
+      ],
+      "files": [
+        "apps/client/src/pages/HomePage.tsx",
+        "apps/client/src/pages/JoinPage.tsx"
+      ],
+      "estimatedLines": 220,
+      "status": "pending"
+    },
+    {
+      "id": "t04-routes-shell",
+      "title": "Not-found page, footer on legal and Status pages, skip link, main landmark on Status",
+      "wave": 1,
+      "dependsOn": [],
+      "criteria": [
+        "AC-F11",
+        "AC-F80",
+        "AC-F83"
+      ],
+      "rules": [],
+      "files": [
+        "apps/client/src/App.tsx",
+        "apps/client/src/pages/NotFoundPage.tsx",
+        "apps/client/src/components/Footer.tsx",
+        "apps/client/src/components/SkipLink.tsx",
+        "apps/client/src/components/legal/LegalPage.tsx",
+        "apps/client/src/pages/StatusPage.tsx"
+      ],
+      "estimatedLines": 260,
+      "status": "pending",
+      "note": "The skip link is rendered once in App.tsx and focuses the first main element, so no other page file changes."
+    },
+    {
+      "id": "t05-base-styles",
+      "title": "Base styles in index.css only: focus outline, pointer cursor, minimum control height, text colors, reduced motion, dvh heights",
+      "wave": 1,
+      "dependsOn": [],
+      "criteria": [
+        "AC-F33",
+        "AC-F88",
+        "AC-F35",
+        "AC-F68",
+        "AC-F82",
+        "AC-F84"
+      ],
+      "rules": [
+        "R-9",
+        "R-10"
+      ],
+      "files": [
+        "apps/client/src/index.css"
+      ],
+      "estimatedLines": 160,
+      "status": "pending",
+      "note": "Only index.css and its tests. F84 is done by redefining the full-height utilities, not by editing pages. F35 here is the minimum height; t27 does the labels."
+    },
+    {
+      "id": "t06-server-room-events",
+      "title": "Server and shared: who picked a problem, leave and departed events, who started a run",
+      "wave": 2,
+      "dependsOn": [],
+      "criteria": [
+        "AC-F2",
+        "AC-F77",
+        "AC-F57"
+      ],
+      "rules": [
+        "R-1",
+        "R-2",
+        "R-5",
+        "R-13"
+      ],
+      "files": [
+        "packages/shared/src/types.ts",
+        "packages/shared/src/validation.ts",
+        "packages/shared/src/events.ts",
+        "apps/server/src/handlers/problemHandler.ts",
+        "apps/server/src/handlers/executionHandler.ts",
+        "apps/server/src/models/Room.ts",
+        "apps/server/src/handlers/roomDisconnectHandler.ts",
+        "apps/server/src/ws/authMiddleware.ts",
+        "apps/client/src/reducers/roomSyncFields.ts"
+      ],
+      "estimatedLines": 400,
+      "status": "pending",
+      "note": "Server half of F2, F77, F57. Client display is t10."
+    },
+    {
+      "id": "t07-server-timer",
+      "title": "Server and shared: interview timer state, End interview without the AI, target event with role checks",
+      "wave": 2,
+      "dependsOn": [
+        "t06-server-room-events"
+      ],
+      "criteria": [
+        "AC-F12"
+      ],
+      "rules": [
+        "R-1",
+        "R-2",
+        "R-4",
+        "R-5"
+      ],
+      "files": [
+        "packages/shared/src/types.ts",
+        "packages/shared/src/validation.ts",
+        "packages/shared/src/events.ts",
+        "apps/server/src/models/Room.ts",
+        "apps/server/src/handlers/interviewerHandler.ts",
+        "apps/server/src/handlers/problemHandler.ts",
+        "apps/server/src/ws/authMiddleware.ts",
+        "apps/client/src/reducers/roomSyncFields.ts"
+      ],
+      "estimatedLines": 380,
+      "status": "pending",
+      "note": "Server half of F12. Client display is t13."
+    },
+    {
+      "id": "t08-server-info",
+      "title": "Server and shared: host name in room info, import flag on join, author and problem on AI messages, 1 runner error type",
+      "wave": 2,
+      "dependsOn": [
+        "t07-server-timer"
+      ],
+      "criteria": [
+        "AC-F18",
+        "AC-F27",
+        "AC-F41",
+        "AC-F8"
+      ],
+      "rules": [
+        "R-1",
+        "R-2",
+        "R-6"
+      ],
+      "files": [
+        "packages/shared/src/types.ts",
+        "packages/shared/src/validation.ts",
+        "apps/server/src/routes/rooms.ts",
+        "apps/server/src/models/Room.ts",
+        "apps/server/src/handlers/roomJoinPayload.ts",
+        "apps/server/src/handlers/interviewerHandler.ts",
+        "apps/server/src/handlers/executionHandler.ts"
+      ],
+      "estimatedLines": 380,
+      "status": "pending",
+      "note": "Server halves of F18, F27, F41, F76, F8."
+    },
+    {
+      "id": "t09-cursors",
+      "title": "Remote cursors, selections and names in the editor",
+      "wave": 2,
+      "dependsOn": [
+        "t05-base-styles"
+      ],
+      "criteria": [
+        "AC-F1"
+      ],
+      "rules": [
+        "R-9",
+        "R-11"
+      ],
+      "files": [
+        "apps/client/src/components/CodeEditor.tsx",
+        "apps/client/src/providers/YjsProvider.tsx",
+        "apps/client/src/lib/presenceColor.ts",
+        "apps/client/src/index.css"
+      ],
+      "estimatedLines": 280,
+      "status": "pending"
+    },
+    {
+      "id": "t10-room-notices",
+      "title": "Client: notices for pick and switch, partner departed, hint request; move everyone to the Solver; who is running",
+      "wave": 2,
+      "dependsOn": [
+        "t02-notices",
+        "t06-server-room-events"
+      ],
+      "criteria": [
+        "AC-F2",
+        "AC-F77",
+        "AC-F37",
+        "AC-F57"
+      ],
+      "rules": [
+        "R-3",
+        "R-11",
+        "R-13"
+      ],
+      "files": [
+        "apps/client/src/providers/roomSocketBindings.ts",
+        "apps/client/src/reducers/roomReducer.ts",
+        "apps/client/src/components/ResultsPanel.tsx",
+        "apps/client/src/pages/RoomSessionPage.tsx"
+      ],
+      "estimatedLines": 340,
+      "status": "pending"
+    },
+    {
+      "id": "t11-invite-share",
+      "title": "Invite button in the waiting banner, Share label, Copied text, navigator.share, offline state, full mode name, badge text size",
+      "wave": 2,
+      "dependsOn": [
+        "t01-dialog-base",
+        "t10-room-notices"
+      ],
+      "criteria": [
+        "AC-F7",
+        "AC-F50",
+        "AC-F74",
+        "AC-F79",
+        "AC-F36",
+        "AC-F59",
+        "AC-F60"
+      ],
+      "rules": [
+        "R-8"
+      ],
+      "files": [
+        "apps/client/src/components/Header.tsx",
+        "apps/client/src/pages/RoomSessionPage.tsx",
+        "apps/client/src/components/RoomCodeModal.tsx"
+      ],
+      "estimatedLines": 300,
+      "status": "pending",
+      "note": "Presence dots are inline in Header.tsx. UserPresence.tsx is unused."
+    },
+    {
+      "id": "t12-room-nav",
+      "title": "Room header: remove Join and its dialog, Home link and Leave room with confirm, hide Back to Solver, phone header menu",
+      "wave": 2,
+      "dependsOn": [
+        "t11-invite-share"
+      ],
+      "criteria": [
+        "AC-F19",
+        "AC-F20",
+        "AC-F21",
+        "AC-F6"
+      ],
+      "rules": [
+        "R-7"
+      ],
+      "files": [
+        "apps/client/src/components/Header.tsx",
+        "apps/client/src/components/JoinRoomDialog.tsx",
+        "apps/client/src/pages/RoomSessionPage.tsx"
+      ],
+      "estimatedLines": 340,
+      "status": "pending",
+      "note": "Leave sends ROOM_LEAVE from t06."
+    },
+    {
+      "id": "t13-timer",
+      "title": "Client: interview timer in the header with the target control",
+      "wave": 2,
+      "dependsOn": [
+        "t12-room-nav",
+        "t07-server-timer"
+      ],
+      "criteria": [
+        "AC-F12"
+      ],
+      "rules": [
+        "R-3",
+        "R-4"
+      ],
+      "files": [
+        "apps/client/src/components/InterviewTimer.tsx",
+        "apps/client/src/components/Header.tsx",
+        "apps/client/src/hooks/useInterviewTimer.ts"
+      ],
+      "estimatedLines": 280,
+      "status": "pending"
+    },
+    {
+      "id": "t14-interview-confirm",
+      "title": "Show solution and End interview confirm steps, candidate notice, AI interviewer tab name, remove mode badge",
+      "wave": 2,
+      "dependsOn": [
+        "t01-dialog-base",
+        "t10-room-notices"
+      ],
+      "criteria": [
+        "AC-F9",
+        "AC-F42",
+        "AC-F40",
+        "AC-F58"
+      ],
+      "rules": [
+        "R-4",
+        "R-7",
+        "R-12"
+      ],
+      "files": [
+        "apps/client/src/components/SolverToolbar.tsx",
+        "apps/client/src/components/InterviewerPanel.tsx",
+        "apps/client/src/components/SolverResultsTabs.tsx",
+        "apps/client/src/providers/roomSocketBindings.ts"
+      ],
+      "estimatedLines": 280,
+      "status": "pending",
+      "note": "Update the e2e lines that use Reveal and End interview."
+    },
+    {
+      "id": "t15-scorecard",
+      "title": "Scorecard: reopen after close, not-scored text, summary and numbers, spinner, duration text, you vs the candidate, tokens",
+      "wave": 2,
+      "dependsOn": [
+        "t14-interview-confirm"
+      ],
+      "criteria": [
+        "AC-F10",
+        "AC-F43",
+        "AC-F44",
+        "AC-F62",
+        "AC-F63",
+        "AC-F64",
+        "AC-F65"
+      ],
+      "rules": [
+        "R-9"
+      ],
+      "files": [
+        "apps/client/src/components/ScorecardModal.tsx",
+        "apps/client/src/components/InterviewerPanel.tsx",
+        "apps/client/src/reducers/roomReducer.ts",
+        "apps/client/src/pages/SolverPage.tsx"
+      ],
+      "estimatedLines": 360,
+      "status": "pending",
+      "note": "Scorecard half of F65."
+    },
+    {
+      "id": "t16-interview-chat",
+      "title": "AI chat: own column next to results, author names, input hidden for the interviewer, role text, earlier messages hidden after a problem change",
+      "wave": 2,
+      "dependsOn": [
+        "t15-scorecard",
+        "t08-server-info"
+      ],
+      "criteria": [
+        "AC-F39",
+        "AC-F41",
+        "AC-F61",
+        "AC-F76"
+      ],
+      "rules": [
+        "R-3",
+        "R-11"
+      ],
+      "files": [
+        "apps/client/src/components/InterviewerPanel.tsx",
+        "apps/client/src/pages/SolverPage.tsx",
+        "apps/client/src/reducers/roomReducer.ts"
+      ],
+      "estimatedLines": 340,
+      "status": "pending"
+    },
+    {
+      "id": "t17-runner-errors",
+      "title": "Client: runner error in Results with Retry and Status link, and the hint message when no hints are left",
+      "wave": 2,
+      "dependsOn": [
+        "t14-interview-confirm",
+        "t08-server-info"
+      ],
+      "criteria": [
+        "AC-F8",
+        "AC-F55"
+      ],
+      "rules": [
+        "R-6"
+      ],
+      "files": [
+        "apps/client/src/components/ResultsPanel.tsx",
+        "apps/client/src/components/TestCasePanel.tsx",
+        "apps/client/src/components/ProblemHintStatus.tsx",
+        "apps/client/src/providers/roomSocketBindings.ts"
+      ],
+      "estimatedLines": 280,
+      "status": "pending"
+    },
+    {
+      "id": "t18-join-info",
+      "title": "Join page: host name in the invite line, and a connection error that differs from room not found",
+      "wave": 2,
+      "dependsOn": [
+        "t03-forms",
+        "t08-server-info"
+      ],
+      "criteria": [
+        "AC-F18",
+        "AC-F17"
+      ],
+      "rules": [
+        "R-11"
+      ],
+      "files": [
+        "apps/client/src/pages/JoinPage.tsx"
+      ],
+      "estimatedLines": 200,
+      "status": "pending"
+    },
+    {
+      "id": "t19-problem-list",
+      "title": "Problems list: roadmap order with category headings, fixed numbers, single-line rows, Current marker, heading, dimmed disabled rows",
+      "wave": 2,
+      "dependsOn": [
+        "t05-base-styles"
+      ],
+      "criteria": [
+        "AC-F24",
+        "AC-F51",
+        "AC-F23",
+        "AC-F22",
+        "AC-F49",
+        "AC-F3"
+      ],
+      "rules": [
+        "R-9"
+      ],
+      "files": [
+        "apps/client/src/pages/ProblemsPage.tsx",
+        "apps/client/src/hooks/useProblems.ts",
+        "apps/client/src/lib/roadmapOrder.ts"
+      ],
+      "estimatedLines": 380,
+      "status": "pending",
+      "note": "ProblemSelector.tsx is unused."
+    },
+    {
+      "id": "t20-problem-filters",
+      "title": "Problems filters: All categories, menu width, no-results state, phone filters, switch dialog text",
+      "wave": 2,
+      "dependsOn": [
+        "t19-problem-list",
+        "t01-dialog-base"
+      ],
+      "criteria": [
+        "AC-F52",
+        "AC-F25",
+        "AC-F53",
+        "AC-F26",
+        "AC-F28"
+      ],
+      "rules": [
+        "R-7",
+        "R-12"
+      ],
+      "files": [
+        "apps/client/src/pages/ProblemsPage.tsx",
+        "apps/client/src/components/Select.tsx"
+      ],
+      "estimatedLines": 300,
+      "status": "pending",
+      "note": "Update the e2e helper that clicks Confirm in the switch dialog."
+    },
+    {
+      "id": "t21-import-flag",
+      "title": "Client: hide Import when the server says it's off",
+      "wave": 2,
+      "dependsOn": [
+        "t20-problem-filters",
+        "t16-interview-chat",
+        "t17-runner-errors"
+      ],
+      "criteria": [
+        "AC-F27"
+      ],
+      "rules": [
+        "R-1"
+      ],
+      "files": [
+        "apps/client/src/pages/ProblemsPage.tsx",
+        "apps/client/src/pages/SolverPage.tsx",
+        "apps/client/src/reducers/roomReducer.ts"
+      ],
+      "estimatedLines": 160,
+      "status": "pending"
+    },
+    {
+      "id": "t22-home-copy",
+      "title": "Home: mode descriptions, title line, wordmark, phone padding, tab keyboard support",
+      "wave": 2,
+      "dependsOn": [
+        "t03-forms"
+      ],
+      "criteria": [
+        "AC-F13",
+        "AC-F71",
+        "AC-F81",
+        "AC-F73"
+      ],
+      "rules": [],
+      "files": [
+        "apps/client/src/pages/HomePage.tsx"
+      ],
+      "estimatedLines": 220,
+      "status": "pending"
+    },
+    {
+      "id": "t23-help-shortcuts",
+      "title": "Help guide, Run and Submit shortcuts and tooltips, editor Tab hint",
+      "wave": 2,
+      "dependsOn": [
+        "t13-timer",
+        "t21-import-flag",
+        "t09-cursors"
+      ],
+      "criteria": [
+        "AC-F47",
+        "AC-F38",
+        "AC-F4"
+      ],
+      "rules": [
+        "R-7",
+        "R-8"
+      ],
+      "files": [
+        "apps/client/src/components/HelpDialog.tsx",
+        "apps/client/src/components/Header.tsx",
+        "apps/client/src/components/SolverToolbar.tsx",
+        "apps/client/src/components/CodeEditor.tsx",
+        "apps/client/src/pages/SolverPage.tsx"
+      ],
+      "estimatedLines": 360,
+      "status": "pending"
+    },
+    {
+      "id": "t24-solver-controls",
+      "title": "Solver: bottom tab roles and arrow keys, outline hint button, hint inline code, difficulty colors and bar",
+      "wave": 2,
+      "dependsOn": [
+        "t23-help-shortcuts"
+      ],
+      "criteria": [
+        "AC-F34",
+        "AC-F45",
+        "AC-F54",
+        "AC-F69"
+      ],
+      "rules": [
+        "R-8",
+        "R-9"
+      ],
+      "files": [
+        "apps/client/src/components/SolverResultsTabs.tsx",
+        "apps/client/src/components/SolverToolbar.tsx",
+        "apps/client/src/components/ProblemHintStatus.tsx",
+        "apps/client/src/components/ProblemPanel.tsx",
+        "apps/client/src/components/DifficultyTag.tsx",
+        "apps/client/src/pages/ProblemsPage.tsx",
+        "apps/client/src/index.css"
+      ],
+      "estimatedLines": 320,
+      "status": "pending"
+    },
+    {
+      "id": "t25-solver-phone",
+      "title": "Solver at phone width: 1 panel with tabs, bottom action bar, wrapping toolbar, collapsed results",
+      "wave": 2,
+      "dependsOn": [
+        "t24-solver-controls"
+      ],
+      "criteria": [
+        "AC-F5",
+        "AC-F48"
+      ],
+      "rules": [
+        "R-8"
+      ],
+      "files": [
+        "apps/client/src/pages/SolverPage.tsx",
+        "apps/client/src/hooks/useLayoutState.ts",
+        "apps/client/src/components/SolverToolbar.tsx"
+      ],
+      "estimatedLines": 400,
+      "status": "pending"
+    },
+    {
+      "id": "t26-status-legal",
+      "title": "Status page names and collapsed details, punctuation, chart labels, tokens; legal headings and line length",
+      "wave": 2,
+      "dependsOn": [
+        "t04-routes-shell"
+      ],
+      "criteria": [
+        "AC-F66",
+        "AC-F78",
+        "AC-F85",
+        "AC-F65",
+        "AC-F67",
+        "AC-F86"
+      ],
+      "rules": [
+        "R-9"
+      ],
+      "files": [
+        "apps/client/src/pages/StatusPage.tsx",
+        "apps/client/src/components/status/TimeSeriesChart.tsx",
+        "apps/client/src/components/legal/LegalPage.tsx"
+      ],
+      "estimatedLines": 260,
+      "status": "pending",
+      "note": "Status half of F65."
+    },
+    {
+      "id": "t27-titles-labels",
+      "title": "Page titles on every page, and screen reader labels on every icon-only button",
+      "wave": 2,
+      "dependsOn": [
+        "t25-solver-phone",
+        "t26-status-legal",
+        "t22-home-copy",
+        "t18-join-info"
+      ],
+      "criteria": [
+        "AC-F70",
+        "AC-F35"
+      ],
+      "rules": [
+        "R-8",
+        "R-11"
+      ],
+      "files": [
+        "apps/client/src/hooks/usePageTitle.ts",
+        "apps/client/src/pages/",
+        "apps/client/src/components/"
+      ],
+      "estimatedLines": 240,
+      "status": "pending",
+      "note": "Runs alone, after every other client task."
+    },
+    {
+      "id": "t28-browser-tests",
+      "title": "Playwright: keyboard check for dialogs and a phone-width check of the Solver and header",
+      "wave": 2,
+      "dependsOn": [
+        "t27-titles-labels"
+      ],
+      "criteria": [
+        "AC-F29",
+        "AC-F5",
+        "AC-F6"
+      ],
+      "rules": [
+        "R-12"
+      ],
+      "files": [
+        "e2e/tests/"
+      ],
+      "estimatedLines": 0,
+      "status": "pending",
+      "note": "Test-only task. No acceptance tests are written first: the specs are the deliverable, and the full benchmark job on the integration branch is the check."
+    }
+  ]
+}
