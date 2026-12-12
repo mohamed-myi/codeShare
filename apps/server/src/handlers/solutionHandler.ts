@@ -69,7 +69,7 @@ export function registerSolutionHandler(
         emitMessageEvent(
           { socket },
           SocketEvents.HINT_ERROR,
-          "The problem changed. Reveal the solution again.",
+          "The problem changed. Show the solution again.",
         );
         return;
       }

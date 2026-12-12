@@ -187,7 +187,7 @@ describe("Solution handler", () => {
     });
     finishLookup(mockProblem);
 
-    expect((await error).message).toBe("The problem changed. Reveal the solution again.");
+    expect((await error).message).toBe("The problem changed. Show the solution again.");
     expect(revealed).not.toHaveBeenCalled();
   });
 

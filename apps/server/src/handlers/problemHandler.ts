@@ -266,7 +266,9 @@ async function loadProblemIntoRoom(
   });
   if (!isEditorReset) {
     await markEditorResetPending(session, detail.id);
-  } else if (check.wasEditorResetPending || check.startedTimer) {
+  }
+  // The timer start must reach open clients even when the mark above sent nothing.
+  if (check.startedTimer || (isEditorReset && check.wasEditorResetPending)) {
     await broadcastRoomState(session);
   }
   return { status: "switched", stateVersion: switched.stateVersion };

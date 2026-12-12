@@ -63,6 +63,16 @@ vi.mock("../../services/ProblemService.js", () => ({
   },
 }));
 
+// The AI interviewer looks problems up in the database, not through ProblemService.
+const mockFindById = vi.hoisted(() => vi.fn());
+
+vi.mock("@codeshare/db", () => ({
+  problemRepository: {
+    findById: mockFindById,
+    findAll: vi.fn().mockResolvedValue([]),
+  },
+}));
+
 const scorecardResponse = JSON.stringify({
   complexity: { score: 3, evidence: [] },
   codeQuality: { score: 3, evidence: [] },
@@ -163,6 +173,8 @@ describe("interview timer", () => {
     metricsRegistry.reset();
     mockGetById.mockReset();
     mockGetById.mockImplementation((id: string) => Promise.resolve(DETAILS[id] ?? null));
+    mockFindById.mockReset();
+    mockFindById.mockImplementation((id: string) => Promise.resolve(DETAILS[id] ?? null));
   });
 
   afterEach(async () => {
