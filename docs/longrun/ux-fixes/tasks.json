@@ -541,7 +541,7 @@
         "apps/client/src/reducers/roomReducer.ts"
       ],
       "estimatedLines": 340,
-      "status": "review",
+      "status": "merged",
       "round": 1,
       "queuedAt": "2026-12-12T08:26:45Z",
       "pr": 61,
