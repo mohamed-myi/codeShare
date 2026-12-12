@@ -33,6 +33,8 @@ const CHAT_COLUMN_QUERY = "(min-width: 768px)";
 const PHONE_QUERY = "(max-width: 767px)";
 /** A shortcut send unlocks after this long even if the server never answers. */
 const SHORTCUT_PENDING_MS = 3000;
+/** Read by NoticeStack to raise the notice overlay above the phone action bar. */
+const NOTICE_OFFSET_PROPERTY = "--notice-bottom-offset";
 
 export function SolverPage() {
   const { state } = useRoom();
@@ -143,6 +145,34 @@ export function SolverPage() {
       setPhonePanel("results");
     }
   }, [state.executionInProgress, layout.setActiveResultsTab]);
+
+  // AC-D3: below 768px the hint shows in the Problem tab, so a hint that starts streaming brings
+  // it forward. The count only moves on a stream's first chunk, never on room state (R-13).
+  const hintStreamStartCount = useRef(state.hintStreamStartCount);
+  useEffect(() => {
+    if (state.hintStreamStartCount === hintStreamStartCount.current) return;
+    hintStreamStartCount.current = state.hintStreamStartCount;
+    setPhonePanel("problem");
+  }, [state.hintStreamStartCount]);
+
+  // AC-D1: raise the notice overlay above the phone action bar while it shows.
+  const actionBarRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const bar = actionBarRef.current;
+    if (!isPhone || !bar) return;
+    const root = document.documentElement;
+    const update = () => {
+      root.style.setProperty(NOTICE_OFFSET_PROPERTY, `${bar.getBoundingClientRect().height}px`);
+    };
+    update();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    observer?.observe(bar);
+    return () => {
+      observer?.disconnect();
+      root.style.removeProperty(NOTICE_OFFSET_PROPERTY);
+      if (root.getAttribute("style") === "") root.removeAttribute("style");
+    };
+  }, [isPhone]);
 
   // A runner error is only shown in Results, so it must be visible.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only on the error appearing
@@ -517,6 +547,7 @@ export function SolverPage() {
         </div>
         <div {...tabPanelProps("results")}>{resultsContent}</div>
         <div
+          ref={actionBarRef}
           className="flex shrink-0 flex-wrap items-center justify-end gap-4 border-t border-[var(--color-border-subtle)] px-4 py-2"
           data-testid="solver-action-bar"
         >
