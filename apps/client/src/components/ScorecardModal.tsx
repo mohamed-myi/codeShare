@@ -118,6 +118,7 @@ function toMarkdown(scorecard: Scorecard, viewer: ScorecardViewer): string {
 
 export function ScorecardModal({ scorecard, viewer = "candidate", onClose }: ScorecardModalProps) {
   const [copied, setCopied] = useState(false);
+  const [summaryExpanded, setSummaryExpanded] = useState(false);
   const labels = LABELS[viewer];
   const scored = isCorrectnessScored(scorecard);
 
@@ -158,9 +159,27 @@ export function ScorecardModal({ scorecard, viewer = "candidate", onClose }: Sco
       </div>
 
       <div className="flex-1 overflow-y-auto px-5 py-2">
-        <p className="border-b border-[var(--color-border-subtle)] py-3 text-sm text-[var(--color-text-primary)]">
-          {scorecard.summary}
-        </p>
+        {/* The AI writes 2 to 3 sentences. The top shows 1 line, and the full text stays in place for screen readers and when expanded. */}
+        <div className="flex items-start gap-2 border-b border-[var(--color-border-subtle)] py-3">
+          <p
+            id="scorecard-summary"
+            data-testid="scorecard-summary"
+            className={`min-w-0 flex-1 text-sm text-[var(--color-text-primary)] ${
+              summaryExpanded ? "" : "line-clamp-1"
+            }`}
+          >
+            {scorecard.summary}
+          </p>
+          <button
+            type="button"
+            aria-expanded={summaryExpanded}
+            aria-controls="scorecard-summary"
+            onClick={() => setSummaryExpanded((expanded) => !expanded)}
+            className="ui-ghost-button shrink-0 px-1 py-0.5 text-xs"
+          >
+            {summaryExpanded ? "Show less" : "Show full summary"}
+          </button>
+        </div>
         <p className="pt-3 text-xs text-[var(--color-text-tertiary)]">{labels.heading}</p>
         <div className="flex flex-col gap-1 border-b border-[var(--color-border-subtle)] py-3">
           <div className="flex items-center justify-between">

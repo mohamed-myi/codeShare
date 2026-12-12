@@ -74,3 +74,32 @@ describe("ScorecardModal copy", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("ScorecardModal summary line", () => {
+  const longSummary =
+    "You found the hash map approach quickly. You explained the complexity well. Next time, list the edge cases before you code.";
+
+  it("clamps a multi-sentence summary to 1 line at the top, with the full text in the DOM", () => {
+    render(<ScorecardModal scorecard={{ ...scorecard, summary: longSummary }} onClose={vi.fn()} />);
+
+    const summary = screen.getByTestId("scorecard-summary");
+    expect(summary.textContent).toBe(longSummary);
+    expect(summary.className).toContain("line-clamp-1");
+    expect(screen.getAllByText(longSummary)).toHaveLength(1);
+  });
+
+  it("expands the summary in place and collapses it again", () => {
+    render(<ScorecardModal scorecard={{ ...scorecard, summary: longSummary }} onClose={vi.fn()} />);
+
+    const toggle = screen.getByRole("button", { name: "Show full summary" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.click(toggle);
+    const collapse = screen.getByRole("button", { name: "Show less" });
+    expect(collapse.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByTestId("scorecard-summary").className).not.toContain("line-clamp-1");
+
+    fireEvent.click(collapse);
+    expect(screen.getByTestId("scorecard-summary").className).toContain("line-clamp-1");
+  });
+});
