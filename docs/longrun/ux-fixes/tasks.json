@@ -416,11 +416,13 @@
         "apps/client/src/pages/RoomSessionPage.tsx"
       ],
       "estimatedLines": 340,
-      "status": "building",
+      "status": "review",
       "note": "Leave sends ROOM_LEAVE from t06.",
       "round": 1,
       "queuedAt": "2026-12-12T07:38:27Z",
-      "pr": 58
+      "pr": 58,
+      "lockSha": "6e6c57088522d5241f508e09112c46a0e22cb833",
+      "reviewedSha": "6e05b870bceae018d7e64bff99f9ccc46fd6eb2f"
     },
     {
       "id": "t13-timer",
