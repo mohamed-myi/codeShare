@@ -357,10 +357,14 @@ describe("handlers when the room store fails", () => {
   it("answers a solution reveal with an error when the store read fails", async () => {
     const { client: interviewer } = await setup({ failures: { getCalls: [2] }, mode: "interview" });
 
-    const reply = waitForEvent(interviewer, SocketEvents.HINT_ERROR);
+    const reply = waitForEvent(interviewer, SocketEvents.EVENT_REJECTED);
     interviewer.emit(SocketEvents.SOLUTION_REVEAL);
 
-    expect(await reply).toEqual({ message: "Failed to reveal solution. Please try again." });
+    // AC-XD7: a refused reveal answers with event:rejected and the same text.
+    expect(await reply).toEqual({
+      event: SocketEvents.SOLUTION_REVEAL,
+      reason: "Failed to reveal solution. Please try again.",
+    });
   });
 });
 

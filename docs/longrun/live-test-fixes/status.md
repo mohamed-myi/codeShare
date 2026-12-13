@@ -1,6 +1,6 @@
 # live-test-fixes status
 
-Updated 2026-12-13T14:48:08Z.
+Updated 2026-12-13T14:54:26Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -19,8 +19,8 @@ Updated 2026-12-13T14:48:08Z.
 | b02-mono-font | merged | #91 | 1 |  |
 | f06-inline-code-spaces | merged | #92 | 1 |  |
 | a02-leave-frees-seat | merged | #90 | 1 |  |
-| d02-solution-reveal-state | review | #94 | 1 |  |
-| a03-arrival-notice | pending |  |  |  |
+| d02-solution-reveal-state | merged | #94 | 1 |  |
+| a03-arrival-notice | building |  | 1 |  |
 | c06-hint-status-line | merged | #85 | 1 |  |
 | d03-hint-history | pending |  |  |  |
 | b03-room-header | merged | #95 | 1 |  |

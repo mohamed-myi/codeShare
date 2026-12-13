@@ -23,6 +23,8 @@ interface SolverToolbarProps {
   executionDisabled: boolean;
   importDisabled: boolean;
   solutionAvailable: boolean;
+  /** The solution is shown, so the button is off and reads "Solution shown". Default false. */
+  isSolutionShown?: boolean;
   connected: boolean;
   canImport: boolean;
   canRevealSolution: boolean;
@@ -45,6 +47,7 @@ export function SolverToolbar({
   executionDisabled,
   importDisabled,
   solutionAvailable,
+  isSolutionShown = false,
   connected,
   canImport,
   canRevealSolution,
@@ -70,11 +73,15 @@ export function SolverToolbar({
           data-testid="reveal-solution-button"
           className="ui-ghost-button px-0 py-1.5 text-xs"
           onClick={onRequestReveal}
-          disabled={actionsDisabled || !solutionAvailable}
-          title={!solutionAvailable ? "No solution available for imported problems." : undefined}
+          disabled={actionsDisabled || !solutionAvailable || isSolutionShown}
+          title={
+            !solutionAvailable && !isSolutionShown
+              ? "No solution available for imported problems."
+              : undefined
+          }
         >
           <Eye size={12} aria-hidden="true" />
-          Show solution
+          {isSolutionShown ? "Solution shown" : "Show solution"}
         </button>
       )}
       {canImport && (

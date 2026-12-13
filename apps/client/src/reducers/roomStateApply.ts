@@ -32,6 +32,7 @@ export function withSync(
     executionStaleInMs: _staleInMs,
     isInterviewerSessionEnded,
     isScorecardPending,
+    isSolutionShown,
     stateVersion: _stateVersion,
     ...fields
   } = withoutSkippedFields(payload, skipped);
@@ -41,6 +42,8 @@ export function withSync(
     ...fields,
     ...(isNewProblem ? PROBLEM_SCOPED_RESET : {}),
     ...(applies("hintStreamActive") ? { isHintStreaming: payload.hintStreamActive } : {}),
+    // Absent from older servers means not shown. The text stays until the problem changes.
+    ...(applies("isSolutionShown") ? { isSolutionShown: isSolutionShown === true } : {}),
     // Covers a HINT_DONE or HINT_ERROR missed while disconnected.
     ...(skipped.length === 0 ? { lastError: null } : {}),
     ...(applies("isInterviewerSessionEnded")
@@ -68,7 +71,8 @@ export function withLoadedProblem(
     currentProblem: loaded.problem,
     visibleTestCases: loaded.visibleTestCases,
     parameterNames: loaded.parameterNames ?? [],
-    solution: null,
+    // Only a join's load for the shown problem carries the text; a pick never does.
+    solution: loaded.solution ?? null,
     lastError: null,
     executionResult: null,
     isRunnerUnavailable: false,
@@ -77,6 +81,7 @@ export function withLoadedProblem(
       ? { hintLimit: HINT_LIMIT_BY_DIFFICULTY[loaded.problem.difficulty] }
       : {}),
     ...(applies("hintsUsed") ? { hintsUsed: 0, hintText: "" } : {}),
+    ...(applies("isSolutionShown") ? { isSolutionShown: loaded.solution !== undefined } : {}),
     ...(applies("pendingHintRequest") ? { pendingHintRequest: null } : {}),
     ...(applies("hintStreamActive") ? { isHintStreaming: false } : {}),
     ...(applies("customTestCases") ? { customTestCases: action.customTestCases ?? [] } : {}),
@@ -87,14 +92,19 @@ export function withLoadedProblem(
   };
 }
 
-/** A sync has no problem detail, so an older load still fills it in for the same problem. */
+/**
+ * A sync has no problem detail, so an older load still fills it in for the same problem. A
+ * join's load also carries the shown solution, which a sync can't (AC-M4b).
+ */
 function withProblemDetail(state: ClientRoomState, loaded: ProblemLoadedPayload): ClientRoomState {
   if (loaded.problem.id !== state.problemId) return state;
+  const isShownText = state.isSolutionShown && loaded.solution !== undefined;
   return {
     ...state,
     currentProblem: loaded.problem,
     visibleTestCases: loaded.visibleTestCases,
     parameterNames: loaded.parameterNames ?? [],
+    ...(isShownText ? { solution: loaded.solution } : {}),
   };
 }
 
