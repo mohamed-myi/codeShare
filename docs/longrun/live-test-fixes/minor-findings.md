@@ -80,3 +80,6 @@
 
 ## s01-stable-browser-tests (#99), round 1
 - `e2e/tests/zz-rate-limits.spec.ts:51`: The zz-rate-limits fix only raises the test's total time limit, and the note's 70-a11y.spec.ts:90 failure, which has the same symptom (the problem never finished loading), gets no change in the diff. Fix: Confirm from the CI output that zz-rate-limits failed on the test timeout, and either fix 70-a11y.spec.ts:90 or report its cause in the pull request.
+
+## m1-presence-header-rejoin (#100), round 1
+- `apps/client/src/__tests__/interviewerHistoryD04.test.ts:112`: The test 'is dropped when it doesn't match the shared schema' can't fail. Fix: Give the invalid payload a message, or also assert that interviewerPhase didn't change.

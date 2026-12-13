@@ -1,0 +1,45 @@
+{
+  "verdict": "blocking",
+  "findings": [
+    {
+      "severity": "blocking",
+      "file": "apps/client/src/pages/RoomSessionPage.tsx",
+      "line": 71,
+      "summary": "AC-XF1b doesn't hold for a page that stays open through the switch, because isAiSessionOpenInSync only changes on a room sync and an ordinary switch sends none.",
+      "failure": "Interview room, timer running, AI on. The AI scores a solved problem: the runner's endSession sync has isInterviewerSessionEnded true, so the flag is false, and the phase is 'wrapped'. The interviewer then switches problem. The server sends only problem:loaded (problemHandler.ts:265-275 calls broadcastRoomState only on the first pick or a pending reset), and startNextSessionOn sends no sync (InterviewerSupervisor.ts:212-221). The PROBLEM_LOADED reducer doesn't touch isAiSessionOpenInSync or the phase, so isHeaderEndShown stays true. The header and the menu offer End interview until the new runner's first interviewer:state arrives, which is the window AC-XF1b closes. The unit tests inject a room sync after the switch that the server never sends.",
+      "fix": "Set the flag on a real switch as well: either send room state on a switch while the AI is on, or set isAiSessionOpenInSync from a switch's PROBLEM_LOADED (AI on, interview not over), and add a test with problem:loaded only."
+    },
+    {
+      "severity": "blocking",
+      "file": "apps/client/src/providers/roomSocketBindings.ts",
+      "line": 615,
+      "summary": "The join's interviewer:history is dropped when any newer full room state arrives first, not only one that turned the AI on or off, so a reload can lose the chat and the last scorecard.",
+      "failure": "acceptSync marks every field of every applied sync, so setAt.interviewerEnabled is the version of the last sync, not of the last AI toggle. Example: the AI session ended with the AI still on, so no runner sends state. One person reloads. While the server loads the problem for that join, the partner requests a hint or a target change is set, which broadcasts a room sync at V+1. The page applies V+1, then drops the history at V. Its own user:joined already cleared the chat and latestScorecard, so the AI tab shows no chat and no 'View scorecard' until another reload. This breaks AC-M5a, AC-M5b, AC-M5f and R-22. AC-M5d only drops a replay older than the room state that last turned the AI on or off. The existing test toggles the AI in every sync, so it can't tell the 2 rules apart.",
+      "fix": "Compare the history against the version of the last sync whose interviewerEnabled differed from the client's previous value, and add a test where a sync at V+1 keeps the AI on and the history at V still applies."
+    },
+    {
+      "severity": "blocking",
+      "file": "apps/client/src/pages/SolverPage.tsx",
+      "line": 533,
+      "summary": "The Add Test Case draft is hidden on a problem change but never cleared, so it comes back when the earlier problem is loaded again.",
+      "failure": "The candidate types in the form on problem A and stays on the Solver. The interviewer switches to B, and the form shows empty because testCaseDraft.problemId is A. The interviewer then switches back to A, and A's old values show again in the form. AC-XE5b says the values clear when a different problem is loaded, and e03's note says to clear the draft on a change of state.problemId.",
+      "fix": "Reset testCaseDraft to empty when state.problemId changes, for example in an effect keyed on state.problemId, and add a test for A, then B, then A."
+    },
+    {
+      "severity": "blocking",
+      "file": "apps/client/src/components/ImportDialog.tsx",
+      "line": 87,
+      "summary": "The Import dialog's icon-only 'Close import dialog' button is still 18 px wide, which breaks AC-L22a.",
+      "failure": "AC-L22a says 'every icon-only button is also at least 24 px wide'. This button holds an 18 px X icon with no padding and no min-width, so it's 18 by 24 px (the base rule sets only min-height). B.md's list of buttons left it out, but that doesn't narrow the criterion, and this file is already in the pull request.",
+      "fix": "Add ICON_BUTTON_CLASS to the 'Close import dialog' button."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/__tests__/interviewerHistoryD04.test.ts",
+      "line": 112,
+      "summary": "The test 'is dropped when it doesn't match the shared schema' can't fail.",
+      "failure": "After join(3) the transcript is already empty, and the invalid payload's transcript is empty too. The assertion that the transcript equals [] passes whether the payload is dropped or applied. If it were applied, the phase would become 'paused', and the test doesn't check that.",
+      "fix": "Give the invalid payload a message, or also assert that interviewerPhase didn't change."
+    }
+  ]
+}

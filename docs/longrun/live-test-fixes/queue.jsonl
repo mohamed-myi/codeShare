@@ -33,3 +33,4 @@
 {"id": "q033", "role": "fix", "task": "d03-hint-history", "round": 2, "note": "fix the blocking findings in docs/longrun/live-test-fixes/reviews/d03-hint-history-r1.json; pull request 98 exists"}
 {"id": "q034", "role": "build", "task": "s01-stable-browser-tests", "round": 1, "note": "test-only task with no lock list; follow the note in the task entry"}
 {"id": "q035", "role": "build", "task": "m1-presence-header-rejoin", "round": 1, "note": "combined task with no lock list; follow the note in the task entry. Before you open the pull request, merge origin/longrun/live-test-fixes/main into the task branch, because the unstable browser test fixes (s01) land there while you work"}
+{"id": "q036", "role": "fix", "task": "m1-presence-header-rejoin", "round": 2, "note": "fix the blocking findings in docs/longrun/live-test-fixes/reviews/m1-presence-header-rejoin-r1.json; pull request 100 exists"}

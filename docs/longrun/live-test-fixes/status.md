@@ -1,6 +1,6 @@
 # live-test-fixes status
 
-Updated 2026-12-13T19:45:41Z.
+Updated 2026-12-13T21:24:21Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -56,7 +56,7 @@ Updated 2026-12-13T19:45:41Z.
 | g02-section-lines | combined |  |  | combined into m5-focus-light-theme |
 | g03-editor-theme | combined |  |  | combined into m5-focus-light-theme |
 | g04-theme-toggle | combined |  |  | combined into m5-focus-light-theme |
-| m1-presence-header-rejoin | building |  | 1 |  |
+| m1-presence-header-rejoin | fixing | #100 | 2 |  |
 | m2-server-state-refusals | pending |  |  |  |
 | m3-failure-pages-scorecard | pending |  |  |  |
 | m4-forms-hint-wait-wording | pending |  |  |  |
