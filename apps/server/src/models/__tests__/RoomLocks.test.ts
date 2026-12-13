@@ -63,6 +63,7 @@ describe("Room lock flags", () => {
       expect(room.canExecute()).toEqual({
         allowed: false,
         reason: "Execution already in progress.",
+        isRunActive: true,
       });
       expect(room.canSwitchProblem().allowed).toBe(false);
       expect(room.isExecutionActive()).toBe(true);
