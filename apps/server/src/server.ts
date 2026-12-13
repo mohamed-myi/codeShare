@@ -8,6 +8,7 @@ import { createJudge0Client } from "./clients/Judge0Client.js";
 import { createOpenAIClient, type OpenAIClient } from "./clients/OpenAIClient.js";
 import type { Config } from "./config.js";
 import type { CircuitState } from "./lib/circuitBreaker.js";
+import { createCircuitStateLogger } from "./lib/circuitStateLog.js";
 import type { DeadlineScheduler } from "./lib/deadlines/deadline.js";
 import type { RateLimitConsumer } from "./lib/ipRateLimiter.js";
 import { LocalRooms } from "./lib/localRooms.js";
@@ -112,9 +113,17 @@ export async function setupUpgradeRouting(
     socketRooms: () => io.of("/").adapter.rooms,
     editorRooms: () => registry.roomsWithConnections(),
   });
-  const judge0Client = createJudge0Client(config);
-  const groqClient = config.GROQ_API_KEY ? createGroqClient(config) : undefined;
-  const openaiClient = config.OPENAI_API_KEY ? createOpenAIClient(config) : undefined;
+  const judge0Client = createJudge0Client(config, {
+    onCircuitStateChange: createCircuitStateLogger(logger, "judge0"),
+  });
+  const groqClient = config.GROQ_API_KEY
+    ? createGroqClient(config, { onCircuitStateChange: createCircuitStateLogger(logger, "groq") })
+    : undefined;
+  const openaiClient = config.OPENAI_API_KEY
+    ? createOpenAIClient(config, {
+        onCircuitStateChange: createCircuitStateLogger(logger, "openai"),
+      })
+    : undefined;
   const scraperService = createScraperService({
     graphQlUrl: config.LEETCODE_GRAPHQL_URL,
   });
