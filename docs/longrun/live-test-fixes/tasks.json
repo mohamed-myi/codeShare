@@ -1960,8 +1960,7 @@
         "a02-leave-frees-seat",
         "a03-arrival-notice",
         "f03-ai-panel-controls",
-        "d02-solution-reveal-state",
-        "s01-stable-browser-tests"
+        "d02-solution-reveal-state"
       ],
       "criteria": [
         "AC-M7a",
