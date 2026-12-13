@@ -4,7 +4,7 @@ import { MonacoBinding } from "y-monaco";
 import { subscribeLineHighlight } from "../lib/editorHighlight.ts";
 import "../lib/monacoEnvironment.ts";
 import { attachRemoteCursors, isPresenceAwareness } from "../lib/remoteCursors.ts";
-import { getShortcutLabels } from "../lib/shortcuts.ts";
+import { getShortcutLabels, isMacPlatform } from "../lib/shortcuts.ts";
 import { useYjsContext } from "../providers/YjsProvider.tsx";
 
 interface CodeEditorProps {
@@ -25,6 +25,54 @@ declare global {
   }
 }
 
+/** Alpha for strong lines and the selection: the strength of `--color-border-strong` (0.12). */
+const STRONG_ALPHA = "1F";
+/** Alpha for subtle lines: the strength of `--color-border-subtle` (0.06). */
+const SUBTLE_ALPHA = "0F";
+
+/**
+ * Monaco reads theme colors as hex only and draws red for anything else (AC-L31, AC-XE4).
+ * It can't read CSS variables either, so these values mirror the tokens in `index.css`.
+ * The translucent colors come from the theme's text color plus an alpha, so a theme with a
+ * different text color gets a matching selection and borders.
+ */
+function withTranslucentColors(colors: Record<string, string>): Record<string, string> {
+  const text = colors["editor.foreground"];
+  if (text === undefined) throw new Error("An editor theme needs editor.foreground");
+  return {
+    ...colors,
+    "editor.selectionBackground": `${text}${STRONG_ALPHA}`,
+    "editorWidget.border": `${text}${SUBTLE_ALPHA}`,
+    "input.border": `${text}${STRONG_ALPHA}`,
+  };
+}
+
+/** The colors of `codeshare-dark`. Exported for the theme color tests. */
+export const CODESHARE_DARK_COLORS: Readonly<Record<string, string>> = withTranslucentColors({
+  "editor.background": "#09090B",
+  "editor.foreground": "#FAFAFA",
+  "editorCursor.foreground": "#FAFAFA",
+  "editor.lineHighlightBackground": "#0D0D10",
+  "editorLineNumber.foreground": "#5C5C63",
+  "editorLineNumber.activeForeground": "#8C8C95",
+  "editorGutter.background": "#09090B",
+  "editorWidget.background": "#0D0D10",
+  "input.background": "#0D0D10",
+  "scrollbar.shadow": "#00000000",
+  "editorScrollbar.background": "#09090B00",
+});
+
+/** The editor font, as `document.fonts.load` takes it. */
+const EDITOR_FONT = "13px 'JetBrains Mono'";
+
+/** Resolves once the hosted editor font has loaded, or failed to load. */
+function waitForEditorFont(): Promise<unknown> {
+  const fonts = document.fonts as Partial<FontFaceSet> | undefined;
+  const loading =
+    typeof fonts?.load === "function" ? fonts.load(EDITOR_FONT) : (fonts?.ready ?? undefined);
+  return Promise.resolve(loading).catch(() => undefined);
+}
+
 const handleBeforeMount: BeforeMount = (monaco) => {
   monaco.editor.defineTheme("codeshare-dark", {
     base: "vs-dark",
@@ -39,22 +87,7 @@ const handleBeforeMount: BeforeMount = (monaco) => {
       { token: "type", foreground: "C5D7EB" },
       { token: "variable", foreground: "FAFAFA" },
     ],
-    colors: {
-      "editor.background": "#09090B",
-      "editor.foreground": "#FAFAFA",
-      "editorCursor.foreground": "#FAFAFA",
-      "editor.selectionBackground": "rgba(255,255,255,0.12)",
-      "editor.lineHighlightBackground": "#0D0D10",
-      "editorLineNumber.foreground": "#5C5C63",
-      "editorLineNumber.activeForeground": "#8C8C95",
-      "editorGutter.background": "#09090B",
-      "editorWidget.background": "#0D0D10",
-      "editorWidget.border": "rgba(255,255,255,0.06)",
-      "input.background": "#0D0D10",
-      "input.border": "rgba(255,255,255,0.12)",
-      "scrollbar.shadow": "#00000000",
-      "editorScrollbar.background": "#09090B00",
-    },
+    colors: { ...CODESHARE_DARK_COLORS },
   });
 };
 
@@ -71,6 +104,10 @@ export function CodeEditor({
   onRunRef.current = onRun;
   onSubmitRef.current = onSubmit;
   const [hasFocus, setHasFocus] = useState(false);
+  // AC-L32: whether Tab moves focus out of the editor. Monaco exposes no state for its own
+  // toggle, so the editor's action on the same key owns it.
+  const [tabMovesFocus, setTabMovesFocus] = useState(false);
+  const tabMovesFocusRef = useRef(false);
   const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
   const monacoRef = useRef<Parameters<OnMount>[1] | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -128,11 +165,28 @@ export function CodeEditor({
       keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter],
       run: () => onSubmitRef.current?.(),
     });
+    // AC-L32: on Monaco's own Tab focus key, so this action wins over the built-in toggle.
+    const tabModeAction = editor.addAction({
+      id: "codeshare.toggleTabFocus",
+      label: "Toggle Tab key moves focus",
+      keybindings: [
+        isMacPlatform()
+          ? monaco.KeyMod.WinCtrl | monaco.KeyMod.Shift | monaco.KeyCode.KeyM
+          : monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyM,
+      ],
+      run: () => {
+        const next = !tabMovesFocusRef.current;
+        tabMovesFocusRef.current = next;
+        editor.updateOptions({ tabFocusMode: next });
+        setTabMovesFocus(next);
+      },
+    });
     const focusListener = editor.onDidFocusEditorText(() => setHasFocus(true));
     const blurListener = editor.onDidBlurEditorText(() => setHasFocus(false));
     return () => {
       runAction.dispose();
       submitAction.dispose();
+      tabModeAction.dispose();
       focusListener.dispose();
       blurListener.dispose();
     };
@@ -155,7 +209,8 @@ export function CodeEditor({
 
   useEffect(() => {
     if (!mounted || !monacoRef.current) return;
-    document.fonts.ready.then(() => {
+    // Measure the hosted editor font, not the fallback shown while it loads.
+    void waitForEditorFont().then(() => {
       monacoRef.current?.editor.remeasureFonts();
     });
   }, [mounted]);
@@ -242,15 +297,18 @@ export function CodeEditor({
           },
         }}
       />
-      {/* AC-F4: the key that makes Tab move focus out of the editor, while it has focus. */}
+      {/* AC-F4 and AC-L32: the Tab mode key and the current mode, while the editor has focus.
+          AC-L36: at the top right below 768 px, clear of the phone notice stack. */}
       <div
         aria-live="polite"
-        className="pointer-events-none absolute bottom-2 right-3 z-10"
+        className="pointer-events-none absolute right-3 top-2 z-10 md:top-auto md:bottom-2"
         data-testid="editor-tab-hint"
       >
         {hasFocus && (
           <span className="rounded-sm border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)] px-2 py-1 text-xs text-[var(--color-text-tertiary)]">
-            Press {getShortcutLabels().tabFocus} to make Tab move focus out of the editor
+            {tabMovesFocus
+              ? `Tab moves focus. Press ${getShortcutLabels().tabFocus} to make Tab indent.`
+              : `Press ${getShortcutLabels().tabFocus} to make Tab move focus out of the editor`}
           </span>
         )}
       </div>
