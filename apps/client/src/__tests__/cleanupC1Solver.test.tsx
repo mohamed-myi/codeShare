@@ -11,6 +11,7 @@ import type { ReactNode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockSocket } from "./utils/mock-socket.ts";
+import { mockPanelsState, resetMockResizablePanels } from "./utils/mockResizablePanels.tsx";
 import { joinedAt, problemLoadedAt, syncAt } from "./utils/roomOrderFixtures.ts";
 
 // Cleanup group c1 (docs/longrun/ux-fixes/cleanup/c1.md), at the Solver page:
@@ -53,36 +54,8 @@ vi.mock("../lib/testControls.ts", () => ({ getJoinAckDelayMs: () => 0 }));
 vi.mock("y-monaco", () => ({ MonacoBinding: vi.fn(() => ({ destroy: vi.fn() })) }));
 vi.mock("@monaco-editor/react", () => ({ default: () => <div data-testid="mock-editor" /> }));
 vi.mock("../lib/monacoEnvironment.ts", () => ({}));
-// Panels keep a collapsed flag behind their imperative handle; separators pass props through.
-vi.mock("react-resizable-panels", () => ({
-  Panel: ({
-    children,
-    id,
-    panelRef,
-  }: {
-    children: ReactNode;
-    id?: string;
-    panelRef?: { current: unknown };
-  }) => {
-    const key = id ?? "unknown";
-    if (panelRef) {
-      panelRef.current = {
-        isCollapsed: () => mocks.collapsed[key] === true,
-        collapse: () => {
-          mocks.collapsed[key] = true;
-        },
-        expand: () => {
-          mocks.collapsed[key] = false;
-        },
-      };
-    }
-    return <div data-testid={`panel-${key}`}>{children}</div>;
-  },
-  Group: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  Separator: (props: Record<string, unknown>) => (
-    <hr tabIndex={0} aria-valuenow={50} data-testid={String(props.id)} {...props} />
-  ),
-}));
+// The shared panel mock records each panel's collapsed flag in mockPanelsState.
+vi.mock("react-resizable-panels", () => import("./utils/mockResizablePanels.tsx"));
 
 import { InterviewerPanel } from "../components/InterviewerPanel.tsx";
 import { SolverPage } from "../pages/SolverPage.tsx";
@@ -104,6 +77,9 @@ let viewportWidth = DESKTOP_WIDTH;
 const mediaLists = new Set<() => void>();
 
 function evaluate(query: string): boolean {
+  // "not all and (...)" is the exact opposite of the condition after it.
+  const negated = /^\s*not all and\s+/i.exec(query);
+  if (negated) return !evaluate(query.slice(negated[0].length));
   const min = /\(min-width:\s*(\d+)px\)/.exec(query);
   const max = /\(max-width:\s*(\d+)px\)/.exec(query);
   const below = /\(width\s*<\s*(\d+)px\)/.exec(query);
@@ -306,7 +282,8 @@ function resultsToggle(): HTMLElement {
 
 beforeEach(() => {
   sessionStorage.setItem("displayName", "Alice");
-  mocks.collapsed = {};
+  resetMockResizablePanels();
+  mocks.collapsed = mockPanelsState.collapsed;
   mediaLists.clear();
   setWidth(DESKTOP_WIDTH);
   installMatchMedia();

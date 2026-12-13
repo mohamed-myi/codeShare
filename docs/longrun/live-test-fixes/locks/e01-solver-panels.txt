@@ -1,0 +1,3 @@
+apps/client/src/__tests__/solverPanelsE01.test.tsx
+apps/client/src/__tests__/solverHandleCss.test.ts
+e2e/tests/90-solver-panels.spec.ts

@@ -23,11 +23,7 @@ vi.mock("../providers/YjsProvider.tsx", () => ({
 vi.mock("y-monaco", () => ({ MonacoBinding: vi.fn(() => ({ destroy: vi.fn() })) }));
 vi.mock("@monaco-editor/react", () => ({ default: () => <div data-testid="mock-editor" /> }));
 vi.mock("../lib/monacoEnvironment.ts", () => ({}));
-vi.mock("react-resizable-panels", () => ({
-  Panel: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  Group: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  Separator: () => <div />,
-}));
+vi.mock("react-resizable-panels", () => import("./utils/mockResizablePanels.tsx"));
 
 import { SolverPage } from "../pages/SolverPage.tsx";
 
