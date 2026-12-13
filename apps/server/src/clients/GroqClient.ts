@@ -12,7 +12,11 @@ export interface GroqMessage {
   content: string;
 }
 
-export function createGroqClient(config: Config) {
+export interface GroqClientOptions {
+  onCircuitStateChange?: (from: CircuitState, to: CircuitState) => void;
+}
+
+export function createGroqClient(config: Config, options?: GroqClientOptions) {
   if (!config.GROQ_API_KEY) {
     throw new Error("GROQ_API_KEY is required to create the Groq client.");
   }
@@ -21,6 +25,7 @@ export function createGroqClient(config: Config) {
     name: "groq",
     failureThreshold: config.GROQ_CB_FAILURE_THRESHOLD,
     resetTimeoutMs: config.GROQ_CB_RESET_TIMEOUT_MS,
+    onStateChange: options?.onCircuitStateChange,
   });
 
   return {
