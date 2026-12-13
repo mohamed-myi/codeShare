@@ -430,7 +430,7 @@
         "apps/client/src/reducers/roomStateApply.ts"
       ],
       "estimatedLines": 195,
-      "status": "review",
+      "status": "merged",
       "note": "Read docs/longrun/live-test-fixes/design/F.md first. The e2e files are test setup, not counted in estimatedLines. AC-M20e needs the AI interviewer on in e2e: set OPENAI_API_KEY and point OPENAI_API_URL at the stub (the greeting makes no model call). The stub tells the calls apart by response_format.json_schema.name: 'scorecard' returns a scorecard, 'intervention' returns action 'none', and a request with no JSON schema is a Groq hint call. A test chooses a short or a long summary through /__scenario. f05's AC-NF3 and area B's AC-L58 and 'Close scorecard' (AC-XB4) checks use this stub, so 1 task owns it. Read docs/benchmark.md first. Turn off clears the chat and the scorecard for both people: the off state has no 'View scorecard', and the reducer drops latestScorecard and an open scorecard whenever an applied versioned state has the AI off. Area B (L47) and area D (L30) also edit InterviewerPanel.tsx; areas B, D and E edit SolverPage.tsx.",
       "round": 1,
       "queuedAt": "2026-12-13T10:47:11Z",
