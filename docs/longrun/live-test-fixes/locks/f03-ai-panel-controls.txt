@@ -1,0 +1,3 @@
+apps/client/src/__tests__/aiPanelControlsF03.test.tsx
+apps/client/src/__tests__/aiOffClearsScorecardF03.test.ts
+e2e/tests/92-ai-panel-controls.spec.ts
