@@ -59,6 +59,8 @@ export const serializedRoomSchema = z.looseObject({
   lastHintRequestAt: z.record(z.string().min(1), countSchema).default({}),
   customTestCases: z.array(testcaseAddSchema),
   hintHistory: z.array(z.string()),
+  // Top level with a default, so rooms stored before it existed load with nothing shown.
+  solutionShownProblemId: z.string().min(1).nullable().default(null),
   submissionsUsed: countSchema,
   submissionLimit: countSchema,
   executionInProgress: z.boolean(),
@@ -142,6 +144,7 @@ export function serializeRoom(
     lastHintRequestAt: { ...room.lastHintRequestAt },
     customTestCases: structuredClone(room.customTestCases),
     hintHistory: [...room.hintHistory],
+    solutionShownProblemId: room.solutionShownProblemId,
     submissionsUsed: room.submissionsUsed,
     submissionLimit: room.submissionLimit,
     executionInProgress: room.executionInProgress,
@@ -190,6 +193,7 @@ export function restoreRoomState(room: Room, data: SerializedRoom): void {
   room.lastHintRequestAt = data.lastHintRequestAt;
   room.customTestCases = data.customTestCases;
   room.hintHistory = data.hintHistory;
+  room.solutionShownProblemId = data.solutionShownProblemId;
   room.submissionsUsed = data.submissionsUsed;
   room.executionInProgress = data.executionInProgress;
   room.executionStartedAt = toDate(data.executionStartedAt);

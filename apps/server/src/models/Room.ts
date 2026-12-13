@@ -107,6 +107,9 @@ export class Room {
   lastHintRequestAt: Record<string, number> = {};
   customTestCases: CustomTestCase[] = [];
   hintHistory: string[] = [];
+  // The problem whose solution the interviewer showed. An id, not a flag, so a value written
+  // back by an older release can't show for another problem. A switch clears it.
+  solutionShownProblemId: string | null = null;
   submissionsUsed = 0;
   submissionLimit: number;
   executionInProgress = false;
@@ -399,6 +402,7 @@ export class Room {
     this.hintLimit = hintLimit;
     this.hintsUsed = 0;
     this.hintHistory = [];
+    this.solutionShownProblemId = null;
     this.pendingHintRequest = null;
     this.customTestCases = [];
     // Callers check canSwitchProblem() in the same mutator, so any claim here is stale.
@@ -436,6 +440,22 @@ export class Room {
     if (this.interviewStartedAt === null) return 0;
     const end = this.interviewEndedAt?.getTime() ?? now;
     return Math.max(0, end - this.interviewStartedAt.getTime());
+  }
+
+  /** The interviewer showed the solution of the current problem. */
+  isSolutionShown(): boolean {
+    return this.problemId !== null && this.solutionShownProblemId === this.problemId;
+  }
+
+  /**
+   * Records the reveal for `problemId`. "changed" when it is no longer the current problem,
+   * "already" when its solution was shown before, so the caller answers only the requester.
+   */
+  showSolution(problemId: string): "shown" | "already" | "changed" {
+    if (this.problemId !== problemId) return "changed";
+    if (this.isSolutionShown()) return "already";
+    this.solutionShownProblemId = problemId;
+    return "shown";
   }
 
   isFull(): boolean {
@@ -505,6 +525,7 @@ export class Room {
       ...executionStaleInField(this.executionStaleAtMs()),
       executionStartedBy: this.isExecutionActive() ? this.executionStartedBy : null,
       isEditorResetPending: this.isEditorResetPending,
+      isSolutionShown: this.isSolutionShown(),
       interviewerEnabled: this.interviewerEnabled,
       isInterviewerSessionEnded: this.isInterviewerSessionEnded(),
       isScorecardPending: this.pendingScorecard() !== null,
