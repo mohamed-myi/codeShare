@@ -128,3 +128,5 @@
 {"at": "2026-12-13T15:37:15Z", "task": "a03-arrival-notice", "event": "merge", "detail": "#97 squash-merged"}
 {"at": "2026-12-13T15:37:20Z", "task": "d03-hint-history", "event": "dispatch", "detail": "q030 task"}
 {"at": "2026-12-13T15:37:21Z", "task": "-", "event": "note", "detail": "queued task: d03-hint-history"}
+{"at": "2026-12-13T16:10:13Z", "task": "b07-status-legal", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-13T16:18:23Z", "task": "b07-status-legal", "event": "review", "detail": "r1 pass, 0 blocking, 2 minor"}
