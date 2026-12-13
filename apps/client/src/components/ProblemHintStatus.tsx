@@ -47,28 +47,46 @@ export function ProblemHintStatus({
     );
   }
 
+  const status = hintStatus({
+    isRequester: pendingHintRequest !== null && isRequester,
+    hasPendingRequest: pendingHintRequest !== null,
+    isHintStreaming,
+    executionInProgress,
+    hintsRemaining,
+  });
+
   return (
     <>
-      <div className="flex items-center justify-between gap-3 border-y border-[var(--color-border-subtle)] py-4">
-        <p className="text-sm text-[var(--color-text-secondary)]">
-          Hints remaining: {hintsRemaining}/{hintLimit}
-        </p>
-        <button
-          type="button"
-          data-testid="request-hint-button"
-          className="ui-outline-button px-3 py-1.5 text-xs"
-          disabled={!canRequestHint}
-          onClick={onRequestHint}
-        >
-          Request Hint
-        </button>
-      </div>
-
-      {pendingHintRequest && isRequester && (
-        <div className="border-l border-[var(--color-warning)] pl-4 text-sm text-[var(--color-warning-text)]">
-          Waiting for partner&apos;s approval...
+      {/* AC-L39a: the hint row and its status line share 1 block, and the line is always
+          in the page with the height of 1 text line, so the description below never moves. */}
+      <div>
+        <div className="flex items-center justify-between gap-3 border-y border-[var(--color-border-subtle)] py-4">
+          <p className="text-sm text-[var(--color-text-secondary)]">
+            Hints remaining: {hintsRemaining}/{hintLimit}
+          </p>
+          <button
+            type="button"
+            data-testid="request-hint-button"
+            className="ui-outline-button px-3 py-1.5 text-xs"
+            disabled={!canRequestHint}
+            onClick={onRequestHint}
+          >
+            Request Hint
+          </button>
         </div>
-      )}
+        {/* R-8: always mounted, so each new status text is announced. */}
+        <p
+          aria-live="polite"
+          data-testid="hint-status-line"
+          className={`mt-2 min-h-5 text-sm ${
+            status === "waiting"
+              ? "text-[var(--color-warning-text)]"
+              : "text-[var(--color-text-tertiary)]"
+          }`}
+        >
+          {status ? STATUS_TEXT[status] : null}
+        </p>
+      </div>
 
       {pendingHintRequest && !isRequester && (
         <div className="border-l border-[var(--color-info)] pl-4">
@@ -124,18 +142,37 @@ export function ProblemHintStatus({
           </div>
         )}
       </div>
-
-      {!pendingHintRequest && !isHintStreaming && hintsRemaining === 0 && (
-        <p className="text-sm text-[var(--color-text-tertiary)]">All hints used</p>
-      )}
-
-      {executionInProgress && !pendingHintRequest && !isHintStreaming && hintsRemaining > 0 && (
-        <p className="text-sm text-[var(--color-text-tertiary)]">
-          Finish the current execution before requesting a hint.
-        </p>
-      )}
     </>
   );
+}
+
+type HintStatus = "waiting" | "allUsed" | "executing";
+
+const STATUS_TEXT: Record<HintStatus, string> = {
+  waiting: "Waiting for partner's approval...",
+  allUsed: "All hints used",
+  executing: "Finish the current execution before requesting a hint.",
+};
+
+// The conditions can't hold at the same time, so the line shows at most 1 text.
+function hintStatus({
+  isRequester,
+  hasPendingRequest,
+  isHintStreaming,
+  executionInProgress,
+  hintsRemaining,
+}: {
+  isRequester: boolean;
+  hasPendingRequest: boolean;
+  isHintStreaming: boolean;
+  executionInProgress: boolean;
+  hintsRemaining: number;
+}): HintStatus | null {
+  if (hasPendingRequest) return isRequester ? "waiting" : null;
+  if (isHintStreaming) return null;
+  if (hintsRemaining === 0) return "allUsed";
+  if (executionInProgress) return "executing";
+  return null;
 }
 
 function remainingHints(hintsUsed: number, hintLimit: number): number {
