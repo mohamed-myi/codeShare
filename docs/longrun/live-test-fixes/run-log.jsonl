@@ -150,3 +150,4 @@
 {"at": "2026-12-13T18:49:46Z", "task": "-", "event": "note", "detail": "queued build: s01-stable-browser-tests"}
 {"at": "2026-12-13T18:51:22Z", "task": "d03-hint-history", "event": "ci", "detail": "passed, review r2 started"}
 {"at": "2026-12-13T18:58:36Z", "task": "d03-hint-history", "event": "review", "detail": "r2 pass, 0 blocking, 0 minor"}
+{"at": "2026-12-13T18:58:59Z", "task": "d03-hint-history", "event": "merge", "detail": "#98 squash-merged"}
