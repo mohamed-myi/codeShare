@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  formatRetryAfter,
   INTERVIEW_TIMER_LIMITS,
   interviewerTogglePayloadSchema,
   interviewerUserMessageSchema,
@@ -127,7 +128,7 @@ async function checkIpLimit(
     retry_after_seconds: check.retryAfterSeconds,
     reason: "ip_limit_reached",
   });
-  reject(`${IP_LIMIT_MESSAGES[action]} Try again in ${check.retryAfterSeconds}s.`);
+  reject(`${IP_LIMIT_MESSAGES[action]} ${formatRetryAfter(check.retryAfterSeconds)}`);
   return false;
 }
 

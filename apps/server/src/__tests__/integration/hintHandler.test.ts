@@ -765,7 +765,7 @@ describe("Hint handler - single user LLM streaming fallback", () => {
     client.emit(SocketEvents.HINT_REQUEST);
     const payload = await errorP;
 
-    expect(payload.message).toBe("Too many hint requests. Try again in 42s.");
+    expect(payload.message).toBe("Too many hint requests. Try again in 1 minute.");
     expect(mockGroqClient.streamCompletion).not.toHaveBeenCalled();
   });
 

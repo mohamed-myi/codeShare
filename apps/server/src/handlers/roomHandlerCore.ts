@@ -1,6 +1,11 @@
 import crypto from "node:crypto";
 import type { EventRejectedPayload, JoinRejectionCode, UserJoinPayload } from "@codeshare/shared";
-import { JOIN_REJECTION_CODES, SocketEvents, userJoinSchema } from "@codeshare/shared";
+import {
+  formatRetryAfter,
+  JOIN_REJECTION_CODES,
+  SocketEvents,
+  userJoinSchema,
+} from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server, Socket } from "socket.io";
 import type { DeadlineScheduler } from "../lib/deadlines/deadline.js";
@@ -393,7 +398,7 @@ async function isJoinRateLimited(context: RoomHandlerContext, roomCode: string):
   );
   emitJoinRejected(
     context.socket,
-    `Too many join attempts. Try again in ${joinCheck.retryAfterSeconds}s.`,
+    `Too many join attempts. ${formatRetryAfter(joinCheck.retryAfterSeconds)}`,
     { retryAfterSeconds: joinCheck.retryAfterSeconds },
   );
   return true;

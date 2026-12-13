@@ -1,5 +1,5 @@
 import type { Hint, HintDonePayload, Problem } from "@codeshare/shared";
-import { SocketEvents } from "@codeshare/shared";
+import { formatRetryAfter, SocketEvents } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server, Socket } from "socket.io";
 import type * as Y from "yjs";
@@ -155,7 +155,7 @@ export function reportHintDeliveryError(ctx: HintContext, failure: HintDeliveryF
       retry_after_seconds: err.retryAfterSeconds,
       reason: "server_capacity_reached",
     });
-    const message = `AI hint service is busy. Try again in ${err.retryAfterSeconds}s.`;
+    const message = `AI hint service is busy. ${formatRetryAfter(err.retryAfterSeconds)}`;
     sendHintError(ctx, { message, stateVersion }, scope);
     return;
   }
