@@ -90,15 +90,7 @@ vi.mock("@monaco-editor/react", () => ({
 
 vi.mock("../lib/monacoEnvironment.ts", () => ({}));
 
-vi.mock("react-resizable-panels", () => ({
-  Panel: ({ children, ...props }: { children: React.ReactNode; [key: string]: unknown }) => (
-    <div data-testid={`panel-${props.id ?? "unknown"}`}>{children}</div>
-  ),
-  Group: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  Separator: ({ id, ...props }: { id?: string; [key: string]: unknown }) => (
-    <div data-testid={id ?? "resize-handle"} id={id} {...props} />
-  ),
-}));
+vi.mock("react-resizable-panels", () => import("./utils/mockResizablePanels.tsx"));
 
 import { SolverPage } from "../pages/SolverPage.tsx";
 
