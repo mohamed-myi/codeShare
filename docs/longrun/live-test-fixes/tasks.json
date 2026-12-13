@@ -625,8 +625,10 @@
         "e2e/tests/00-room-lifecycle.spec.ts"
       ],
       "estimatedLines": 50,
-      "status": "pending",
-      "note": "Read docs/longrun/live-test-fixes/design/A.md first. isArrival is optional; a missing value counts as false, so an older instance's broadcast gives no notice. Rebuild packages/shared before server and client tests. UserJoinedPayload in types.ts is a separate interface, not inferred from the schema, so isArrival goes in both (R-2). The joined notice adds a second element with the partner's name: update the page-wide getByText lookups in e2e/tests/00-room-lifecycle.spec.ts:30-31 so they don't match the notice (R-12)."
+      "status": "building",
+      "note": "Read docs/longrun/live-test-fixes/design/A.md first. isArrival is optional; a missing value counts as false, so an older instance's broadcast gives no notice. Rebuild packages/shared before server and client tests. UserJoinedPayload in types.ts is a separate interface, not inferred from the schema, so isArrival goes in both (R-2). The joined notice adds a second element with the partner's name: update the page-wide getByText lookups in e2e/tests/00-room-lifecycle.spec.ts:30-31 so they don't match the notice (R-12).",
+      "round": 1,
+      "queuedAt": "2026-12-13T14:54:26Z"
     },
     {
       "id": "c06-hint-status-line",
