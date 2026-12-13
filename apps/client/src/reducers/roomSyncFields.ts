@@ -13,6 +13,7 @@ const SYNC_FIELD_SET: Record<SyncField, true> = {
   language: true,
   hintsUsed: true,
   hintLimit: true,
+  hintTexts: true,
   pendingHintRequest: true,
   hintStreamActive: true,
   customTestCases: true,

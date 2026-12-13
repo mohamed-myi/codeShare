@@ -24,6 +24,7 @@ import {
   executionStartedBySchema,
   executionStartedPayloadSchema,
   hasSolutionSchema,
+  hintTextsSchema,
   interviewerMessageSchema,
   interviewerStatePayloadSchema,
   isSolutionShownSchema,
@@ -52,7 +53,7 @@ const JOIN_MARKER = "__codeshareJoinedSocketId";
 
 // The sync fields each kind of event sets.
 const HINT_REQUEST_FIELDS: readonly SyncField[] = ["pendingHintRequest", "hintStreamActive"];
-const HINT_DONE_FIELDS: readonly SyncField[] = [...HINT_REQUEST_FIELDS, "hintsUsed"];
+const HINT_DONE_FIELDS: readonly SyncField[] = [...HINT_REQUEST_FIELDS, "hintsUsed", "hintTexts"];
 const RUN_FIELDS: readonly SyncField[] = [
   "executionInProgress",
   "executionStaleInMs",
@@ -373,6 +374,8 @@ export function createRoomSocketHandlers({
       // Absent or invalid means not shown (R-1).
       const isSolutionShown =
         isSolutionShownSchema.safeParse(payload.isSolutionShown).data === true;
+      // Absent or invalid keeps the list the client has (R-1).
+      const hintTexts = hintTextsSchema.safeParse(payload.hintTexts).data;
       dispatch({
         type: "ROOM_SYNC",
         payload: {
@@ -380,6 +383,7 @@ export function createRoomSocketHandlers({
           customTestCases,
           executionStartedBy: executionStartedBy ?? null,
           isSolutionShown,
+          hintTexts,
         },
         skipped,
       });

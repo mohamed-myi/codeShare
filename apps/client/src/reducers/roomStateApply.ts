@@ -19,7 +19,18 @@ function interviewerFromSync(
 }
 
 // Client fields that belong to 1 problem.
-const PROBLEM_SCOPED_RESET = { hintText: "", solution: null, executionResult: null } as const;
+const PROBLEM_SCOPED_RESET: Readonly<
+  Pick<
+    ClientRoomState,
+    "hintTexts" | "streamingHintText" | "announcedHint" | "solution" | "executionResult"
+  >
+> = {
+  hintTexts: [],
+  streamingHintText: "",
+  announcedHint: null,
+  solution: null,
+  executionResult: null,
+};
 
 /** Applies a full state, except the fields a newer event already set. */
 export function withSync(
@@ -33,6 +44,7 @@ export function withSync(
     isInterviewerSessionEnded,
     isScorecardPending,
     isSolutionShown,
+    hintTexts,
     stateVersion: _stateVersion,
     ...fields
   } = withoutSkippedFields(payload, skipped);
@@ -41,7 +53,11 @@ export function withSync(
     ...state,
     ...fields,
     ...(isNewProblem ? PROBLEM_SCOPED_RESET : {}),
+    // Absent from older servers (or invalid): the list the client has stays (AC-M3a).
+    ...(applies("hintTexts") && hintTexts !== undefined ? { hintTexts } : {}),
     ...(applies("hintStreamActive") ? { isHintStreaming: payload.hintStreamActive } : {}),
+    // A stream that ended while this client missed its last event leaves no text behind.
+    ...(applies("hintStreamActive") && !payload.hintStreamActive ? { streamingHintText: "" } : {}),
     // Absent from older servers means not shown. The text stays until the problem changes.
     ...(applies("isSolutionShown") ? { isSolutionShown: isSolutionShown === true } : {}),
     // Covers a HINT_DONE or HINT_ERROR missed while disconnected.
@@ -80,7 +96,8 @@ export function withLoadedProblem(
     ...(applies("hintLimit")
       ? { hintLimit: HINT_LIMIT_BY_DIFFICULTY[loaded.problem.difficulty] }
       : {}),
-    ...(applies("hintsUsed") ? { hintsUsed: 0, hintText: "" } : {}),
+    ...(applies("hintsUsed") ? { hintsUsed: 0 } : {}),
+    ...(applies("hintTexts") ? { hintTexts: [], streamingHintText: "", announcedHint: null } : {}),
     ...(applies("isSolutionShown") ? { isSolutionShown: loaded.solution !== undefined } : {}),
     ...(applies("pendingHintRequest") ? { pendingHintRequest: null } : {}),
     ...(applies("hintStreamActive") ? { isHintStreaming: false } : {}),
@@ -108,8 +125,19 @@ function withProblemDetail(state: ClientRoomState, loaded: ProblemLoadedPayload)
   };
 }
 
-/** A sync has no hint text. Older servers don't name the problem, so their text is dropped. */
-export function withOlderHintText(state: ClientRoomState, done: HintDonePayload): ClientRoomState {
+/**
+ * A newer state already holds the hint in its list, so the list stays. The hint still arrived
+ * now, so a stored one moves the tab and the hint is announced (AC-M9a, AC-M9c). Older servers
+ * don't name the problem, so their hint is dropped.
+ */
+export function withOlderHintDone(state: ClientRoomState, done: HintDonePayload): ClientRoomState {
   if (done.problemId === undefined || done.problemId !== state.problemId) return state;
-  return { ...state, hintText: done.fullHint };
+  const index = state.hintTexts.lastIndexOf(done.fullHint);
+  return {
+    ...state,
+    streamingHintText: "",
+    hintShownCount:
+      state.streamingHintText === "" ? state.hintShownCount + 1 : state.hintShownCount,
+    ...(index >= 0 ? { announcedHint: { number: index + 1, text: done.fullHint } } : {}),
+  };
 }

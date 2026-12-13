@@ -61,7 +61,7 @@ describe("room socket bindings: single-field event order", () => {
     handlers.onHintChunk({ text: "Use " });
     handlers.onHintChunk({ text: "a map." });
 
-    expect(state()).toMatchObject({ hintText: "Use a map.", isHintStreaming: true });
+    expect(state()).toMatchObject({ streamingHintText: "Use a map.", isHintStreaming: true });
   });
 
   it("ignores an older hint prompt after a newer full state", () => {
@@ -95,7 +95,7 @@ describe("room socket bindings: single-field event order", () => {
 
   it("doesn't count a delivered hint twice when its own state arrived first", () => {
     const { handlers, state } = setupOrderedRoom();
-    handlers.onRoomSync(syncAt(7, { problemId: "p1", hintsUsed: 1 }));
+    handlers.onRoomSync(syncAt(7, { problemId: "p1", hintsUsed: 1, hintTexts: ["Use a map."] }));
 
     handlers.onHintDone({
       fullHint: "Use a map.",
@@ -104,12 +104,13 @@ describe("room socket bindings: single-field event order", () => {
       stateVersion: 7,
     });
 
-    expect(state()).toMatchObject({ hintText: "Use a map.", hintsUsed: 1 });
+    expect(state()).toMatchObject({ hintTexts: ["Use a map."], hintsUsed: 1 });
   });
 
-  it("takes only the text of an older delivered hint for the problem shown", () => {
+  // AC-M3a: the newer state already holds the hint's text, so the list doesn't change.
+  it("keeps the newer state's hint list for an older delivered hint for the problem shown", () => {
     const { handlers, state } = setupOrderedRoom();
-    handlers.onRoomSync(syncAt(7, { problemId: "p1", hintsUsed: 1 }));
+    handlers.onRoomSync(syncAt(7, { problemId: "p1", hintsUsed: 1, hintTexts: ["Use a map."] }));
 
     handlers.onHintDone({
       fullHint: "Use a map.",
@@ -118,7 +119,7 @@ describe("room socket bindings: single-field event order", () => {
       stateVersion: 6,
     });
 
-    expect(state()).toMatchObject({ hintText: "Use a map.", hintsUsed: 1 });
+    expect(state()).toMatchObject({ hintTexts: ["Use a map."], hintsUsed: 1 });
   });
 
   it.each([
@@ -131,7 +132,7 @@ describe("room socket bindings: single-field event order", () => {
 
     handlers.onHintDone({ fullHint: "Old hint.", hintsRemaining: 1, problemId, stateVersion: 6 });
 
-    expect(state()).toMatchObject({ problemId: "p2", hintText: "", hintsUsed: 0 });
+    expect(state()).toMatchObject({ problemId: "p2", hintTexts: [], hintsUsed: 0 });
   });
 
   it("shows the message of an older hint error but keeps the newer request", () => {
