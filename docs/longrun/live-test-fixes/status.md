@@ -1,6 +1,6 @@
 # live-test-fixes status
 
-Updated 2026-12-13T17:57:32Z.
+Updated 2026-12-13T18:03:50Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -22,7 +22,7 @@ Updated 2026-12-13T17:57:32Z.
 | d02-solution-reveal-state | merged | #94 | 1 |  |
 | a03-arrival-notice | merged | #97 | 1 |  |
 | c06-hint-status-line | merged | #85 | 1 |  |
-| d03-hint-history | review | #98 | 1 |  |
+| d03-hint-history | fixing | #98 | 2 |  |
 | b03-room-header | merged | #95 | 1 |  |
 | f02-header-timer-notices | combined |  |  | combined into m1-presence-header-rejoin |
 | a04-presence-client | combined |  |  | combined into m1-presence-header-rejoin |

@@ -1,0 +1,21 @@
+{
+  "verdict": "blocking",
+  "findings": [
+    {
+      "severity": "blocking",
+      "file": "apps/client/src/reducers/roomStateApply.ts",
+      "line": 139,
+      "summary": "A stale hint:done decides 'no stream came before it' from an empty streamingHintText, but this PR's withSync (line 60) empties that buffer whenever room state says hintStreamActive is false, so in the 'newer room state arrived first' order that AC-M9a names, an AI hint moves the Problem tab a second time at its end.",
+      "failure": "At 375 px: an AI hint's first chunk moves the tab to Problem (hintShownCount 1); the user taps Code; a room:sync at the hint's version or later arrives before the hint:done (for example a reconnect whose re-read in viewAfterRoomJoin lands between the finish commit and the hint:done emit, or a sync from another instance), with hintStreamActive false, so withSync clears streamingHintText; the hint:done is then stale (isSameVersionStale), withOlderHintDone sees an empty buffer, raises hintShownCount to 2 and the tab jumps to Problem again, which breaks 'an AI hint moves it at its first chunk and not again at its end'. Every realistic stale AI hint:done comes after such a sync, so the no-move branch is effectively never reached; the edge test 'doesn't move the tab for a stale hint:done whose stream already did' (hintHistoryReducerEdges.test.ts:84) builds a state with hintTexts holding the hint and the buffer still full, which no real sync produces, so it passes without covering this path.",
+      "fix": "Keep a separate client flag (for example isStreamCounted) that the counted first chunk sets and only hint:done, a current hint:error and a problem change clear (never room state or a stale hint:error), use it in place of the buffer check in both HINT_DONE paths, and add a test: chunk, tap Code, roomSync(V+1, hintStreamActive false, hintTexts with the hint), hintDone(V), and the tab stays on Code."
+    },
+    {
+      "severity": "minor",
+      "file": "e2e/tests/52-hint-history.spec.ts",
+      "line": 180,
+      "summary": "The browser test opens the partner (Bob) at 1280 px, so it checks the stored-hint tab move only for the requester, while design/D.md's test notes ask for the requester and the partner at 375 px.",
+      "failure": "A defect that moved only the requester's tab (for example a move tied to the own pending request) would pass the browser test; only the component test (hintHistoryD03.test.tsx it.each requester/partner) covers the partner.",
+      "fix": "Add a partner-at-375-px case in a new spec file in the area D range, or in this spec with the owner's approval since it is locked, that checks Bob on the Code tab moves to Problem when the stored hint arrives."
+    }
+  ]
+}
