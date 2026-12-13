@@ -353,7 +353,7 @@
         "docs/architecture.md"
       ],
       "estimatedLines": 115,
-      "status": "review",
+      "status": "merged",
       "note": "Read docs/longrun/live-test-fixes/design/C.md first. It depends on c02 for the Judge0 client's wouldReject(); it doesn't edit Judge0Client.ts. The execution:error type in packages/shared doesn't change; only the fields this refusal fills change. No client code changes: the client test only proves the existing isRunStillActive handling keeps the lock and that a later execution:started still applies. Room.ts is also edited by areas A and D, which add room state fields. Change only canExecute here.",
       "round": 1,
       "queuedAt": "2026-12-13T10:45:38Z",
