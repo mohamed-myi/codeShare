@@ -601,6 +601,7 @@ export function createRoomSocketHandlers({
       );
       if (!state) return;
       if (order.recordChange(state, INTERVIEWER_FIELDS)) return;
+      order.recordAiEnabled(state, state.enabled);
       const isUnversioned = stateVersionOf(state) === undefined;
       dispatch({ type: "INTERVIEWER_STATE", payload: state, isUnversioned });
     },
@@ -612,7 +613,7 @@ export function createRoomSocketHandlers({
         checkFor(SocketEvents.INTERVIEWER_HISTORY),
       );
       // Older than the room state that last turned the AI on or off (AC-M5d).
-      if (!history || order.isStale(history, ["interviewerEnabled"])) return;
+      if (!history || order.isBeforeAiToggle(history)) return;
       dispatch({ type: "INTERVIEWER_HISTORY", payload: history });
     },
     onInterviewerMessage: (payload) => {

@@ -113,9 +113,12 @@ describe("AC-M5a, AC-M5f: the join's history", () => {
     const { handlers, join, state } = setup();
     join(3);
 
-    handlers.onInterviewerHistory({ phase: "paused", transcript: [], lastScorecard: null });
+    const phaseBefore = state().interviewerPhase;
+
+    handlers.onInterviewerHistory({ phase: "paused", transcript: [message("m1")], lastScorecard: null });
 
     expect(state().interviewerTranscript).toEqual([]);
+    expect(state().interviewerPhase).toBe(phaseBefore);
   });
 });
 
@@ -137,6 +140,36 @@ describe("AC-M5d: replay order", () => {
     handlers.onRoomSync(syncAt(5, { interviewerEnabled: true }));
     handlers.onRoomSync(syncAt(6, { interviewerEnabled: false }));
     handlers.onRoomSync(syncAt(7, { interviewerEnabled: true }));
+
+    handlers.onInterviewerHistory(history(4, { lastScorecard: scorecard() }));
+
+    expect(state().interviewerTranscript).toEqual([]);
+    expect(state().latestScorecard).toBeNull();
+  });
+
+  it("applies a replay older than a newer room state that left the AI on", () => {
+    const { handlers, join, state } = setup();
+    join(3);
+    // A hint request or a target change while the server loads the join's problem.
+    handlers.onRoomSync(syncAt(4, { interviewerEnabled: true, hintsUsed: 1 }));
+
+    handlers.onInterviewerHistory(history(3, { lastScorecard: scorecard() }));
+
+    expect(state().interviewerTranscript.map((m) => m.id)).toEqual(["m1", "m2"]);
+    expect(state().latestScorecard).toEqual(scorecard());
+  });
+
+  it("doesn't apply a replay older than a versioned interviewer state that turned the AI off", () => {
+    const { handlers, join, state } = setup();
+    join(3);
+    handlers.onInterviewerState({
+      enabled: false,
+      phase: "awaiting_approach",
+      interventionsUsed: 0,
+      interventionLimit: 5,
+      transcript: [],
+      stateVersion: 5,
+    });
 
     handlers.onInterviewerHistory(history(4, { lastScorecard: scorecard() }));
 
