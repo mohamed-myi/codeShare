@@ -704,8 +704,10 @@
         "docs/architecture.md"
       ],
       "estimatedLines": 305,
-      "status": "pending",
-      "note": "Read docs/longrun/live-test-fixes/design/D.md first. Amends AC-D3. The text of the shown hints is already stored in room.hintHistory. Area C's L39 task also edits ProblemHintStatus.tsx. Update docs/architecture.md where it describes hints and an older delivered hint (line 77). AC-M9c is a browser test (R-25)."
+      "status": "building",
+      "note": "Read docs/longrun/live-test-fixes/design/D.md first. Amends AC-D3. The text of the shown hints is already stored in room.hintHistory. Area C's L39 task also edits ProblemHintStatus.tsx. Update docs/architecture.md where it describes hints and an older delivered hint (line 77). AC-M9c is a browser test (R-25).",
+      "round": 1,
+      "queuedAt": "2026-12-13T15:37:20Z"
     },
     {
       "id": "b03-room-header",
