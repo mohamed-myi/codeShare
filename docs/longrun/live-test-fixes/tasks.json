@@ -493,8 +493,10 @@
         "apps/client/src/components/InlineCode.tsx"
       ],
       "estimatedLines": 5,
-      "status": "pending",
-      "note": "Read docs/longrun/live-test-fixes/design/F.md first. Only the code element's text changes; no white-space class. Area B's monospace fix edits line 5 of the same file."
+      "status": "building",
+      "note": "Read docs/longrun/live-test-fixes/design/F.md first. Only the code element's text changes; no white-space class. Area B's monospace fix edits line 5 of the same file.",
+      "round": 1,
+      "queuedAt": "2026-12-13T13:53:41Z"
     },
     {
       "id": "a02-leave-frees-seat",
@@ -585,8 +587,10 @@
         "docs/architecture.md"
       ],
       "estimatedLines": 225,
-      "status": "pending",
-      "note": "Read docs/longrun/live-test-fixes/design/D.md first. New stored room field solutionShownProblemId (top level, default null, no schema bump). The bindings need the user's own role from the own user:joined to send the notice to the candidate only. Update docs/architecture.md where it describes the reveal's version (line 76) and the join's problem load (line 95). If the room broadcast of solution:revealed is lost, the candidate sees the text after a reload; no resend (see Out of scope)."
+      "status": "building",
+      "note": "Read docs/longrun/live-test-fixes/design/D.md first. New stored room field solutionShownProblemId (top level, default null, no schema bump). The bindings need the user's own role from the own user:joined to send the notice to the candidate only. Update docs/architecture.md where it describes the reveal's version (line 76) and the join's problem load (line 95). If the room broadcast of solution:revealed is lost, the candidate sees the text after a reload; no resend (see Out of scope).",
+      "round": 1,
+      "queuedAt": "2026-12-13T13:53:41Z"
     },
     {
       "id": "a03-arrival-notice",
@@ -726,8 +730,10 @@
         "e2e/tests/75-keyboard-and-phone.spec.ts"
       ],
       "estimatedLines": 260,
-      "status": "pending",
-      "note": "Read docs/longrun/live-test-fixes/design/B.md first. Needs the area C task that hosts the fonts on the site (L1) first, and b01 and b02 here: the owner wants the header widths measured again with the hosted fonts. Put the browser checks in e2e/tests/81-room-header.spec.ts and write the AC-H3f checks as a helper that takes the room and the state. If any AC-H3f check fails at any width with the widths and hidden texts the spec sets, stop: write the measured width of each header item at that width to docs/longrun/live-test-fixes/blocked/b03-room-header.md for the owner, and don't move the widths, change the gaps or font sizes from the values the spec sets, or hide more text. Add the disconnected state to the AC-H3f helper (page.routeWebSocket, refusing the reconnect while the checks run; the client uses only the WebSocket transport, SocketProvider.tsx:40). Below 640 px the header hides \"Reconnecting...\" (AC-H3a). Measure the header without the theme toggle: area G's task adds it later and runs the AC-H3f checks again. Area F's f02 runs after this task, adds the 'Ended' label and runs the AC-H3f checks in the ended state with the helper. Area F also edits Header.tsx (M16 End title, L53 focus) and InterviewTimer.tsx (L49, L50, L51). The avatar is role=img with an aria-label, so update e2e/support/app.ts createRoom and joinRoom (lines 60 and 70), which look for the name in the header text, and the phone header assertions in e2e/tests/75-keyboard-and-phone.spec.ts:177-230, under R-12. Area A's a11 also edits both e2e files (app.ts:17, the 75 spec at 68 and 80)."
+      "status": "building",
+      "note": "Read docs/longrun/live-test-fixes/design/B.md first. Needs the area C task that hosts the fonts on the site (L1) first, and b01 and b02 here: the owner wants the header widths measured again with the hosted fonts. Put the browser checks in e2e/tests/81-room-header.spec.ts and write the AC-H3f checks as a helper that takes the room and the state. If any AC-H3f check fails at any width with the widths and hidden texts the spec sets, stop: write the measured width of each header item at that width to docs/longrun/live-test-fixes/blocked/b03-room-header.md for the owner, and don't move the widths, change the gaps or font sizes from the values the spec sets, or hide more text. Add the disconnected state to the AC-H3f helper (page.routeWebSocket, refusing the reconnect while the checks run; the client uses only the WebSocket transport, SocketProvider.tsx:40). Below 640 px the header hides \"Reconnecting...\" (AC-H3a). Measure the header without the theme toggle: area G's task adds it later and runs the AC-H3f checks again. Area F's f02 runs after this task, adds the 'Ended' label and runs the AC-H3f checks in the ended state with the helper. Area F also edits Header.tsx (M16 End title, L53 focus) and InterviewTimer.tsx (L49, L50, L51). The avatar is role=img with an aria-label, so update e2e/support/app.ts createRoom and joinRoom (lines 60 and 70), which look for the name in the header text, and the phone header assertions in e2e/tests/75-keyboard-and-phone.spec.ts:177-230, under R-12. Area A's a11 also edits both e2e files (app.ts:17, the 75 spec at 68 and 80).",
+      "round": 1,
+      "queuedAt": "2026-12-13T13:53:41Z"
     },
     {
       "id": "f02-header-timer-notices",
@@ -1197,8 +1203,10 @@
         "apps/client/src/index.css"
       ],
       "estimatedLines": 160,
-      "status": "pending",
-      "note": "Read docs/longrun/live-test-fixes/design/E.md first. useProblemFilters.ts is a new file. Put the browser checks in e2e/tests/94-problems-page.spec.ts. Run the 'All difficulties' width check after area B's .ui-* layer task (B-x1), which changes control widths. Other areas edit ProblemsPage.tsx: area B (L8, L13, L14) and area D (L57 switch dialog text)."
+      "status": "building",
+      "note": "Read docs/longrun/live-test-fixes/design/E.md first. useProblemFilters.ts is a new file. Put the browser checks in e2e/tests/94-problems-page.spec.ts. Run the 'All difficulties' width check after area B's .ui-* layer task (B-x1), which changes control widths. Other areas edit ProblemsPage.tsx: area B (L8, L13, L14) and area D (L57 switch dialog text).",
+      "round": 1,
+      "queuedAt": "2026-12-13T13:53:41Z"
     },
     {
       "id": "a07-join-failure-page",

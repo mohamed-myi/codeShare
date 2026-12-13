@@ -1,6 +1,6 @@
 # live-test-fixes status
 
-Updated 2026-12-13T13:53:35Z.
+Updated 2026-12-13T13:53:41Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -17,13 +17,13 @@ Updated 2026-12-13T13:53:35Z.
 | e02-editor | merged | #81 | 1 |  |
 | f03-ai-panel-controls | merged | #89 | 1 |  |
 | b02-mono-font | merged | #91 | 1 |  |
-| f06-inline-code-spaces | pending |  |  |  |
+| f06-inline-code-spaces | building |  | 1 |  |
 | a02-leave-frees-seat | merged | #90 | 1 |  |
-| d02-solution-reveal-state | pending |  |  |  |
+| d02-solution-reveal-state | building |  | 1 |  |
 | a03-arrival-notice | pending |  |  |  |
 | c06-hint-status-line | merged | #85 | 1 |  |
 | d03-hint-history | pending |  |  |  |
-| b03-room-header | pending |  |  |  |
+| b03-room-header | building |  | 1 |  |
 | f02-header-timer-notices | pending |  |  |  |
 | a04-presence-client | pending |  |  |  |
 | d04-interviewer-rejoin | pending |  |  |  |
@@ -36,7 +36,7 @@ Updated 2026-12-13T13:53:35Z.
 | d05-hint-denial-errors | pending |  |  |  |
 | b04-controls-dialogs | pending |  |  |  |
 | b05-problems-list | merged | #86 | 2 |  |
-| e05-problems-page | pending |  |  |  |
+| e05-problems-page | building |  | 1 |  |
 | a07-join-failure-page | pending |  |  |  |
 | f05-scorecard | pending |  |  |  |
 | d06-hint-request-wait | pending |  |  |  |

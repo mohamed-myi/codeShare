@@ -21,3 +21,7 @@
 {"id": "q021", "role": "task", "task": "a02-leave-frees-seat", "round": 1, "note": ""}
 {"id": "q022", "role": "task", "task": "b02-mono-font", "round": 1, "note": ""}
 {"id": "q023", "role": "fix", "task": "b02-mono-font", "round": 1, "note": "the owner allowed 1 edit to the locked test (commit c677bac opens Server details first); pull the task branch, run the full checks and the browser spec, then open the pull request"}
+{"id": "q024", "role": "task", "task": "f06-inline-code-spaces", "round": 1, "note": ""}
+{"id": "q025", "role": "task", "task": "d02-solution-reveal-state", "round": 1, "note": ""}
+{"id": "q026", "role": "task", "task": "b03-room-header", "round": 1, "note": ""}
+{"id": "q027", "role": "task", "task": "e05-problems-page", "round": 1, "note": ""}

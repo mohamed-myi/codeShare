@@ -102,3 +102,8 @@
 {"at": "2026-12-13T13:47:03Z", "task": "b02-mono-font", "event": "ci", "detail": "passed, review r1 started"}
 {"at": "2026-12-13T13:53:24Z", "task": "b02-mono-font", "event": "review", "detail": "r1 pass, 0 blocking, 0 minor"}
 {"at": "2026-12-13T13:53:35Z", "task": "b02-mono-font", "event": "merge", "detail": "#91 squash-merged"}
+{"at": "2026-12-13T13:53:41Z", "task": "f06-inline-code-spaces", "event": "dispatch", "detail": "q024 task"}
+{"at": "2026-12-13T13:53:41Z", "task": "d02-solution-reveal-state", "event": "dispatch", "detail": "q025 task"}
+{"at": "2026-12-13T13:53:41Z", "task": "b03-room-header", "event": "dispatch", "detail": "q026 task"}
+{"at": "2026-12-13T13:53:41Z", "task": "e05-problems-page", "event": "dispatch", "detail": "q027 task"}
+{"at": "2026-12-13T13:53:41Z", "task": "-", "event": "note", "detail": "queued task: f06-inline-code-spaces d02-solution-reveal-state b03-room-header e05-problems-page"}
