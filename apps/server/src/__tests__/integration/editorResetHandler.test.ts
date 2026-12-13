@@ -208,7 +208,7 @@ describe("Editor reset after a failed problem switch", () => {
     const error = waitForEvent<{ message: string }>(alice, SocketEvents.PROBLEM_ERROR);
     alice.emit(SocketEvents.EDITOR_RESET);
 
-    expect((await error).message).toMatch(/9s/);
+    expect((await error).message).toMatch(/Try again in 1 minute\./);
     expect(replaceText).not.toHaveBeenCalled();
     expect((await room.read()).isEditorResetPending).toBe(true);
   });

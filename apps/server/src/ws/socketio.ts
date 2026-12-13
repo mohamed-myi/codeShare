@@ -5,7 +5,7 @@ import {
   problemRepository,
   testCaseRepository,
 } from "@codeshare/db";
-import { type Hint, SocketEvents } from "@codeshare/shared";
+import { formatRetryAfter, type Hint, SocketEvents } from "@codeshare/shared";
 import type { Logger } from "pino";
 import { Server, type Socket } from "socket.io";
 import { registerEditorResetHandler } from "../handlers/editorResetHandler.js";
@@ -302,7 +302,7 @@ async function connectionLimitError(check: ConnectionLimitCheck): Promise<Error 
     },
     "Socket handshake rejected: rate limited",
   );
-  return new Error(`Too many websocket connections. Try again in ${result.retryAfterSeconds}s.`);
+  return new Error(`Too many websocket connections. ${formatRetryAfter(result.retryAfterSeconds)}`);
 }
 
 function createHandshakeMiddleware(logger: Logger, config: SocketIOConfig) {

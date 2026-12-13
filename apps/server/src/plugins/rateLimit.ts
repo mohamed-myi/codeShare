@@ -1,3 +1,4 @@
+import { formatRetryAfter } from "@codeshare/shared";
 import rateLimit from "@fastify/rate-limit";
 import type { FastifyInstance } from "fastify";
 import type { Config } from "../config.js";
@@ -27,6 +28,8 @@ export async function registerRateLimit(
       return clientIpFromRequest(request, config);
     },
     errorResponseBuilder(request, context) {
+      // `context.after` is already a time string ("47 minutes"), so the text is built from `ttl`.
+      const retryAfterSeconds = Math.ceil(context.ttl / 1000);
       request.log.warn(
         {
           event: "rate_limit_exceeded",
@@ -35,18 +38,15 @@ export async function registerRateLimit(
           route: request.routeOptions.url ?? request.url,
           client_ip: clientIpFromRequest(request, config),
           status_code: context.statusCode,
-          retry_after_seconds: context.after,
+          retry_after_seconds: retryAfterSeconds,
           limit: context.max,
           ttl_ms: context.ttl,
         },
         "Rate limit exceeded",
       );
 
-      return {
-        statusCode: context.statusCode,
-        error: "Too Many Requests",
-        message: `Rate limit exceeded, retry in ${context.after} seconds`,
-      };
+      const text = `Too many attempts. ${formatRetryAfter(retryAfterSeconds)}`;
+      return { statusCode: context.statusCode, error: text, message: text };
     },
   });
 }

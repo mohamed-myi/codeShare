@@ -1,5 +1,5 @@
 import type { ProblemDetail } from "@codeshare/shared";
-import { editorResetSchema, SocketEvents } from "@codeshare/shared";
+import { editorResetSchema, formatRetryAfter, SocketEvents } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server, Socket } from "socket.io";
 import { emitMessageEvent } from "../lib/errorEmitter.js";
@@ -140,7 +140,7 @@ async function isWithinResetLimit(session: EditorResetSession): Promise<boolean>
   logResetRejected(session, "rate_limited");
   emitResetError(
     session.socket,
-    `Too many editor resets. Try again in ${check.retryAfterSeconds}s.`,
+    `Too many editor resets. ${formatRetryAfter(check.retryAfterSeconds)}`,
   );
   return false;
 }

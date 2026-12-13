@@ -326,7 +326,7 @@ describe.each(STORES)("handlers on the room store: %s", (_name, makeStore) => {
     await vi.waitFor(() => expect(importProblem).toHaveBeenCalledTimes(1));
     bob.emit(SocketEvents.PROBLEM_IMPORT, { leetcodeUrl: LEETCODE_URL });
 
-    expect((await busy).message).toBe("Import service is busy. Try again in 1s.");
+    expect((await busy).message).toBe("Import service is busy. Try again in 1 minute.");
     expect((await f.room()).importsUsed).toBe(1);
     imported.resolve({ id: NEW_PROBLEM_ID, sourceUrl: LEETCODE_URL });
     await saved;

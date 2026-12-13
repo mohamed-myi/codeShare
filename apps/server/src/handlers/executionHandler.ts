@@ -8,6 +8,7 @@ import type {
 } from "@codeshare/shared";
 import {
   ExecutionErrorType,
+  formatRetryAfter,
   harnessResultSchema,
   RUNNER_UNAVAILABLE_MESSAGE,
   SocketEvents,
@@ -216,7 +217,7 @@ async function checkIpExecutionLimit(session: ExecutionSession): Promise<boolean
   emitToRequester(
     session,
     ExecutionErrorType.IP_LIMIT,
-    `Too many executions. Try again in ${ipCheck.retryAfterSeconds}s.`,
+    `Too many executions. ${formatRetryAfter(ipCheck.retryAfterSeconds)}`,
   );
   return false;
 }

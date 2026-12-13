@@ -1,5 +1,6 @@
 import type { ImportStatusPayload, ProblemDetail, ProblemLoadedPayload } from "@codeshare/shared";
 import {
+  formatRetryAfter,
   HINT_LIMIT_BY_DIFFICULTY,
   problemImportSchema,
   problemSelectSchema,
@@ -386,7 +387,7 @@ async function validateProblemImport(
   if (!importCheck.allowed) {
     logProblemImportRejection(session, {
       reason: "rate_limited",
-      message: `Too many import attempts. Try again in ${importCheck.retryAfterSeconds}s.`,
+      message: `Too many import attempts. ${formatRetryAfter(importCheck.retryAfterSeconds)}`,
       retryAfterSeconds: importCheck.retryAfterSeconds,
       extra: {
         client_ip: clientIp,
@@ -396,7 +397,7 @@ async function validateProblemImport(
     });
     emitImportStatusToSender(session.socket, {
       status: "failed",
-      message: `Too many import attempts. Try again in ${importCheck.retryAfterSeconds}s.`,
+      message: `Too many import attempts. ${formatRetryAfter(importCheck.retryAfterSeconds)}`,
       retryAfterSeconds: importCheck.retryAfterSeconds,
     });
     return null;
@@ -664,7 +665,7 @@ function handleImportError(
   if (isOperationLimitExceededError(err)) {
     logProblemImportRejection(session, {
       reason: "server_capacity_reached",
-      message: `Import service is busy. Try again in ${err.retryAfterSeconds}s.`,
+      message: `Import service is busy. ${formatRetryAfter(err.retryAfterSeconds)}`,
       retryAfterSeconds: err.retryAfterSeconds,
       extra: {
         operation: err.operation,
@@ -674,7 +675,7 @@ function handleImportError(
     });
     emitImportStatusToSender(session.socket, {
       status: "failed",
-      message: `Import service is busy. Try again in ${err.retryAfterSeconds}s.`,
+      message: `Import service is busy. ${formatRetryAfter(err.retryAfterSeconds)}`,
       retryAfterSeconds: err.retryAfterSeconds,
       stateVersion,
     });
