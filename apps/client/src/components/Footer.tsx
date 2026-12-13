@@ -16,7 +16,7 @@ export function Footer() {
             <li key={link.to}>
               <Link
                 to={link.to}
-                className="transition-colors hover:text-[var(--color-text-secondary)]"
+                className="inline-flex min-h-6 items-center transition-colors hover:text-[var(--color-text-secondary)]"
               >
                 {link.label}
               </Link>

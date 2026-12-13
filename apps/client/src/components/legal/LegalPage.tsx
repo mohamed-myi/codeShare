@@ -4,9 +4,10 @@ import { Link } from "react-router-dom";
 import { CONTACT_EMAIL, LEGAL_LAST_UPDATED } from "../../lib/siteConfig.ts";
 import { Footer } from "../Footer.tsx";
 
-// Underlined so links in running text don't rely on color alone.
+// Underlined so links in running text don't rely on color alone. The vertical
+// padding grows the tap area to at least 24px without moving the lines (AC-L20).
 const INLINE_LINK_CLASS =
-  "underline underline-offset-2 transition-colors hover:text-[var(--color-text-primary)]";
+  "py-1.5 underline underline-offset-2 transition-colors hover:text-[var(--color-text-primary)]";
 
 export function LegalPage({ title, children }: { title: string; children: ReactNode }) {
   return (
