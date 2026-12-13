@@ -206,8 +206,10 @@
         "apps/client/src/__tests__/cleanupC2FocusOutline.test.ts"
       ],
       "estimatedLines": 170,
-      "status": "pending",
-      "note": "Read docs/longrun/live-test-fixes/design/E.md first. Area D's d08 edits cleanupC2FocusOutline.test.ts first (it widens the regex); the orchestrator orders d08 before this task. Add the index.css scan (AC-XE9) to d08's version. 17 client test files mock react-resizable-panels with a handle that has only isCollapsed, collapse and expand (design/E.md lists them): replace those mocks with 1 shared mock in apps/client/src/__tests__/utils/mockResizablePanels.tsx that accepts string sizes, offers resize, and calls the Panel's onResize, without changing assertions. The new PHONE_QUERY also needs the matchMedia mocks in 5 of those files to handle 'not all and' (listed in design/E.md). Keep the solver-resize-handle class (roomPage.test.tsx asserts it). The handle line uses `color-mix` of `--color-accent` at today's alphas (design/E.md); area G's g02 later sets the resting line. Put the browser checks in e2e/tests/90-solver-panels.spec.ts; they need the real library and real CSS. SolverToolbar.tsx needs no change; area B edits it for L22. index.css is also edited by area B (B-x1 .ui-* layer, B-x2 monospace class) and area G; keep the handle rules outside the .ui-* block."
+      "status": "building",
+      "note": "Read docs/longrun/live-test-fixes/design/E.md first. Area D's d08 edits cleanupC2FocusOutline.test.ts first (it widens the regex); the orchestrator orders d08 before this task. Add the index.css scan (AC-XE9) to d08's version. 17 client test files mock react-resizable-panels with a handle that has only isCollapsed, collapse and expand (design/E.md lists them): replace those mocks with 1 shared mock in apps/client/src/__tests__/utils/mockResizablePanels.tsx that accepts string sizes, offers resize, and calls the Panel's onResize, without changing assertions. The new PHONE_QUERY also needs the matchMedia mocks in 5 of those files to handle 'not all and' (listed in design/E.md). Keep the solver-resize-handle class (roomPage.test.tsx asserts it). The handle line uses `color-mix` of `--color-accent` at today's alphas (design/E.md); area G's g02 later sets the resting line. Put the browser checks in e2e/tests/90-solver-panels.spec.ts; they need the real library and real CSS. SolverToolbar.tsx needs no change; area B edits it for L22. index.css is also edited by area B (B-x1 .ui-* layer, B-x2 monospace class) and area G; keep the handle rules outside the .ui-* block.",
+      "round": 1,
+      "queuedAt": "2026-12-13T09:51:35Z"
     },
     {
       "id": "e06-problem-text",
@@ -608,8 +610,10 @@
         "apps/client/src/components/ProblemHintStatus.tsx"
       ],
       "estimatedLines": 50,
-      "status": "pending",
-      "note": "Read docs/longrun/live-test-fixes/design/C.md first. Area D edits ProblemHintStatus.tsx too (M3 every hint, L37 countdown and live region, L38, L52). L37's text and live region go inside this status line. Don't edit ProblemPanel.tsx, which area E edits for L46."
+      "status": "building",
+      "note": "Read docs/longrun/live-test-fixes/design/C.md first. Area D edits ProblemHintStatus.tsx too (M3 every hint, L37 countdown and live region, L38, L52). L37's text and live region go inside this status line. Don't edit ProblemPanel.tsx, which area E edits for L46.",
+      "round": 1,
+      "queuedAt": "2026-12-13T09:51:35Z"
     },
     {
       "id": "d03-hint-history",
@@ -1126,8 +1130,10 @@
         "apps/client/src/pages/ProblemsPage.tsx"
       ],
       "estimatedLines": 60,
-      "status": "pending",
-      "note": "Read docs/longrun/live-test-fixes/design/B.md first. Put the browser checks in e2e/tests/83-problems-list-layout.spec.ts. Area E also edits ProblemsPage.tsx (L9, L10, L12, L15), and areas A and D may too. The list is ProblemsPage.tsx; components/ProblemSelector.tsx is only used by its own test."
+      "status": "building",
+      "note": "Read docs/longrun/live-test-fixes/design/B.md first. Put the browser checks in e2e/tests/83-problems-list-layout.spec.ts. Area E also edits ProblemsPage.tsx (L9, L10, L12, L15), and areas A and D may too. The list is ProblemsPage.tsx; components/ProblemSelector.tsx is only used by its own test.",
+      "round": 1,
+      "queuedAt": "2026-12-13T09:51:35Z"
     },
     {
       "id": "e05-problems-page",
