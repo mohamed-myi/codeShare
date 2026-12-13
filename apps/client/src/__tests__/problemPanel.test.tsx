@@ -25,7 +25,8 @@ const baseHintProps = {
   hintLimit: 2,
   pendingHintRequest: null,
   isHintStreaming: false,
-  hintText: "",
+  hintTexts: [],
+  streamingHintText: "",
   currentUserId: "user1",
   mode: "collaboration" as const,
   executionInProgress: false,
@@ -197,7 +198,7 @@ describe("ProblemPanel - Hint integration", () => {
         hint={{
           ...baseHintProps,
           isHintStreaming: true,
-          hintText: "Consider using",
+          streamingHintText: "Consider using",
         }}
       />,
     );
@@ -212,7 +213,7 @@ describe("ProblemPanel - Hint integration", () => {
         problem={mockProblem}
         hint={{
           ...baseHintProps,
-          hintText: "Use a hash map approach",
+          hintTexts: ["Use a hash map approach"],
           hintsUsed: 1,
           hintLimit: 2,
         }}

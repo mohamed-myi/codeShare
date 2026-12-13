@@ -18,7 +18,7 @@ import type {
   UserJoinedPayload,
 } from "@codeshare/shared";
 import { ExecutionErrorType, SocketEvents } from "@codeshare/shared";
-import { withLoadedProblem, withOlderHintText, withSync } from "./roomStateApply.ts";
+import { withLoadedProblem, withOlderHintDone, withSync } from "./roomStateApply.ts";
 import type { SyncField } from "./roomSyncFields.ts";
 
 /** A full state or problem load, without the fields a newer event already set. */
@@ -79,6 +79,7 @@ export interface ClientRoomState
     | "isInterviewerSessionEnded"
     | "isScorecardPending"
     | "isSolutionShown"
+    | "hintTexts"
     | "stateVersion"
   > {
   /** The interviewer showed the current problem's solution. False when absent or invalid. */
@@ -98,7 +99,17 @@ export interface ClientRoomState
   isReloadNeeded: boolean;
   executionResult: ExecutionResult | null;
   importStatus: { status: ImportStatus; message?: string } | null;
-  hintText: string;
+  /** The text of each hint delivered for the current problem, in delivery order. */
+  hintTexts: string[];
+  /** The text of the AI hint streaming now. Client only: room state never carries it. */
+  streamingHintText: string;
+  /**
+   * A chunk of the current stream arrived, so its `hint:done` isn't a stored hint (AC-M9a).
+   * Client only: room state never clears it, unlike `streamingHintText`.
+   */
+  hasStreamChunks: boolean;
+  /** The last hint a live `hint:done` delivered, for the announcement. Never from room state. */
+  announcedHint: { number: number; text: string } | null;
   isHintStreaming: boolean;
   solution: string | null;
   interviewerTranscript: InterviewerMessage[];
@@ -113,8 +124,11 @@ export interface ClientRoomState
    */
   latestScorecard: Scorecard | null;
   scorecardPending: boolean;
-  /** Counts hint streams that started with a chunk, never with room state (AC-D3, R-13). */
-  hintStreamStartCount: number;
+  /**
+   * Counts hints shown live: a stream's first chunk, or a `hint:done` with no stream before it.
+   * Never room state (AC-M9a, AC-M9b, R-13).
+   */
+  hintShownCount: number;
   /** Counts real picks and switches, so the room shell can move to the Solver on each. */
   problemPickCount: number;
   /** The server's import setting, from this user's own join. Off until a join says it's on. */
@@ -153,7 +167,10 @@ export const initialRoomState: ClientRoomState = {
   isReloadNeeded: false,
   executionResult: null,
   importStatus: null,
-  hintText: "",
+  hintTexts: [],
+  streamingHintText: "",
+  hasStreamChunks: false,
+  announcedHint: null,
   isHintStreaming: false,
   interviewerTranscript: [],
   interviewerPhase: "awaiting_approach",
@@ -162,7 +179,7 @@ export const initialRoomState: ClientRoomState = {
   scorecard: null,
   latestScorecard: null,
   scorecardPending: false,
-  hintStreamStartCount: 0,
+  hintShownCount: 0,
   problemPickCount: 0,
   solution: null,
   isImportEnabled: false,
@@ -236,11 +253,16 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
         },
       };
 
+    // The error ends the stream its chunks came from, so their text goes (AC-XD3a).
     case "HINT_ERROR":
-      if (action.isStale) return { ...state, lastError: action.payload.message };
+      if (action.isStale) {
+        return { ...state, lastError: action.payload.message, streamingHintText: "" };
+      }
       return {
         ...state,
         lastError: action.payload.message,
+        streamingHintText: "",
+        hasStreamChunks: false,
         isHintStreaming: false,
         pendingHintRequest: null,
       };
@@ -294,23 +316,29 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
     case "HINT_CHUNK":
       return {
         ...state,
-        hintText: state.hintText + action.payload.text,
+        streamingHintText: state.streamingHintText + action.payload.text,
+        hasStreamChunks: true,
         isHintStreaming: true,
         // Only the first chunk of a stream counts; a stream known from room state doesn't.
-        hintStreamStartCount: state.isHintStreaming
-          ? state.hintStreamStartCount
-          : state.hintStreamStartCount + 1,
+        hintShownCount: state.isHintStreaming ? state.hintShownCount : state.hintShownCount + 1,
       };
 
-    case "HINT_DONE":
-      if (action.isStale) return withOlderHintText(state, action.payload);
+    case "HINT_DONE": {
+      if (action.isStale) return withOlderHintDone(state, action.payload);
+      const hintTexts = [...state.hintTexts, action.payload.fullHint];
       return {
         ...state,
-        hintText: action.payload.fullHint,
+        hintTexts,
+        streamingHintText: "",
+        hasStreamChunks: false,
+        announcedHint: { number: hintTexts.length, text: action.payload.fullHint },
+        // A stored hint has no chunk before it; a stream already counted its first chunk.
+        hintShownCount: state.hasStreamChunks ? state.hintShownCount : state.hintShownCount + 1,
         hintsUsed: state.hintsUsed + 1,
         isHintStreaming: false,
         pendingHintRequest: null,
       };
+    }
 
     case "HINT_DENIED":
       if (action.isStale) return { ...state, lastError: "Hint request denied." };

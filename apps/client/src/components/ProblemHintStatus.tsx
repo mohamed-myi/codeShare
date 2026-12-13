@@ -1,4 +1,5 @@
 import type { PendingHintRequest, RoomMode } from "@codeshare/shared";
+import type { ReactNode } from "react";
 import { renderInlineCode } from "./InlineCode.tsx";
 
 export interface ProblemHintStatusProps {
@@ -7,7 +8,10 @@ export interface ProblemHintStatusProps {
   pendingHintRequest: PendingHintRequest | null;
   isHintStreaming: boolean;
   executionInProgress: boolean;
-  hintText: string;
+  /** The delivered hints, in delivery order. */
+  hintTexts: string[];
+  /** The AI hint streaming now, shown under the next label. */
+  streamingHintText: string;
   currentUserId: string | null;
   mode: RoomMode;
   onRequestHint: () => void;
@@ -21,7 +25,8 @@ export function ProblemHintStatus({
   pendingHintRequest,
   isHintStreaming,
   executionInProgress,
-  hintText,
+  hintTexts,
+  streamingHintText,
   currentUserId,
   mode,
   onRequestHint,
@@ -29,7 +34,6 @@ export function ProblemHintStatus({
   onDenyHint,
 }: ProblemHintStatusProps) {
   const isRequester = pendingHintRequest?.requestedBy === currentUserId;
-  const hasCompletedHint = !isHintStreaming && hintText.trim().length > 0;
   const hintsRemaining = remainingHints(hintsUsed, hintLimit);
   const canRequestHint =
     !pendingHintRequest && !isHintStreaming && !executionInProgress && hintsRemaining > 0;
@@ -117,32 +121,44 @@ export function ProblemHintStatus({
         </div>
       )}
 
-      {/* The streaming text stays outside the live region, so it isn't read chunk by chunk. */}
-      {isHintStreaming && (
-        <div
-          className="border-l border-[var(--color-border-subtle)] pl-4 text-sm leading-7 text-[var(--color-text-secondary)]"
-          data-testid="hint-output"
+      {/* AC-M3c: no live region here. The page announces a live hint once (AC-M9c), and the
+          streaming text isn't read chunk by chunk. */}
+      {hintTexts.map((text, index) => (
+        <HintBlock
+          // The list only grows at its end for 1 problem, so the position is stable.
+          // biome-ignore lint/suspicious/noArrayIndexKey: hints have no id, and the order is fixed
+          key={index}
+          number={index + 1}
         >
-          {renderInlineCode(hintText, { isStreaming: true })}
+          {renderInlineCode(text)}
+        </HintBlock>
+      ))}
+      {isHintStreaming && streamingHintText.length > 0 && (
+        <HintBlock number={hintTexts.length + 1}>
+          {renderInlineCode(streamingHintText, { isStreaming: true })}
           <span
             aria-hidden="true"
             className="ml-1 inline-block h-4 w-2 animate-pulse rounded-sm bg-[var(--color-accent)] align-middle"
           />
-        </div>
+        </HintBlock>
       )}
-
-      {/* R-8: always mounted, so the finished hint is announced when it appears. */}
-      <div aria-live="polite">
-        {hasCompletedHint && (
-          <div
-            className="border-l border-[var(--color-border-subtle)] pl-4 text-sm leading-7 text-[var(--color-text-secondary)]"
-            data-testid="hint-output"
-          >
-            {renderInlineCode(hintText)}
-          </div>
-        )}
-      </div>
     </>
+  );
+}
+
+function HintBlock({ number, children }: { number: number; children: ReactNode }) {
+  return (
+    <div className="border-l border-[var(--color-border-subtle)] pl-4">
+      <p className="text-xs uppercase tracking-[0.08em] text-[var(--color-text-tertiary)]">
+        Hint {number}
+      </p>
+      <div
+        className="mt-1 text-sm leading-7 text-[var(--color-text-secondary)]"
+        data-testid="hint-output"
+      >
+        {children}
+      </div>
+    </div>
   );
 }
 

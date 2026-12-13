@@ -511,6 +511,7 @@ export class Room {
       language: this.language,
       hintsUsed: this.hintsUsed,
       hintLimit: this.hintLimit,
+      hintTexts: [...this.hintHistory],
       pendingHintRequest: this.pendingHintRequest && {
         requestedBy: this.pendingHintRequest.requestedBy,
         requestedAt: this.pendingHintRequest.requestedAt,

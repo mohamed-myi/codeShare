@@ -86,6 +86,9 @@ export type SolutionRevealedPayload = z.infer<typeof solutionRevealedPayloadSche
 /** Room state's isSolutionShown. Clients treat an absent or invalid value as false. */
 export const isSolutionShownSchema = z.boolean();
 
+/** Room state's hintTexts. Clients ignore an invalid value and keep their list. */
+export const hintTextsSchema = z.array(z.string());
+
 /** The shown solution in a join's problem:loaded. Clients ignore an invalid value. */
 export const joinSolutionSchema = z.string();
 
