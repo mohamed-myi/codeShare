@@ -229,7 +229,7 @@
       ],
       "estimatedLines": 375,
       "sizeReason": "The migration repeats the full corrected text of about 20 problems so a test can compare it with the fixtures. Splitting it from the seed edit would let the 2 drift.",
-      "status": "review",
+      "status": "merged",
       "note": "Read docs/longrun/live-test-fixes/design/E.md first. Search every seed data file for bare subscripts; the files listed are the ones known at main, and any other file found is added. A name in the fixture's boilerplate.parameterNames is a name, not a subscript: s1, s2 and s3 stay in Permutation in String (sliding-window.ts, no change) and Interleaving String (dp-2d.ts), while Interleaving String's substring notation and Word Ladder's s1 -> s2 -> ... -> sk (graphs.ts:1568) change. The migration updates WHERE slug = ... AND source = 'curated'. Use the next free migration number (008 at main); e07 takes 009. Rebuild @codeshare/db before server tests.",
       "round": 2,
       "queuedAt": "2026-12-13T08:56:52Z",
