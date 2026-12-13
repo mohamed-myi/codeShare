@@ -34,7 +34,7 @@
 - `e2e/tests/83-problems-list-layout.spec.ts:135`: Carried from round 1, unchanged: the AC-L8a check measures the titles as soon as the first row is visible, without waiting for the self-hosted font to load. Fix: Await document.fonts.ready (page.evaluate) before measureTitles.
 
 ## c03-run-limits-refusals (#88), round 1
-- `apps/server/src/handlers/executionHandler.ts:270`: The execution_rejected log in takeClaim records reason: attempt.reason, which now holds the starter's display name for a run-active refusal. Fix: In the run-active branch, log a fixed reason such as "run_active" and send the text with the name only to the client.
+- **Fix first.** `apps/server/src/handlers/executionHandler.ts:270`: The execution_rejected log in takeClaim records reason: attempt.reason, which now holds the starter's display name for a run-active refusal. Fix: In the run-active branch, log a fixed reason such as "run_active" and send the text with the name only to the client. (The Privacy page says a display name is only logged when someone messages the AI interviewer.)
 - `apps/server/src/__tests__/integration/runLimitRefund.test.ts:613`: The real-client open-breaker test uses a 60 ms reset timeout, so the breaker can move to half open before the run reaches the wouldReject check. Fix: Build the client for the open case with a long JUDGE0_CB_RESET_TIMEOUT_MS (for example 60_000) and keep the 60 ms value only for the half open case.
 
 ## a02-leave-frees-seat (#90), round 1
@@ -59,3 +59,8 @@
 ## d02-solution-reveal-state (#94), round 1
 - `apps/client/src/reducers/roomReducer.ts:338`: A stale solution:revealed still sets the solution text when the newer room state already says the solution isn't shown for the same problem. Fix: In the SOLUTION_REVEALED case, return the state unchanged when action.isStale is true and state.isSolutionShown is false.
 - `apps/client/src/components/SolverToolbar.tsx:76`: After a reveal, the focused Show solution button becomes disabled, so keyboard focus falls to the page body (R-24 says focus never stays on the body). Fix: When isSolutionShown turns true while the reveal button or body has focus, move focus to a named target in the same area, for example the Solution section heading with tabIndex -1.
+
+## Unstable browser tests (orchestrator note, 2026-12-13)
+- **Fix first.** `e2e/tests/81-room-header.spec.ts:349` (AC-H3d, "Leave room height"): failed on the job branch at 91c593a and on #96, and passed on other runs of the same code. Fix: wait for the open menu to finish its layout before measuring the item height.
+- **Fix first.** `e2e/tests/83-problems-list-layout.spec.ts:183` (AC-L14, list position after opening Filters at 375 px): failed once on #96 on a branch that doesn't touch the Problems page. Fix: wait for the scroll position to settle before the comparison.
+- `e2e/tests/61-solution-privacy.spec.ts:83` (AC-XD1e): failed once on the job branch at a9abbda with "Target page, context or browser has been closed", and passed on the next run.
