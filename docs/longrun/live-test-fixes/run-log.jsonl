@@ -71,3 +71,5 @@
 {"at": "2026-12-13T10:44:03Z", "task": "-", "event": "note", "detail": "queued fix: b05-problems-list"}
 {"at": "2026-12-13T10:45:26Z", "task": "f01-server-interview-end", "event": "review", "detail": "r2 pass, 0 blocking, 1 minor"}
 {"at": "2026-12-13T10:45:33Z", "task": "f01-server-interview-end", "event": "merge", "detail": "#84 squash-merged"}
+{"at": "2026-12-13T10:45:38Z", "task": "c03-run-limits-refusals", "event": "dispatch", "detail": "q019 task"}
+{"at": "2026-12-13T10:45:38Z", "task": "-", "event": "note", "detail": "queued task: c03-run-limits-refusals"}
