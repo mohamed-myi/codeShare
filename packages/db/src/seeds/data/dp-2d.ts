@@ -284,7 +284,7 @@ export const dp2dProblems: ProblemFixture[] = [
       difficulty: "medium",
       category: "2-D Dynamic Programming",
       description:
-        "Given strings `s1`, `s2`, and `s3`, find whether `s3` is formed by an interleaving of `s1` and `s2`.\n\nAn interleaving of two strings `s` and `t` is a configuration where `s` and `t` are divided into `n` and `m` substrings respectively, such that:\n\n- `s = s1 + s2 + ... + sn`\n- `t = t1 + t2 + ... + tm`\n- `|n - m| <= 1`\n- The interleaving is `s1 + t1 + s2 + t2 + s3 + t3 + ...` or `t1 + s1 + t2 + s2 + t3 + s3 + ...`\n\nNote: `a + b` is the concatenation of strings `a` and `b`.",
+        "Given strings `s1`, `s2`, and `s3`, find whether `s3` is formed by an interleaving of `s1` and `s2`.\n\nAn interleaving of two strings `s` and `t` is a configuration where `s` and `t` are divided into `n` and `m` substrings respectively, such that:\n\n- `s = s_1 + s_2 + ... + s_n`\n- `t = t_1 + t_2 + ... + t_m`\n- `|n - m| <= 1`\n- The interleaving is `s_1 + t_1 + s_2 + t_2 + s_3 + t_3 + ...` or `t_1 + s_1 + t_2 + s_2 + t_3 + s_3 + ...`\n\nNote: `a + b` is the concatenation of strings `a` and `b`.",
       constraints: [
         "0 <= s1.length, s2.length <= 100",
         "0 <= s3.length <= 200",

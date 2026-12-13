@@ -17,10 +17,14 @@ function stripTags(text: string): string {
   return decodeHtmlEntities(text.replace(/<[^>]+>/g, ""));
 }
 
+// Writes powers as `10^4` and subscripts as `a_i`, the notation of the seed text.
+function mapSubSup(html: string): string {
+  return html.replace(/<sup>(.*?)<\/sup>/gi, "^$1").replace(/<sub>(.*?)<\/sub>/gi, "_$1");
+}
+
 export function htmlToProblemText(html: string): string {
   return decodeHtmlEntities(
-    html
-      .replace(/<sup>(.*?)<\/sup>/gi, "^$1")
+    mapSubSup(html)
       .replace(/<code>([\s\S]*?)<\/code>/gi, (_match, code: string) => `\`${stripTags(code)}\``)
       .replace(
         /<pre>([\s\S]*?)<\/pre>/gi,
@@ -43,7 +47,7 @@ export function extractConstraints(content: string): string[] {
   }
 
   return Array.from(match[1].matchAll(/<li>([\s\S]*?)<\/li>/gi)).map((item) =>
-    stripTags(item[1]).trim(),
+    stripTags(mapSubSup(item[1])).trim(),
   );
 }
 

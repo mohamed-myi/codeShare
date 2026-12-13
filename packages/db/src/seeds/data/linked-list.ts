@@ -199,7 +199,7 @@ export const linkedListProblems: ProblemFixture[] = [
       difficulty: "medium",
       category: "Linked List",
       description:
-        "You are given the head of a singly linked-list. The list can be represented as:\n\n`L0 -> L1 -> ... -> Ln - 1 -> Ln`\n\nReorder the list to be on the following form:\n\n`L0 -> Ln -> L1 -> Ln - 1 -> L2 -> Ln - 2 -> ...`\n\nYou may not modify the values in the list's nodes. Only nodes themselves may be changed.",
+        "You are given the head of a singly linked-list. The list can be represented as:\n\n`L_0 -> L_1 -> ... -> L_(n-1) -> L_n`\n\nReorder the list to be on the following form:\n\n`L_0 -> L_n -> L_1 -> L_(n-1) -> L_2 -> L_(n-2) -> ...`\n\nYou may not modify the values in the list's nodes. Only nodes themselves may be changed.",
       constraints: [
         "The number of nodes in the list is in the range [1, 5 * 10^4].",
         "1 <= Node.val <= 1000",

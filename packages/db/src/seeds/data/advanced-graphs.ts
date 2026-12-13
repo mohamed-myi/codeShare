@@ -8,14 +8,14 @@ export const advancedGraphsProblems: ProblemFixture[] = [
       difficulty: "hard",
       category: "Advanced Graphs",
       description:
-        'You are given a list of airline `tickets` where `tickets[i] = [fromi, toi]` represent the departure and the arrival airports of one flight. Reconstruct the itinerary in order and return it.\n\nAll of the tickets belong to a man who departs from `"JFK"`, thus, the itinerary must begin with `"JFK"`. If there are multiple valid itineraries, you should return the itinerary that has the smallest lexical order when read as a single string.\n\nYou may assume all tickets form at least one valid itinerary. You must use all the tickets once and only once.',
+        'You are given a list of airline `tickets` where `tickets[i] = [from_i, to_i]` represent the departure and the arrival airports of one flight. Reconstruct the itinerary in order and return it.\n\nAll of the tickets belong to a man who departs from `"JFK"`, thus, the itinerary must begin with `"JFK"`. If there are multiple valid itineraries, you should return the itinerary that has the smallest lexical order when read as a single string.\n\nYou may assume all tickets form at least one valid itinerary. You must use all the tickets once and only once.',
       constraints: [
         "1 <= tickets.length <= 300",
         "tickets[i].length == 2",
-        "fromi.length == 3",
-        "toi.length == 3",
-        "fromi and toi consist of uppercase English letters.",
-        "fromi != toi",
+        "from_i.length == 3",
+        "to_i.length == 3",
+        "from_i and to_i consist of uppercase English letters.",
+        "from_i != to_i",
       ],
       solution:
         "Build an adjacency list with destinations sorted in reverse lexical order (so we can pop from the end for smallest first). Use Hierholzer's algorithm for Eulerian path: DFS from JFK, appending to result on backtrack, then reverse the result.",
@@ -153,11 +153,11 @@ export const advancedGraphsProblems: ProblemFixture[] = [
       difficulty: "medium",
       category: "Advanced Graphs",
       description:
-        "You are given an array `points` representing integer coordinates of some points on a 2D-plane, where `points[i] = [xi, yi]`.\n\nThe cost of connecting two points `[xi, yi]` and `[xj, yj]` is the Manhattan distance between them: `|xi - xj| + |yi - yj|`, where `|val|` denotes the absolute value of `val`.\n\nReturn the minimum cost to make all points connected. All points are connected if there is exactly one simple path between any two points.",
+        "You are given an array `points` representing integer coordinates of some points on a 2D-plane, where `points[i] = [x_i, y_i]`.\n\nThe cost of connecting two points `[x_i, y_i]` and `[x_j, y_j]` is the Manhattan distance between them: `|x_i - x_j| + |y_i - y_j|`, where `|val|` denotes the absolute value of `val`.\n\nReturn the minimum cost to make all points connected. All points are connected if there is exactly one simple path between any two points.",
       constraints: [
         "1 <= points.length <= 1000",
-        "-10^6 <= xi, yi <= 10^6",
-        "All pairs (xi, yi) are distinct.",
+        "-10^6 <= x_i, y_i <= 10^6",
+        "All pairs (x_i, y_i) are distinct.",
       ],
       solution:
         "This is a Minimum Spanning Tree problem. Use Prim's algorithm with a min-heap: start from any node, greedily add the cheapest edge to an unvisited node. Or use Kruskal's with Union-Find on all edges sorted by weight.",
@@ -282,15 +282,15 @@ export const advancedGraphsProblems: ProblemFixture[] = [
       difficulty: "medium",
       category: "Advanced Graphs",
       description:
-        "You are given a network of `n` nodes, labeled from `1` to `n`. You are also given `times`, a list of travel times as directed edges `times[i] = (ui, vi, wi)`, where `ui` is the source node, `vi` is the target node, and `wi` is the time it takes for a signal to travel from source to target.\n\nWe will send a signal from a given node `k`. Return the minimum time it takes for all of the `n` nodes to receive the signal. If it is impossible for all the `n` nodes to receive the signal, return `-1`.",
+        "You are given a network of `n` nodes, labeled from `1` to `n`. You are also given `times`, a list of travel times as directed edges `times[i] = (u_i, v_i, w_i)`, where `u_i` is the source node, `v_i` is the target node, and `w_i` is the time it takes for a signal to travel from source to target.\n\nWe will send a signal from a given node `k`. Return the minimum time it takes for all of the `n` nodes to receive the signal. If it is impossible for all the `n` nodes to receive the signal, return `-1`.",
       constraints: [
         "1 <= k <= n <= 100",
         "1 <= times.length <= 6000",
         "times[i].length == 3",
-        "1 <= ui, vi <= n",
-        "ui != vi",
-        "0 <= wi <= 100",
-        "All the pairs (ui, vi) are unique. (i.e., no multiple edges.)",
+        "1 <= u_i, v_i <= n",
+        "u_i != v_i",
+        "0 <= w_i <= 100",
+        "All the pairs (u_i, v_i) are unique. (i.e., no multiple edges.)",
       ],
       solution:
         "Use Dijkstra's algorithm from node k. Compute shortest paths to all nodes. The answer is the maximum shortest path distance. If any node is unreachable, return -1.",
@@ -605,14 +605,14 @@ export const advancedGraphsProblems: ProblemFixture[] = [
       difficulty: "medium",
       category: "Advanced Graphs",
       description:
-        "There are `n` cities connected by some number of flights. You are given an array `flights` where `flights[i] = [fromi, toi, pricei]` indicates that there is a flight from city `fromi` to city `toi` with cost `pricei`.\n\nYou are also given three integers `src`, `dst`, and `k`, return the cheapest price from `src` to `dst` with at most `k` stops. If there is no such route, return `-1`.",
+        "There are `n` cities connected by some number of flights. You are given an array `flights` where `flights[i] = [from_i, to_i, price_i]` indicates that there is a flight from city `from_i` to city `to_i` with cost `price_i`.\n\nYou are also given three integers `src`, `dst`, and `k`, return the cheapest price from `src` to `dst` with at most `k` stops. If there is no such route, return `-1`.",
       constraints: [
         "1 <= n <= 100",
         "0 <= flights.length <= (n * (n - 1) / 2)",
         "flights[i].length == 3",
-        "0 <= fromi, toi < n",
-        "fromi != toi",
-        "1 <= pricei <= 10^4",
+        "0 <= from_i, to_i < n",
+        "from_i != to_i",
+        "1 <= price_i <= 10^4",
         "There will not be any multiple flights between two cities.",
         "0 <= src, dst, k < n",
         "src != dst",
