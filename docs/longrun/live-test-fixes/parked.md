@@ -21,3 +21,15 @@ Resolved on 2026-12-13: the owner allowed the edit. The value is now `test-judge
 Still parked on 2026-12-13: the secret scan checks every commit of the pull request, and the old test commit still holds the old value, so the scan stays failed. The final files are clean. Open: rewrite the task branch's history with a force push, or mark the incident in GitGuardian, or accept the failed scan.
 
 Resolved on 2026-12-13: the owner approved the force push. The task branch is rewritten: the value is replaced in the test commit itself, the 3 implementation commits are replayed unchanged, and the blocked note is dropped. The final files are the same as before the rewrite. The task is back in the run.
+
+## b02-mono-font (no pull request yet)
+
+Parked on 2026-12-13, round 1. The implementation is done on the task branch (commit 966ed9d). Type-check, lint and unit tests pass, and 7 of the 8 browser tests in the locked spec pass.
+
+Reason: the locked browser test `e2e/tests/80-css-foundations.spec.ts` (test "font-mono text on the Status page uses the app's monospace stack", line 223) expects the first `dt` in "Dependency circuits" to be visible. That list is inside the "Server details" section of `apps/client/src/pages/StatusPage.tsx` (line 187), which is closed when the page loads, so the check times out. The spec doesn't ask for the section to be open by default (AC-L20 and AC-M2b treat it as a toggle). The file is on the task's lock list, so the worker may not edit it. The orchestrator confirmed both the test lines and the closed section on the task branch.
+
+Decision needed from the owner, 1 of:
+- Allow 1 change to the locked test: click "Server details" before the circuit check. The orchestrator makes it in 1 commit and records it as the new lock baseline, as was done for c02. No force push is needed.
+- Change the Status page to open "Server details" by default. This is outside the spec.
+
+Waiting on it: every pending task (35), directly or through another task.
