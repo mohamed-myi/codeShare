@@ -25,3 +25,5 @@
 {"at": "2026-12-13T09:00:35Z", "task": "c02-runner-errors-breakers", "event": "park", "detail": "edit done, scan still fails on the old commit"}
 {"at": "2026-12-13T09:03:45Z", "task": "d01-solution-privacy", "event": "review", "detail": "r1 pass, 0 blocking, 2 minor"}
 {"at": "2026-12-13T09:03:52Z", "task": "d01-solution-privacy", "event": "merge", "detail": "#79 squash-merged"}
+{"at": "2026-12-13T09:03:58Z", "task": "a01-retry-minutes", "event": "dispatch", "detail": "q010 task"}
+{"at": "2026-12-13T09:03:58Z", "task": "-", "event": "note", "detail": "queued task: a01-retry-minutes"}

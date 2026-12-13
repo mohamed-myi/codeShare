@@ -7,3 +7,4 @@
 {"id": "q007", "role": "fix", "task": "e06-problem-text", "round": 2, "note": "fix the blocking findings in docs/longrun/live-test-fixes/reviews/e06-problem-text-r1.json; pull request 78 exists"}
 {"id": "q008", "role": "task", "task": "b01-ui-layer", "round": 1, "note": ""}
 {"id": "q009", "role": "task", "task": "e02-editor", "round": 1, "note": ""}
+{"id": "q010", "role": "task", "task": "a01-retry-minutes", "round": 1, "note": ""}
