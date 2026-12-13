@@ -1,6 +1,6 @@
 # live-test-fixes status
 
-Updated 2026-12-13T09:42:42Z.
+Updated 2026-12-13T09:51:22Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -8,7 +8,7 @@ Updated 2026-12-13T09:42:42Z.
 | d08-focus-guard-regex | merged | #75 | 1 |  |
 | a01-retry-minutes | merged | #82 | 1 |  |
 | c01-fonts-privacy | merged | #76 | 1 |  |
-| b01-ui-layer | fixing | #83 | 1 |  |
+| b01-ui-layer | review | #83 | 1 |  |
 | e01-solver-panels | pending |  |  |  |
 | e06-problem-text | merged | #78 | 2 |  |
 | f01-server-interview-end | building |  | 1 |  |
