@@ -3,7 +3,7 @@ import type { Socket } from "socket.io-client";
 import { describe, expect, it, vi } from "vitest";
 import { bindSocketHandlers, createRoomSocketHandlers } from "../providers/roomSocketBindings.ts";
 import { type ClientRoomState, initialRoomState, roomReducer } from "../reducers/roomReducer.ts";
-import { joinedAt, syncAt } from "./utils/roomOrderFixtures.ts";
+import { joinedAt, problemLoadedAt, syncAt } from "./utils/roomOrderFixtures.ts";
 
 // AC-M16d and AC-L50b with R-11 and R-13: the end and a new target give a notice only from the
 // event that says it happened now. Room state with the same change gives none.
@@ -173,6 +173,58 @@ describe("AC-XF1b: the next AI session starting after a switch", () => {
   ])("is false with %s", (_label, overrides) => {
     const { handlers, state } = setup();
     handlers.onRoomSync({ ...nextSessionSync(3), ...overrides });
+
+    expect(state().isAiSessionOpenInSync).toBe(false);
+  });
+
+  // An ordinary switch sends only problem:loaded, never a room state.
+  const switchTo = (version: number, problemId: string) => ({
+    ...problemLoadedAt(version, problemId),
+    pickedBy: "Bob",
+    isSwitch: true,
+    isEditorReset: true,
+  });
+  const scoredSync = (version: number, overrides: Record<string, unknown> = {}) =>
+    syncAt(version, {
+      ...INTERVIEW,
+      interviewerEnabled: true,
+      isInterviewerSessionEnded: true,
+      isScorecardPending: false,
+      ...overrides,
+    });
+
+  it("is true after a switch with problem:loaded only, while the phase is still wrapped", () => {
+    const { handlers, state } = setup();
+    handlers.onRoomSync(scoredSync(3));
+    handlers.onInterviewerState(wrappedState);
+    expect(state().isAiSessionOpenInSync).toBe(false);
+
+    handlers.onProblemLoaded(switchTo(4, "p2"));
+
+    expect(state().problemId).toBe("p2");
+    expect(state().interviewerPhase).toBe("wrapped");
+    expect(state().isAiSessionOpenInSync).toBe(true);
+  });
+
+  it.each([
+    ["the interview ended", { interviewEndedAt: "2026-12-12T10:05:00.000Z" }],
+    ["the AI off", { interviewerEnabled: false }],
+    ["a scorecard pending", { isInterviewerSessionEnded: false, isScorecardPending: true }],
+  ])("stays false after a switch with %s", (_label, overrides) => {
+    const { handlers, state } = setup();
+    handlers.onRoomSync(scoredSync(3, overrides));
+
+    handlers.onProblemLoaded(switchTo(4, "p2"));
+
+    expect(state().problemId).toBe("p2");
+    expect(state().isAiSessionOpenInSync).toBe(false);
+  });
+
+  it("keeps a newer room state's flag over an older switch", () => {
+    const { handlers, state } = setup();
+    handlers.onRoomSync(scoredSync(5, { problemId: "p2" }));
+
+    handlers.onProblemLoaded(switchTo(4, "p2"));
 
     expect(state().isAiSessionOpenInSync).toBe(false);
   });
