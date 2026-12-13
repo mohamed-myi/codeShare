@@ -28,3 +28,4 @@
 {"id": "q028", "role": "task", "task": "b07-status-legal", "round": 1, "note": ""}
 {"id": "q029", "role": "task", "task": "a03-arrival-notice", "round": 1, "note": ""}
 {"id": "q030", "role": "task", "task": "d03-hint-history", "round": 1, "note": ""}
+{"id": "q031", "role": "fix", "task": "d03-hint-history", "round": 1, "note": "the owner allowed 1 edit to the locked test (commit 46b8d93 waits past the hint cooldown); pull the task branch, merge the integration branch in (it has the AC-L14 fix), run the full checks and the browser spec, and update pull request 98"}

@@ -334,10 +334,13 @@ export function ProblemsPage() {
         )}
 
         {isPhone && phoneFiltersOpen && (
+          // A whole-pixel height: the selects alone give a fractional one (55.39 px), and
+          // the browser rounds the scroll anchoring shift to a whole pixel, which could
+          // move the list 1 px more than the panel's height (AC-L14).
           <div
             id="problems-phone-filters"
             ref={phoneFiltersRef}
-            className="col-span-2 grid grid-cols-2 gap-4 pt-4"
+            className="col-span-2 grid min-h-14 grid-cols-2 gap-4 pt-4"
           >
             {categorySelect}
             {difficultySelect}

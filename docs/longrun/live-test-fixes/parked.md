@@ -35,3 +35,17 @@ Decision needed from the owner, 1 of:
 Waiting on it: every pending task (35), directly or through another task.
 
 Resolved on 2026-12-13: the owner allowed the edit. The test now clicks "Server details" before the circuit check, changed in 1 commit that the orchestrator made (c677bac) and recorded as the new lock baseline. The blocked note is dropped. The task is back in the run.
+
+## d03-hint-history (pull request #98)
+
+Parked on 2026-12-13, round 1. The implementation is pushed, and `Task checks` passes on the pull request.
+
+Reason: the locked browser test `e2e/tests/52-hint-history.spec.ts` asks for a second hint (line 204) as soon as the Request Hint button is enabled. The browser tests set `ROOM_HINT_COOLDOWN_MS` to 1000, and the cooldown runs from the previous request, so on a fast machine the server rejects the second request with `cooldown_active` and the consent card never shows. The test's comment says "after the cooldown", but nothing in it waits. The worker reproduced it locally. No spec criterion asks the client to disable the button during the cooldown. The file is on the task's lock list, so the worker may not edit it.
+
+Decision needed from the owner, 1 of:
+- Allow 1 change to the locked test: wait past the cooldown before the second request. The orchestrator makes it in 1 commit and records it as the new lock baseline, as was done for b02. No force push is needed.
+- Add a criterion that Request Hint stays disabled during the requester's cooldown. This is new scope outside d03.
+
+Waiting on it: every pending task (28), directly or through another task.
+
+Resolved on 2026-12-13: the owner allowed the edit. The test now waits 1.1 seconds before the second request, changed in 1 commit that the orchestrator made (46b8d93) and recorded as the new lock baseline. The blocked note is dropped. The task is back in the run.

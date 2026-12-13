@@ -704,10 +704,13 @@
         "docs/architecture.md"
       ],
       "estimatedLines": 305,
-      "status": "building",
+      "status": "fixing",
       "note": "Read docs/longrun/live-test-fixes/design/D.md first. Amends AC-D3. The text of the shown hints is already stored in room.hintHistory. Area C's L39 task also edits ProblemHintStatus.tsx. Update docs/architecture.md where it describes hints and an older delivered hint (line 77). AC-M9c is a browser test (R-25).",
       "round": 1,
-      "queuedAt": "2026-12-13T15:37:20Z"
+      "queuedAt": "2026-12-13T16:29:36Z",
+      "pr": 98,
+      "statusNote": "",
+      "lockSha": "46b8d936ea2b6c6c244293317525c346337b821e"
     },
     {
       "id": "b03-room-header",
@@ -1427,11 +1430,13 @@
         "apps/client/src/index.css"
       ],
       "estimatedLines": 130,
-      "status": "building",
+      "status": "merged",
       "note": "Read docs/longrun/live-test-fixes/design/B.md first. Put the new browser checks in e2e/tests/85-status-legal.spec.ts, and add /status to the 320 px loop in e2e/tests/70-a11y.spec.ts (AC-XB7). Other areas also edit these files: StatusPage.tsx (C: M2 headline and 'Runs today'; A: L7 wording), Footer.tsx (G: section line; area A's L3 footer is written in AccessGate.tsx, not here), index.css (C: fonts; E: L33, M10; G: light mode). In the browser tests, route /api/status to a fixture with a 40-character version and history across midnight.",
       "round": 1,
       "queuedAt": "2026-12-13T14:48:08Z",
-      "pr": 96
+      "pr": 96,
+      "lockSha": "e80d5b74509a9f5bdaeb5469aa02d4cda8247a7f",
+      "reviewedSha": "2d92c6e106f4e511ac1b4ce59c2ac90a762abea5"
     },
     {
       "id": "a08-access-expired",

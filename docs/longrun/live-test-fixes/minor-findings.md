@@ -67,3 +67,7 @@
 
 ## a03-arrival-notice (#97), round 1
 - `packages/shared/src/types.ts:213`: UserJoinedPayload types isArrival as unknown, while the schema says z.boolean().optional() and the sibling isImportEnabled is typed boolean even though the client also parses it on read. Fix: Type the field as isArrival?: boolean to match the schema. The client already parses it with userJoinedPayloadSchema.shape.isArrival before use.
+
+## b07-status-legal (#96), round 1
+- `apps/client/src/pages/ProblemsPage.tsx:343`: The PR changes the phone Filters panel on the Problems page (AC-L14, area b05/E), and that file and criterion aren't in this task's files or criteria. Fix: Record it as an accepted cross-area fix for the AC-L14 CI failure, or move it to a b05 follow-up task.
+- `apps/client/src/components/status/TimeSeriesChart.tsx:271`: The new value-label gutter is only in the plot row, so the first time label under the chart now starts under the gutter and not under the plot's first point. Fix: Put the time-label row in the plot column (or give it a left spacer the same width as the gutter) so both labels line up with the plot's ends.

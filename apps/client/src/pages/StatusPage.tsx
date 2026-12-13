@@ -93,6 +93,16 @@ export function StatusPage() {
   );
 }
 
+const COMMIT_HASH = /^[0-9a-f]{40}$/;
+
+/** A full commit hash shows as its first 7 characters, with the full hash in a tooltip (AC-L16a). */
+function VersionLabel({ version }: { version: string }) {
+  if (!COMMIT_HASH.test(version)) {
+    return <>{version}</>;
+  }
+  return <span title={version}>{version.slice(0, 7)}</span>;
+}
+
 function StatusContent({ data }: { data: StatusResponse }) {
   const timestamps = data.history.map((bucket) => bucket.bucketTs);
   const latency = data.current.executionLatency;
@@ -107,7 +117,7 @@ function StatusContent({ data }: { data: StatusResponse }) {
   return (
     <>
       <div
-        className={`flex items-center gap-2 rounded-lg border border-[var(--color-border-subtle)] p-4 text-sm ${
+        className={`flex flex-wrap items-center gap-2 rounded-lg border border-[var(--color-border-subtle)] p-4 text-sm ${
           allOperational
             ? "bg-[var(--color-success-subtle)] text-[var(--color-success-text)]"
             : "bg-[var(--color-warning-subtle)] text-[var(--color-warning-text)]"
@@ -119,8 +129,8 @@ function StatusContent({ data }: { data: StatusResponse }) {
           <Activity size={16} aria-hidden="true" />
         )}
         {allOperational ? "All systems operational" : "Partial degradation"}
-        <span className="ml-auto text-xs text-[var(--color-text-tertiary)]">
-          up {formatUptime(data.uptimeSeconds)} · {data.version}
+        <span className="ml-auto min-w-0 break-all text-xs text-[var(--color-text-tertiary)]">
+          up {formatUptime(data.uptimeSeconds)} · <VersionLabel version={data.version} />
         </span>
       </div>
 
