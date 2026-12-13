@@ -1,10 +1,10 @@
-import type { Problem } from "@codeshare/shared";
+import type { PublicProblem } from "@codeshare/shared";
 import { DifficultyTag } from "./DifficultyTag.tsx";
 import { renderInlineCode } from "./InlineCode.tsx";
 import { ProblemHintStatus, type ProblemHintStatusProps } from "./ProblemHintStatus.tsx";
 
 interface ProblemPanelProps {
-  problem: Problem | null;
+  problem: PublicProblem | null;
   emptyMessage?: string;
   hint?: ProblemHintStatusProps;
 }

@@ -15,6 +15,8 @@ export type {
   ProblemDetail,
   ProblemListItem,
   ProblemLoadedPayload,
+  PublicProblem,
+  PublicProblemDetail,
   RoomState,
   RoomUser,
   RunResult,

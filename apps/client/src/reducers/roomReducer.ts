@@ -8,8 +8,8 @@ import type {
   ImportStatus,
   InterviewerMessage,
   InterviewerStatePayload,
-  Problem,
   ProblemLoadedPayload,
+  PublicProblem,
   RoomClosedPayload,
   RoomState,
   Scorecard,
@@ -77,7 +77,7 @@ export interface ClientRoomState
     "executionStaleInMs" | "isInterviewerSessionEnded" | "isScorecardPending" | "stateVersion"
   > {
   currentUserId: string | null;
-  currentProblem: Problem | null;
+  currentProblem: PublicProblem | null;
   visibleTestCases: TestCase[];
   parameterNames: string[];
   lastError: string | null;

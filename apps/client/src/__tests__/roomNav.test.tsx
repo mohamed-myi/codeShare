@@ -5,7 +5,7 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { type Problem, SocketEvents } from "@codeshare/shared";
+import { type PublicProblem, SocketEvents } from "@codeshare/shared";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
@@ -153,13 +153,13 @@ const PICKED_PROBLEM = {
   category: "Arrays & Hashing",
   description: "Find two numbers.",
   constraints: [],
-  solution: null,
+  hasSolution: false,
   timeLimitMs: 2000,
   source: "seed",
   sourceUrl: null,
   createdAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-01-01T00:00:00.000Z",
-} as unknown as Problem;
+} as unknown as PublicProblem;
 
 const pickedState: Partial<ClientRoomState> = {
   problemId: PICKED_PROBLEM.id,

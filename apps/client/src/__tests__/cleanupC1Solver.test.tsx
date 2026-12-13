@@ -96,7 +96,6 @@ type Role = "interviewer" | "candidate";
 const PHONE_WIDTH = 375;
 const NARROW_WIDTH = 700;
 const DESKTOP_WIDTH = 1024;
-const SOLUTION = "def two_sum(nums, target):\n    return [0, 1]";
 
 // ---------------------------------------------------------------------------
 // matchMedia against a simulated width, with change events.
@@ -234,7 +233,7 @@ function joinInterview(role: Role): void {
     mocks.socket.trigger(SocketEvents.ROOM_SYNC, interviewSync(3, role));
     mocks.socket.trigger(SocketEvents.PROBLEM_LOADED, {
       ...loaded,
-      problem: { ...loaded.problem, solution: SOLUTION },
+      problem: { ...loaded.problem, hasSolution: true },
     });
   });
 }
