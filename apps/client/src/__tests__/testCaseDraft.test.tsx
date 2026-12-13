@@ -183,4 +183,16 @@ describe("AC-M7b, AC-XE5a, AC-XE5b: the typed values stay with the problem", () 
 
     expect((screen.getByLabelText("n") as HTMLInputElement).value).toBe("");
   });
+
+  it("stay cleared when the earlier problem is loaded again", async () => {
+    renderSolver();
+    joinRoom(mocks.socket, { withProblem: true });
+    const user = userEvent.setup();
+    await user.type(await openTestCases(user), "7");
+
+    act(() => mocks.socket.trigger(SocketEvents.PROBLEM_LOADED, problemLoadedAt(6, "p2")));
+    act(() => mocks.socket.trigger(SocketEvents.PROBLEM_LOADED, problemLoadedAt(7, "p1")));
+
+    expect((screen.getByLabelText("n") as HTMLInputElement).value).toBe("");
+  });
 });

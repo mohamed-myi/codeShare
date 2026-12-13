@@ -119,6 +119,10 @@ export function SolverPage() {
     problemId: string | null;
     values: TestCaseDraft;
   }>({ problemId: null, values: {} });
+  // Cleared, not only hidden, so loading the earlier problem again doesn't bring its values back.
+  if (testCaseDraft.problemId !== state.problemId) {
+    setTestCaseDraft({ problemId: state.problemId, values: {} });
+  }
   // What Retry repeats: this person's last action, or the run that someone else started.
   const [lastExecutionType, setLastExecutionType] = useState<"run" | "submit">("run");
   // Blocks a second shortcut send before the server locks the buttons.
