@@ -1,0 +1,21 @@
+{
+  "verdict": "blocking",
+  "findings": [
+    {
+      "severity": "blocking",
+      "file": "apps/server/src/services/interviewer/agentProblem.ts",
+      "line": 35,
+      "summary": "After the end and a failed scorecard, keepsArmedProblem keeps the session on problem A after a pick to B, but run results and custom tests from B still reach that session, because executionHandler.ts:681 forwards every result while the AI is on and InterviewerAgent.handleExecutionResult (InterviewerAgent.ts:183) only checks that a problem is loaded and the phase isn't wrapped.",
+      "failure": "Interview room, AI on: End, the scorecard fails (session reopened on Two Sum, phase coding), the interviewer picks Contains Duplicate, the candidate runs and submits on it. Each run is added to Two Sum's history, a failed run starts an execution_failed nudge built from Two Sum's prompt, and a passing Submit sets history.solved and calls wrapUp(\"solved\"): the AI posts 'Nice work -- that's all test cases passing', uses 1 of the room's 3 scorecard slots, and sends a scorecard titled Two Sum whose Correctness comes from Contains Duplicate's tests. ExecutionResult carries no problem id, so nothing filters it. Before this change the pick re-armed and reset the history, so this state was brief; now it lasts. This breaks AC-M17b ('a pick doesn't move the AI interviewer to the new problem', 'a retried End scores the problem it was on') and corrupts the scorecard. No new test runs code on the second problem.",
+      "fix": "Have the agent ignore execution_result and custom_test_added while the room's current problem (read fresh, not from the last tick) differs from the armed problem, and add an agent test that runs a passing Submit on the new problem after a failed scorecard in an ended interview and expects no scorecard and no history change."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/server/src/services/interviewer/agentProblem.ts",
+      "line": 24,
+      "summary": "In the same state, a chat message is still forwarded to the session kept on the old problem, so the message and the AI's reply are tagged with the old problem id and the client hides them in the new problem's view.",
+      "failure": "Ended interview, failed scorecard, pick to Contains Duplicate, the candidate sends 'Next one?': isSessionOpen passes (session id still set), appendMessage tags it with Two Sum, and InterviewerPanel's selectVisibleTranscript filters by the room's problem, so both people see only 'Earlier messages hidden' and the message seems lost.",
+      "fix": "When the interview is over and the room's problem differs from the armed one, answer chat with interviewer:error 'The interview has ended.' (or tag replies so the current view shows them), and cover it with a test."
+    }
+  ]
+}

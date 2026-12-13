@@ -1,6 +1,6 @@
 # live-test-fixes status
 
-Updated 2026-12-13T09:51:35Z.
+Updated 2026-12-13T10:13:48Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -9,9 +9,9 @@ Updated 2026-12-13T09:51:35Z.
 | a01-retry-minutes | merged | #82 | 1 |  |
 | c01-fonts-privacy | merged | #76 | 1 |  |
 | b01-ui-layer | merged | #83 | 1 |  |
-| e01-solver-panels | building |  | 1 |  |
+| e01-solver-panels | building | #87 | 1 |  |
 | e06-problem-text | merged | #78 | 2 |  |
-| f01-server-interview-end | building |  | 1 |  |
+| f01-server-interview-end | fixing | #84 | 2 |  |
 | c02-runner-errors-breakers | merged | #77 | 1 |  |
 | c03-run-limits-refusals | pending |  |  |  |
 | e02-editor | merged | #81 | 1 |  |
@@ -21,7 +21,7 @@ Updated 2026-12-13T09:51:35Z.
 | a02-leave-frees-seat | pending |  |  |  |
 | d02-solution-reveal-state | pending |  |  |  |
 | a03-arrival-notice | pending |  |  |  |
-| c06-hint-status-line | building |  | 1 |  |
+| c06-hint-status-line | review | #85 | 1 |  |
 | d03-hint-history | pending |  |  |  |
 | b03-room-header | pending |  |  |  |
 | f02-header-timer-notices | pending |  |  |  |
@@ -35,7 +35,7 @@ Updated 2026-12-13T09:51:35Z.
 | f04-chat-announcements-unread | pending |  |  |  |
 | d05-hint-denial-errors | pending |  |  |  |
 | b04-controls-dialogs | pending |  |  |  |
-| b05-problems-list | building |  | 1 |  |
+| b05-problems-list | building | #86 | 1 |  |
 | e05-problems-page | pending |  |  |  |
 | a07-join-failure-page | pending |  |  |  |
 | f05-scorecard | pending |  |  |  |
