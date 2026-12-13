@@ -5,6 +5,8 @@ export interface DependencyErrorOptions {
   message: string;
   statusCode?: number;
   isTimeout?: boolean;
+  /** Short, cleaned copy of the provider's body. For logs only, never sent to a client. */
+  providerMessage?: string;
   cause?: unknown;
 }
 
@@ -14,6 +16,7 @@ export class DependencyError extends Error {
   readonly errorType: string;
   readonly statusCode?: number;
   readonly isTimeout: boolean;
+  readonly providerMessage?: string;
 
   constructor(options: DependencyErrorOptions) {
     super(options.message, options.cause ? { cause: options.cause } : undefined);
@@ -23,6 +26,7 @@ export class DependencyError extends Error {
     this.errorType = options.errorType;
     this.statusCode = options.statusCode;
     this.isTimeout = options.isTimeout ?? false;
+    this.providerMessage = options.providerMessage;
   }
 }
 
@@ -53,5 +57,6 @@ export function dependencyErrorLogFields(error: unknown): Record<string, unknown
     error_type: error.errorType,
     status_code: error.statusCode,
     is_timeout: error.isTimeout,
+    provider_message: error.providerMessage,
   };
 }
