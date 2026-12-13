@@ -493,7 +493,7 @@
         "apps/client/src/components/InlineCode.tsx"
       ],
       "estimatedLines": 5,
-      "status": "review",
+      "status": "merged",
       "note": "Read docs/longrun/live-test-fixes/design/F.md first. Only the code element's text changes; no white-space class. Area B's monospace fix edits line 5 of the same file.",
       "round": 1,
       "queuedAt": "2026-12-13T13:53:41Z",
