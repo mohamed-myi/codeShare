@@ -166,9 +166,7 @@ export function Header({
           onClick={handleShare}
         >
           <span>Share</span>
-          <span className="font-[var(--font-family-mono)] text-xs tracking-[0.16em]">
-            {roomCode}
-          </span>
+          <span className="font-mono text-xs tracking-[0.16em]">{roomCode}</span>
         </button>
         {mode === "interview" && interviewTimer && (
           <InterviewTimer
