@@ -41,8 +41,6 @@ describe("useLayoutState", () => {
     const { result } = renderHook(() => useLayoutState());
 
     expect(result.current.state).toEqual({
-      problemCollapsed: false,
-      resultsCollapsed: false,
       activeResultsTab: "testcases",
     });
   });
@@ -59,66 +57,35 @@ describe("useLayoutState", () => {
 
     const { result } = renderHook(() => useLayoutState());
 
-    expect(result.current.state.problemCollapsed).toBe(true);
-    expect(result.current.state.activeResultsTab).toBe("results");
+    // AC-XE2: a layout saved by an earlier release keeps its tab; the panels open anyway.
+    expect(result.current.state).toEqual({ activeResultsTab: "results" });
   });
 
-  it("toggleProblemPanel flips problemCollapsed", () => {
-    const { result } = renderHook(() => useLayoutState());
-
-    act(() => {
-      result.current.toggleProblemPanel();
-    });
-
-    expect(result.current.state.problemCollapsed).toBe(true);
-
-    act(() => {
-      result.current.toggleProblemPanel();
-    });
-
-    expect(result.current.state.problemCollapsed).toBe(false);
-  });
-
-  it("toggleResultsPanel flips resultsCollapsed", () => {
-    const { result } = renderHook(() => useLayoutState());
-
-    act(() => {
-      result.current.toggleResultsPanel();
-    });
-
-    expect(result.current.state.resultsCollapsed).toBe(true);
-  });
-
-  it("expandResultsPanel sets resultsCollapsed to false", () => {
+  it("does not restore the collapsed flags of an earlier layout", () => {
     store.set(
       STORAGE_KEY,
       JSON.stringify({
-        problemCollapsed: false,
+        problemCollapsed: true,
         resultsCollapsed: true,
-        activeResultsTab: "testcases",
+        activeResultsTab: "interviewer",
       }),
     );
 
     const { result } = renderHook(() => useLayoutState());
 
-    expect(result.current.state.resultsCollapsed).toBe(true);
-
-    act(() => {
-      result.current.expandResultsPanel();
-    });
-
-    expect(result.current.state.resultsCollapsed).toBe(false);
+    expect(result.current.state).toEqual({ activeResultsTab: "interviewer" });
   });
 
-  it("expandResultsPanel is a no-op when already expanded", () => {
+  it("setActiveResultsTab is a no-op for the tab already shown", () => {
     const { result } = renderHook(() => useLayoutState());
 
     const before = result.current.state;
     act(() => {
-      result.current.expandResultsPanel();
+      result.current.setActiveResultsTab("testcases");
     });
 
     expect(result.current.state).toBe(before);
+    expect(store.get(STORAGE_KEY)).toBeUndefined();
   });
 
   it("setActiveResultsTab updates tab", () => {
@@ -135,13 +102,13 @@ describe("useLayoutState", () => {
     const { result } = renderHook(() => useLayoutState());
 
     act(() => {
-      result.current.toggleProblemPanel();
+      result.current.setActiveResultsTab("results");
     });
 
     const raw = store.get(STORAGE_KEY);
     expect(raw).toBeDefined();
     const parsed = JSON.parse(raw as string);
-    expect(parsed.problemCollapsed).toBe(true);
+    expect(parsed).toEqual({ activeResultsTab: "results" });
   });
 
   it("handles corrupted localStorage gracefully", () => {
@@ -150,8 +117,6 @@ describe("useLayoutState", () => {
     const { result } = renderHook(() => useLayoutState());
 
     expect(result.current.state).toEqual({
-      problemCollapsed: false,
-      resultsCollapsed: false,
       activeResultsTab: "testcases",
     });
   });
@@ -162,8 +127,6 @@ describe("useLayoutState", () => {
     const { result } = renderHook(() => useLayoutState());
 
     expect(result.current.state).toEqual({
-      problemCollapsed: false,
-      resultsCollapsed: false,
       activeResultsTab: "testcases",
     });
   });
@@ -191,7 +154,7 @@ describe("useLayoutState", () => {
     const { result } = renderHook(() => useLayoutState());
 
     act(() => {
-      result.current.toggleProblemPanel();
+      result.current.setActiveResultsTab("results");
     });
 
     expect(mockBrowserLogger.warn).toHaveBeenCalledWith(
