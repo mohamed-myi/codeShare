@@ -76,3 +76,4 @@
 
 ## d03-hint-history (#98), round 1
 - `e2e/tests/52-hint-history.spec.ts:180`: The browser test opens the partner (Bob) at 1280 px, so it checks the stored-hint tab move only for the requester, while design/D.md's test notes ask for the requester and the partner at 375 px. Fix: Add a partner-at-375-px case in a new spec file in the area D range, or in this spec with the owner's approval since it is locked, that checks Bob on the Code tab moves to Problem when the stored hint arrives.
+- `e2e/tests/61-solution-privacy.spec.ts:120` (AC-XD1e, Collaboration room): failed once on #98 at 0bd34f0 with a truncated trace zip error ("End of central directory record signature not found"). `81-room-header.spec.ts:349` failed on the same commit in the run before it.
