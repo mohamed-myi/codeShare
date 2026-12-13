@@ -77,3 +77,6 @@
 {"at": "2026-12-13T10:47:06Z", "task": "e01-solver-panels", "event": "merge", "detail": "#87 squash-merged"}
 {"at": "2026-12-13T10:47:11Z", "task": "f03-ai-panel-controls", "event": "dispatch", "detail": "q020 task"}
 {"at": "2026-12-13T10:47:11Z", "task": "-", "event": "note", "detail": "queued task: f03-ai-panel-controls"}
+{"at": "2026-12-13T10:58:01Z", "task": "b05-problems-list", "event": "ci", "detail": "passed, review r2 started"}
+{"at": "2026-12-13T11:07:39Z", "task": "c03-run-limits-refusals", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-13T11:10:59Z", "task": "b05-problems-list", "event": "review", "detail": "r2 pass, 0 blocking, 2 minor"}

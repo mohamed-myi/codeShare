@@ -1,0 +1,21 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "apps/client/src/pages/ProblemsPage.tsx",
+      "line": 288,
+      "summary": "The open phone panel has a fractional height (about 55.4 px: pt-4 plus a 39.4 px Select trigger, whose text-[1.1rem] font size and the 1.5 line-height of text-base give a 26.4 px line box), and Chromium's scroll anchoring shifts scrollTop by whole pixels, so the AC-L14 check (e2e/tests/83-problems-list-layout.spec.ts:216) has no slack for that rounding.",
+      "failure": "At 375 px after a 1200 px scroll, Chromium rounds the anchor row's old and new offsets before it adjusts the scroll. When the row's subpixel offset is between about 0.1 and 0.5 px, the adjustment is 56 px against a measured panel height of about 55.4 px, so Math.abs(after - before) <= panelHeight fails although the list doesn't visibly move. The outcome depends on the subpixel heights above the list, so the check can pass now and start to fail after an unrelated layout change on this page.",
+      "fix": "Give #problems-phone-filters a whole-pixel height (for example h-14) so the bar grows by an integer, or let the check compare against Math.ceil(panelHeight)."
+    },
+    {
+      "severity": "minor",
+      "file": "e2e/tests/83-problems-list-layout.spec.ts",
+      "line": 135,
+      "summary": "Carried from round 1, unchanged: the AC-L8a check measures the titles as soon as the first row is visible, without waiting for the self-hosted font to load.",
+      "failure": "If Space Grotesk is still loading, the titles are measured in the fallback font. A narrower fallback can fit a title in 2 lines that needs 3 in the real font, so the check passes while a title is cut.",
+      "fix": "Await document.fonts.ready (page.evaluate) before measureTitles."
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # live-test-fixes status
 
-Updated 2026-12-13T10:47:11Z.
+Updated 2026-12-13T11:10:59Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -13,9 +13,9 @@ Updated 2026-12-13T10:47:11Z.
 | e06-problem-text | merged | #78 | 2 |  |
 | f01-server-interview-end | merged | #84 | 2 |  |
 | c02-runner-errors-breakers | merged | #77 | 1 |  |
-| c03-run-limits-refusals | building |  | 1 |  |
+| c03-run-limits-refusals | review | #88 | 1 |  |
 | e02-editor | merged | #81 | 1 |  |
-| f03-ai-panel-controls | building |  | 1 |  |
+| f03-ai-panel-controls | building | #89 | 1 |  |
 | b02-mono-font | pending |  |  |  |
 | f06-inline-code-spaces | pending |  |  |  |
 | a02-leave-frees-seat | pending |  |  |  |
@@ -35,7 +35,7 @@ Updated 2026-12-13T10:47:11Z.
 | f04-chat-announcements-unread | pending |  |  |  |
 | d05-hint-denial-errors | pending |  |  |  |
 | b04-controls-dialogs | pending |  |  |  |
-| b05-problems-list | fixing | #86 | 2 |  |
+| b05-problems-list | review | #86 | 2 |  |
 | e05-problems-page | pending |  |  |  |
 | a07-join-failure-page | pending |  |  |  |
 | f05-scorecard | pending |  |  |  |

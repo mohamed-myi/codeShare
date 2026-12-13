@@ -28,3 +28,7 @@
 
 ## e01-solver-panels (#87), round 1
 - `e2e/tests/90-solver-panels.spec.ts:480`: The AC-XE3 'while dragged' check can pass through :hover alone, so it doesn't prove that the [data-separator="active"] rule draws the strong line. Fix: Drag past a clamp (for example the problem handle far right until the right column stops at 30%) so the pointer leaves the handle while the drag stays active, assert element.matches(':hover') is false, then read the line contrast.
+
+## b05-problems-list (#86), round 2
+- `apps/client/src/pages/ProblemsPage.tsx:288`: The open phone panel has a fractional height (about 55.4 px: pt-4 plus a 39.4 px Select trigger, whose text-[1.1rem] font size and the 1.5 line-height of text-base give a 26.4 px line box), and Chromium's scroll anchoring shifts scrollTop by whole pixels, so the AC-L14 check (e2e/tests/83-problems-list-layout.spec.ts:216) has no slack for that rounding. Fix: Give #problems-phone-filters a whole-pixel height (for example h-14) so the bar grows by an integer, or let the check compare against Math.ceil(panelHeight).
+- `e2e/tests/83-problems-list-layout.spec.ts:135`: Carried from round 1, unchanged: the AC-L8a check measures the titles as soon as the first row is visible, without waiting for the self-hosted font to load. Fix: Await document.fonts.ready (page.evaluate) before measureTitles.

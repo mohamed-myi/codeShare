@@ -353,10 +353,13 @@
         "docs/architecture.md"
       ],
       "estimatedLines": 115,
-      "status": "building",
+      "status": "review",
       "note": "Read docs/longrun/live-test-fixes/design/C.md first. It depends on c02 for the Judge0 client's wouldReject(); it doesn't edit Judge0Client.ts. The execution:error type in packages/shared doesn't change; only the fields this refusal fills change. No client code changes: the client test only proves the existing isRunStillActive handling keeps the lock and that a later execution:started still applies. Room.ts is also edited by areas A and D, which add room state fields. Change only canExecute here.",
       "round": 1,
-      "queuedAt": "2026-12-13T10:45:38Z"
+      "queuedAt": "2026-12-13T10:45:38Z",
+      "pr": 88,
+      "lockSha": "9cadd4b86cad625f0b6632b441b5420ef01a18c9",
+      "reviewedSha": "dcf84e716b99f565a2ceabc09703fa25ad9a9358"
     },
     {
       "id": "e02-editor",
@@ -430,7 +433,8 @@
       "status": "building",
       "note": "Read docs/longrun/live-test-fixes/design/F.md first. The e2e files are test setup, not counted in estimatedLines. AC-M20e needs the AI interviewer on in e2e: set OPENAI_API_KEY and point OPENAI_API_URL at the stub (the greeting makes no model call). The stub tells the calls apart by response_format.json_schema.name: 'scorecard' returns a scorecard, 'intervention' returns action 'none', and a request with no JSON schema is a Groq hint call. A test chooses a short or a long summary through /__scenario. f05's AC-NF3 and area B's AC-L58 and 'Close scorecard' (AC-XB4) checks use this stub, so 1 task owns it. Read docs/benchmark.md first. Turn off clears the chat and the scorecard for both people: the off state has no 'View scorecard', and the reducer drops latestScorecard and an open scorecard whenever an applied versioned state has the AI off. Area B (L47) and area D (L30) also edit InterviewerPanel.tsx; areas B, D and E edit SolverPage.tsx.",
       "round": 1,
-      "queuedAt": "2026-12-13T10:47:11Z"
+      "queuedAt": "2026-12-13T10:47:11Z",
+      "pr": 89
     },
     {
       "id": "b02-mono-font",
@@ -1143,13 +1147,13 @@
         "apps/client/src/pages/ProblemsPage.tsx"
       ],
       "estimatedLines": 60,
-      "status": "fixing",
+      "status": "review",
       "note": "Read docs/longrun/live-test-fixes/design/B.md first. Put the browser checks in e2e/tests/83-problems-list-layout.spec.ts. Area E also edits ProblemsPage.tsx (L9, L10, L12, L15), and areas A and D may too. The list is ProblemsPage.tsx; components/ProblemSelector.tsx is only used by its own test.",
       "round": 2,
       "queuedAt": "2026-12-13T10:44:03Z",
       "pr": 86,
       "lockSha": "63d28cfc35c79bdd6d555011c69f65af7cb83bf5",
-      "reviewedSha": "f3c0e78df8005cda0179ec0b84449ed0b9c6ee7b"
+      "reviewedSha": "e8ea3deab30776d2363616f4958cd79dab849bdf"
     },
     {
       "id": "e05-problems-page",
