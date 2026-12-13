@@ -378,7 +378,8 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
         interviewerError: null,
         // Only a wrapped session has a scorecard on the way.
         scorecardPending: action.payload.phase === "wrapped" && state.scorecardPending,
-        ...(enabled ? {} : { interviewerUnread: 0 }),
+        // AC-M20b: the client keeps no scorecard while the AI is off.
+        ...(enabled ? {} : { interviewerUnread: 0, scorecard: null, latestScorecard: null }),
       };
     }
 

@@ -46,6 +46,10 @@ export function withSync(
     ...(applies("isInterviewerSessionEnded")
       ? interviewerFromSync(isInterviewerSessionEnded ?? false, isScorecardPending)
       : {}),
+    // AC-M20b: the client keeps no scorecard while the AI is off.
+    ...(applies("interviewerEnabled") && !payload.interviewerEnabled
+      ? { scorecard: null, latestScorecard: null }
+      : {}),
   };
 }
 
