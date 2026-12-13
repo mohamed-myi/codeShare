@@ -1,0 +1,13 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "e2e/tests/zz-rate-limits.spec.ts",
+      "line": 51,
+      "summary": "The zz-rate-limits fix only raises the test's total time limit, and the note's 70-a11y.spec.ts:90 failure, which has the same symptom (the problem never finished loading), gets no change in the diff.",
+      "failure": "test.setTimeout(180_000) only helps when CI hit the 60 s test timeout. If the failure was the 5 s default timeout of expect.poll(readEditorCode), the raise changes nothing. 70-a11y.spec.ts:90 is a short test, so a total-time cause can't explain it, which points to a shared cause that this diff doesn't touch. If the pull request body doesn't explain 70-a11y:90 (for example as a product defect), that test stays unstable.",
+      "fix": "Confirm from the CI output that zz-rate-limits failed on the test timeout, and either fix 70-a11y.spec.ts:90 or report its cause in the pull request."
+    }
+  ]
+}
