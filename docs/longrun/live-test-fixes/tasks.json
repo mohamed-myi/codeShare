@@ -1212,7 +1212,7 @@
         "apps/client/src/index.css"
       ],
       "estimatedLines": 160,
-      "status": "review",
+      "status": "merged",
       "note": "Read docs/longrun/live-test-fixes/design/E.md first. useProblemFilters.ts is a new file. Put the browser checks in e2e/tests/94-problems-page.spec.ts. Run the 'All difficulties' width check after area B's .ui-* layer task (B-x1), which changes control widths. Other areas edit ProblemsPage.tsx: area B (L8, L13, L14) and area D (L57 switch dialog text).",
       "round": 1,
       "queuedAt": "2026-12-13T13:53:41Z",
