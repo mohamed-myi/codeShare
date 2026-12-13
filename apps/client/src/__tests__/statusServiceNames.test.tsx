@@ -48,7 +48,7 @@ describe("withKnownServices", () => {
   });
 
   it("keeps the reported state of each configured service", () => {
-    const groq = { name: "groq", circuitState: "half_open", available: false } as const;
+    const groq = { name: "groq", circuitState: "half_open", available: true } as const;
     expect(withKnownServices([groq])).toContainEqual(groq);
   });
 });
@@ -62,7 +62,7 @@ describe("DependencyBadge", () => {
     expect(within(groq.container).queryByText("groq")).toBeNull();
     groq.unmount();
 
-    const openai = renderBadge({ name: "openai", circuitState: "half_open", available: false });
+    const openai = renderBadge({ name: "openai", circuitState: "half_open", available: true });
     expect(within(openai.container).getByText("AI interviewer")).toBeInTheDocument();
     expect(within(openai.container).getAllByText("Recovering")).toHaveLength(1);
     expect(within(openai.container).queryByText("AI hints")).toBeNull();
