@@ -134,3 +134,5 @@
 {"at": "2026-12-13T16:25:20Z", "task": "d03-hint-history", "event": "park", "detail": "locked browser test asks for a second hint inside the 1s cooldown"}
 {"at": "2026-12-13T16:25:23Z", "task": "-", "event": "stop", "detail": "every remaining task depends on parked d03-hint-history; 23 merged, 1 parked, 28 pending"}
 {"at": "2026-12-13T16:29:34Z", "task": "d03-hint-history", "event": "note", "detail": "owner allowed 1 edit to the locked test file; lock baseline moved to 46b8d936ea2b6c6c244293317525c346337b821e; run resumed"}
+{"at": "2026-12-13T16:29:36Z", "task": "d03-hint-history", "event": "dispatch", "detail": "q031 fix the owner allowed 1 edit to the locked test (commit 46b8d93 waits past the hint cooldown); pull the task branch, merge the integration branch in (it has the AC-L14 fix), run the full checks and the browser spec, and update pull request 98"}
+{"at": "2026-12-13T16:29:36Z", "task": "-", "event": "note", "detail": "queued fix: d03-hint-history"}
