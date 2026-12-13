@@ -220,6 +220,7 @@ test.describe("CSS foundations: monospace text uses the app's monospace font", (
     await expect(tileValue).toBeVisible();
     expect(await fontFamily(tileValue), "Status tile value").toBe(token);
 
+    await page.getByText("Server details", { exact: true }).click();
     const circuitName = page.getByLabel("Dependency circuits").locator("dt").first();
     await expect(circuitName).toBeVisible();
     expect(await fontFamily(circuitName), "circuit name").toBe(token);
