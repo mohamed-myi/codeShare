@@ -43,7 +43,8 @@ const mockRoomState = vi.hoisted(() => ({
     lastError: null as string | null,
     executionResult: null,
     importStatus: null as { status: string; message?: string } | null,
-    hintText: "",
+    hintTexts: [],
+    streamingHintText: "",
     solution: null as string | null,
     isHintStreaming: false,
   },
@@ -112,7 +113,8 @@ afterEach(() => {
   mockRoomState.state.currentUserId = null;
   mockRoomState.state.problemId = null;
   mockRoomState.state.solution = null;
-  mockRoomState.state.hintText = "";
+  mockRoomState.state.hintTexts = [];
+  mockRoomState.state.streamingHintText = "";
   mockRoomState.state.pendingHintRequest = null;
   mockRoomState.state.isHintStreaming = false;
   mockRoomState.state.currentProblem = null;

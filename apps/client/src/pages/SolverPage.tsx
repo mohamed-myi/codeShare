@@ -213,14 +213,24 @@ export function SolverPage() {
     }
   }, [state.executionInProgress, layout.setActiveResultsTab]);
 
-  // AC-D3: below 768px the hint shows in the Problem tab, so a hint that starts streaming brings
-  // it forward. The count only moves on a stream's first chunk, never on room state (R-13).
-  const hintStreamStartCount = useRef(state.hintStreamStartCount);
+  // AC-M9a: below 768px the hint shows in the Problem tab, so a hint that is delivered or starts
+  // streaming brings it forward. The count never moves on room state (AC-M9b, R-13).
+  const hintShownCount = useRef(state.hintShownCount);
   useEffect(() => {
-    if (state.hintStreamStartCount === hintStreamStartCount.current) return;
-    hintStreamStartCount.current = state.hintStreamStartCount;
+    if (state.hintShownCount === hintShownCount.current) return;
+    hintShownCount.current = state.hintShownCount;
     setPhonePanel("problem");
-  }, [state.hintStreamStartCount]);
+  }, [state.hintShownCount]);
+
+  // AC-M9c: outside the tab panels and mounted in every layout, so a live hint is announced once
+  // whichever tab shows. Only a live hint:done fills it, never room state (R-13, R-22).
+  const hintAnnouncement = (
+    <div aria-live="polite" className="sr-only" data-testid="hint-announcement">
+      {state.announcedHint
+        ? `Hint ${state.announcedHint.number}: ${state.announcedHint.text}`
+        : null}
+    </div>
+  );
 
   // AC-D1: raise the notice overlay above the phone action bar while it shows. A layout effect,
   // so the offset is set before the first paint and a notice never covers Run (AC-L45).
@@ -402,7 +412,8 @@ export function SolverPage() {
                   pendingHintRequest: state.pendingHintRequest,
                   isHintStreaming: state.isHintStreaming,
                   executionInProgress: state.executionInProgress,
-                  hintText: state.hintText,
+                  hintTexts: state.hintTexts,
+                  streamingHintText: state.streamingHintText,
                   currentUserId: state.currentUserId,
                   mode: state.mode,
                   onRequestHint: handleRequestHint,
@@ -617,6 +628,7 @@ export function SolverPage() {
           onPanelChange={setPhonePanel}
           idPrefix={phoneIdPrefix}
         />
+        {hintAnnouncement}
         <div {...tabPanelProps("problem")}>{problemContent}</div>
         <div {...tabPanelProps("code")}>
           {canRevealSolution || canImport ? toolbar : null}
@@ -714,6 +726,7 @@ export function SolverPage() {
         </Panel>
       </Group>
 
+      {hintAnnouncement}
       {dialogs}
     </div>
   );

@@ -47,7 +47,8 @@ function hintProps(overrides: Partial<ProblemHintStatusProps> = {}): ProblemHint
     pendingHintRequest: null,
     isHintStreaming: false,
     executionInProgress: false,
-    hintText: "",
+    hintTexts: [],
+    streamingHintText: "",
     currentUserId: "user-1",
     mode: "collaboration",
     onRequestHint: vi.fn(),
@@ -96,7 +97,7 @@ describe("problem descriptions and hints keep code span spaces (AC-NF5)", () => 
   });
 
   it("keeps the spaces in a code span of a finished hint", () => {
-    render(<ProblemHintStatus {...hintProps({ hintText: "Try ` i + 1 ` and ` a  b `." })} />);
+    render(<ProblemHintStatus {...hintProps({ hintTexts: ["Try ` i + 1 ` and ` a  b `."] })} />);
     const output = screen.getByTestId("hint-output");
     expect(codeTexts(output)).toEqual([" i + 1 ", " a  b "]);
   });
@@ -104,7 +105,7 @@ describe("problem descriptions and hints keep code span spaces (AC-NF5)", () => 
   it("keeps the spaces in a code span of a streaming hint", () => {
     render(
       <ProblemHintStatus
-        {...hintProps({ isHintStreaming: true, hintsUsed: 0, hintText: "Use ` j ` next" })}
+        {...hintProps({ isHintStreaming: true, hintsUsed: 0, streamingHintText: "Use ` j ` next" })}
       />,
     );
     const output = screen.getByTestId("hint-output");
