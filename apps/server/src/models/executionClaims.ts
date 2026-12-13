@@ -27,7 +27,13 @@ export interface ExecutionRequest {
 
 export type ClaimAttempt =
   | ({ ok: true } & ClaimedExecution)
-  | { ok: false; reason: string; errorType: ExecutionErrorType };
+  | {
+      ok: false;
+      reason: string;
+      errorType: ExecutionErrorType;
+      // True when another run in the room is active. The refusal then changes no run state.
+      isRunActive?: boolean;
+    };
 
 /** What a renewal or the finish found in the room. */
 export interface ClaimCheck {
@@ -66,6 +72,7 @@ export function claimExecution(room: Room, request: ExecutionRequest): ClaimAtte
       ok: false,
       reason: check.reason ?? "Execution not allowed.",
       errorType: ExecutionErrorType.ROOM_LIMIT,
+      ...(check.isRunActive ? { isRunActive: true } : {}),
     };
   }
 

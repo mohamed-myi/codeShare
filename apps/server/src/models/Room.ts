@@ -356,12 +356,13 @@ export class Room {
     return this.hintStreaming && !isStale(this.hintStreamStartedAt, this.hintStreamStaleMs);
   }
 
-  canExecute(): { allowed: boolean; reason?: string } {
+  /** `isRunActive` marks a refusal because another run in the room is active. */
+  canExecute(): { allowed: boolean; reason?: string; isRunActive?: boolean } {
     if (!this.problemId) {
       return { allowed: false, reason: "Select a problem before running code." };
     }
     if (this.isExecutionActive()) {
-      return { allowed: false, reason: "Execution already in progress." };
+      return { allowed: false, reason: this.runActiveReason(), isRunActive: true };
     }
     if (this.submissionsUsed >= this.submissionLimit) {
       return {
@@ -370,6 +371,17 @@ export class Room {
       };
     }
     return { allowed: true };
+  }
+
+  /** Names the person who started the active run, when the room knows them. */
+  private runActiveReason(): string {
+    const starter = this.executionStartedBy;
+    if (!starter) {
+      return "Execution already in progress.";
+    }
+    return starter.executionType === "submit"
+      ? `${starter.displayName} is already submitting the code.`
+      : `${starter.displayName} is already running the code.`;
   }
 
   canSwitchProblem(): { allowed: boolean; reason?: string } {
