@@ -317,11 +317,11 @@ export const greedyProblems: ProblemFixture[] = [
       difficulty: "medium",
       category: "Greedy",
       description:
-        "A triplet is an array of three integers. You are given a 2D integer array `triplets`, where `triplets[i] = [ai, bi, ci]` describes the `i`th triplet. You are also given an integer array `target = [x, y, z]` that describes the triplet you want to obtain.\n\nTo obtain `target`, you may apply the following operation on `triplets` any number of times (possibly zero):\n\n- Choose two indices (0-indexed) `i` and `j` (`i != j`) and update `triplets[j]` to become `[max(ai, aj), max(bi, bj), max(ci, cj)]`.\n\nReturn `true` if it is possible to obtain the `target` triplet `[x, y, z]` as an element of `triplets`, or `false` otherwise.",
+        "A triplet is an array of three integers. You are given a 2D integer array `triplets`, where `triplets[i] = [a_i, b_i, c_i]` describes the `i`th triplet. You are also given an integer array `target = [x, y, z]` that describes the triplet you want to obtain.\n\nTo obtain `target`, you may apply the following operation on `triplets` any number of times (possibly zero):\n\n- Choose two indices (0-indexed) `i` and `j` (`i != j`) and update `triplets[j]` to become `[max(a_i, a_j), max(b_i, b_j), max(c_i, c_j)]`.\n\nReturn `true` if it is possible to obtain the `target` triplet `[x, y, z]` as an element of `triplets`, or `false` otherwise.",
       constraints: [
         "1 <= triplets.length <= 10^5",
         "triplets[i].length == target.length == 3",
-        "1 <= ai, bi, ci, x, y, z <= 1000",
+        "1 <= a_i, b_i, c_i, x, y, z <= 1000",
       ],
       solution:
         "Filter out triplets where any value exceeds the corresponding target value (they would make that dimension too large). From the remaining triplets, check if each target dimension can be matched by at least one triplet.",

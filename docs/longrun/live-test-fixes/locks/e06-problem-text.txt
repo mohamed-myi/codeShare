@@ -1,0 +1,4 @@
+packages/db/src/__tests__/problemTextSubscripts.test.ts
+packages/db/src/__tests__/problemSubscriptsMigration.test.ts
+apps/server/src/services/scraper/__tests__/parsersSubSup.test.ts
+apps/server/src/services/__tests__/ScraperServiceProblemText.test.ts
