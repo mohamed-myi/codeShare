@@ -228,129 +228,142 @@ body::before {
   animation-delay: var(--stagger-delay, 0ms);
 }
 
-.ui-copy-kicker {
-  color: var(--color-text-tertiary);
-  font-size: 0.75rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
+/* Component classes sit in a cascade layer, so a Tailwind utility on the same element wins (AC-XB1, R-18). */
+@layer components {
+  .ui-copy-kicker {
+    color: var(--color-text-tertiary);
+    font-size: 0.75rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
 
-.ui-line-control {
-  width: 100%;
-  border: 0;
-  border-bottom: 1px solid var(--color-border-strong);
-  background: transparent;
-  color: var(--color-text-primary);
-  padding: 0 0 12px;
-  transition: border-color var(--transition-fast), color var(--transition-fast);
-}
+  .ui-line-control {
+    width: 100%;
+    border: 0;
+    border-bottom: 1px solid var(--color-border-strong);
+    background: transparent;
+    color: var(--color-text-primary);
+    padding: 0 0 12px;
+    transition: border-color var(--transition-fast), color var(--transition-fast);
+  }
 
-.ui-line-control::placeholder {
-  color: var(--color-text-tertiary);
-}
+  .ui-line-control::placeholder {
+    color: var(--color-text-tertiary);
+  }
 
-.ui-line-control:hover {
-  border-color: rgba(255, 255, 255, 0.18);
-}
+  .ui-line-control:hover {
+    border-color: rgba(255, 255, 255, 0.18);
+  }
 
-.ui-line-control:focus {
-  border-color: rgba(255, 255, 255, 0.32);
-}
+  .ui-line-control:focus {
+    border-color: rgba(255, 255, 255, 0.32);
+  }
 
-.ui-select-control {
-  min-width: 144px;
-}
+  .ui-select-control {
+    min-width: 144px;
+  }
 
-.ui-flat-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: var(--color-accent);
-  color: #09090b;
-  padding: 10px 16px;
-  font-size: 0.875rem;
-  font-weight: 500;
-  letter-spacing: -0.02em;
-  transition: all var(--transition-fast);
-}
+  .ui-flat-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: var(--color-accent);
+    color: #09090b;
+    padding: 10px 16px;
+    font-size: 0.875rem;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    transition: all var(--transition-fast);
+  }
 
-.ui-flat-button:hover {
-  opacity: 0.94;
-}
+  .ui-flat-button:hover {
+    opacity: 0.94;
+  }
 
-.ui-flat-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.4;
-  transform: none;
-}
+  .ui-flat-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.4;
+    transform: none;
+  }
 
-.ui-ghost-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  border: 0;
-  background: transparent;
-  color: var(--color-text-secondary);
-  padding: 8px 0;
-  transition: all var(--transition-fast);
-}
+  .ui-ghost-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border: 0;
+    background: transparent;
+    color: var(--color-text-secondary);
+    padding: 8px 0;
+    transition: all var(--transition-fast);
+  }
 
-.ui-ghost-button:hover {
-  color: var(--color-text-primary);
-}
+  .ui-ghost-button:hover {
+    color: var(--color-text-primary);
+  }
 
-.ui-ghost-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.35;
-}
+  .ui-ghost-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.35;
+  }
 
-/* Outline button (AC-F45): a border and no fill, so Submit stays the only filled button. */
-.ui-outline-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--color-text-secondary);
-  transition: all var(--transition-fast);
-}
+  /* Outline button (AC-F45): a border and no fill, so Submit stays the only filled button. */
+  .ui-outline-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--color-text-secondary);
+    transition: all var(--transition-fast);
+  }
 
-.ui-outline-button:hover:not(:disabled) {
-  border-color: var(--color-text-tertiary);
-  color: var(--color-text-primary);
-}
+  .ui-outline-button:hover:not(:disabled) {
+    border-color: var(--color-text-tertiary);
+    color: var(--color-text-primary);
+  }
 
-.ui-outline-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.4;
-}
+  .ui-outline-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.4;
+  }
 
-.ui-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(6, 6, 7, 0.8);
-  backdrop-filter: blur(10px);
-}
+  .ui-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(6, 6, 7, 0.8);
+    backdrop-filter: blur(10px);
+  }
 
-.ui-dialog {
-  width: min(100%, 40rem);
-  border: 1px solid var(--color-border-subtle);
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent),
-    rgba(10, 10, 12, 0.96);
-}
+  .ui-dialog {
+    width: min(100%, 40rem);
+    border: 1px solid var(--color-border-subtle);
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent),
+      rgba(10, 10, 12, 0.96);
+  }
 
-.ui-rule {
-  border-color: var(--color-border-subtle);
+  .ui-rule {
+    border-color: var(--color-border-subtle);
+  }
+
+  .ui-select-menu {
+    max-height: 240px;
+    overflow-y: auto;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-secondary);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+    animation: select-menu-in 140ms ease-in-out;
+  }
 }
 
 @keyframes select-menu-in {
@@ -363,16 +376,6 @@ body::before {
     opacity: 1;
     transform: translateY(0);
   }
-}
-
-.ui-select-menu {
-  max-height: 240px;
-  overflow-y: auto;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--color-bg-secondary);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
-  animation: select-menu-in 140ms ease-in-out;
 }
 
 @keyframes fade-up {
