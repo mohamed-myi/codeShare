@@ -1,0 +1,13 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "apps/client/src/components/ProblemHintStatus.tsx",
+      "line": 81,
+      "summary": "The status line reserves only 1 text line (min-h-5), so on a narrow problem panel the execution text wraps and the description still moves when a run starts.",
+      "failure": "Drag the problem panel to about 300 px wide (or to its 20% minimum once area E sets percent sizes) and press Run: 'Finish the current execution before requesting a hint.' wraps to 2 lines, the line grows from 20 px to 40 px, and the description moves down about 20 px, then back up when the run ends.",
+      "fix": "Keep the status text on 1 line (for example `truncate` with the full text in a `title`), so the line's height doesn't depend on the panel width."
+    }
+  ]
+}

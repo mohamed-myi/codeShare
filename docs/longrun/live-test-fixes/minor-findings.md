@@ -16,3 +16,6 @@
 
 ## f01-server-interview-end (#84), round 1
 - `apps/server/src/services/interviewer/agentProblem.ts:24`: In the same state, a chat message is still forwarded to the session kept on the old problem, so the message and the AI's reply are tagged with the old problem id and the client hides them in the new problem's view. Fix: When the interview is over and the room's problem differs from the armed one, answer chat with interviewer:error 'The interview has ended.' (or tag replies so the current view shows them), and cover it with a test.
+
+## c06-hint-status-line (#85), round 1
+- `apps/client/src/components/ProblemHintStatus.tsx:81`: The status line reserves only 1 text line (min-h-5), so on a narrow problem panel the execution text wraps and the description still moves when a run starts. Fix: Keep the status text on 1 line (for example `truncate` with the full text in a `title`), so the line's height doesn't depend on the panel width.
