@@ -76,7 +76,8 @@ export function ProblemsPage() {
     if (!canImport) setShowImportDialog(false);
   }, [canImport]);
 
-  // The panel renders outside the sticky bar, so focus brings it into view after a scroll.
+  // Opening Filters moves focus to Category. The panel sits in the sticky bar, so it is
+  // already in view and the focus move doesn't scroll the list (AC-L14).
   useEffect(() => {
     if (!phoneFiltersOpen || !focusPhoneFiltersRef.current) return;
     focusPhoneFiltersRef.current = false;
@@ -277,6 +278,17 @@ export function ProblemsPage() {
             {importButton}
           </>
         )}
+
+        {isPhone && phoneFiltersOpen && (
+          <div
+            id="problems-phone-filters"
+            ref={phoneFiltersRef}
+            className="col-span-2 grid grid-cols-2 gap-4"
+          >
+            {categorySelect}
+            {difficultySelect}
+          </div>
+        )}
       </div>
 
       {isPhone && (
@@ -284,16 +296,6 @@ export function ProblemsPage() {
           className="grid gap-4 border-b border-[var(--color-border-subtle)] px-6 pb-6"
           data-testid="problems-phone-filters"
         >
-          {phoneFiltersOpen && (
-            <div
-              id="problems-phone-filters"
-              ref={phoneFiltersRef}
-              className="grid grid-cols-2 gap-4"
-            >
-              {categorySelect}
-              {difficultySelect}
-            </div>
-          )}
           {importButton}
         </div>
       )}
@@ -323,6 +325,16 @@ export function ProblemsPage() {
               <div className="divide-y divide-[var(--color-border-subtle)]">
                 {group.entries.map(({ problem, number }, i) => {
                   const isCurrent = problem.id === state.problemId;
+                  const currentTag = isCurrent && (
+                    <span className="shrink-0 rounded-[var(--radius-sm)] border border-[var(--color-border-strong)] px-1.5 text-xs text-[var(--color-text-secondary)]">
+                      Current
+                    </span>
+                  );
+                  // Below 640 px there is no category column, the title can take 2 lines and
+                  // the difficulty sits under it, so the longest title fits at 375 px (AC-L8a).
+                  const layout = isPhone
+                    ? "min-h-12 grid-cols-[24px_minmax(0,1fr)] items-start gap-3 px-6 py-3"
+                    : "h-12 grid-cols-[44px_minmax(0,2fr)_minmax(0,1fr)_72px] items-center gap-4 px-6 md:px-12";
                   return (
                     <button
                       type="button"
@@ -332,7 +344,7 @@ export function ProblemsPage() {
                       disabled={selectionDisabled || candidateLocked}
                       aria-current={isCurrent ? "true" : undefined}
                       style={{ ["--stagger-delay" as string]: `${Math.min(i * 50, 400)}ms` }}
-                      className={`fade-up-in grid h-12 w-full grid-cols-[44px_minmax(0,2fr)_minmax(0,1fr)_72px] items-center gap-4 border-l-2 px-6 text-left transition-all duration-[140ms] ease-in-out hover:bg-[var(--color-hover-overlay)] disabled:opacity-40 md:px-12 ${
+                      className={`fade-up-in grid w-full ${layout} border-l-2 text-left transition-all duration-[140ms] ease-in-out hover:bg-[var(--color-hover-overlay)] focus-visible:outline-offset-[-3px] disabled:opacity-40 ${
                         isCurrent
                           ? "border-l-[var(--color-accent)] bg-[var(--color-accent-subtle)]"
                           : "border-l-transparent"
@@ -341,20 +353,36 @@ export function ProblemsPage() {
                       <span className="text-sm text-[var(--color-text-tertiary)] tabular-nums">
                         {number}
                       </span>
-                      <span className="inline-flex min-w-0 items-center gap-2 overflow-hidden">
-                        <span className="truncate text-base tracking-[-0.02em] text-[var(--color-text-primary)]">
-                          {problem.title}
-                        </span>
-                        {isCurrent && (
-                          <span className="shrink-0 rounded-[var(--radius-sm)] border border-[var(--color-border-strong)] px-1.5 text-xs text-[var(--color-text-secondary)]">
-                            Current
+                      {isPhone ? (
+                        <span className="flex min-w-0 flex-col gap-1">
+                          <span
+                            title={problem.title}
+                            className="line-clamp-2 text-base tracking-[-0.02em] text-[var(--color-text-primary)]"
+                          >
+                            {problem.title}
                           </span>
-                        )}
-                      </span>
-                      <span className="truncate text-sm text-[var(--color-text-tertiary)]">
-                        {problem.category}
-                      </span>
-                      <DifficultyTag difficulty={problem.difficulty} className="justify-end" />
+                          <span className="inline-flex items-center gap-3">
+                            <DifficultyTag difficulty={problem.difficulty} />
+                            {currentTag}
+                          </span>
+                        </span>
+                      ) : (
+                        <>
+                          <span className="inline-flex min-w-0 items-center gap-2 overflow-hidden">
+                            <span
+                              title={problem.title}
+                              className="truncate text-base tracking-[-0.02em] text-[var(--color-text-primary)]"
+                            >
+                              {problem.title}
+                            </span>
+                            {currentTag}
+                          </span>
+                          <span className="truncate text-sm text-[var(--color-text-tertiary)]">
+                            {problem.category}
+                          </span>
+                          <DifficultyTag difficulty={problem.difficulty} className="justify-end" />
+                        </>
+                      )}
                     </button>
                   );
                 })}

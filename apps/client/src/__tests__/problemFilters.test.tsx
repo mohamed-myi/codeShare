@@ -389,7 +389,7 @@ describe("AC-F26: filters at phone width", () => {
     expect(difficultyCombobox()).toBeInTheDocument();
   });
 
-  it("keeps only the search box sticky at phone width", async () => {
+  it("keeps the search box and the open filters sticky at phone width (AC-L14)", async () => {
     setViewportWidth(PHONE_WIDTH);
     const user = userEvent.setup();
     renderPage();
@@ -398,8 +398,8 @@ describe("AC-F26: filters at phone width", () => {
     expect(stickyAncestor(search), "search box should be inside a sticky element").not.toBeNull();
 
     await user.click(screen.getByRole("button", { name: /^Filters\b/ }));
-    expect(stickyAncestor(categoryCombobox()), "Category should not be sticky").toBeNull();
-    expect(stickyAncestor(difficultyCombobox()), "Difficulty should not be sticky").toBeNull();
+    expect(stickyAncestor(categoryCombobox()), "Category should be sticky").not.toBeNull();
+    expect(stickyAncestor(difficultyCombobox()), "Difficulty should be sticky").not.toBeNull();
   });
 
   it("filters the list from the phone filters", async () => {
