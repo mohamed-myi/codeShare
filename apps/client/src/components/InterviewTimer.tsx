@@ -70,8 +70,12 @@ export function InterviewTimer({
         </span>
       )}
       {target !== null && (
-        <span className="text-[var(--color-text-tertiary)]" data-testid="interview-target">
-          / {target} min
+        // Visually hidden below 350 px so the phone header fits; screen readers still read it.
+        <span
+          className="whitespace-nowrap text-[var(--color-text-tertiary)] max-[350px]:sr-only"
+          data-testid="interview-target"
+        >
+          {isStarted ? `/ ${target} min` : `Target ${target} min`}
         </span>
       )}
       {isControlShown && (
@@ -170,9 +174,9 @@ function TargetControl({
           aria-label={hasTarget ? "Change interview target" : "Add interview target"}
           aria-expanded={isOpen}
           onClick={() => (isOpen ? close() : setIsOpen(true))}
-          className="text-[var(--color-text-secondary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]"
+          className="whitespace-nowrap text-[var(--color-text-secondary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]"
         >
-          Target
+          {hasTarget ? "Change target" : "Add target"}
         </button>
       )}
       {isOpen && (
