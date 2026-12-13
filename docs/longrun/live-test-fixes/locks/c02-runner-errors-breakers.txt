@@ -1,0 +1,6 @@
+apps/server/src/clients/__tests__/Judge0ClientProviderErrors.test.ts
+apps/server/src/clients/__tests__/clientCircuitBreakers.test.ts
+apps/server/src/lib/__tests__/circuitBreakerHalfOpen.test.ts
+apps/server/src/lib/__tests__/circuitStateLog.test.ts
+apps/server/src/__tests__/integration/runnerProviderErrors.test.ts
+apps/server/src/__tests__/integration/serverCircuitStateLog.test.ts
