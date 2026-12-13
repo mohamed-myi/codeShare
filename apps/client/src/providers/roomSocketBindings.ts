@@ -323,6 +323,14 @@ export function createRoomSocketHandlers({
         userJoinedPayloadSchema.shape.isImportEnabled.safeParse(payload.isImportEnabled).data ===
         true;
       const joined = { ...payload, isImportEnabled };
+      // A new seat taken by someone else is announced once. A reconnect, a sync or the
+      // person's own join is not (R-13). An invalid name gives no notice (R-11).
+      const isArrival =
+        userJoinedPayloadSchema.shape.isArrival.safeParse(payload.isArrival).data === true;
+      if (!payload.reconnectToken && isArrival) {
+        const name = displayNameSchema.safeParse(payload.displayName);
+        if (name.success) notify({ kind: "info", text: `${name.data} joined the room` });
+      }
       if (joinAckDelayMs <= 0) {
         dispatch({ type: "USER_JOINED", payload: joined });
         return;

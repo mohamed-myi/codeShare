@@ -27,8 +27,9 @@ test.describe("MVP room lifecycle", () => {
     const bob = await browser.newPage();
     await joinRoom(bob, roomCode, "Bob");
 
-    await expect(page.getByText("Bob")).toBeVisible();
-    await expect(bob.getByText("Alice")).toBeVisible();
+    // Exact, so the "Bob joined the room" notice doesn't also match.
+    await expect(page.getByText("Bob", { exact: true })).toBeVisible();
+    await expect(bob.getByText("Alice", { exact: true })).toBeVisible();
     await expect(page.getByTestId("waiting-banner")).toBeHidden();
     await bob.close();
   });
