@@ -186,8 +186,11 @@ test.describe("Phone width", () => {
     const header = page.getByTestId("room-header");
     await expect(header.getByRole("link", { name: "CodeShare" })).toBeVisible();
     await expect(header.getByRole("button", { name: `Share room ${roomCode}` })).toBeVisible();
-    await expect(header.getByText("Bob")).toBeVisible();
-    await expect(header.getByRole("img", { name: "Bob online" })).toBeVisible();
+    await expect(header.getByRole("img", { name: "Bob, online", exact: true })).toBeVisible();
+    await expect(header.getByRole("img", { name: "Bob, online", exact: true })).toHaveAttribute(
+      "title",
+      "Bob, online",
+    );
     await expect(header.getByText("Collaboration")).toHaveCount(0);
     await expect(header.getByTestId("help-button")).toHaveCount(0);
     await expect(header.getByTestId("leave-room-button")).toHaveCount(0);
@@ -223,7 +226,9 @@ test.describe("Phone width", () => {
 
     const header = page.getByTestId("room-header");
     await expect(header.getByRole("timer")).toBeVisible();
-    await expect(header.getByRole("img", { name: "Cara online" })).toBeVisible();
+    await expect(
+      header.getByRole("img", { name: "Cara, Candidate, online", exact: true }),
+    ).toBeVisible();
     await expect(header.getByRole("button", { name: "Room menu" })).toBeVisible();
     expect(await hasHorizontalOverflow(page)).toBe(false);
     await candidate.close();
