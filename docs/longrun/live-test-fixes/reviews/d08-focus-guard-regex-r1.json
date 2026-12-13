@@ -1,0 +1,13 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "apps/client/src/__tests__/focusGuardVariantForms.test.ts",
+      "line": 61,
+      "summary": "The new test file isn't in the task's files list, repeats what the guard's own self-check covers for AC-ND1, and copies only the guard into a throwaway src/ tree, so it will break when e01 adds the index.css scan to the guard (AC-XE9, design/E.md:79).",
+      "failure": "After e01 adds a read of src/index.css to cleanupC2FocusOutline.test.ts, the copied guard runs in a temp root with no index.css, throws ENOENT, the clean run exits non-zero, and 'passes on a source tree with no outline utility' fails, which forces e01 to edit a file outside its files list. The file also starts 2 nested vitest processes per client run (240 s hook timeout), writes under apps/client/node_modules/, and the clean-run assertion prints the Forms run's output (runOutput), not the clean run's.",
+      "fix": "Remove focusGuardVariantForms.test.ts, because the self-check samples in cleanupC2FocusOutline.test.ts already satisfy AC-ND1."
+    }
+  ]
+}
