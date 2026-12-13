@@ -1,8 +1,14 @@
 import type { CustomTestCase } from "@codeshare/shared";
 import { ROOM_LIMITS, SocketEvents } from "@codeshare/shared";
 import { MessageSquare } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Group, Panel, type PanelImperativeHandle, Separator } from "react-resizable-panels";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  Group,
+  Panel,
+  type PanelImperativeHandle,
+  type PanelSize,
+  Separator,
+} from "react-resizable-panels";
 import { useParams } from "react-router-dom";
 import { CodeEditor } from "../components/CodeEditor.tsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
@@ -29,12 +35,58 @@ import { matchShortcut } from "../lib/shortcuts.ts";
 /** At this width and wider, the AI chat of an interview room gets its own column. */
 const CHAT_COLUMN_QUERY = "(min-width: 768px)";
 /** AC-F5: below 768px the Solver shows 1 panel at a time. */
-// Not range syntax: Safari before 16.4 treats that as never matching.
-const PHONE_QUERY = "(max-width: 767px)";
+// The exact opposite of CHAT_COLUMN_QUERY, so fractional widths such as 767.5px match 1 of them
+// (AC-NE1). Not range syntax: Safari before 16.4 treats that as never matching.
+const PHONE_QUERY = "not all and (min-width: 768px)";
 /** A shortcut send unlocks after this long even if the server never answers. */
 const SHORTCUT_PENDING_MS = 3000;
 /** Read by NoticeStack to raise the notice overlay above the phone action bar. */
 const NOTICE_OFFSET_PROPERTY = "--notice-bottom-offset";
+/**
+ * Panel sizes. react-resizable-panels 4 reads a number as pixels, so these are percent strings
+ * of the Solver width (problem, right column) or of the right column height (editor, results).
+ */
+const PANEL_SIZES = {
+  problem: { defaultSize: "40%", minSize: "20%" },
+  rightColumn: { defaultSize: "60%", minSize: "30%" },
+  editor: { defaultSize: "65%", minSize: "25%" },
+  results: { defaultSize: "35%", minSize: "15%" },
+  collapsed: "0%",
+} as const;
+/** A collapsible panel below this percentage is collapsed; its minimum is far above it. */
+const COLLAPSED_BELOW_PERCENT = 1;
+
+/**
+ * Follows a collapsible panel through every size change, also the ones the library makes by
+ * itself (Home, End, a double click, a drag), so its toggle label always matches (AC-M6a).
+ * `open` gives a collapsed panel its last open size, or its default size (AC-M6b).
+ */
+function useCollapsiblePanel(defaultSize: string) {
+  const ref = useRef<PanelImperativeHandle>(null);
+  const [collapsed, setCollapsed] = useState(false);
+  const lastOpenSize = useRef<string | null>(null);
+
+  const onResize = useCallback((size: PanelSize) => {
+    const isCollapsed = size.asPercentage < COLLAPSED_BELOW_PERCENT;
+    if (!isCollapsed) lastOpenSize.current = `${size.asPercentage}%`;
+    setCollapsed(isCollapsed);
+  }, []);
+
+  const open = useCallback(() => {
+    const panel = ref.current;
+    if (!panel?.isCollapsed()) return;
+    panel.resize(lastOpenSize.current ?? defaultSize);
+  }, [defaultSize]);
+
+  const toggle = useCallback(() => {
+    const panel = ref.current;
+    if (!panel) return;
+    if (panel.isCollapsed()) open();
+    else panel.collapse();
+  }, [open]);
+
+  return { ref, collapsed, onResize, open, toggle };
+}
 
 export function SolverPage() {
   const { state } = useRoom();
@@ -61,8 +113,9 @@ export function SolverPage() {
   const shortcutPendingRef = useRef(false);
   const shortcutTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const problemPanelRef = useRef<PanelImperativeHandle>(null);
-  const resultsPanelRef = useRef<PanelImperativeHandle>(null);
+  const problemPanel = useCollapsiblePanel(PANEL_SIZES.problem.defaultSize);
+  const resultsPanel = useCollapsiblePanel(PANEL_SIZES.results.defaultSize);
+  const openResultsPanel = resultsPanel.open;
 
   const currentUser = state.users.find((u) => u.id === state.currentUserId);
   const isCandidate = currentUser?.role === "candidate";
@@ -125,13 +178,10 @@ export function SolverPage() {
 
   /** Brings Results forward, and opens the Results panel if it is collapsed. */
   const revealResults = useCallback(() => {
-    if (resultsPanelRef.current?.isCollapsed()) {
-      resultsPanelRef.current.expand();
-      layout.expandResultsPanel();
-    }
+    openResultsPanel();
     layout.setActiveResultsTab("results");
     setPhonePanel("results");
-  }, [layout]);
+  }, [layout.setActiveResultsTab, openResultsPanel]);
 
   // Auto-switch to results tab when execution starts
   // biome-ignore lint/correctness/useExhaustiveDependencies: only on a run starting
@@ -155,9 +205,10 @@ export function SolverPage() {
     setPhonePanel("problem");
   }, [state.hintStreamStartCount]);
 
-  // AC-D1: raise the notice overlay above the phone action bar while it shows.
+  // AC-D1: raise the notice overlay above the phone action bar while it shows. A layout effect,
+  // so the offset is set before the first paint and a notice never covers Run (AC-L45).
   const actionBarRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const bar = actionBarRef.current;
     if (!isPhone || !bar) return;
     const root = document.documentElement;
@@ -287,28 +338,6 @@ export function SolverPage() {
     [importDisabled, socket],
   );
 
-  const handleToggleProblemPanel = useCallback(() => {
-    const panel = problemPanelRef.current;
-    if (!panel) return;
-    if (panel.isCollapsed()) {
-      panel.expand();
-    } else {
-      panel.collapse();
-    }
-    layout.toggleProblemPanel();
-  }, [layout]);
-
-  const handleToggleResultsPanel = useCallback(() => {
-    const panel = resultsPanelRef.current;
-    if (!panel) return;
-    if (panel.isCollapsed()) {
-      panel.expand();
-    } else {
-      panel.collapse();
-    }
-    layout.toggleResultsPanel();
-  }, [layout]);
-
   // Picking a results tab also brings the Results panel to the front in the phone layout.
   const handleResultsTabChange = useCallback(
     (tab: Parameters<typeof layout.setActiveResultsTab>[0]) => {
@@ -387,8 +416,8 @@ export function SolverPage() {
       onSubmit={handleSubmit}
       onRequestReveal={() => setConfirmingReveal(true)}
       onOpenImport={() => setShowImportDialog(true)}
-      onToggleProblemPanel={handleToggleProblemPanel}
-      onToggleResultsPanel={handleToggleResultsPanel}
+      onToggleProblemPanel={problemPanel.toggle}
+      onToggleResultsPanel={resultsPanel.toggle}
       actionsDisabled={actionsDisabled}
       executionDisabled={executionDisabled}
       importDisabled={importDisabled}
@@ -396,8 +425,8 @@ export function SolverPage() {
       connected={connected}
       canImport={canImport}
       canRevealSolution={canRevealSolution}
-      problemCollapsed={layout.state.problemCollapsed}
-      resultsCollapsed={layout.state.resultsCollapsed}
+      problemCollapsed={problemPanel.collapsed}
+      resultsCollapsed={resultsPanel.collapsed}
       showExecution={!isPhone}
       showPanelToggles={!isPhone}
     />
@@ -583,24 +612,33 @@ export function SolverPage() {
       <Group orientation="horizontal" id="solver-layout">
         <Panel
           id="problem"
-          panelRef={problemPanelRef}
-          defaultSize={40}
-          minSize={20}
+          panelRef={problemPanel.ref}
+          defaultSize={PANEL_SIZES.problem.defaultSize}
+          minSize={PANEL_SIZES.problem.minSize}
           collapsible
-          collapsedSize={0}
+          collapsedSize={PANEL_SIZES.collapsed}
+          onResize={problemPanel.onResize}
         >
           {problemContent}
         </Panel>
 
         <Separator
           id="solver-main-separator"
-          className="solver-resize-handle"
+          className="solver-resize-handle solver-resize-handle-column"
           aria-label="Resize problem panel"
         />
 
-        <Panel id="right-col" defaultSize={60} minSize={30}>
+        <Panel
+          id="right-col"
+          defaultSize={PANEL_SIZES.rightColumn.defaultSize}
+          minSize={PANEL_SIZES.rightColumn.minSize}
+        >
           <Group orientation="vertical" id="right-column">
-            <Panel id="editor" defaultSize={65} minSize={25}>
+            <Panel
+              id="editor"
+              defaultSize={PANEL_SIZES.editor.defaultSize}
+              minSize={PANEL_SIZES.editor.minSize}
+            >
               <div className="flex h-full flex-col">
                 {toolbar}
                 {editorContent}
@@ -609,17 +647,18 @@ export function SolverPage() {
 
             <Separator
               id="solver-results-separator"
-              className="solver-resize-handle"
+              className="solver-resize-handle solver-resize-handle-row"
               aria-label="Resize results panel"
             />
 
             <Panel
               id="results"
-              panelRef={resultsPanelRef}
-              defaultSize={35}
-              minSize={15}
+              panelRef={resultsPanel.ref}
+              defaultSize={PANEL_SIZES.results.defaultSize}
+              minSize={PANEL_SIZES.results.minSize}
               collapsible
-              collapsedSize={0}
+              collapsedSize={PANEL_SIZES.collapsed}
+              onResize={resultsPanel.onResize}
             >
               {resultsContent}
             </Panel>
