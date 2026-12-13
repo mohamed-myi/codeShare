@@ -85,3 +85,4 @@
 {"at": "2026-12-13T11:17:15Z", "task": "c03-run-limits-refusals", "event": "merge", "detail": "#88 squash-merged"}
 {"at": "2026-12-13T11:17:20Z", "task": "a02-leave-frees-seat", "event": "dispatch", "detail": "q021 task"}
 {"at": "2026-12-13T11:17:20Z", "task": "-", "event": "note", "detail": "queued task: a02-leave-frees-seat"}
+{"at": "2026-12-13T11:18:04Z", "task": "-", "event": "stop", "detail": "paused by the owner; 14 merged, a02 and f03 workers still active in the cloud"}
