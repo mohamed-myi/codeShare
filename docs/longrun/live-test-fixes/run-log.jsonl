@@ -70,3 +70,4 @@
 {"at": "2026-12-13T10:44:03Z", "task": "b05-problems-list", "event": "dispatch", "detail": "q018 fix fix the blocking findings in docs/longrun/live-test-fixes/reviews/b05-problems-list-r1.json; pull request 86 exists"}
 {"at": "2026-12-13T10:44:03Z", "task": "-", "event": "note", "detail": "queued fix: b05-problems-list"}
 {"at": "2026-12-13T10:45:26Z", "task": "f01-server-interview-end", "event": "review", "detail": "r2 pass, 0 blocking, 1 minor"}
+{"at": "2026-12-13T10:45:33Z", "task": "f01-server-interview-end", "event": "merge", "detail": "#84 squash-merged"}
