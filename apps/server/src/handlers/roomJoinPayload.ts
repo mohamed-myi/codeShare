@@ -1,6 +1,7 @@
 import type { ProblemLoadedPayload, UserJoinedPayload } from "@codeshare/shared";
 import { SocketEvents } from "@codeshare/shared";
 import { handlerLogContext } from "../lib/handlerContext.js";
+import { toPublicProblemDetail } from "../lib/publicProblem.js";
 import { emitVersioned } from "../lib/stateVersion.js";
 import { type JoinView, joinViewForSocket } from "../models/roomLifecycle.js";
 import { problemService } from "../services/ProblemService.js";
@@ -104,7 +105,7 @@ async function emitRoomHydration(
     }
 
     const payload: ProblemLoadedPayload = {
-      problem: detail,
+      problem: toPublicProblemDetail(detail),
       visibleTestCases: detail.visibleTestCases,
       boilerplate: detail.boilerplate?.template ?? "",
       parameterNames: detail.boilerplate?.parameterNames ?? [],

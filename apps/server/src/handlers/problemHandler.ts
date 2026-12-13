@@ -14,6 +14,7 @@ import { handlerLogContext } from "../lib/handlerContext.js";
 import { checkRateLimit, type RateLimitConsumer } from "../lib/ipRateLimiter.js";
 import { getClientIp } from "../lib/ipUtils.js";
 import { isOperationLimitExceededError, type OperationLimiter } from "../lib/operationLimiter.js";
+import { toPublicProblemDetail } from "../lib/publicProblem.js";
 import { globalCounters } from "../lib/rateLimitCounters.js";
 import { createStoreHandlerSession, type StoreHandlerSession } from "../lib/sessionFactory.js";
 import { type Committed, committed, emitVersioned } from "../lib/stateVersion.js";
@@ -251,7 +252,7 @@ async function loadProblemIntoRoom(
   // The switch is already committed, so the load goes out even if the reset failed.
   const isEditorReset = await resetCodeDocument(session, detail);
   const payload: ProblemLoadedPayload = {
-    problem: detail,
+    problem: toPublicProblemDetail(detail),
     visibleTestCases: detail.visibleTestCases,
     boilerplate: boilerplateText,
     parameterNames: detail.boilerplate?.parameterNames ?? [],
