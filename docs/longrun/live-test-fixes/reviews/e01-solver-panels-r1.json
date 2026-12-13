@@ -1,0 +1,13 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "e2e/tests/90-solver-panels.spec.ts",
+      "line": 480,
+      "summary": "The AC-XE3 'while dragged' check can pass through :hover alone, so it doesn't prove that the [data-separator=\"active\"] rule draws the strong line.",
+      "failure": "The drag starts at the handle center and moves 12 px. The handle follows the pointer, so the pointer stays over the 4 px handle and .solver-resize-handle:hover::before matches when the contrast is read. If the [data-separator=\"active\"] selector were removed or misspelled in index.css, this test and solverHandleCss.test.ts would still pass.",
+      "fix": "Drag past a clamp (for example the problem handle far right until the right column stops at 30%) so the pointer leaves the handle while the drag stays active, assert element.matches(':hover') is false, then read the line contrast."
+    }
+  ]
+}

@@ -25,3 +25,6 @@
 
 ## f01-server-interview-end (#84), round 2
 - `apps/server/src/services/interviewer/InterviewerAgent.ts:173`: The agent refuses a chat message on a problem picked after the end with commit(), which sends interviewer:error to the whole room, so the person who didn't send the message also gets the error. Fix: Send the refusal only to the sender, for example by carrying the sender's socket id in the interviewer_user_message bus event and emitting to io.to(socketId), and add a test that the partner gets no interviewer:error.
+
+## e01-solver-panels (#87), round 1
+- `e2e/tests/90-solver-panels.spec.ts:480`: The AC-XE3 'while dragged' check can pass through :hover alone, so it doesn't prove that the [data-separator="active"] rule draws the strong line. Fix: Drag past a clamp (for example the problem handle far right until the right column stops at 30%) so the pointer leaves the handle while the drag stays active, assert element.matches(':hover') is false, then read the line contrast.
