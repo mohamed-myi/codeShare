@@ -83,3 +83,5 @@
 {"at": "2026-12-13T11:11:07Z", "task": "b05-problems-list", "event": "merge", "detail": "#86 squash-merged"}
 {"at": "2026-12-13T11:17:08Z", "task": "c03-run-limits-refusals", "event": "review", "detail": "r1 pass, 0 blocking, 2 minor"}
 {"at": "2026-12-13T11:17:15Z", "task": "c03-run-limits-refusals", "event": "merge", "detail": "#88 squash-merged"}
+{"at": "2026-12-13T11:17:20Z", "task": "a02-leave-frees-seat", "event": "dispatch", "detail": "q021 task"}
+{"at": "2026-12-13T11:17:20Z", "task": "-", "event": "note", "detail": "queued task: a02-leave-frees-seat"}

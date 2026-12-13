@@ -18,3 +18,4 @@
 {"id": "q018", "role": "fix", "task": "b05-problems-list", "round": 2, "note": "fix the blocking findings in docs/longrun/live-test-fixes/reviews/b05-problems-list-r1.json; pull request 86 exists"}
 {"id": "q019", "role": "task", "task": "c03-run-limits-refusals", "round": 1, "note": ""}
 {"id": "q020", "role": "task", "task": "f03-ai-panel-controls", "round": 1, "note": ""}
+{"id": "q021", "role": "task", "task": "a02-leave-frees-seat", "round": 1, "note": ""}
