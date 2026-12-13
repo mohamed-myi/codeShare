@@ -109,6 +109,8 @@ async function emitRoomHydration(
       visibleTestCases: detail.visibleTestCases,
       boilerplate: detail.boilerplate?.template ?? "",
       parameterNames: detail.boilerplate?.parameterNames ?? [],
+      // The shown solution, only when the joining view says it was shown for this problem.
+      ...(view.sync.isSolutionShown && detail.solution ? { solution: detail.solution } : {}),
     };
     emitVersioned(socket, SocketEvents.PROBLEM_LOADED, {
       ...payload,
