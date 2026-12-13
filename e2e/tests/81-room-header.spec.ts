@@ -353,6 +353,15 @@ test.describe("Room header in an interview room", () => {
     await header(page).getByRole("button", { name: "Room menu" }).click();
     const menu = page.getByRole("menu", { name: "Room menu" });
     await expect(menu).toBeVisible();
+    // The popup slides in (select-menu-in). Mid-slide its fractional offset makes a 36 px item
+    // measure 35.99998 px, under its whole-pixel scrollHeight, so measure once it has settled.
+    await menu.evaluate((element) =>
+      Promise.all(
+        (element.parentElement ?? element)
+          .getAnimations({ subtree: true })
+          .map((animation) => animation.finished.catch(() => undefined)),
+      ),
+    );
 
     const items = menu.getByRole("menuitem");
     await expect(items).toHaveText([

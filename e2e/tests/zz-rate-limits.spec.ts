@@ -46,6 +46,9 @@ test.describe("MVP rate and cap gates", () => {
   });
 
   test("enforces the global execution cap across rooms", async ({ browser, page }) => {
+    // 11 rooms and 31 runs take about 57 of the default 60 seconds on a fast machine, so a slow
+    // CI runner timed out in whichever step was running (often the overflow room's editor).
+    test.setTimeout(180_000);
     await createRoom(page, { displayName: "Runner 0" });
     await goToProblems(page);
     await selectProblem(page, "two-sum");
