@@ -306,7 +306,7 @@ describe.each(HINT_STORE_VARIANTS)("hint delivery on the store ($name)", ({ make
     await busySlot;
 
     for (const ui of room.uis) {
-      expect(ui.errors).toEqual(["AI hint service is busy. Try again in 1s."]);
+      expect(ui.errors).toEqual(["AI hint service is busy. Try again in 1 minute."]);
     }
     expect(deps.groqClient.streamCompletion).not.toHaveBeenCalled();
     const saved = await room.readRoom();

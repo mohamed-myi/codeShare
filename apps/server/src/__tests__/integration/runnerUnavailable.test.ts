@@ -496,7 +496,7 @@ describe("runner errors (AC-F8)", () => {
 
       expect(error.errorType).toBe(ExecutionErrorType.IP_LIMIT);
       expect(error.errorType).not.toBe(runnerType);
-      expect(error.message).toBe("Too many executions. Try again in 17s.");
+      expect(error.message).toBe("Too many executions. Try again in 1 minute.");
     });
   });
 });

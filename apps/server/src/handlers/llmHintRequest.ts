@@ -1,3 +1,4 @@
+import { formatRetryAfter } from "@codeshare/shared";
 import type { EmissionScope } from "../lib/errorEmitter.js";
 import { handlerLogContext } from "../lib/handlerContext.js";
 import { checkRateLimit } from "../lib/ipRateLimiter.js";
@@ -168,7 +169,7 @@ async function isHintIpLimited(ctx: HintContext, scope: EmissionScope): Promise<
     ctx,
     {
       reason: "ip_limit_reached",
-      message: `Too many hint requests. Try again in ${ipCheck.retryAfterSeconds}s.`,
+      message: `Too many hint requests. ${formatRetryAfter(ipCheck.retryAfterSeconds)}`,
       extra: { client_ip: clientIp, retry_after_seconds: ipCheck.retryAfterSeconds },
       level: "warn",
     },
