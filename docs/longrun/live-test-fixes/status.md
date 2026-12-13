@@ -1,6 +1,6 @@
 # live-test-fixes status
 
-Updated 2026-12-13T10:14:15Z.
+Updated 2026-12-13T10:14:22Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -21,7 +21,7 @@ Updated 2026-12-13T10:14:15Z.
 | a02-leave-frees-seat | pending |  |  |  |
 | d02-solution-reveal-state | pending |  |  |  |
 | a03-arrival-notice | pending |  |  |  |
-| c06-hint-status-line | review | #85 | 1 |  |
+| c06-hint-status-line | merged | #85 | 1 |  |
 | d03-hint-history | pending |  |  |  |
 | b03-room-header | pending |  |  |  |
 | f02-header-timer-notices | pending |  |  |  |

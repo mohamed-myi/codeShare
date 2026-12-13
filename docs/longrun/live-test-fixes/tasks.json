@@ -614,7 +614,7 @@
         "apps/client/src/components/ProblemHintStatus.tsx"
       ],
       "estimatedLines": 50,
-      "status": "review",
+      "status": "merged",
       "note": "Read docs/longrun/live-test-fixes/design/C.md first. Area D edits ProblemHintStatus.tsx too (M3 every hint, L37 countdown and live region, L38, L52). L37's text and live region go inside this status line. Don't edit ProblemPanel.tsx, which area E edits for L46.",
       "round": 1,
       "queuedAt": "2026-12-13T09:51:35Z",
