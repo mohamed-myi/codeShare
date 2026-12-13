@@ -8,7 +8,8 @@ import {
 } from "../hooks/useInterviewTimer.ts";
 
 const { MIN_TARGET_MINUTES, MAX_TARGET_MINUTES } = INTERVIEW_TIMER_LIMITS;
-const RANGE_MESSAGE = `Enter ${MIN_TARGET_MINUTES} to ${MAX_TARGET_MINUTES} minutes.`;
+const RANGE_MESSAGE = `Enter a whole number from ${MIN_TARGET_MINUTES} to ${MAX_TARGET_MINUTES}.`;
+const DIGITS_ONLY = /^\d+$/;
 
 export interface InterviewTimerProps extends InterviewTimerInput {
   interviewTargetMinutes?: number | null;
@@ -24,6 +25,8 @@ export interface InterviewTimerProps extends InterviewTimerInput {
   onTargetFormOpenChange?: (isOpen: boolean) => void;
   /** Where focus goes when the form closes and there is no Target button. */
   targetReturnFocusRef?: RefObject<HTMLElement | null>;
+  /** The "Ended" label, so the header can move focus to it after End (AC-L53a). */
+  endedLabelRef?: RefObject<HTMLSpanElement | null>;
 }
 
 /**
@@ -37,6 +40,7 @@ export function InterviewTimer({
   isTargetFormOpen,
   onTargetFormOpenChange,
   targetReturnFocusRef,
+  endedLabelRef,
   ...fields
 }: InterviewTimerProps) {
   const { interviewStartedAt, interviewEndedAt, interviewElapsedMs, interviewTargetMinutes } =
@@ -61,7 +65,9 @@ export function InterviewTimer({
       {isStarted && (
         <span
           role="timer"
-          aria-label={`Interview time ${formatElapsed(elapsedMs)}${isEnded ? ", ended" : ""}`}
+          aria-label={`Interview time ${formatElapsed(elapsedMs)}${isEnded ? ", ended" : ""}${
+            isOverTarget ? `, past the ${target} min target` : ""
+          }`}
           className={`font-mono tabular-nums ${
             isOverTarget ? "text-[var(--color-warning-text)]" : "text-[var(--color-text-primary)]"
           }`}
@@ -69,10 +75,24 @@ export function InterviewTimer({
           {formatElapsed(elapsedMs)}
         </span>
       )}
-      {target !== null && (
-        // Visually hidden below 350 px so the phone header fits; screen readers still read it.
+      {isEnded && (
+        // Focusable from script only, so End can leave focus here when its button goes.
         <span
-          className="whitespace-nowrap text-[var(--color-text-tertiary)] max-[350px]:sr-only"
+          ref={endedLabelRef}
+          tabIndex={-1}
+          className="whitespace-nowrap text-[var(--color-text-secondary)]"
+          data-testid="interview-ended"
+        >
+          Ended
+        </span>
+      )}
+      {target !== null && (
+        // Visually hidden below 350 px so the phone header fits, and below 640 px after the end to
+        // make room for "Ended"; screen readers still read it.
+        <span
+          className={`whitespace-nowrap text-[var(--color-text-tertiary)] max-[350px]:sr-only${
+            isEnded ? " max-sm:sr-only" : ""
+          }`}
           data-testid="interview-target"
         >
           {isStarted ? `/ ${target} min` : `Target ${target} min`}
@@ -156,8 +176,10 @@ function TargetControl({
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const parsed = interviewTargetMinutesSchema.safeParse(Number(value.trim()));
-    if (value.trim() === "" || !parsed.success) {
+    const trimmed = value.trim();
+    // Digits only, so "7.5", "1e1" and "+10" never pass as numbers (AC-L49).
+    const parsed = interviewTargetMinutesSchema.safeParse(Number(trimmed));
+    if (!DIGITS_ONLY.test(trimmed) || !parsed.success) {
       setError(RANGE_MESSAGE);
       return;
     }

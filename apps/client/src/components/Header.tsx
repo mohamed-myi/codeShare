@@ -1,5 +1,5 @@
 import type { RoomMode, RoomUser, UserRole } from "@codeshare/shared";
-import { type MouseEvent, useRef, useState } from "react";
+import { type MouseEvent, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { inviteUrlFor } from "../hooks/useCopyText.ts";
 import { parseInterviewTimerState } from "../hooks/useInterviewTimer.ts";
@@ -66,6 +66,9 @@ export function Header({
   const isMenuHeader = useMediaQuery(MENU_HEADER_QUERY[mode]);
   const leaveRoom = useLeaveRoom();
   const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const endedLabelRef = useRef<HTMLSpanElement>(null);
+  // The header's End button had focus last, so the end moves focus to "Ended" (AC-L53a).
+  const isEndButtonFocused = useRef(false);
 
   const isSolverActive = location.pathname.endsWith("/solve");
   const modeLabel = mode === "interview" ? "Interview" : "Collaboration";
@@ -81,6 +84,17 @@ export function Header({
     timer.interviewStartedAt !== null &&
     timer.interviewEndedAt === null;
   const canSetTarget = mode === "interview" && isInterviewer && onSetInterviewTarget !== undefined;
+  const isInterviewEnded =
+    timer !== null && timer.interviewStartedAt !== null && timer.interviewEndedAt !== null;
+
+  // The End button unmounts when the end arrives, which leaves focus on the body.
+  useLayoutEffect(() => {
+    if (!isInterviewEnded || !isEndButtonFocused.current) return;
+    isEndButtonFocused.current = false;
+    const active = document.activeElement;
+    if (active === null || active === document.body) endedLabelRef.current?.focus();
+  }, [isInterviewEnded]);
+
   // The menu header has no room for the Target button, so the menu opens the form.
   const isTargetInMenu =
     isMenuHeader &&
@@ -193,12 +207,21 @@ export function Header({
             isTargetFormOpen={isMenuHeader ? isTargetFormOpen : undefined}
             onTargetFormOpenChange={setIsTargetFormOpen}
             targetReturnFocusRef={menuButtonRef}
+            endedLabelRef={endedLabelRef}
           />
         )}
         {canEndInterview && !isMenuHeader && (
           <button
             type="button"
             onClick={() => setIsEndOpen(true)}
+            onFocus={() => {
+              isEndButtonFocused.current = true;
+            }}
+            onBlur={(event) => {
+              // A blur to nothing is the button going away or the confirm taking focus, which
+              // returns it here when it closes.
+              if (event.relatedTarget !== null) isEndButtonFocused.current = false;
+            }}
             disabled={!connected}
             data-testid="header-end-interview"
             className={`${NAV_BUTTON_CLASS} shrink-0 whitespace-nowrap text-xs`}
@@ -297,7 +320,7 @@ export function Header({
 
       <ConfirmDialog
         isOpen={isEndOpen && canEndInterview}
-        title="End the interview and create the scorecard?"
+        title="End the interview?"
         message="The timer stops for both of you."
         confirmLabel="End interview"
         onConfirm={() => {

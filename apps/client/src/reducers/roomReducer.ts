@@ -125,6 +125,11 @@ export interface ClientRoomState
   latestScorecard: Scorecard | null;
   scorecardPending: boolean;
   /**
+   * The last applied room state said the AI is on, its session isn't ended and no scorecard is
+   * pending. With the phase still "wrapped", the next AI session is starting (AC-XF1b).
+   */
+  isAiSessionOpenInSync: boolean;
+  /**
    * Counts hints shown live: a stream's first chunk, or a `hint:done` with no stream before it.
    * Never room state (AC-M9a, AC-M9b, R-13).
    */
@@ -179,6 +184,7 @@ export const initialRoomState: ClientRoomState = {
   scorecard: null,
   latestScorecard: null,
   scorecardPending: false,
+  isAiSessionOpenInSync: false,
   hintShownCount: 0,
   problemPickCount: 0,
   solution: null,

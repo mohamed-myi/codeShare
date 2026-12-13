@@ -25,8 +25,10 @@ import {
   executionStartedPayloadSchema,
   hasSolutionSchema,
   hintTextsSchema,
+  interviewEndedPayloadSchema,
   interviewerMessageSchema,
   interviewerStatePayloadSchema,
+  interviewTargetChangedPayloadSchema,
   isSolutionShownSchema,
   JOIN_REJECTION_CODES,
   joinSolutionSchema,
@@ -135,6 +137,8 @@ interface RoomSocketHandlers {
   onInterviewerState: (payload: unknown) => void;
   onInterviewerMessage: (payload: InterviewerMessage) => void;
   onInterviewerError: (payload: { message: string }) => void;
+  onInterviewEnded: (payload: unknown) => void;
+  onInterviewTargetChanged: (payload: unknown) => void;
   onScorecardPending: () => void;
   onScorecardReady: (payload: Scorecard) => void;
   cleanup?: () => void;
@@ -589,6 +593,27 @@ export function createRoomSocketHandlers({
       });
       dispatch({ type: "INTERVIEWER_ERROR", payload });
     },
+    onInterviewEnded: (payload) => {
+      // Room state carries the end. The end is never undone and is sent once, so no version
+      // check (AC-M16d).
+      const ended = parseServerPayload(
+        interviewEndedPayloadSchema,
+        payload,
+        checkFor(SocketEvents.INTERVIEW_ENDED),
+      );
+      if (!ended) return;
+      notify({ kind: "info", text: `${ended.endedBy} ended the interview` });
+    },
+    onInterviewTargetChanged: (payload) => {
+      // Room state carries the target; an event older than it is old news (AC-L50b).
+      const changed = parseServerPayload(
+        interviewTargetChangedPayloadSchema,
+        payload,
+        checkFor(SocketEvents.INTERVIEW_TARGET_CHANGED),
+      );
+      if (!changed || order.isStale(changed, ["interviewTargetMinutes"])) return;
+      notify({ kind: "info", text: `${changed.setBy} set the target to ${changed.minutes} min` });
+    },
     onScorecardPending: () => {
       dispatch({ type: "SCORECARD_PENDING" });
     },
@@ -634,6 +659,8 @@ export function bindSocketHandlers(socket: Socket, handlers: RoomSocketHandlers)
   socket.on(SocketEvents.INTERVIEWER_STATE, handlers.onInterviewerState);
   socket.on(SocketEvents.INTERVIEWER_MESSAGE, handlers.onInterviewerMessage);
   socket.on(SocketEvents.INTERVIEWER_ERROR, handlers.onInterviewerError);
+  socket.on(SocketEvents.INTERVIEW_ENDED, handlers.onInterviewEnded);
+  socket.on(SocketEvents.INTERVIEW_TARGET_CHANGED, handlers.onInterviewTargetChanged);
   socket.on(SocketEvents.SCORECARD_PENDING, handlers.onScorecardPending);
   socket.on(SocketEvents.SCORECARD_READY, handlers.onScorecardReady);
 
@@ -665,6 +692,8 @@ export function bindSocketHandlers(socket: Socket, handlers: RoomSocketHandlers)
     socket.off(SocketEvents.INTERVIEWER_STATE, handlers.onInterviewerState);
     socket.off(SocketEvents.INTERVIEWER_MESSAGE, handlers.onInterviewerMessage);
     socket.off(SocketEvents.INTERVIEWER_ERROR, handlers.onInterviewerError);
+    socket.off(SocketEvents.INTERVIEW_ENDED, handlers.onInterviewEnded);
+    socket.off(SocketEvents.INTERVIEW_TARGET_CHANGED, handlers.onInterviewTargetChanged);
     socket.off(SocketEvents.SCORECARD_PENDING, handlers.onScorecardPending);
     socket.off(SocketEvents.SCORECARD_READY, handlers.onScorecardReady);
     handlers.cleanup?.();

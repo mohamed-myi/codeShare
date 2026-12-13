@@ -69,7 +69,13 @@ export function withSync(
     // Covers a HINT_DONE or HINT_ERROR missed while disconnected.
     ...(skipped.length === 0 ? { lastError: null } : {}),
     ...(applies("isInterviewerSessionEnded")
-      ? interviewerFromSync(isInterviewerSessionEnded ?? false, isScorecardPending)
+      ? {
+          ...interviewerFromSync(isInterviewerSessionEnded ?? false, isScorecardPending),
+          isAiSessionOpenInSync:
+            payload.interviewerEnabled &&
+            isInterviewerSessionEnded === false &&
+            isScorecardPending !== true,
+        }
       : {}),
     // AC-M20b: the client keeps no scorecard while the AI is off.
     ...(applies("interviewerEnabled") && !payload.interviewerEnabled
