@@ -293,6 +293,23 @@ WHERE slug = 'redundant-connection' AND source = 'curated';
 
 UPDATE problems
 SET
+  description = $txt$You are given the head of a singly linked-list. The list can be represented as:
+
+`L_0 -> L_1 -> ... -> L_(n-1) -> L_n`
+
+Reorder the list to be on the following form:
+
+`L_0 -> L_n -> L_1 -> L_(n-1) -> L_2 -> L_(n-2) -> ...`
+
+You may not modify the values in the list's nodes. Only nodes themselves may be changed.$txt$,
+  constraints = ARRAY[
+    $txt$The number of nodes in the list is in the range [1, 5 * 10^4].$txt$,
+    $txt$1 <= Node.val <= 1000$txt$
+  ]::text[]
+WHERE slug = 'reorder-list' AND source = 'curated';
+
+UPDATE problems
+SET
   description = $txt$A transformation sequence from word `beginWord` to word `endWord` using a dictionary `wordList` is a sequence of words `beginWord -> s_1 -> s_2 -> ... -> s_k` such that:
 
 - Every adjacent pair of words differs by a single letter.
