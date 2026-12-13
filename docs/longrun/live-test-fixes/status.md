@@ -1,6 +1,6 @@
 # live-test-fixes status
 
-Updated 2026-12-13T16:18:33Z.
+Updated 2026-12-13T16:25:23Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -22,7 +22,7 @@ Updated 2026-12-13T16:18:33Z.
 | d02-solution-reveal-state | merged | #94 | 1 |  |
 | a03-arrival-notice | merged | #97 | 1 |  |
 | c06-hint-status-line | merged | #85 | 1 |  |
-| d03-hint-history | building | #98 | 1 |  |
+| d03-hint-history | parked | #98 | 1 | locked test needs 1 edit; owner decision |
 | b03-room-header | merged | #95 | 1 |  |
 | f02-header-timer-notices | pending |  |  |  |
 | a04-presence-client | pending |  |  |  |
