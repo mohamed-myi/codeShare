@@ -11,7 +11,7 @@
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import type { Problem } from "@codeshare/shared";
+import type { PublicProblem } from "@codeshare/shared";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
@@ -188,7 +188,7 @@ function hasBorder(button: Element): boolean {
 // Fixtures
 // ---------------------------------------------------------------------------
 
-const problem: Problem = {
+const problem: PublicProblem = {
   id: "p1",
   slug: "two-sum",
   title: "Two Sum",
@@ -197,7 +197,7 @@ const problem: Problem = {
   description:
     "Given an array of integers `nums` and an integer `target`, return the indices of the two numbers.",
   constraints: ["2 <= nums.length <= 10^4"],
-  solution: "Use a hash map",
+  hasSolution: true,
   timeLimitMs: 5000,
   source: "curated",
   sourceUrl: null,

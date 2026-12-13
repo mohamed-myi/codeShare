@@ -1,9 +1,9 @@
-import type { Problem } from "@codeshare/shared";
+import type { PublicProblem } from "@codeshare/shared";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ProblemPanel } from "../components/ProblemPanel.tsx";
 
-const mockProblem: Problem = {
+const mockProblem: PublicProblem = {
   id: "p1",
   slug: "two-sum",
   title: "Two Sum",
@@ -12,7 +12,7 @@ const mockProblem: Problem = {
   description:
     "Given an array of integers `nums` and an integer `target`, return indices of the two numbers such that they add up to `target`.",
   constraints: ["2 <= nums.length <= 10^4", "-10^9 <= nums[i] <= 10^9"],
-  solution: "Use a hash map",
+  hasSolution: true,
   timeLimitMs: 5000,
   source: "curated",
   sourceUrl: null,
@@ -67,7 +67,7 @@ describe("ProblemPanel", () => {
   });
 
   it("shows attribution for user_submitted problems with sourceUrl", () => {
-    const imported: Problem = {
+    const imported: PublicProblem = {
       ...mockProblem,
       source: "user_submitted",
       sourceUrl: "https://leetcode.com/problems/two-sum/",

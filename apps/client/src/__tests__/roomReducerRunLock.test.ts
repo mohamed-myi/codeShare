@@ -14,7 +14,7 @@ function problemLoaded(id: string): ProblemLoadedPayload {
       category: "Arrays",
       description: "...",
       constraints: [],
-      solution: null,
+      hasSolution: false,
       timeLimitMs: 5000,
       source: "curated",
       sourceUrl: null,

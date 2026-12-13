@@ -85,7 +85,7 @@ export function SolverPage() {
     hasChatColumn && layout.state.activeResultsTab === "interviewer"
       ? "results"
       : layout.state.activeResultsTab;
-  const solutionAvailable = Boolean(state.currentProblem?.solution);
+  const solutionAvailable = state.currentProblem?.hasSolution === true;
   // The confirms keep the guards of the buttons that open them.
   const revealAllowed = !actionsDisabled && solutionAvailable;
   const endAllowed =
