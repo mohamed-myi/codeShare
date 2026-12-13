@@ -1,0 +1,3 @@
+apps/client/src/__tests__/problemsPageE05.test.tsx
+apps/client/src/__tests__/fadeUpOpacityE05.test.ts
+e2e/tests/94-problems-page.spec.ts
