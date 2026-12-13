@@ -156,3 +156,4 @@
 {"at": "2026-12-13T19:34:44Z", "task": "s01-stable-browser-tests", "event": "ci", "detail": "passed, review r1 started"}
 {"at": "2026-12-13T19:40:06Z", "task": "s01-stable-browser-tests", "event": "review", "detail": "r1 pass, 0 blocking, 1 minor"}
 {"at": "2026-12-13T19:40:15Z", "task": "s01-stable-browser-tests", "event": "merge", "detail": "#99 squash-merged"}
+{"at": "2026-12-13T19:44:58Z", "task": "-", "event": "note", "detail": "owner on the 5 combined pull requests: substantial, don't rush, ensure quality; each gets a full review, split across 2 reviewers when the diff is large, and blocking findings are fixed and re-reviewed"}
