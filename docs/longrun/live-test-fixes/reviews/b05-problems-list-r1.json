@@ -1,0 +1,21 @@
+{
+  "verdict": "blocking",
+  "findings": [
+    {
+      "severity": "blocking",
+      "file": "apps/client/src/pages/ProblemsPage.tsx",
+      "line": 282,
+      "summary": "The open phone panel is a new grid row of the sticky bar, which has gap-y-4, so opening Filters grows the bar by the panel height plus a 16 px row gap, and the AC-L14 check (e2e/tests/83-problems-list-layout.spec.ts:216) only allows a scroll change up to the panel height.",
+      "failure": "At 375 px, scroll the list by 1200 px and press Filters. The list rows below the bar move down by panel height + 16 px. Chromium scroll anchoring doesn't anchor on a sticky element, so it anchors on a list row and adds panel height + 16 px to scrollTop. Math.abs(after - before) is then 16 px more than panelHeight, AC-L14's check fails, and the Browser tests job (R-25) stays red.",
+      "fix": "Put the 16 px space inside the panel's own box (for example no row gap on the phone bar and pt-4 on #problems-phone-filters), so the bar grows by exactly the measured panel height whether or not the browser anchors."
+    },
+    {
+      "severity": "minor",
+      "file": "e2e/tests/83-problems-list-layout.spec.ts",
+      "line": 135,
+      "summary": "The AC-L8a check measures the titles as soon as the first row is visible, without waiting for the self-hosted font to load.",
+      "failure": "If Space Grotesk is still loading, the titles are measured in the fallback font. A narrower fallback can fit a title in 2 lines that needs 3 in the real font, so the check passes while a title is cut.",
+      "fix": "Await document.fonts.ready (page.evaluate) before measureTitles."
+    }
+  ]
+}

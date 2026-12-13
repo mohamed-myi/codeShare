@@ -15,3 +15,4 @@
 {"id": "q015", "role": "task", "task": "b05-problems-list", "round": 1, "note": ""}
 {"id": "q016", "role": "fix", "task": "f01-server-interview-end", "round": 2, "note": "fix the blocking findings in docs/longrun/live-test-fixes/reviews/f01-server-interview-end-r1.json; pull request 84 exists"}
 {"id": "q017", "role": "fix", "task": "e01-solver-panels", "round": 1, "note": "CI failed"}
+{"id": "q018", "role": "fix", "task": "b05-problems-list", "round": 2, "note": "fix the blocking findings in docs/longrun/live-test-fixes/reviews/b05-problems-list-r1.json; pull request 86 exists"}

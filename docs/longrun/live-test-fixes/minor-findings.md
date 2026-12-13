@@ -19,3 +19,6 @@
 
 ## c06-hint-status-line (#85), round 1
 - `apps/client/src/components/ProblemHintStatus.tsx:81`: The status line reserves only 1 text line (min-h-5), so on a narrow problem panel the execution text wraps and the description still moves when a run starts. Fix: Keep the status text on 1 line (for example `truncate` with the full text in a `title`), so the line's height doesn't depend on the panel width.
+
+## b05-problems-list (#86), round 1
+- `e2e/tests/83-problems-list-layout.spec.ts:135`: The AC-L8a check measures the titles as soon as the first row is visible, without waiting for the self-hosted font to load. Fix: Await document.fonts.ready (page.evaluate) before measureTitles.

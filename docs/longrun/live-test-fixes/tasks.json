@@ -206,11 +206,13 @@
         "apps/client/src/__tests__/cleanupC2FocusOutline.test.ts"
       ],
       "estimatedLines": 170,
-      "status": "fixing",
+      "status": "review",
       "note": "Read docs/longrun/live-test-fixes/design/E.md first. Area D's d08 edits cleanupC2FocusOutline.test.ts first (it widens the regex); the orchestrator orders d08 before this task. Add the index.css scan (AC-XE9) to d08's version. 17 client test files mock react-resizable-panels with a handle that has only isCollapsed, collapse and expand (design/E.md lists them): replace those mocks with 1 shared mock in apps/client/src/__tests__/utils/mockResizablePanels.tsx that accepts string sizes, offers resize, and calls the Panel's onResize, without changing assertions. The new PHONE_QUERY also needs the matchMedia mocks in 5 of those files to handle 'not all and' (listed in design/E.md). Keep the solver-resize-handle class (roomPage.test.tsx asserts it). The handle line uses `color-mix` of `--color-accent` at today's alphas (design/E.md); area G's g02 later sets the resting line. Put the browser checks in e2e/tests/90-solver-panels.spec.ts; they need the real library and real CSS. SolverToolbar.tsx needs no change; area B edits it for L22. index.css is also edited by area B (B-x1 .ui-* layer, B-x2 monospace class) and area G; keep the handle rules outside the .ui-* block.",
       "round": 1,
       "queuedAt": "2026-12-13T10:18:53Z",
-      "pr": 87
+      "pr": 87,
+      "lockSha": "c6f2c6626be4666b49905fd39dc0c38d08602920",
+      "reviewedSha": "2acdf1b315945471e3825770c4654d2ea89f8de5"
     },
     {
       "id": "e06-problem-text",
@@ -283,13 +285,13 @@
         "docs/architecture.md"
       ],
       "estimatedLines": 160,
-      "status": "fixing",
+      "status": "review",
       "note": "Read docs/longrun/live-test-fixes/design/F.md first. Keep INTERVIEWER_ENDED unchanged for Collaboration rooms and for a session that ended while the timer runs; interviewerHandler.test.ts:483 imports it. The new isInterviewerSessionEnded rule keeps its interviewerEnabled guard, and a scorecard that compiles or failed after the end still lets End reach the AI. The existing AI unit and supervisor fixtures use Collaboration rooms, so add an interview room fixture for M17. Area A's L2 changes the limit text in interviewerHandler.ts. Area D's L57 switch text must not promise a new AI session after the end. Rebuild packages/shared before server tests. After the end in an interview room, the agent doesn't arm a new problem while one is armed (agentProblem.ts), so a pick after a failed scorecard doesn't greet, and a retried End scores the armed problem (AC-M17b). Update docs/architecture.md where it describes the timer events (line 97), the versioned events (line 76) and the next AI session (line 118).",
       "round": 2,
       "queuedAt": "2026-12-13T10:13:48Z",
       "pr": 84,
       "lockSha": "9ea82a789b3073faa8468e2b0ed0389317741ead",
-      "reviewedSha": "f31c4a7bf86b8148e9979df1798226540a060e79"
+      "reviewedSha": "16e148212ec82eda51ec03da81865e516b6b45db"
     },
     {
       "id": "c02-runner-errors-breakers",
@@ -1137,11 +1139,13 @@
         "apps/client/src/pages/ProblemsPage.tsx"
       ],
       "estimatedLines": 60,
-      "status": "building",
+      "status": "fixing",
       "note": "Read docs/longrun/live-test-fixes/design/B.md first. Put the browser checks in e2e/tests/83-problems-list-layout.spec.ts. Area E also edits ProblemsPage.tsx (L9, L10, L12, L15), and areas A and D may too. The list is ProblemsPage.tsx; components/ProblemSelector.tsx is only used by its own test.",
-      "round": 1,
-      "queuedAt": "2026-12-13T09:51:35Z",
-      "pr": 86
+      "round": 2,
+      "queuedAt": "2026-12-13T10:44:03Z",
+      "pr": 86,
+      "lockSha": "63d28cfc35c79bdd6d555011c69f65af7cb83bf5",
+      "reviewedSha": "f3c0e78df8005cda0179ec0b84449ed0b9c6ee7b"
     },
     {
       "id": "e05-problems-page",

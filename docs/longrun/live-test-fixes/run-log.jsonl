@@ -63,3 +63,9 @@
 {"at": "2026-12-13T10:14:22Z", "task": "c06-hint-status-line", "event": "merge", "detail": "#85 squash-merged"}
 {"at": "2026-12-13T10:18:53Z", "task": "e01-solver-panels", "event": "dispatch", "detail": "q017 fix CI failed"}
 {"at": "2026-12-13T10:18:53Z", "task": "-", "event": "note", "detail": "queued fix: e01-solver-panels"}
+{"at": "2026-12-13T10:31:38Z", "task": "e01-solver-panels", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-13T10:33:00Z", "task": "b05-problems-list", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-13T10:38:28Z", "task": "f01-server-interview-end", "event": "ci", "detail": "passed, review r2 started"}
+{"at": "2026-12-13T10:44:03Z", "task": "b05-problems-list", "event": "review", "detail": "r1 blocking: 1 blocking, 1 minor"}
+{"at": "2026-12-13T10:44:03Z", "task": "b05-problems-list", "event": "dispatch", "detail": "q018 fix fix the blocking findings in docs/longrun/live-test-fixes/reviews/b05-problems-list-r1.json; pull request 86 exists"}
+{"at": "2026-12-13T10:44:03Z", "task": "-", "event": "note", "detail": "queued fix: b05-problems-list"}
