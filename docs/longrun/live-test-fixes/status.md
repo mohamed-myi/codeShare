@@ -1,6 +1,6 @@
 # live-test-fixes status
 
-Updated 2026-12-13T14:44:46Z.
+Updated 2026-12-13T14:44:56Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -23,7 +23,7 @@ Updated 2026-12-13T14:44:46Z.
 | a03-arrival-notice | pending |  |  |  |
 | c06-hint-status-line | merged | #85 | 1 |  |
 | d03-hint-history | pending |  |  |  |
-| b03-room-header | review | #95 | 1 |  |
+| b03-room-header | merged | #95 | 1 |  |
 | f02-header-timer-notices | pending |  |  |  |
 | a04-presence-client | pending |  |  |  |
 | d04-interviewer-rejoin | pending |  |  |  |
