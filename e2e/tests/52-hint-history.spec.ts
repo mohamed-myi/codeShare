@@ -201,6 +201,8 @@ test.describe("delivered hints at phone width (AC-M9a, AC-M9c, AC-M3b)", () => {
     expect(first[0]?.text).toContain("Hint 1");
 
     // Second stored hint, after the cooldown: it is added under the first one.
+    // The hint cooldown in the browser tests is 1s.
+    await page.waitForTimeout(1_100);
     await requestFromCodeTab(page, bob, HINT_2_PART);
 
     await expect(panelTab(page, "Problem")).toHaveAttribute("aria-selected", "true");
