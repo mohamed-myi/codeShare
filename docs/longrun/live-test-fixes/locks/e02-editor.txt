@@ -1,0 +1,2 @@
+apps/client/src/__tests__/editorThemeTabMode.test.tsx
+e2e/tests/91-editor.spec.ts
