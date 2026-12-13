@@ -1,0 +1,21 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "apps/client/src/components/CodeEditor.tsx",
+      "line": 177,
+      "summary": "The hint state is owned only by the app's action, but Monaco's built-in editor.action.toggleTabFocusMode (f1: true) is still in the F1 command palette and flips the global TabFocus, which Monaco 0.55.1 ORs with the per-editor tabFocusMode option.",
+      "failure": "A user who runs the built-in 'Toggle Tab Key Moves Focus' from F1 gets Tab moving focus while the hint still shows the indent text; after that, Ctrl+M only toggles the option, so effective mode stays 'moves focus' (option || global) and Tab can't be set back to indent with the key while the hint alternates between the 2 texts. The palette also lists 2 near-identical toggle entries.",
+      "fix": "Keep the hint in sync with the effective mode (for example read the editor's tab-moves-focus state on change) or take over the built-in command id so the palette entry runs the app's toggle."
+    },
+    {
+      "severity": "minor",
+      "file": "e2e/tests/91-editor.spec.ts",
+      "line": 104,
+      "summary": "The 'at 768 px and wider it stays at the bottom right' half of AC-L36 is only covered by the class assertion in editorThemeTabMode.test.tsx; no browser test reads the hint's box at a wide viewport (R-17 says a class assertion adds to a browser check, never replaces it).",
+      "failure": "If the md variant stopped applying (breakpoint or class order change), the hint would sit at the top right on desktop and the Playwright suite would still pass; today's classes are correct, so there is no live defect.",
+      "fix": "In the existing 1280 px AC-L32 test, assert the hint box's center is in the lower half of the code-editor box and its right edge is in the right half."
+    }
+  ]
+}
