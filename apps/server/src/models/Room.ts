@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import type {
   CustomTestCase,
+  ExecutionStartedBy,
   PendingHintRequest,
   RoomMode,
   RoomUser,
@@ -71,6 +72,13 @@ interface RoomUserInternal extends RoomUser {
   previousTokenRotatedAt: number | null;
   // Instance that holds the user's socket. Null when unknown or disconnected.
   connectedInstanceId: string | null;
+  // The user pressed Leave room, and the others were told. Cleared when they come back.
+  hasLeft: boolean;
+}
+
+/** Per-room values given when the room is created. */
+export interface CreateRoomOptions {
+  hostDisplayName?: string;
 }
 
 export interface RoomOptions {
@@ -105,6 +113,8 @@ export class Room {
   executionStartedAt: Date | null = null;
   // Token of the current owner. A late owner with an older token can't clear the flag.
   executionClaim: string | null = null;
+  // Who took the current claim, and for which action. Cleared with the claim.
+  executionStartedBy: ExecutionStartedBy = null;
   // A switch couldn't reset the editor, so it still holds the old problem's code.
   isEditorResetPending = false;
   hintStreaming = false;
@@ -121,6 +131,12 @@ export class Room {
   // and takes that session's transcript.
   interviewerEndedProblemId: string | null = null;
   interviewerPendingScorecard: PendingScorecard | null = null;
+  // The interview timer: set by the first pick in an interview room, and by End interview.
+  interviewStartedAt: Date | null = null;
+  interviewEndedAt: Date | null = null;
+  interviewTargetMinutes: number | null = null;
+  // Display name of the person who created the room, for the room info response.
+  hostDisplayName: string | null = null;
   llmCallsUsed = 0;
   importsUsed = 0;
   importLimit: number;
@@ -169,6 +185,7 @@ export class Room {
       previousReconnectToken: null,
       previousTokenRotatedAt: null,
       connectedInstanceId: null,
+      hasLeft: false,
     };
     this.users.push(user);
     this.lastActivityAt = new Date();
@@ -186,6 +203,7 @@ export class Room {
     user.socketId = socketId;
     user.disconnectedAt = null;
     user.connectedInstanceId = null;
+    user.hasLeft = false;
     user.reconnectToken = generateReconnectToken();
     this.lastActivityAt = new Date();
     return user;
@@ -220,11 +238,12 @@ export class Room {
   }
 
   /** Takes the execution flag and reserves 1 submission. Returns the claim token. */
-  startExecution(): string {
+  startExecution(startedBy: ExecutionStartedBy = null): string {
     const claim = crypto.randomUUID();
     this.executionInProgress = true;
     this.executionStartedAt = new Date();
     this.executionClaim = claim;
+    this.executionStartedBy = startedBy;
     this.submissionsUsed += 1;
     return claim;
   }
@@ -247,6 +266,7 @@ export class Room {
     this.executionInProgress = false;
     this.executionStartedAt = null;
     this.executionClaim = null;
+    this.executionStartedBy = null;
     if (options.refundSubmission) {
       this.submissionsUsed = Math.max(0, this.submissionsUsed - 1);
     }
@@ -377,9 +397,33 @@ export class Room {
     this.executionInProgress = false;
     this.executionStartedAt = null;
     this.executionClaim = null;
+    this.executionStartedBy = null;
     // The caller resets the editor next, and marks it again if that fails.
     this.isEditorResetPending = false;
     this.lastActivityAt = new Date();
+    // The first pick starts the interview timer. Later picks keep it running.
+    if (this.mode === "interview" && this.interviewStartedAt === null) {
+      this.interviewStartedAt = new Date();
+    }
+  }
+
+  /** The interview timer has started and not ended. */
+  isInterviewRunning(): boolean {
+    return this.interviewStartedAt !== null && this.interviewEndedAt === null;
+  }
+
+  /** Stops the interview timer. False when it hasn't started or has already ended. */
+  endInterview(): boolean {
+    if (!this.isInterviewRunning()) return false;
+    this.interviewEndedAt = new Date();
+    return true;
+  }
+
+  /** Milliseconds the interview has run, measured now, or frozen at its end. */
+  interviewElapsedMs(now = Date.now()): number {
+    if (this.interviewStartedAt === null) return 0;
+    const end = this.interviewEndedAt?.getTime() ?? now;
+    return Math.max(0, end - this.interviewStartedAt.getTime());
   }
 
   isFull(): boolean {
@@ -422,6 +466,7 @@ export class Room {
           previousReconnectToken: _prt,
           previousTokenRotatedAt: _ptr,
           connectedInstanceId: _iid,
+          hasLeft: _hl,
           ...u
         }) => u,
       ),
@@ -441,10 +486,15 @@ export class Room {
       // Stale-aware, so a flag left by a failed release doesn't lock clients.
       executionInProgress: this.isExecutionActive(),
       ...executionStaleInField(this.executionStaleAtMs()),
+      executionStartedBy: this.isExecutionActive() ? this.executionStartedBy : null,
       isEditorResetPending: this.isEditorResetPending,
       interviewerEnabled: this.interviewerEnabled,
       isInterviewerSessionEnded: this.isInterviewerSessionEnded(),
       isScorecardPending: this.pendingScorecard() !== null,
+      interviewStartedAt: this.interviewStartedAt?.toISOString() ?? null,
+      interviewEndedAt: this.interviewEndedAt?.toISOString() ?? null,
+      interviewTargetMinutes: this.interviewTargetMinutes,
+      interviewElapsedMs: this.interviewElapsedMs(),
       createdAt: this.createdAt.toISOString(),
       lastActivityAt: this.lastActivityAt.toISOString(),
       stateVersion: this.version,

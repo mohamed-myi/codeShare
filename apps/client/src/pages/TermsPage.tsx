@@ -1,9 +1,11 @@
 import { InlineLink, LegalList, LegalPage, LegalSection } from "../components/legal/LegalPage.tsx";
+import { usePageTitle } from "../hooks/usePageTitle.ts";
 
 export function TermsPage() {
+  usePageTitle("Terms");
   return (
     <LegalPage title="Terms of Use">
-      <p className="text-sm leading-relaxed text-[var(--color-text-secondary)]">
+      <p className="max-w-[70ch] text-sm leading-relaxed text-[var(--color-text-secondary)]">
         These terms apply to the hosted CodeShare service. By using it, you agree to them.
       </p>
 

@@ -8,6 +8,7 @@ import {
   type RoomAction,
   roomReducer,
 } from "../reducers/roomReducer.ts";
+import { useNotify } from "./NoticeProvider.tsx";
 import {
   bindSocketHandlers,
   createRoomSocketHandlers,
@@ -26,6 +27,7 @@ export function RoomProvider({ children }: { children: ReactNode }) {
   const { socket } = useSocket();
   const { roomCode } = useParams<{ roomCode: string }>();
   const [state, dispatch] = useReducer(roomReducer, initialRoomState);
+  const notify = useNotify();
 
   useEffect(() => {
     if (!socket) return;
@@ -38,6 +40,7 @@ export function RoomProvider({ children }: { children: ReactNode }) {
     });
     const handlers = createRoomSocketHandlers({
       dispatch,
+      notify,
       logger,
       roomCode,
       socket,
@@ -50,7 +53,7 @@ export function RoomProvider({ children }: { children: ReactNode }) {
     }
 
     return unbindHandlers;
-  }, [roomCode, socket]);
+  }, [roomCode, socket, notify]);
 
   return <RoomContext value={{ state, dispatch }}>{children}</RoomContext>;
 }

@@ -77,6 +77,22 @@ function defineRoomBusContract(makeHarness: (logger: Logger) => Promise<BusHarne
     await expect(bus.publish(ROOM, blank)).resolves.toBe(false);
   });
 
+  it("gives an interviewer message from an older sender with no author a default author", async () => {
+    const bus = await harness.createBus();
+    const received = recorder();
+    await bus.subscribe(ROOM, received.handler);
+    const old = { type: "interviewer_user_message", text: "Hash map." } as unknown as RoomEvent;
+
+    const next = received.next();
+    await expect(bus.publish(ROOM, old)).resolves.toBe(true);
+
+    await expect(next).resolves.toMatchObject({
+      type: "interviewer_user_message",
+      text: "Hash map.",
+      authorName: expect.stringMatching(/\S/),
+    });
+  });
+
   it("stops delivering to a handler after it unsubscribes", async () => {
     const bus = await harness.createBus();
     const leaving = recorder();

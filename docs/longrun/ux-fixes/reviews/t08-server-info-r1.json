@@ -1,0 +1,45 @@
+{
+  "verdict": "blocking",
+  "findings": [
+    {
+      "severity": "blocking",
+      "file": "packages/shared/src/types.ts",
+      "line": 285,
+      "summary": "The INTERVIEWER_STATE payload changed (every transcript item now carries authorName and problemId) but packages/shared has no schema for it, so R-2 doesn't hold for this payload.",
+      "failure": "A person who joins or reloads gets the messages, their authors and their problems only through INTERVIEWER_STATE's transcript (R-3). interviewerMessageSchema covers only INTERVIEWER_MESSAGE, and nothing in shared builds a state schema from it, so the client (t16, which doesn't own packages/shared) has no shared schema to check the author and problem with, as R-1 requires.",
+      "fix": "Add an interviewerStatePayloadSchema to validation.ts with transcript: z.array(interviewerMessageSchema).max(INTERVIEWER_LIMITS.MAX_TRANSCRIPT_MESSAGES) and the other InterviewerStatePayload fields, with tests in serverInfo.test.ts."
+    },
+    {
+      "severity": "blocking",
+      "file": "packages/shared/src/types.ts",
+      "line": 173,
+      "summary": "The EXECUTION_ERROR payload changed (runner_unavailable and code_size_limit added, api_timeout and parse_error removed, new fixed text) but packages/shared has no schema for it, so R-2 doesn't hold for this payload.",
+      "failure": "t17 shows the runner error in Results based on errorType runner_unavailable. A grep of packages/shared/src for errorType finds only the interface at types.ts:173, so the client has no shared schema to check the new error type with.",
+      "fix": "Add an executionErrorSchema to validation.ts with errorType: z.enum(ExecutionErrorType), message, an optional isRunStillActive and an optional stateVersion, with tests."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/providers/roomSocketBindings.ts",
+      "line": 484,
+      "summary": "R-1's client-side Zod check of the host name and the message author has no owner: the client parses neither INTERVIEWER_MESSAGE, INTERVIEWER_STATE nor the room info response (api.ts:79), the new shared schemas have no production caller, and t16 (author) and t18 (host name) don't list R-1.",
+      "failure": "After t16 and t18 merge, the client can show authorName and hostDisplayName without checking them, so R-1's 'validated with Zod on both sides' isn't met for those 2 values. The import flag has an owner, because t21 lists R-1.",
+      "fix": "Add R-1 to t16 and t18 (or a note on each) so they parse INTERVIEWER_MESSAGE, INTERVIEWER_STATE and the room info response with the shared schemas."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/server/src/services/interviewer/interviewerState.ts",
+      "line": 148,
+      "summary": "Decoding a state stored before this release drops every message with no problemId when armedProblemId is null, and tags the other old messages with the current armed problem even when they were for an earlier one.",
+      "failure": "sessionToRun (agentSession.ts:60) gives the session after End and a problem switch the old transcript with armedProblemId null, and a commit before the next arm stores it. If that state was written by the previous release, the next decode removes those messages and the next save makes the loss permanent, though AC-F76 says the server keeps the full transcript. This affects only states stored before this release.",
+      "fix": "Keep a legacy message with no problem to give under a fallback problemId (or the last known one) instead of dropping it."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/server/src/services/interviewer/agentSession.ts",
+      "line": 80,
+      "summary": "appendMessage tags a message with the problem armed when it is appended, so an AI reply generated for 1 problem gets the next problem's id when the room switches while the model call is in flight.",
+      "failure": "intervene() asks the model about problem A; the interviewer switches to B, a tick arms B and sends B's opening message; then deliver() (agentIntervention.ts:191) checks only for a wrapped session and appends the reply about A with problemId B. Under AC-F76 the client then shows a question about A's code under B's opening message.",
+      "fix": "Pass the problem the intervention was for into speak and tag the reply with it, or skip the reply in deliver() when agent.problem is no longer that problem."
+    }
+  ]
+}

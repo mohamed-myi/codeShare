@@ -1,19 +1,39 @@
 import type { RoomMode } from "@codeshare/shared";
 import { CLIENT_LOG_EVENTS } from "@codeshare/shared";
 import { Loader2 } from "lucide-react";
-import { useState } from "react";
+import { type FormEvent, type KeyboardEvent, useId, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Select } from "../components/Select.tsx";
+import { usePageTitle } from "../hooks/usePageTitle.ts";
 import { checkRoom, createRoom } from "../lib/api.js";
+import {
+  EMPTY_DISPLAY_NAME_ERROR,
+  FIELD_ERROR_CLASS,
+  FIELD_LABEL_CLASS,
+} from "../lib/formStyles.ts";
 import { getBrowserLogger } from "../lib/logger.ts";
 import {
   formatRoomCode,
-  isRoomCodeComplete,
   normalizeRoomCodeInput,
   stripRoomCodeInput,
 } from "../lib/roomCodeUtils.js";
 
 type Tab = "create" | "join";
+
+const TABS: readonly Tab[] = ["create", "join"];
+
+const MODE_OPTIONS = [
+  {
+    value: "collaboration",
+    label: "Collaboration",
+    description: "Solve together, with hints when you're stuck.",
+  },
+  {
+    value: "interview",
+    label: "Mock Interview",
+    description: "One person interviews, the other solves.",
+  },
+];
 
 const FOOTER_LINKS = [
   { to: "/status", label: "System status" },
@@ -22,34 +42,96 @@ const FOOTER_LINKS = [
 ] as const;
 
 export function HomePage() {
+  usePageTitle();
   const navigate = useNavigate();
   const logger = getBrowserLogger(window.location.pathname);
   const [displayName, setDisplayName] = useState("");
   const [mode, setMode] = useState<RoomMode>("collaboration");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [codeError, setCodeError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<Tab>("create");
   const [roomCodeInput, setRoomCodeInput] = useState("");
-  const [roomCodeStripped, setRoomCodeStripped] = useState("");
+  // Keys each alert, so a repeated failed submit mounts a new one that is announced again.
+  const [submitCount, setSubmitCount] = useState(0);
+  const fieldId = useId();
+  const nameInputId = `${fieldId}-name`;
+  const nameErrorId = `${fieldId}-name-error`;
+  const codeInputId = `${fieldId}-code`;
+  const codeErrorId = `${fieldId}-code-error`;
+  const tabId = (tab: Tab) => `${fieldId}-tab-${tab}`;
+  const panelId = (tab: Tab) => `${fieldId}-panel-${tab}`;
+  const tabRefs = useRef<Record<Tab, HTMLButtonElement | null>>({ create: null, join: null });
+
+  function clearErrors() {
+    setError(null);
+    setNameError(null);
+    setCodeError(null);
+  }
 
   function handleTabSwitch(tab: Tab) {
     setActiveTab(tab);
-    setError(null);
+    clearErrors();
+  }
+
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    const current = TABS.indexOf(activeTab);
+    let next: number;
+    switch (event.key) {
+      case "ArrowRight":
+        next = (current + 1) % TABS.length;
+        break;
+      case "ArrowLeft":
+        next = (current - 1 + TABS.length) % TABS.length;
+        break;
+      case "Home":
+        next = 0;
+        break;
+      case "End":
+        next = TABS.length - 1;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    const tab = TABS[next] ?? "create";
+    if (tab !== activeTab) handleTabSwitch(tab);
+    tabRefs.current[tab]?.focus();
   }
 
   function handleRoomCodeChange(raw: string) {
     const stripped = stripRoomCodeInput(raw);
-    setRoomCodeStripped(stripped);
     setRoomCodeInput(formatRoomCode(stripped));
-    if (error) setError(null);
+    setCodeError(null);
+    setError(null);
+  }
+
+  function handleDisplayNameChange(value: string) {
+    setDisplayName(value);
+    setNameError(null);
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (loading) return;
+    setSubmitCount((count) => count + 1);
+    if (activeTab === "create") {
+      void handleCreate();
+    } else {
+      void handleJoin();
+    }
   }
 
   async function handleCreate() {
+    clearErrors();
     const trimmed = displayName.trim();
-    if (!trimmed) return;
+    if (!trimmed) {
+      setNameError(EMPTY_DISPLAY_NAME_ERROR);
+      return;
+    }
 
     setLoading(true);
-    setError(null);
 
     try {
       const { roomCode } = await createRoom(mode, trimmed);
@@ -73,22 +155,23 @@ export function HomePage() {
   }
 
   async function handleJoin() {
+    clearErrors();
     const trimmed = displayName.trim();
-    if (!trimmed) return;
-
     const normalized = normalizeRoomCodeInput(roomCodeInput);
     if (!normalized) {
-      setError("Invalid room code format.");
-      return;
+      setCodeError("Enter the 6-character room code.");
     }
+    if (!trimmed) {
+      setNameError(EMPTY_DISPLAY_NAME_ERROR);
+    }
+    if (!normalized || !trimmed) return;
 
     setLoading(true);
-    setError(null);
 
     try {
       const info = await checkRoom(normalized);
       if (!info.exists) {
-        setError("Room not found. Check the code and try again.");
+        setCodeError("Room not found. Check the code and try again.");
         setLoading(false);
         return;
       }
@@ -97,7 +180,7 @@ export function HomePage() {
         info.maxUsers !== undefined &&
         info.userCount >= info.maxUsers
       ) {
-        setError("Room is full.");
+        setCodeError("Room is full.");
         setLoading(false);
         return;
       }
@@ -125,17 +208,19 @@ export function HomePage() {
       className="app-screen flex min-h-screen flex-col px-6 py-8 md:px-10 md:py-10"
       data-testid="home-page"
     >
-      <div className="mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-7xl flex-1 flex-col">
+      <div className="mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-7xl flex-1 flex-col">
         <div className="flex h-14 shrink-0 items-center border-b border-[var(--color-border-subtle)] text-sm text-[var(--color-text-secondary)]">
-          <span>CS</span>
+          <span className="font-medium tracking-[-0.02em] text-[var(--color-text-primary)]">
+            CodeShare
+          </span>
         </div>
-        <div className="grid flex-1 items-start gap-16 pt-24 lg:grid-cols-[minmax(0,1fr)_400px] lg:pt-20">
+        <div className="grid flex-1 items-start gap-16 pt-10 sm:pt-24 lg:grid-cols-[minmax(0,1fr)_400px] lg:pt-20">
           <section className="max-w-3xl" data-testid="home-hero">
             <h1 className="text-5xl leading-[0.96] font-medium tracking-[-0.04em] text-[var(--color-text-primary)] sm:text-6xl">
               CodeShare
             </h1>
             <p className="mt-5 text-sm text-[var(--color-text-tertiary)]">
-              Solve problems with your friends.
+              Python, 150 NeetCode problems, AI interviewer
             </p>
           </section>
 
@@ -144,9 +229,16 @@ export function HomePage() {
               <button
                 type="button"
                 role="tab"
+                id={tabId("create")}
+                ref={(el) => {
+                  tabRefs.current.create = el;
+                }}
                 aria-selected={activeTab === "create"}
+                aria-controls={panelId("create")}
+                tabIndex={activeTab === "create" ? 0 : -1}
                 data-testid="tab-create"
                 onClick={() => handleTabSwitch("create")}
+                onKeyDown={handleTabKeyDown}
                 className={`flex-1 border-b pb-3 text-left text-sm transition-all duration-[140ms] ease-in-out ${
                   activeTab === "create"
                     ? "border-white/80 text-[var(--color-text-primary)]"
@@ -158,9 +250,16 @@ export function HomePage() {
               <button
                 type="button"
                 role="tab"
+                id={tabId("join")}
+                ref={(el) => {
+                  tabRefs.current.join = el;
+                }}
                 aria-selected={activeTab === "join"}
+                aria-controls={panelId("join")}
+                tabIndex={activeTab === "join" ? 0 : -1}
                 data-testid="tab-join"
                 onClick={() => handleTabSwitch("join")}
+                onKeyDown={handleTabKeyDown}
                 className={`flex-1 border-b pb-3 text-left text-sm transition-all duration-[140ms] ease-in-out ${
                   activeTab === "join"
                     ? "border-white/80 text-[var(--color-text-primary)]"
@@ -171,85 +270,116 @@ export function HomePage() {
               </button>
             </div>
 
-            <div className="mt-10 space-y-6">
-              {activeTab === "create" ? (
-                <>
-                  <label className="block">
+            <div role="tabpanel" id={panelId(activeTab)} aria-labelledby={tabId(activeTab)}>
+              <form
+                className="mt-10 space-y-6"
+                noValidate
+                onSubmit={handleSubmit}
+                aria-label={activeTab === "create" ? "Create room" : "Join room"}
+              >
+                {activeTab === "join" && (
+                  <div>
+                    <label htmlFor={codeInputId} className={FIELD_LABEL_CLASS}>
+                      Room code
+                    </label>
                     <input
+                      id={codeInputId}
                       type="text"
-                      aria-label="Display name"
-                      placeholder="Your display name"
-                      value={displayName}
-                      onChange={(e) => setDisplayName(e.target.value)}
-                      maxLength={30}
-                      className="ui-line-control text-base"
+                      placeholder="abc-xyz"
+                      value={roomCodeInput}
+                      onChange={(e) => handleRoomCodeChange(e.target.value)}
+                      maxLength={7}
+                      autoComplete="off"
+                      aria-invalid={codeError ? true : undefined}
+                      aria-describedby={codeError ? codeErrorId : undefined}
+                      data-testid="room-code-input"
+                      className="ui-line-control font-[var(--font-family-mono)] text-base tracking-[0.22em]"
                     />
+                    {codeError && (
+                      <p
+                        key={submitCount}
+                        id={codeErrorId}
+                        role="alert"
+                        className={FIELD_ERROR_CLASS}
+                      >
+                        {codeError}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                <div>
+                  <label htmlFor={nameInputId} className={FIELD_LABEL_CLASS}>
+                    Display name
                   </label>
-
-                  <Select
-                    ariaLabel="Room mode"
-                    value={mode}
-                    onChange={(v) => setMode(v as RoomMode)}
-                    options={[
-                      { value: "collaboration", label: "Collaboration" },
-                      { value: "interview", label: "Mock Interview" },
-                    ]}
+                  <input
+                    id={nameInputId}
+                    type="text"
+                    placeholder="Your display name"
+                    value={displayName}
+                    onChange={(e) => handleDisplayNameChange(e.target.value)}
+                    maxLength={30}
+                    autoComplete="nickname"
+                    aria-invalid={nameError ? true : undefined}
+                    aria-describedby={nameError ? nameErrorId : undefined}
+                    className="ui-line-control text-base"
                   />
+                  {nameError && (
+                    <p
+                      key={submitCount}
+                      id={nameErrorId}
+                      role="alert"
+                      className={FIELD_ERROR_CLASS}
+                    >
+                      {nameError}
+                    </p>
+                  )}
+                </div>
 
+                {activeTab === "create" && (
+                  <div>
+                    <span className={FIELD_LABEL_CLASS}>Room mode</span>
+                    <Select
+                      ariaLabel="Room mode"
+                      value={mode}
+                      onChange={(v) => setMode(v as RoomMode)}
+                      options={MODE_OPTIONS}
+                    />
+                  </div>
+                )}
+
+                {activeTab === "create" ? (
                   <button
-                    type="button"
+                    type="submit"
                     data-testid="create-room-button"
-                    onClick={handleCreate}
-                    disabled={!displayName.trim() || loading}
+                    disabled={loading}
                     className="ui-flat-button w-full justify-center"
                   >
                     {loading && <Loader2 size={16} className="animate-spin" />}
                     {loading ? "Creating..." : "Create Room"}
                   </button>
-                </>
-              ) : (
-                <>
-                  <label className="block">
-                    <input
-                      type="text"
-                      aria-label="Room code"
-                      placeholder="abc-xyz"
-                      value={roomCodeInput}
-                      onChange={(e) => handleRoomCodeChange(e.target.value)}
-                      maxLength={7}
-                      data-testid="room-code-input"
-                      className="ui-line-control font-[var(--font-family-mono)] text-base tracking-[0.22em]"
-                    />
-                  </label>
-
-                  <label className="block">
-                    <input
-                      type="text"
-                      aria-label="Display name"
-                      placeholder="Your display name"
-                      value={displayName}
-                      onChange={(e) => setDisplayName(e.target.value)}
-                      maxLength={30}
-                      className="ui-line-control text-base"
-                    />
-                  </label>
-
+                ) : (
                   <button
-                    type="button"
+                    type="submit"
                     data-testid="join-room-button"
-                    onClick={handleJoin}
-                    disabled={
-                      !isRoomCodeComplete(roomCodeStripped) || !displayName.trim() || loading
-                    }
+                    disabled={loading}
                     className="ui-flat-button w-full justify-center"
                   >
                     {loading && <Loader2 size={16} className="animate-spin" />}
                     {loading ? "Joining..." : "Join Room"}
                   </button>
-                </>
-              )}
+                )}
 
-              {error && <p className="text-sm text-[var(--color-error-text)]">{error}</p>}
+                {error && (
+                  <p
+                    key={submitCount}
+                    role="alert"
+                    className="text-sm text-[var(--color-error-text)]"
+                  >
+                    {error}
+                  </p>
+                )}
+              </form>
             </div>
           </section>
         </div>

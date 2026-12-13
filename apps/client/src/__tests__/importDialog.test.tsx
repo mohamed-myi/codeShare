@@ -158,4 +158,54 @@ describe("ImportDialog", () => {
     expect(onSubmit).not.toHaveBeenCalled();
     expect(screen.getByText("Import is unavailable while code is running.")).toBeDefined();
   });
+  function renderWith(
+    importStatus: Parameters<typeof ImportDialog>[0]["importStatus"],
+    disabledReason: string | null = null,
+  ) {
+    return render(
+      <ImportDialog
+        isOpen={true}
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+        importStatus={importStatus}
+        disabledReason={disabledReason}
+      />,
+    );
+  }
+
+  it("announces the validation error as an alert", () => {
+    renderWith(null);
+    fireEvent.change(screen.getByLabelText("LeetCode URL"), {
+      target: { value: "not a url" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Import Problem" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Paste a valid LeetCode problem URL.");
+  });
+
+  it("announces the disabled reason as an alert", () => {
+    renderWith(null, "Import limit reached.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Import limit reached.");
+  });
+
+  it("announces a failed import as an alert", () => {
+    renderWith({ status: "failed", message: "Problem not found." });
+    expect(screen.getByRole("alert")).toHaveTextContent("Problem not found.");
+    expect(screen.getByTestId("import-status-message")).toHaveTextContent("Problem not found.");
+  });
+
+  it("announces progress and success through a polite live region", () => {
+    const { rerender } = renderWith({ status: "scraping" });
+    expect(screen.getByRole("status")).toHaveTextContent("Importing from LeetCode...");
+    expect(screen.queryByRole("alert")).toBeNull();
+    rerender(
+      <ImportDialog
+        isOpen={true}
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+        importStatus={{ status: "saved" }}
+        disabledReason={null}
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Problem imported and loaded.");
+  });
 });

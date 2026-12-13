@@ -1,18 +1,20 @@
 import type { StatusResponse } from "@codeshare/shared";
 import { Activity, ArrowLeft, CheckCircle2, Loader2 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { DependencyBadge } from "../components/status/DependencyBadge.tsx";
+import { Footer } from "../components/Footer.tsx";
+import { DependencyBadge, withKnownServices } from "../components/status/DependencyBadge.tsx";
 import { StatTile } from "../components/status/StatTile.tsx";
 import { TimeSeriesChart } from "../components/status/TimeSeriesChart.tsx";
+import { usePageTitle } from "../hooks/usePageTitle.ts";
 import { fetchStatus } from "../lib/api.ts";
 
 const REFRESH_INTERVAL_MS = 15_000;
 
-// Categorical series colors validated for the dark surface (#111114) with the
-// dataviz palette checker: CVD dE >= 8, normal-vision dE >= 15, contrast >= 3:1.
-const SERIES_BLUE = "#3987e5";
-const SERIES_MAGENTA = "#d55181";
+// Series colors come from the app's color tokens (R-9). Blue and amber stay
+// distinct for the common color vision deficiencies.
+const SERIES_PRIMARY = "var(--color-info)";
+const SERIES_SECONDARY = "var(--color-warning)";
 
 function formatUptime(totalSeconds: number): string {
   const days = Math.floor(totalSeconds / 86_400);
@@ -30,6 +32,7 @@ function formatUptime(totalSeconds: number): string {
 type LoadState = { kind: "loading" } | { kind: "error" } | { kind: "ready"; data: StatusResponse };
 
 export function StatusPage() {
+  usePageTitle("Status");
   const [state, setState] = useState<LoadState>({ kind: "loading" });
 
   const refresh = useCallback(async () => {
@@ -48,38 +51,41 @@ export function StatusPage() {
   }, [refresh]);
 
   return (
-    <div className="min-h-screen bg-[var(--color-bg-primary)] px-4 py-8">
-      <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
-        <header className="flex flex-col gap-1">
-          <Link
-            to="/"
-            className="flex w-fit items-center gap-1 text-xs text-[var(--color-text-tertiary)] hover:text-[var(--color-text-secondary)]"
-          >
-            <ArrowLeft size={12} aria-hidden="true" />
-            CodeShare
-          </Link>
-          <h1 className="text-xl text-[var(--color-text-primary)]">System Status</h1>
-          <p className="text-xs text-[var(--color-text-tertiary)]">
-            Live metrics from the production server. Auto-refreshes every 15 seconds.
-          </p>
-        </header>
+    <>
+      <main className="min-h-screen bg-[var(--color-bg-primary)] px-4 py-8">
+        <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
+          <header className="flex flex-col gap-1">
+            <Link
+              to="/"
+              className="flex w-fit items-center gap-1 text-xs text-[var(--color-text-tertiary)] hover:text-[var(--color-text-secondary)]"
+            >
+              <ArrowLeft size={12} aria-hidden="true" />
+              CodeShare
+            </Link>
+            <h1 className="text-xl text-[var(--color-text-primary)]">System Status</h1>
+            <p className="text-xs text-[var(--color-text-tertiary)]">
+              Live metrics from the production server. Auto-refreshes every 15 seconds.
+            </p>
+          </header>
 
-        {state.kind === "loading" ? (
-          <div className="flex items-center gap-2 text-sm text-[var(--color-text-tertiary)]">
-            <Loader2 size={16} className="animate-spin" aria-hidden="true" />
-            Loading status...
-          </div>
-        ) : null}
+          {state.kind === "loading" ? (
+            <div className="flex items-center gap-2 text-sm text-[var(--color-text-tertiary)]">
+              <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+              Loading status...
+            </div>
+          ) : null}
 
-        {state.kind === "error" ? (
-          <div className="rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-error-subtle)] p-4 text-sm text-[var(--color-error-text)]">
-            Unable to load status right now. Please try again shortly.
-          </div>
-        ) : null}
+          {state.kind === "error" ? (
+            <div className="rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-error-subtle)] p-4 text-sm text-[var(--color-error-text)]">
+              Unable to load status right now. Please try again shortly.
+            </div>
+          ) : null}
 
-        {state.kind === "ready" ? <StatusContent data={state.data} /> : null}
-      </div>
-    </div>
+          {state.kind === "ready" ? <StatusContent data={state.data} /> : null}
+        </div>
+      </main>
+      <Footer />
+    </>
   );
 }
 
@@ -125,16 +131,16 @@ function StatusContent({ data }: { data: StatusResponse }) {
         series={[
           {
             name: "p50",
-            color: SERIES_BLUE,
+            color: SERIES_PRIMARY,
             points: data.history.map((bucket) => bucket.executionLatencyP50),
           },
           {
             name: "p95",
-            color: SERIES_MAGENTA,
+            color: SERIES_SECONDARY,
             points: data.history.map((bucket) => bucket.executionLatencyP95),
           },
         ]}
-        emptyMessage="No executions recorded yet -- run some code to see latency here."
+        emptyMessage="No executions recorded yet. Run some code to see latency here."
       />
 
       {latency ? (
@@ -151,50 +157,70 @@ function StatusContent({ data }: { data: StatusResponse }) {
         series={[
           {
             name: "executions",
-            color: SERIES_BLUE,
+            color: SERIES_PRIMARY,
             points: data.history.map((bucket) => bucket.executionsCompleted),
           },
         ]}
         area
       />
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <TimeSeriesChart
-          title="Heap used (MB)"
-          unit="MB"
-          timestamps={timestamps}
-          series={[
-            {
-              name: "heap",
-              color: SERIES_BLUE,
-              points: data.history.map((bucket) => bucket.heapUsedMB),
-            },
-          ]}
-          area
-        />
-        <TimeSeriesChart
-          title="Event loop lag (ms)"
-          unit="ms"
-          timestamps={timestamps}
-          series={[
-            {
-              name: "lag",
-              color: SERIES_BLUE,
-              points: data.history.map((bucket) => bucket.eventLoopLagMs),
-            },
-          ]}
-          area
-        />
-      </div>
-
-      <section aria-label="Dependencies" className="flex flex-col gap-2">
-        <h2 className="text-sm text-[var(--color-text-primary)]">Dependencies</h2>
+      <section aria-label="Services" className="flex flex-col gap-2">
+        <h2 className="text-sm text-[var(--color-text-primary)]">Services</h2>
         <div className="grid gap-2 sm:grid-cols-2">
-          {data.dependencies.map((dependency) => (
+          {withKnownServices(data.dependencies).map((dependency) => (
             <DependencyBadge key={dependency.name} dependency={dependency} />
           ))}
         </div>
       </section>
+
+      <details className="rounded-lg border border-[var(--color-border-subtle)] p-4 text-sm text-[var(--color-text-secondary)]">
+        <summary className="cursor-pointer select-none text-[var(--color-text-primary)]">
+          Server details
+        </summary>
+        <div className="mt-3 flex flex-col gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <TimeSeriesChart
+              title="Heap used (MB)"
+              unit="MB"
+              timestamps={timestamps}
+              series={[
+                {
+                  name: "heap",
+                  color: SERIES_PRIMARY,
+                  points: data.history.map((bucket) => bucket.heapUsedMB),
+                },
+              ]}
+              area
+            />
+            <TimeSeriesChart
+              title="Event loop lag (ms)"
+              unit="ms"
+              timestamps={timestamps}
+              series={[
+                {
+                  name: "lag",
+                  color: SERIES_PRIMARY,
+                  points: data.history.map((bucket) => bucket.eventLoopLagMs),
+                },
+              ]}
+              area
+            />
+          </div>
+          <dl
+            aria-label="Dependency circuits"
+            className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs"
+          >
+            {data.dependencies.map((dependency) => (
+              <Fragment key={dependency.name}>
+                <dt className="font-mono text-[var(--color-text-primary)]">{dependency.name}</dt>
+                <dd className="text-[var(--color-text-tertiary)]">
+                  circuit {dependency.circuitState.replace("_", " ")}
+                </dd>
+              </Fragment>
+            ))}
+          </dl>
+        </div>
+      </details>
 
       <section aria-label="Feature activity" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatTile

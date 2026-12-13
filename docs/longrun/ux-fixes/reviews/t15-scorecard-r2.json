@@ -1,0 +1,29 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "apps/client/src/components/ScorecardModal.tsx",
+      "line": 40,
+      "summary": "Still present from round 1: formatDuration drops the seconds when they are 0, but AC-F63 gives minutes and seconds for interviews of 60 seconds or longer.",
+      "failure": "durationMs 900000 shows \"15 min\" and 60000 shows \"1 min\", in the dialog header and in the copied Markdown.",
+      "fix": "Always return `${minutes} min ${seconds} s` at 60 seconds and above, and update the 2 formatDuration cases in scorecardView.test.tsx that expect the short form."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/components/InterviewerPanel.tsx",
+      "line": 167,
+      "summary": "Still present from round 1: the role=\"status\" region for \"Compiling your scorecard...\" mounts together with its text, and many screen readers don't announce text that is already in a live region when the region is added.",
+      "failure": "When SCORECARD_PENDING arrives, the paragraph and its text appear in the same render, so NVDA or VoiceOver users often hear nothing (R-8).",
+      "fix": "Keep an empty role=\"status\" container mounted in the panel and render only the spinner and text inside it while scorecardPending is true."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/components/ScorecardModal.tsx",
+      "line": 180,
+      "summary": "The \"Show full summary\" button always renders, also when the summary fits on 1 line and nothing is clamped.",
+      "failure": "A short summary such as \"Short summary.\" shows the button, and pressing it only changes the label to \"Show less\" with no visible change.",
+      "fix": "Render the button only when the clamped paragraph overflows (scrollHeight greater than clientHeight), or keep it and accept the no-op for short summaries."
+    }
+  ]
+}

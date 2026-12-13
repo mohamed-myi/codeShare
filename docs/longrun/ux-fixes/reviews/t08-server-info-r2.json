@@ -1,0 +1,13 @@
+{
+  "verdict": "blocking",
+  "findings": [
+    {
+      "severity": "blocking",
+      "file": "e2e/tests/20-execution.spec.ts",
+      "line": 88,
+      "summary": "The Playwright spec still expects the provider text \"Judge0 API error: 500\" in room-error-notice, but failureOutcome now sends only RUNNER_UNAVAILABLE_MESSAGE, and the pull request doesn't update the spec (R-12).",
+      "failure": "The test 'surfaces compilation, runtime, timeout, and upstream API failures' runs code with the codeshare-stub:api-error marker. The stub answers HTTP 500, Judge0Client throws 'Judge0 API error: 500', and executionHandler.ts failureOutcome now returns the fixed runner text. The notice shows 'The code runner isn't available right now...', so toContainText(\"Judge0 API error: 500\") fails. Per-task CI doesn't run Playwright, so the break shows only on the integration branch.",
+      "fix": "Change the api-error case's expected text to the fixed runner text (for example \"The code runner isn't available right now\"), and keep the server change, because the old text broke R-6."
+    }
+  ]
+}

@@ -21,7 +21,7 @@ export function wrapStoreForPurity(store: RoomStore | ManagedRoomStore): RoomSto
 
 function wrapRoomStore(store: RoomStore): RoomStore {
   return {
-    create: async (mode) => frozenCopy(await store.create(mode)),
+    create: async (mode, options) => frozenCopy(await store.create(mode, options)),
     get: async (code) => {
       const room = await store.get(code);
       return room ? frozenCopy(room) : undefined;

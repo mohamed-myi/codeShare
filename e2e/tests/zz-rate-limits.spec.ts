@@ -42,7 +42,7 @@ test.describe("MVP rate and cap gates", () => {
     }
 
     await page.getByTestId("run-code-button").click();
-    await expect(page.getByTestId("room-error-banner")).toContainText("Session execution limit");
+    await expect(page.getByTestId("room-error-notice")).toContainText("Session execution limit");
   });
 
   test("enforces the global execution cap across rooms", async ({ browser, page }) => {
@@ -99,7 +99,7 @@ test.describe("MVP rate and cap gates", () => {
       "class Solution:\n    def twoSum(self, nums, target):\n        # codeshare-stub:pass-all\n        return [0, 1]\n",
     );
     await overflow.getByTestId("run-code-button").click();
-    await expect(overflow.getByTestId("room-error-banner")).toContainText(
+    await expect(overflow.getByTestId("room-error-notice")).toContainText(
       "Daily execution limit reached",
     );
 

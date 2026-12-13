@@ -1,0 +1,37 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "apps/client/src/components/SolverToolbar.tsx",
+      "line": 128,
+      "summary": "The confirm step skips the guard that the button has, so Confirm still sends after the control would be disabled. InterviewerPanel.tsx:187 has the same gap for End interview.",
+      "failure": "The interviewer opens the Show solution confirm. Then the connection drops or the candidate starts a run, which disables the button through actionsDisabled. Confirm still emits SOLUTION_REVEAL. While offline, the socket client buffers the emit and sends it on reconnect, before the rejoin, so the request can be lost with no reply. The End interview confirm also stays open after !connected, or after another user ends the interview in a Collaboration room.",
+      "fix": "Close the open confirm, or make Confirm do nothing, when the control's disabled condition becomes true (actionsDisabled || !solutionAvailable for the reveal, !connected || scorecardPending || phase === \"wrapped\" for End)."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/components/InterviewerPanel.tsx",
+      "line": 182,
+      "summary": "The End interview confirm lives inside the results tab that SolverPage mounts and unmounts, so it disappears when the tab changes.",
+      "failure": "The interviewer opens the End interview confirm, and then the candidate starts a run. SolverPage.tsx:58-62 switches the tab to Results, which unmounts InterviewerPanel and its open dialog. The opener is gone, so Dialog can't return focus to it, and keyboard focus drops to the document body.",
+      "fix": "Keep the confirm state and the dialog in SolverPage, outside the conditionally rendered tab, or skip the auto-switch while the confirm is open."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/providers/roomSocketBindings.ts",
+      "line": 462,
+      "summary": "The notice uses a different gate from the reducer. The notice checks only the version (isBeforeProblemChange), but the reducer drops a reveal whose problemId doesn't match the shown problem.",
+      "failure": "If a reveal arrives before the first sync, shownProblem is null, so isBeforeProblemChange returns false. The same happens if a reveal has no stateVersion. In both cases the candidate sees \"The interviewer showed the solution\", but the reducer drops the payload and no solution panel shows. This is a narrow race.",
+      "fix": "Show the notice only when the reveal's problemId matches the shown problem, which is the same check the SOLUTION_REVEALED reducer case uses."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/server/src/handlers/solutionHandler.ts",
+      "line": 72,
+      "summary": "The interviewer's error text still names the old control: \"The problem changed. Reveal the solution again.\"",
+      "failure": "If the problem changes during a reveal, the interviewer is told to press \"Reveal\", but after AC-F9 that control is named \"Show solution\".",
+      "fix": "Change the text to \"The problem changed. Show the solution again.\" and update the matching assertion in solutionHandler.test.ts:190."
+    }
+  ]
+}

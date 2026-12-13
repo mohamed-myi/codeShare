@@ -10,6 +10,7 @@ import {
   type SolutionRevealedPayload,
   type StateVersioned,
   type TestCaseAddedPayload,
+  type UserDepartedPayload,
   type UserJoinedPayload,
   type UserLeftPayload,
   type YjsTokenRotatedPayload,
@@ -37,6 +38,7 @@ export function committed<T>(mutate: (room: Room) => T): (room: Room) => Committ
 interface VersionedEventPayloads {
   [SocketEvents.USER_JOINED]: UserJoinedPayload;
   [SocketEvents.USER_LEFT]: UserLeftPayload;
+  [SocketEvents.USER_DEPARTED]: UserDepartedPayload;
   [SocketEvents.YJS_TOKEN_ROTATED]: YjsTokenRotatedPayload;
   [SocketEvents.PROBLEM_LOADED]: ProblemLoadedPayload;
   [SocketEvents.EXECUTION_STARTED]: ExecutionStartedPayload;
@@ -54,6 +56,7 @@ export type VersionedEvent = keyof VersionedEventPayloads;
 const VERSIONED_EVENT_SET: Record<VersionedEvent, true> = {
   [SocketEvents.USER_JOINED]: true,
   [SocketEvents.USER_LEFT]: true,
+  [SocketEvents.USER_DEPARTED]: true,
   [SocketEvents.YJS_TOKEN_ROTATED]: true,
   [SocketEvents.PROBLEM_LOADED]: true,
   [SocketEvents.EXECUTION_STARTED]: true,

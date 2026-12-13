@@ -1,0 +1,51 @@
+/// <reference types="node" />
+// Cleanup group c2, entry 16: the focus ring lives in the base layer, so any Tailwind outline
+// utility would win over it. No component may use one.
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+
+const SRC_DIR = path.resolve(__dirname, "..");
+// Any variant prefix, such as focus: or focus-visible:, then the utility.
+const OUTLINE_UTILITY =
+  /(?:^|[\s"'`{])(?:[\w-]+:)*(outline-none|outline-hidden|outline-0)(?![\w-])/;
+
+function tsxFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) return entry.name === "__tests__" ? [] : tsxFiles(full);
+    return entry.name.endsWith(".tsx") ? [full] : [];
+  });
+}
+
+describe("no utility hides the focus ring", () => {
+  it("finds source files to check", () => {
+    expect(tsxFiles(SRC_DIR).length).toBeGreaterThan(10);
+  });
+
+  it("matches the utilities it looks for, with and without a variant", () => {
+    for (const sample of [
+      'className="outline-none"',
+      'className="px-2 focus:outline-none"',
+      'className="focus-visible:outline-hidden"',
+      "className={`md:hover:outline-0 text-sm`}",
+    ]) {
+      expect(OUTLINE_UTILITY.test(sample), sample).toBe(true);
+    }
+    for (const sample of ['className="outline-2"', 'className="outline-offset-0"']) {
+      expect(OUTLINE_UTILITY.test(sample), sample).toBe(false);
+    }
+  });
+
+  it("finds no outline-none, outline-hidden or outline-0 in any component", () => {
+    const offenders = tsxFiles(SRC_DIR).flatMap((file) =>
+      readFileSync(file, "utf8")
+        .split("\n")
+        .map((line, index) => ({ line, index }))
+        .filter(({ line }) => OUTLINE_UTILITY.test(line))
+        .map(({ index }) => `${path.relative(SRC_DIR, file)}:${index + 1}`),
+    );
+
+    expect(offenders).toEqual([]);
+  });
+});

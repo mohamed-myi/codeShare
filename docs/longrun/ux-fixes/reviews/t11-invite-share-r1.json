@@ -1,0 +1,29 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "apps/client/src/components/NoticeStack.tsx",
+      "line": 79,
+      "summary": "The pull request changes t10's NoticeStack and NoticeProvider (hidden alert region, registerBoundAlert counter) and adds tests for them, which are outside this task's files and criteria.",
+      "failure": "The only reason for the change is that the share-cancel test asserts queryByRole(\"alert\") is null, which the always-present empty alert region would match; the change also takes the empty alert region out of the accessibility tree before the first error, against t10's design that renders both live regions before any notice (its test still passes only because querySelector ignores hidden).",
+      "fix": "Revert NoticeStack.tsx, NoticeProvider.tsx and the \"alert region visibility\" tests, and make the cancel test assert that no error text and no copy dialog appear."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/hooks/useCopyText.ts",
+      "line": 24,
+      "summary": "A second copy within 2 seconds is not announced, because the live region text stays \"Copied\" and copying the same field again doesn't change state.",
+      "failure": "In the room code dialog, copy the code and then the link within 2s (or press the same copy button twice): CopiedAnnouncement keeps the same text, so the screen reader hears nothing for the second copy, and a repeat on the same field also doesn't restart the 2s timer.",
+      "fix": "Clear the live region text before setting \"Copied\" again (or key the message per copy) and restart the timer on every successful copy."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/pages/RoomSessionPage.tsx",
+      "line": 129,
+      "summary": "The invite link is built from state.roomCode, which is an empty string until the room state arrives, while the waiting banner and its button already show before that.",
+      "failure": "Before the join payload syncs (slow connect, or the server unreachable while the banner shows), pressing \"Copy invite link\" copies \"<origin>/room/\" and shows \"Copied\"; the header Share button's navigator.share call shares the same broken link.",
+      "fix": "Build the invite URL from the route's roomCode (useParams), as Header already does for navigation, or hide the button until state.roomCode is set."
+    }
+  ]
+}

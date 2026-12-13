@@ -59,7 +59,7 @@ test.describe("MVP problem flows", () => {
     await page.getByTestId("toggle-problems-view").click();
     await page.getByTestId("problem-option-group-anagrams").click();
     await expect(page.getByTestId("confirm-dialog")).toBeVisible();
-    await page.getByRole("button", { name: "Confirm" }).click();
+    await page.getByRole("button", { name: "Switch problem" }).click();
 
     await expect(page.getByTestId("problem-title")).toHaveText("Group Anagrams");
     await expect.poll(() => readEditorCode(page)).toContain("def groupAnagrams");

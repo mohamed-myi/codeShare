@@ -131,7 +131,7 @@ describe("approach conversation", () => {
     const harness = createHarness();
     await harness.agent.tick();
 
-    await harness.agent.handleUserMessage("I'll use a hash map for O(1) lookups.");
+    await harness.agent.handleUserMessage("I'll use a hash map for O(1) lookups.", "Cam");
 
     expect(harness.agent.getStatePayload().phase).toBe("coding");
     const messages = harness.messagesOf(SocketEvents.INTERVIEWER_MESSAGE);
@@ -150,7 +150,7 @@ describe("timed triggers", () => {
   it("nudges after a long idle stall", async () => {
     const harness = createHarness();
     await harness.agent.tick();
-    await harness.agent.handleUserMessage("Hash map."); // consumes 1 intervention
+    await harness.agent.handleUserMessage("Hash map.", "Cam"); // consumes 1 intervention
 
     harness.advance(120_000); // past cooldown and idle threshold
     await harness.agent.tick();
@@ -161,7 +161,7 @@ describe("timed triggers", () => {
   it("respects the cooldown between interventions", async () => {
     const harness = createHarness();
     await harness.agent.tick();
-    await harness.agent.handleUserMessage("Hash map.");
+    await harness.agent.handleUserMessage("Hash map.", "Cam");
 
     harness.advance(5_000); // within cooldown
     await harness.agent.tick();
@@ -283,7 +283,7 @@ describe("room-level budget", () => {
   it("keeps the used count and cooldown when a new agent starts on the same room", async () => {
     const harness = createHarness();
     await harness.agent.tick();
-    await harness.agent.handleUserMessage("Hash map.");
+    await harness.agent.handleUserMessage("Hash map.", "Cam");
     harness.agent.destroy();
 
     const next = new InterviewerAgent(harness.deps);
@@ -305,7 +305,7 @@ describe("room-level budget", () => {
   it("keeps the used count and cooldown across a problem switch", async () => {
     const harness = createHarness();
     await harness.agent.tick();
-    await harness.agent.handleUserMessage("Hash map.");
+    await harness.agent.handleUserMessage("Hash map.", "Cam");
 
     harness.room.problemId = otherProblemId;
     await harness.agent.tick();
@@ -324,12 +324,12 @@ describe("room-level budget", () => {
   it("stops interventions at the cap even after a new agent starts", async () => {
     const harness = createHarness({ triggerConfig: { maxInterventions: 1 } });
     await harness.agent.tick();
-    await harness.agent.handleUserMessage("Hash map.");
+    await harness.agent.handleUserMessage("Hash map.", "Cam");
     harness.agent.destroy();
 
     const next = new InterviewerAgent(harness.deps);
     await next.tick();
-    await next.handleUserMessage("Still a hash map.");
+    await next.handleUserMessage("Still a hash map.", "Cam");
 
     expect(harness.deps.complete).toHaveBeenCalledTimes(1);
     expect(harness.room.interviewerInterventionsUsed).toBe(1);
@@ -454,11 +454,11 @@ describe("concurrent requests", () => {
     const harness = createHarness({ complete, triggerConfig: { maxInterventions: 1 } });
     await harness.agent.tick();
 
-    const pendingReply = harness.agent.handleUserMessage("Hash map.");
+    const pendingReply = harness.agent.handleUserMessage("Hash map.", "Cam");
     harness.agent.destroy();
     const next = new InterviewerAgent(harness.deps);
     await next.tick();
-    await next.handleUserMessage("Still a hash map.");
+    await next.handleUserMessage("Still a hash map.", "Cam");
 
     await vi.waitFor(() => {
       expect(complete).toHaveBeenCalledTimes(1);
@@ -500,7 +500,7 @@ describe("edit observation", () => {
     const harness = createHarness({ retainDoc });
     await harness.agent.tick();
 
-    const reply = harness.agent.handleUserMessage("I'll use a hash map.");
+    const reply = harness.agent.handleUserMessage("I'll use a hash map.", "Cam");
     finishLoad();
     await reply;
 
@@ -513,7 +513,7 @@ describe("edit observation", () => {
     const harness = createHarness({ retainDoc });
     await harness.agent.tick();
 
-    await harness.agent.handleUserMessage("I'll use a hash map.");
+    await harness.agent.handleUserMessage("I'll use a hash map.", "Cam");
 
     expect(harness.deps.reserveLLMCall).not.toHaveBeenCalled();
     expect(harness.deps.complete).not.toHaveBeenCalled();
@@ -525,7 +525,7 @@ describe("edit observation", () => {
     const release = vi.fn();
     const harness = createHarness({ retainDoc: async () => ({ doc: new Y.Doc(), release }) });
     await harness.agent.tick();
-    await harness.agent.handleUserMessage("I'll use a hash map.");
+    await harness.agent.handleUserMessage("I'll use a hash map.", "Cam");
 
     harness.agent.destroy();
 
@@ -541,7 +541,7 @@ describe("execution results", () => {
       .mockResolvedValueOnce(scorecardResponse);
     const harness = createHarness({ complete });
     await harness.agent.tick();
-    await harness.agent.handleUserMessage("Hash map.");
+    await harness.agent.handleUserMessage("Hash map.", "Cam");
 
     const submit: SubmitResult = { type: "submit", passed: 10, total: 10, firstFailure: null };
     harness.agent.handleExecutionResult(submit);
@@ -562,7 +562,7 @@ describe("execution results", () => {
   it("asks about failures after a failed run, bypassing cooldown", async () => {
     const harness = createHarness();
     await harness.agent.tick();
-    await harness.agent.handleUserMessage("Hash map."); // starts cooldown
+    await harness.agent.handleUserMessage("Hash map.", "Cam"); // starts cooldown
 
     harness.agent.handleExecutionResult({
       type: "run",

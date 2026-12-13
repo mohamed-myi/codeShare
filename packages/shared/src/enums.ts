@@ -31,12 +31,14 @@ export const ProblemSource = {
 export type ProblemSource = (typeof ProblemSource)[keyof typeof ProblemSource];
 
 export const ExecutionErrorType = {
+  // A request the room couldn't take: the room is gone, or another run took the claim.
   API_ERROR: "api_error",
-  API_TIMEOUT: "api_timeout",
+  // Any failure that isn't the user's code or a limit the user hit. Sent with 1 fixed text.
+  RUNNER_UNAVAILABLE: "runner_unavailable",
   COMPILATION_ERROR: "compilation_error",
   TIMEOUT: "timeout",
   RUNTIME_ERROR: "runtime_error",
-  PARSE_ERROR: "parse_error",
+  CODE_SIZE_LIMIT: "code_size_limit",
   ROOM_LIMIT: "room_limit",
   GLOBAL_LIMIT: "global_limit",
   IP_LIMIT: "ip_limit",

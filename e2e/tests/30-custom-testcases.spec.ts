@@ -33,6 +33,6 @@ test.describe("MVP custom test case flows", () => {
       await page.getByTestId("add-custom-testcase-button").click();
     }
 
-    await expect(page.getByTestId("room-error-banner")).toContainText("Custom test case limit");
+    await expect(page.getByTestId("room-error-notice")).toContainText("Custom test case limit");
   });
 });

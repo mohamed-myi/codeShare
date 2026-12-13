@@ -22,7 +22,7 @@ export const interviewerEvents: RoomEvent[] = [
   { type: "interviewer_stop" },
   { type: "interviewer_end" },
   { type: "interviewer_handover" },
-  { type: "interviewer_user_message", text: "I'll use a hash map." },
+  { type: "interviewer_user_message", text: "I'll use a hash map.", authorName: "Cam" },
 ];
 
 /** A room bus handler that records events and can wait for the next one. */

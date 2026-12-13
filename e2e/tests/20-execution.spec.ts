@@ -82,10 +82,15 @@ test.describe("MVP execution flows", () => {
     request,
   }) => {
     const cases = [
-      { marker: "compile-error", expected: "SyntaxError" },
-      { marker: "runtime-error", expected: "RuntimeError" },
-      { marker: "timeout", expected: "Time limit exceeded" },
-      { marker: "api-error", expected: "Judge0 API error: 500" },
+      { marker: "compile-error", expected: "SyntaxError", where: "room-error-notice" },
+      { marker: "runtime-error", expected: "RuntimeError", where: "room-error-notice" },
+      { marker: "timeout", expected: "Time limit exceeded", where: "room-error-notice" },
+      // AC-F8: a runner error shows only in Results.
+      {
+        marker: "api-error",
+        expected: "The code runner isn't available right now",
+        where: "results-panel",
+      },
     ];
 
     for (const [index, item] of cases.entries()) {
@@ -99,7 +104,7 @@ test.describe("MVP execution flows", () => {
         `class Solution:\n    def twoSum(self, nums, target):\n        # codeshare-stub:${item.marker}\n        return [0, 1]\n`,
       );
       await page.getByTestId("run-code-button").click();
-      await expect(page.getByTestId("room-error-banner")).toContainText(item.expected);
+      await expect(page.getByTestId(item.where)).toContainText(item.expected);
       await expect(page.getByTestId("run-code-button")).toBeEnabled();
     }
   });

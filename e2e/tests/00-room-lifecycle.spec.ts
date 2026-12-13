@@ -22,7 +22,7 @@ test.describe("MVP room lifecycle", () => {
   }) => {
     const roomCode = await createRoom(page, { displayName: "Alice" });
     await expect(page.getByTestId("waiting-banner")).toBeVisible();
-    await expect(page.getByTestId("room-code")).toHaveText(roomCode);
+    await expect(page.getByTestId("room-code")).toContainText(roomCode);
 
     const bob = await browser.newPage();
     await joinRoom(bob, roomCode, "Bob");
@@ -71,7 +71,7 @@ test.describe("MVP room lifecycle", () => {
     await expect(page).toHaveURL(new RegExp(`/room/${roomCode}/session/solve$`));
     await expect(page.getByTestId("problem-title")).toHaveText("Two Sum");
     await expect(page.getByTestId("waiting-banner")).toBeHidden();
-    await expect(page.getByText("Bob")).toBeVisible();
+    await expect(page.getByTestId("room-header").getByText("Bob")).toBeVisible();
     await expect.poll(() => readEditorCode(page)).toContain("codeshare-stub:pass-all");
 
     await bob.close();
@@ -107,7 +107,7 @@ test.describe("MVP room lifecycle", () => {
       .poll(async () => {
         return (
           (await aliceRejoin
-            .getByTestId("room-error-banner")
+            .getByTestId("room-error-notice")
             .isVisible()
             .catch(() => false)) ||
           (await aliceRejoin

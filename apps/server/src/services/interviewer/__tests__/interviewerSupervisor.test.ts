@@ -64,6 +64,7 @@ describe("InterviewerSupervisor with memory stores", () => {
     await instance.supervisor.send(roomCode, {
       type: "interviewer_user_message",
       text: "I'll use a hash map.",
+      authorName: "Cam",
     });
     await vi.waitFor(() => expect(repliesIn(instance)).toEqual(["approach_reply"]));
     await instance.supervisor.send(roomCode, { type: "execution_result", result: failedRun });
@@ -106,7 +107,11 @@ describe("InterviewerSupervisor with memory stores", () => {
       .mockResolvedValue(scorecardResponse);
     const instance = cluster.launch({ agent: { complete } });
     await enableInterviewer(instance, roomCode);
-    await instance.supervisor.send(roomCode, { type: "interviewer_user_message", text: "Map." });
+    await instance.supervisor.send(roomCode, {
+      type: "interviewer_user_message",
+      text: "Map.",
+      authorName: "Cam",
+    });
     await vi.waitFor(() => expect(repliesIn(instance)).toEqual(["approach_reply"]));
     await instance.supervisor.send(roomCode, { type: "interviewer_end" });
     await vi.waitFor(() => expect(instance.supervisor.isRunning(roomCode)).toBe(false));
@@ -175,7 +180,11 @@ describe("InterviewerSupervisor with memory stores", () => {
   it("keeps the state on shutdown, so the next runner resumes without a greeting", async () => {
     const first = cluster.launch();
     await enableInterviewer(first, roomCode);
-    await first.supervisor.send(roomCode, { type: "interviewer_user_message", text: "Hash map." });
+    await first.supervisor.send(roomCode, {
+      type: "interviewer_user_message",
+      text: "Hash map.",
+      authorName: "Cam",
+    });
     await vi.waitFor(() =>
       expect(payloadsOf(first.emitted, SocketEvents.INTERVIEWER_MESSAGE)).toHaveLength(3),
     );
@@ -288,6 +297,7 @@ describe("InterviewerSupervisor with memory stores", () => {
     await instance.supervisor.send(roomCode, {
       type: "interviewer_user_message",
       text: "my secret approach",
+      authorName: "Cam",
     });
     await vi.waitFor(() =>
       expect(payloadsOf(instance.emitted, SocketEvents.INTERVIEWER_MESSAGE)).toHaveLength(3),

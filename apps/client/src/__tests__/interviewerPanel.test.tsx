@@ -10,6 +10,8 @@ function message(overrides?: Partial<InterviewerMessage>): InterviewerMessage {
     role: "interviewer",
     text: "What is the complexity of that loop?",
     timestamp: new Date().toISOString(),
+    authorName: "AI interviewer",
+    problemId: "p1",
     ...overrides,
   };
 }
@@ -25,7 +27,7 @@ function renderPanel(overrides?: Partial<Parameters<typeof InterviewerPanel>[0]>
     canToggle: true,
     onToggle: vi.fn(),
     onSendMessage: vi.fn(),
-    onEndInterview: vi.fn(),
+    onRequestEnd: vi.fn(),
     onSeen: vi.fn(),
     ...overrides,
   };
@@ -89,10 +91,19 @@ describe("InterviewerPanel", () => {
     spy.mockRestore();
   });
 
+  // The End confirm lives in SolverPage (cleanup c1 entry 6); interviewConfirm.test.tsx covers it.
   it("offers End interview while active and hides input when wrapped", () => {
     const props = renderPanel();
     fireEvent.click(screen.getByTestId("interviewer-end-button"));
-    expect(props.onEndInterview).toHaveBeenCalled();
+    expect(props.onRequestEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks the page for the End confirm instead of opening its own dialog", () => {
+    const props = renderPanel();
+    fireEvent.click(screen.getByTestId("interviewer-end-button"));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(props.onRequestEnd).toHaveBeenCalledTimes(1);
   });
 
   it("hides End interview from candidates in interview mode but keeps the chat input", () => {

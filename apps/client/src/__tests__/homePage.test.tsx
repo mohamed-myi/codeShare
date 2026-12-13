@@ -37,10 +37,10 @@ describe("HomePage", () => {
     expect(screen.getByRole("option", { name: "Mock Interview" })).toBeDefined();
   });
 
-  it("Create Room button is disabled when name is empty", () => {
+  it("Create Room button stays enabled when name is empty (AC-F72)", () => {
     renderHomePage();
     const button = screen.getByRole("button", { name: "Create Room" });
-    expect(button).toHaveProperty("disabled", true);
+    expect(button).toHaveProperty("disabled", false);
   });
 
   it("Create Room button is enabled when name is entered", () => {

@@ -1,0 +1,13 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "apps/client/src/pages/SolverPage.tsx",
+      "line": 89,
+      "summary": "The End confirm's guard doesn't check that the AI interviewer is still on, so the moved confirm outlives the End button that opened it.",
+      "failure": "In a Collaboration room, Alice opens the End confirm from the AI panel and Bob turns the AI off. INTERVIEWER_STATE sets enabled false and phase awaiting_approach, so endAllowed stays true and the dialog stays open while the panel no longer shows End. Confirm sends INTERVIEWER_END and the server answers with the AGENT_OFF error. Before this change, the dialog lived in the panel's enabled branch and unmounted with it.",
+      "fix": "Add interviewer.enabled to endAllowed, so the existing close effect also closes the confirm when the AI turns off."
+    }
+  ]
+}

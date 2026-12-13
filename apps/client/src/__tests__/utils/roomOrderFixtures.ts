@@ -83,6 +83,7 @@ export function joinedAt(stateVersion: number, isOwn: boolean): UserJoinedPayloa
     reconnectToken: token,
     yjsToken: token,
     stateVersion,
+    isImportEnabled: true,
   };
 }
 

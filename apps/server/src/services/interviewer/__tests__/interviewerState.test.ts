@@ -1,3 +1,4 @@
+import { INTERVIEWER_AUTHOR_NAME } from "@codeshare/shared";
 import { describe, expect, it } from "vitest";
 import {
   decodeInterviewerState,
@@ -9,6 +10,7 @@ import {
   generatedScorecard,
   largestLegalState,
   message,
+  PROBLEM_ID,
   storedState,
 } from "./interviewerFixtures.js";
 
@@ -76,6 +78,58 @@ describe("interviewer state encoding", () => {
     expect(() => decodeInterviewerState(encodedWith(corrupt))).toThrow(
       InterviewerStateInvalidError,
     );
+  });
+
+  it("gives messages stored before authors and problems were kept a default author and the armed problem", () => {
+    const raw = encodedWith((json) => {
+      for (const stored of json.transcript as Array<Record<string, unknown>>) {
+        delete stored.authorName;
+        delete stored.problemId;
+      }
+    });
+
+    const [ai, user] = decodeInterviewerState(raw).transcript;
+
+    expect(ai).toMatchObject({ role: "interviewer", authorName: INTERVIEWER_AUTHOR_NAME });
+    expect(user?.role).toBe("user");
+    expect(user?.authorName).toMatch(/\S/);
+    expect(user?.authorName).not.toBe(INTERVIEWER_AUTHOR_NAME);
+    expect(ai?.problemId).toBe(PROBLEM_ID);
+    expect(user?.problemId).toBe(PROBLEM_ID);
+  });
+
+  it("keeps each stored message's own author and problem", () => {
+    const raw = encodedWith((json) => {
+      const [first] = json.transcript as Array<Record<string, unknown>>;
+      if (first) first.problemId = "other-problem";
+    });
+
+    const [first, second] = decodeInterviewerState(raw).transcript;
+
+    expect(first?.problemId).toBe("other-problem");
+    expect(second).toMatchObject({ authorName: "Cam", problemId: PROBLEM_ID });
+  });
+
+  it("drops an old message that has no problem to give it", () => {
+    const raw = encodedWith((json) => {
+      json.armedProblemId = null;
+      const [first] = json.transcript as Array<Record<string, unknown>>;
+      if (first) delete first.problemId;
+    });
+
+    const transcript = decodeInterviewerState(raw).transcript;
+
+    expect(transcript).toHaveLength(1);
+    expect(transcript[0]?.problemId).toBe(PROBLEM_ID);
+  });
+
+  it("rejects a stored message with an empty author name", () => {
+    const raw = encodedWith((json) => {
+      const [first] = json.transcript as Array<Record<string, unknown>>;
+      if (first) first.authorName = " ";
+    });
+
+    expect(() => decodeInterviewerState(raw)).toThrow(InterviewerStateInvalidError);
   });
 
   it("rejects text that isn't JSON", () => {

@@ -1,20 +1,31 @@
 import type { ProblemListItem } from "@codeshare/shared";
 import { SocketEvents } from "@codeshare/shared";
-import { Download } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Download, SlidersHorizontal } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
+import { DifficultyTag } from "../components/DifficultyTag.tsx";
 import { ImportDialog } from "../components/ImportDialog.tsx";
 import { Select } from "../components/Select.tsx";
+import { useMediaQuery } from "../hooks/useMediaQuery.ts";
+import { usePageTitle } from "../hooks/usePageTitle.ts";
 import { useProblems } from "../hooks/useProblems.ts";
 import { useRoom } from "../hooks/useRoom.ts";
 import { useSocket } from "../hooks/useSocket.ts";
-import { DIFFICULTY_COLORS } from "../lib/difficultyStyles.ts";
+import { orderByRoadmap, type RoadmapEntry, sortCategories } from "../lib/roadmapOrder.ts";
 
 const DEBOUNCE_MS = 300;
+const PHONE_QUERY = "(max-width: 639px)";
+
+const DIFFICULTY_OPTIONS = [
+  { value: "easy", label: "Easy" },
+  { value: "medium", label: "Medium" },
+  { value: "hard", label: "Hard" },
+];
 
 export function ProblemsPage() {
   const { roomCode } = useParams<{ roomCode: string }>();
+  usePageTitle("Problems", roomCode);
   const navigate = useNavigate();
   const { socket, connected } = useSocket();
   const { state } = useRoom();
@@ -26,15 +37,22 @@ export function ProblemsPage() {
   const [difficultyFilter, setDifficultyFilter] = useState("");
   const [pendingSelection, setPendingSelection] = useState<ProblemListItem | null>(null);
   const [showImportDialog, setShowImportDialog] = useState(false);
+  const [phoneFiltersOpen, setPhoneFiltersOpen] = useState(false);
+  const isPhone = useMediaQuery(PHONE_QUERY);
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const phoneFiltersRef = useRef<HTMLDivElement>(null);
+  // Set by the Filters button, so only a click that opens the panel moves focus into it.
+  const focusPhoneFiltersRef = useRef(false);
 
   const currentUser = state.users.find((u) => u.id === state.currentUserId);
   const isCandidate = currentUser?.role === "candidate";
   const hasJoinedRoom = Boolean(state.currentUserId);
   const isJoiningRoom = connected && !hasJoinedRoom;
   const importDisabled = state.executionInProgress || state.isHintStreaming;
-  const canImport = state.mode === "collaboration" || currentUser?.role === "interviewer";
+  const canChangeProblem = state.mode === "collaboration" || currentUser?.role === "interviewer";
+  const canImport = state.isImportEnabled && canChangeProblem;
   const selectionDisabled = !socket || state.executionInProgress || !connected || !hasJoinedRoom;
 
   useEffect(() => {
@@ -53,15 +71,53 @@ export function ProblemsPage() {
     }
   }, [state.importStatus]);
 
-  const categories = [...new Set(problems.map((p) => p.category))].sort();
+  // A hidden Import dialog must not reopen by itself when the flag comes back.
+  useEffect(() => {
+    if (!canImport) setShowImportDialog(false);
+  }, [canImport]);
 
-  const filtered = problems.filter((p) => {
+  // The panel renders outside the sticky bar, so focus brings it into view after a scroll.
+  useEffect(() => {
+    if (!phoneFiltersOpen || !focusPhoneFiltersRef.current) return;
+    focusPhoneFiltersRef.current = false;
+    phoneFiltersRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
+  }, [phoneFiltersOpen]);
+
+  const ordered = useMemo(() => orderByRoadmap(problems), [problems]);
+  const categories = sortCategories([...new Set(problems.map((p) => p.category))]);
+  const candidateLocked = isCandidate && state.mode === "interview";
+
+  const filtered = ordered.filter(({ problem: p }) => {
     if (categoryFilter && p.category !== categoryFilter) return false;
     if (difficultyFilter && p.difficulty !== difficultyFilter) return false;
-    if (debouncedQuery && !p.title.toLowerCase().includes(debouncedQuery.toLowerCase()))
+    if (
+      debouncedQuery.trim() &&
+      !p.title.toLowerCase().includes(debouncedQuery.trim().toLowerCase())
+    )
       return false;
     return true;
   });
+
+  const query = debouncedQuery.trim();
+  const activeFilterCount = (categoryFilter ? 1 : 0) + (difficultyFilter ? 1 : 0);
+  const isFiltering = Boolean(query) || activeFilterCount > 0;
+
+  function clearFilters(): void {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    setSearchQuery("");
+    setDebouncedQuery("");
+    setCategoryFilter("");
+    setDifficultyFilter("");
+    // The Clear filters button unmounts itself, so focus goes back to the search.
+    searchInputRef.current?.focus();
+  }
+
+  const groups: Array<{ name: string; entries: RoadmapEntry[] }> = [];
+  for (const entry of filtered) {
+    const last = groups[groups.length - 1];
+    if (last && last.name === entry.group) last.entries.push(entry);
+    else groups.push({ name: entry.group, entries: [entry] });
+  }
 
   function emitSelection(problemId: string): void {
     socket?.emit(SocketEvents.PROBLEM_SELECT, { problemId });
@@ -70,7 +126,7 @@ export function ProblemsPage() {
 
   function handleSelect(problem: ProblemListItem): void {
     if (selectionDisabled) return;
-    if (isCandidate && state.mode === "interview") return;
+    if (candidateLocked) return;
     if (problem.id === state.problemId) {
       navigate(`/room/${roomCode}/session/solve`);
       return;
@@ -91,6 +147,42 @@ export function ProblemsPage() {
     },
     [hasJoinedRoom, importDisabled, socket],
   );
+
+  const categorySelect = (
+    <Select
+      ariaLabel="Category"
+      value={categoryFilter}
+      onChange={setCategoryFilter}
+      placeholder="All categories"
+      options={categories.map((cat) => ({ value: cat, label: cat }))}
+      className="text-[1.1rem]"
+      menuWidth="content"
+    />
+  );
+
+  const difficultySelect = (
+    <Select
+      ariaLabel="Difficulty"
+      value={difficultyFilter}
+      onChange={setDifficultyFilter}
+      placeholder="Difficulty"
+      options={DIFFICULTY_OPTIONS}
+      className="text-[1.1rem]"
+    />
+  );
+
+  const importButton = canImport ? (
+    <button
+      type="button"
+      onClick={() => setShowImportDialog(true)}
+      data-testid="open-import-dialog"
+      disabled={importDisabled || !connected || !hasJoinedRoom}
+      className="ui-ghost-button justify-self-start text-sm md:col-auto md:justify-self-end"
+    >
+      <Download size={14} />
+      Import
+    </button>
+  ) : null;
 
   if (loading) {
     return (
@@ -113,12 +205,26 @@ export function ProblemsPage() {
   return (
     <div className="flex flex-1 flex-col overflow-y-auto" data-testid="problems-page">
       <div className="px-6 pt-14 pb-4 md:px-12">
-        <h1 className="text-[3rem] leading-none font-medium tracking-[-0.04em] text-[var(--color-text-primary)]">
-          CodeShare
-        </h1>
-        <p className="mt-5 text-sm text-[var(--color-text-tertiary)]">
-          {filtered.length} {filtered.length === 1 ? "problem" : "problems"} available
-        </p>
+        <div className="flex items-baseline gap-3">
+          <h1 className="text-2xl leading-none font-medium tracking-[-0.02em] text-[var(--color-text-primary)]">
+            Problems
+          </h1>
+          <span
+            role="status"
+            aria-atomic="true"
+            className="text-sm text-[var(--color-text-tertiary)]"
+            data-testid="problem-count"
+          >
+            {isFiltering
+              ? `${filtered.length} of ${problems.length}`
+              : `${problems.length} ${problems.length === 1 ? "problem" : "problems"}`}
+          </span>
+        </div>
+        {candidateLocked && (
+          <p className="mt-2 text-sm text-[var(--color-text-secondary)]">
+            The interviewer picks the problem. You'll move to it automatically.
+          </p>
+        )}
         {isJoiningRoom && (
           <p
             className="mt-2 text-xs text-[var(--color-text-tertiary)]"
@@ -131,11 +237,16 @@ export function ProblemsPage() {
       </div>
 
       <div
-        className="sticky top-0 z-10 grid gap-x-8 gap-y-4 border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-primary)] px-6 py-6 md:grid-cols-[minmax(0,1fr)_132px_132px_auto] md:items-end md:px-12"
+        className={`sticky top-0 z-10 grid gap-x-8 gap-y-4 bg-[var(--color-bg-primary)] px-6 py-6 md:grid-cols-[minmax(0,1fr)_132px_132px_auto] md:items-end md:px-12 ${
+          isPhone
+            ? "grid-cols-[minmax(0,1fr)_auto] items-end"
+            : "border-b border-[var(--color-border-subtle)]"
+        }`}
         data-testid="problems-filter-bar"
       >
         <label className="relative block">
           <input
+            ref={searchInputRef}
             type="text"
             aria-label="Search problems"
             placeholder="Search"
@@ -145,89 +256,119 @@ export function ProblemsPage() {
           />
         </label>
 
-        <Select
-          ariaLabel="Category"
-          value={categoryFilter}
-          onChange={setCategoryFilter}
-          placeholder="Category"
-          options={categories.map((cat) => ({ value: cat, label: cat }))}
-          className="text-[1.1rem]"
-        />
-
-        <Select
-          ariaLabel="Difficulty"
-          value={difficultyFilter}
-          onChange={setDifficultyFilter}
-          placeholder="Difficulty"
-          options={[
-            { value: "easy", label: "Easy" },
-            { value: "medium", label: "Medium" },
-            { value: "hard", label: "Hard" },
-          ]}
-          className="text-[1.1rem]"
-        />
-
-        {canImport && (
+        {isPhone ? (
           <button
             type="button"
-            onClick={() => setShowImportDialog(true)}
-            data-testid="open-import-dialog"
-            disabled={importDisabled || !connected || !hasJoinedRoom}
-            className="ui-ghost-button justify-self-start text-sm md:col-auto md:justify-self-end"
+            onClick={() => {
+              focusPhoneFiltersRef.current = !phoneFiltersOpen;
+              setPhoneFiltersOpen(!phoneFiltersOpen);
+            }}
+            aria-expanded={phoneFiltersOpen}
+            aria-controls="problems-phone-filters"
+            className="ui-ghost-button text-sm"
           >
-            <Download size={14} />
-            Import
+            <SlidersHorizontal size={14} aria-hidden="true" />
+            {activeFilterCount > 0 ? `Filters (${activeFilterCount})` : "Filters"}
           </button>
+        ) : (
+          <>
+            {categorySelect}
+            {difficultySelect}
+            {importButton}
+          </>
         )}
       </div>
 
+      {isPhone && (
+        <div
+          className="grid gap-4 border-b border-[var(--color-border-subtle)] px-6 pb-6"
+          data-testid="problems-phone-filters"
+        >
+          {phoneFiltersOpen && (
+            <div
+              id="problems-phone-filters"
+              ref={phoneFiltersRef}
+              className="grid grid-cols-2 gap-4"
+            >
+              {categorySelect}
+              {difficultySelect}
+            </div>
+          )}
+          {importButton}
+        </div>
+      )}
+
       <div className="min-h-0" data-testid="problems-list">
-        {filtered.length === 0 ? (
-          <div className="flex flex-1 items-center justify-center p-8">
-            <p className="text-sm text-[var(--color-text-tertiary)]">
-              No problems match your filters.
+        <div role="status" aria-atomic="true" data-testid="problems-results-status">
+          {filtered.length === 0 && (
+            <p className="px-8 pt-8 text-center text-sm text-[var(--color-text-tertiary)]">
+              {query ? `No matches for ‘${query}’` : "No problems match your filters."}
             </p>
+          )}
+        </div>
+        {filtered.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-3 px-8 pt-3 pb-8">
+            {isFiltering && (
+              <button type="button" onClick={clearFilters} className="ui-ghost-button text-sm">
+                Clear filters
+              </button>
+            )}
           </div>
         ) : (
-          <div className="divide-y divide-[var(--color-border-subtle)]">
-            {filtered.map((problem, i) => (
-              <button
-                type="button"
-                key={problem.id}
-                onClick={() => handleSelect(problem)}
-                data-testid={`problem-option-${problem.slug}`}
-                disabled={selectionDisabled || (isCandidate && state.mode === "interview")}
-                style={{ ["--stagger-delay" as string]: `${Math.min(i * 50, 400)}ms` }}
-                className={`fade-up-in grid w-full grid-cols-[44px_minmax(0,1fr)_120px] items-center gap-6 px-6 py-7 text-left transition-all duration-[140ms] ease-in-out hover:bg-white/[0.02] disabled:opacity-40 md:px-12 ${
-                  problem.id === state.problemId ? "text-[var(--color-text-primary)]" : ""
-                }`}
-              >
-                <span className="text-left text-[1.05rem] text-[var(--color-text-tertiary)]">
-                  {i + 1}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="text-[1.1rem] tracking-[-0.03em] text-[var(--color-text-primary)]">
-                    {problem.title}
-                  </div>
-                  <div className="mt-1 text-[0.95rem] text-[var(--color-text-tertiary)]">
-                    {problem.category}
-                  </div>
-                </div>
-                <span
-                  className={`text-right text-sm capitalize ${DIFFICULTY_COLORS[problem.difficulty]}`}
-                >
-                  {problem.difficulty}
-                </span>
-              </button>
-            ))}
-          </div>
+          groups.map((group) => (
+            <section key={group.name} aria-label={group.name}>
+              <h2 className="px-6 pt-6 pb-2 text-xs font-medium tracking-[0.08em] text-[var(--color-text-tertiary)] uppercase md:px-12">
+                {group.name}
+              </h2>
+              <div className="divide-y divide-[var(--color-border-subtle)]">
+                {group.entries.map(({ problem, number }, i) => {
+                  const isCurrent = problem.id === state.problemId;
+                  return (
+                    <button
+                      type="button"
+                      key={problem.id}
+                      onClick={() => handleSelect(problem)}
+                      data-testid={`problem-option-${problem.slug}`}
+                      disabled={selectionDisabled || candidateLocked}
+                      aria-current={isCurrent ? "true" : undefined}
+                      style={{ ["--stagger-delay" as string]: `${Math.min(i * 50, 400)}ms` }}
+                      className={`fade-up-in grid h-12 w-full grid-cols-[44px_minmax(0,2fr)_minmax(0,1fr)_72px] items-center gap-4 border-l-2 px-6 text-left transition-all duration-[140ms] ease-in-out hover:bg-[var(--color-hover-overlay)] disabled:opacity-40 md:px-12 ${
+                        isCurrent
+                          ? "border-l-[var(--color-accent)] bg-[var(--color-accent-subtle)]"
+                          : "border-l-transparent"
+                      }`}
+                    >
+                      <span className="text-sm text-[var(--color-text-tertiary)] tabular-nums">
+                        {number}
+                      </span>
+                      <span className="inline-flex min-w-0 items-center gap-2 overflow-hidden">
+                        <span className="truncate text-base tracking-[-0.02em] text-[var(--color-text-primary)]">
+                          {problem.title}
+                        </span>
+                        {isCurrent && (
+                          <span className="shrink-0 rounded-[var(--radius-sm)] border border-[var(--color-border-strong)] px-1.5 text-xs text-[var(--color-text-secondary)]">
+                            Current
+                          </span>
+                        )}
+                      </span>
+                      <span className="truncate text-sm text-[var(--color-text-tertiary)]">
+                        {problem.category}
+                      </span>
+                      <DifficultyTag difficulty={problem.difficulty} className="justify-end" />
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ))
         )}
       </div>
 
       <ConfirmDialog
         isOpen={pendingSelection !== null}
-        title="Switch Problem?"
-        message="Switching problems will reset your code and hints. Continue?"
+        title={`Switch to ${pendingSelection?.title ?? "this problem"}?`}
+        message="This resets the shared code and hints for both of you."
+        confirmLabel="Switch problem"
         onCancel={() => setPendingSelection(null)}
         onConfirm={() => {
           if (!pendingSelection) return;
@@ -241,7 +382,7 @@ export function ProblemsPage() {
       />
 
       <ImportDialog
-        isOpen={showImportDialog}
+        isOpen={canImport && showImportDialog}
         onClose={() => setShowImportDialog(false)}
         onSubmit={handleImportProblem}
         importStatus={state.importStatus}

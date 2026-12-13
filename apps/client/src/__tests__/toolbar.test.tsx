@@ -30,9 +30,9 @@ describe("Header", () => {
     expect(screen.getByText("CodeShare")).toBeDefined();
   });
 
-  it("shows Collab label in collaboration mode", () => {
+  it("shows Collaboration label in collaboration mode", () => {
     renderInRouter(<Header {...headerProps} mode="collaboration" />);
-    expect(screen.getByText("Collab")).toBeDefined();
+    expect(screen.getByText("Collaboration")).toBeDefined();
   });
 
   it("shows Interview label in interview mode", () => {
@@ -66,7 +66,7 @@ describe("Header", () => {
   });
 
   it("shows navigation button", () => {
-    renderInRouter(<Header {...headerProps} />);
+    renderInRouter(<Header {...headerProps} isProblemPicked />);
     expect(screen.getByText("Back to Solver")).toBeDefined();
   });
 

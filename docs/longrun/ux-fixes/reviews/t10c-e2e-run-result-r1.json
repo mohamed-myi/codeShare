@@ -1,0 +1,13 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "apps/client/src/components/NoticeStack.tsx",
+      "line": 27,
+      "summary": "A notice with no buttons is still opaque over the Solver toolbar but now lets clicks through, so a click on its text presses the Run or Submit button hidden under it.",
+      "failure": "At 1280px wide the pick notice card spans about 352 to 928px at top 56px, which covers Run and Submit at the left of the right column. A user who clicks the notice text in its 6s lifetime starts a run or a submit they can't see, which spends 1 execution from the room and global caps.",
+      "fix": "Keep the overlay off the toolbar row (for example, start it below the toolbar or place it at the bottom), so neither clicks nor sight of Run and Submit are blocked."
+    }
+  ]
+}

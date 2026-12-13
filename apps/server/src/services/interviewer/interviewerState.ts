@@ -5,7 +5,12 @@ import type {
   InterviewerTrigger,
   Scorecard,
 } from "@codeshare/shared";
-import { INTERVIEWER_LIMITS, scorecardSchema } from "@codeshare/shared";
+import {
+  displayNameSchema,
+  INTERVIEWER_AUTHOR_NAME,
+  INTERVIEWER_LIMITS,
+  scorecardSchema,
+} from "@codeshare/shared";
 import { z } from "zod";
 import type { ExecutionHistory } from "./ScorecardService.js";
 import type { EditEvent } from "./triggerEngine.js";
@@ -80,11 +85,15 @@ const PHASES: Record<InterviewerPhase, true> = {
 const countSchema = z.number().int().nonnegative();
 const timeSchema = z.number().int().nonnegative().nullable();
 
-const messageSchema: z.ZodType<InterviewerMessage> = z.object({
+// authorName and problemId are optional so a state stored before they existed still loads;
+// storedStateSchema fills them in.
+const messageSchema = z.object({
   id: z.string().min(1),
   role: z.enum(keysOf(ROLES)),
   text: z.string(),
   timestamp: z.string().min(1),
+  authorName: displayNameSchema.optional(),
+  problemId: z.string().min(1).optional(),
   lineRef: z.number().int().positive().optional(),
   trigger: z.enum(keysOf(TRIGGERS)).optional(),
 });
@@ -126,6 +135,25 @@ const storedStateSchema = z.object({
   scorecard: scorecardStepSchema,
 });
 
+const OLD_USER_AUTHOR_NAME = "Candidate";
+
+/**
+ * Fills in the author and problem of messages stored before they were kept: the AI's name or
+ * a generic one, and the session's armed problem. A message with no problem to give is dropped.
+ */
+function withAuthorAndProblem(state: z.infer<typeof storedStateSchema>): StoredInterviewerState {
+  const transcript: InterviewerMessage[] = [];
+  for (const message of state.transcript) {
+    const problemId = message.problemId ?? state.armedProblemId;
+    if (problemId === null) continue;
+    const authorName =
+      message.authorName ??
+      (message.role === "interviewer" ? INTERVIEWER_AUTHOR_NAME : OLD_USER_AUTHOR_NAME);
+    transcript.push({ ...message, authorName, problemId });
+  }
+  return { ...state, transcript };
+}
+
 /** Serializes a state; throws InterviewerStateInvalidError when it is over the size cap. */
 export function encodeInterviewerState(state: StoredInterviewerState): string {
   const raw = JSON.stringify(state);
@@ -148,7 +176,7 @@ export function decodeInterviewerState(raw: string): StoredInterviewerState {
   }
   const parsed = storedStateSchema.safeParse(value);
   if (!parsed.success) throw new InterviewerStateInvalidError("invalid", { cause: parsed.error });
-  return parsed.data;
+  return withAuthorAndProblem(parsed.data);
 }
 
 function keysOf<K extends string>(record: Record<K, true>): [K, ...K[]] {

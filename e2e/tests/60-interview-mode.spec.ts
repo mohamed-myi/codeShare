@@ -53,6 +53,7 @@ test.describe("MVP interview mode flows", () => {
     await selectProblem(page, "two-sum");
     await expect(page.getByTestId("reveal-solution-button")).toBeEnabled();
     await page.getByTestId("reveal-solution-button").click();
+    await page.getByTestId("confirm-dialog").getByRole("button", { name: "Show solution" }).click();
 
     await expect(page.getByTestId("solution-panel")).toContainText("hash map");
     await goToSolver(candidate);

@@ -1,0 +1,13 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "e2e/tests/75-keyboard-and-phone.spec.ts",
+      "line": 64,
+      "summary": "The test named \"every room dialog\" opens Import, Share Room, Help and the Leave confirm, but never the Scorecard dialog that AC-F29 also lists.",
+      "failure": "If the Scorecard dialog, the only one that mounts already open, loses its focus trap or Escape in a real browser, this spec still passes. Only the jsdom test in sharedDialog.test.tsx would catch it.",
+      "fix": "Add a Scorecard keyboard check, for example after End interview in an interview room with the AI interviewer off, or rename the test so it doesn't claim every dialog."
+    }
+  ]
+}

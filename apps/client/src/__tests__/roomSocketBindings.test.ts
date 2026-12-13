@@ -3,6 +3,7 @@ import type { Socket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRoomSocketHandlers } from "../providers/roomSocketBindings.ts";
 import { initialRoomState, type RoomAction } from "../reducers/roomReducer.ts";
+import { problemLoadedAt, syncAt } from "./utils/roomOrderFixtures.ts";
 
 const RUNNING_SYNC: RoomState = {
   ...initialRoomState,
@@ -216,6 +217,50 @@ describe("room socket bindings: solution reveal", () => {
         context: { socket_event: SocketEvents.SOLUTION_REVEALED },
       }),
     );
+  });
+});
+
+describe("room socket bindings: solution reveal notice", () => {
+  function setupWithNotify() {
+    const notify = vi.fn();
+    const handlers = createRoomSocketHandlers({
+      dispatch: vi.fn(),
+      logger: { debug: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      roomCode: "abc-xyz",
+      socket: { id: "socket-1", io: { reconnection: vi.fn() } } as unknown as Socket,
+      logSessionPersistFailure: vi.fn(),
+      notify,
+    });
+    return { handlers, notify };
+  }
+
+  it("notifies once for a reveal of the problem shown", () => {
+    const { handlers, notify } = setupWithNotify();
+    handlers.onRoomSync(syncAt(1, { problemId: "p1" }));
+
+    handlers.onSolutionRevealed({ solution: "x", problemId: "p1", stateVersion: 2 });
+
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith({ kind: "info", text: expect.stringMatching(/solution/) });
+  });
+
+  it("does not notify for a reveal sent before a later problem change", () => {
+    const { handlers, notify } = setupWithNotify();
+    handlers.onRoomSync(syncAt(1, { problemId: "p1" }));
+    handlers.onProblemLoaded(problemLoadedAt(5, "p2"));
+    notify.mockClear();
+
+    handlers.onSolutionRevealed({ solution: "x", problemId: "p1", stateVersion: 3 });
+
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("does not notify for an invalid reveal", () => {
+    const { handlers, notify } = setupWithNotify();
+
+    handlers.onSolutionRevealed({ solution: 42 });
+
+    expect(notify).not.toHaveBeenCalled();
   });
 });
 

@@ -1,0 +1,15 @@
+{
+  "commands": {
+    "setup": "pnpm install --frozen-lockfile",
+    "typecheck": "pnpm typecheck",
+    "lint": "pnpm lint",
+    "testAffected": "pnpm test",
+    "testFull": "pnpm verify"
+  },
+  "lockedPaths": [
+    ".github/workflows/",
+    ".claude/"
+  ],
+  "maxWorkers": 5,
+  "prSizeTarget": 400
+}

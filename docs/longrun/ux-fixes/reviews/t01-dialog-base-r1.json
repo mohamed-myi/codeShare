@@ -1,0 +1,13 @@
+{
+  "verdict": "blocking",
+  "findings": [
+    {"severity": "blocking", "file": "apps/client/src/components/Dialog.tsx", "line": 90,
+     "summary": "The Tab trap is a React onKeyDown on the panel, so it only runs while focus is already inside the panel. Its !isInside branches can never run, and Tab escapes once focus is on body.",
+     "failure": "In Import, Confirm or Scorecard, the user clicks the backdrop. The backdrop doesn't close these dialogs and isn't focusable, so focus moves to body. Shift+Tab, or Tab in jsdom, then lands on controls behind the overlay. It also happens when the user activates ImportDialog's 'Import Problem' button: importStatus becomes 'scraping', the button becomes disabled and loses focus, and the next Tab leaves the dialog. AC-F30 fails, and no test covers Tab after focus leaves the panel.",
+     "fix": "Move the Tab handling into the document keydown listener that the effect already adds for Escape, or add a focusin guard that pulls focus back into the panel. Add a test that clicks the backdrop, presses Tab and expects focus to stay inside."},
+    {"severity": "blocking", "file": "apps/client/src/components/ImportDialog.tsx", "line": 131,
+     "summary": "ImportDialog's dynamic messages are rewritten in this diff without role=\"alert\" or a polite live region, so R-8 doesn't hold. The disabledReason, validationError and statusMessage paragraphs are at lines 131 to 147. The defect existed before, but no other task lists ImportDialog.tsx.",
+     "failure": "Submitting an invalid URL shows 'Paste a valid LeetCode problem URL.', and a failed import shows its error. A screen reader announces neither. 'Importing from LeetCode...' and 'Problem imported and loaded.' aren't announced either. The locked R-8 test only checks button names.",
+     "fix": "Put role=\"alert\" on the validationError and disabledReason paragraphs and on statusMessage when it's 'failed'. Put the progress and success text in a polite live region (role=\"status\"), and add a test for each."}
+  ]
+}

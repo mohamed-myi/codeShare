@@ -69,7 +69,7 @@ export function TimeSeriesChart({
   timestamps,
   series,
   area = false,
-  emptyMessage = "No data yet -- check back soon.",
+  emptyMessage = "No data yet. Check back soon.",
 }: TimeSeriesChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
@@ -181,7 +181,7 @@ export function TimeSeriesChart({
             ) : null}
           </svg>
 
-          <div className="pointer-events-none absolute inset-y-0 left-0 flex flex-col justify-between py-1 text-[10px] text-[var(--color-text-tertiary)]">
+          <div className="pointer-events-none absolute inset-y-0 left-0 flex flex-col justify-between py-1 text-xs text-[var(--color-text-tertiary)]">
             <span>{formatValue(yMax, unit)}</span>
             <span>0</span>
           </div>
@@ -218,7 +218,7 @@ export function TimeSeriesChart({
         </div>
       )}
 
-      <div className="flex items-center justify-between text-[10px] text-[var(--color-text-tertiary)]">
+      <div className="flex items-center justify-between text-xs text-[var(--color-text-tertiary)]">
         <span>{timestamps[0] ? formatTime(timestamps[0]) : ""}</span>
         <span>{timestamps.at(-1) ? formatTime(timestamps.at(-1) as string) : ""}</span>
       </div>

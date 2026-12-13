@@ -1,0 +1,21 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "apps/client/src/components/InlineCode.tsx",
+      "line": 12,
+      "summary": "renderInlineCode only converts single-backtick spans that are already closed, so a hint can still show raw backticks, which AC-F54 rules out.",
+      "failure": "While a hint streams, hintText \"Try a `se\" renders the backtick as text until the closing backtick arrives, so it flickers on screen. A finished hint that uses a double-backtick span such as ``x`` renders as \"`\" + code(\"x\") + \"`\".",
+      "fix": "While isHintStreaming is true, hold back a trailing unclosed backtick segment, and match runs of 1 or more backticks as the delimiter so double-backtick spans become code too."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/components/ProblemHintStatus.tsx",
+      "line": 100,
+      "summary": "The streaming hint sits inside the polite live region, and the only thing that keeps chunk-by-chunk announcements quiet is aria-busy, which some screen readers ignore.",
+      "failure": "On a screen reader that ignores aria-busy, each streamed chunk can be announced as it arrives. Then the full hint is announced again when the streaming div is swapped for the completed div.",
+      "fix": "Keep the streaming output outside the live region and put only the completed hint text inside it."
+    }
+  ]
+}

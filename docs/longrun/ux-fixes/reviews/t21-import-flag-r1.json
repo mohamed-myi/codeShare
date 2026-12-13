@@ -1,0 +1,21 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "apps/client/src/pages/SolverPage.tsx",
+      "line": 335,
+      "summary": "The dialog is hidden by gating isOpen on canImport, but showImportDialog stays true, so the dialog can open again with no click (same pattern in ProblemsPage.tsx:361).",
+      "failure": "A user opens the Import dialog, then a reconnect join brings isImportEnabled false (for example after a deploy that turns import off). The dialog hides but showImportDialog stays true. If a later own join brings the flag back to true, the dialog opens by itself.",
+      "fix": "Reset showImportDialog to false when canImport turns false (an effect on canImport), or clear it in the same place that hides the dialog."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/__tests__/importFlag.test.tsx",
+      "line": 258,
+      "summary": "The R-3 reconnect test and the R-1 invalid-flag tests check weaker conditions than their names say.",
+      "failure": "The reconnect test sends false, reconnects with false and expects hidden, which is also the default, so a reset of the flag on reconnect or sync can't make it fail. The invalid-flag tests (line 279) only assert no enabled Import control, so a visible but disabled Import button would pass, and they pass on the reducer's === true check alone, so they don't show that the Zod step in roomSocketBindings runs.",
+      "fix": "Run the reconnect test with isImportEnabled true and assert Import stays enabled after the later room state, and assert importControls() has length 0 in the invalid-flag tests."
+    }
+  ]
+}

@@ -95,8 +95,8 @@ interface FailureCase {
 }
 
 const RUN_UNAVAILABLE = {
-  errorType: ExecutionErrorType.API_ERROR,
-  message: "Code execution is unavailable right now. Try again shortly.",
+  errorType: ExecutionErrorType.RUNNER_UNAVAILABLE,
+  message: "The code runner isn't available right now. Your code is safe. Try again in a minute.",
 };
 
 const REQUESTS: FailureCase[] = [

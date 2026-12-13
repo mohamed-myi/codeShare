@@ -1,0 +1,6 @@
+packages/shared/src/__tests__/roomEvents.test.ts
+apps/server/src/__tests__/integration/problemPickNotice.test.ts
+apps/server/src/__tests__/integration/userDeparted.test.ts
+apps/server/src/__tests__/integration/executionStartedBy.test.ts
+apps/server/src/models/__tests__/roomExecutionStartedBy.test.ts
+apps/client/src/__tests__/roomSyncFieldsStartedBy.test.ts

@@ -1,0 +1,13 @@
+{
+  "verdict": "blocking",
+  "findings": [
+    {
+      "severity": "blocking",
+      "file": "apps/client/src/pages/ProblemsPage.tsx",
+      "line": 226,
+      "summary": "The new row grid gives the category column first claim on space, so at phone width the title column shrinks to 0 and a user can't tell which problem a row is.",
+      "failure": "At a 375px or 390px wide viewport, the row content is 325px (375 - 48 padding - 2 border). After the 44px number, 72px difficulty and 3 gaps of 16px, about 161px is left. The fixed-max track minmax(0,180px) grows to its max in the grid's maximize-tracks step before the minmax(0,1fr) title track gets any space, so category takes all 161px and the title gets 0px. At 414px the title gets about 20px. Rows show only number, category and difficulty, and the shrink-0 Current tag spills over the category text. The old layout kept the title in the 1fr column, so this PR caused the regression, and AC-F26 expects the Problems page to work at phone width.",
+      "fix": "Give the category column a flexible share in place of a fixed max (for example grid-cols-[44px_minmax(0,2fr)_minmax(0,1fr)_72px]), or hide the category column below a breakpoint, so the title always gets most of the free width."
+    }
+  ]
+}

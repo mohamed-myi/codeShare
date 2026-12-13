@@ -1,6 +1,6 @@
 import type { RoomMode } from "@codeshare/shared";
 import { generateRoomCode, normalizeRoomCode } from "../lib/roomCode.js";
-import { Room, type RoomOptions } from "./Room.js";
+import { type CreateRoomOptions, Room, type RoomOptions } from "./Room.js";
 import type { ManagedRoomStore } from "./RoomStore.js";
 import { encodeRoom } from "./redisRoomStore/storedRoom.js";
 import { RoomCapacityError } from "./roomStoreErrors.js";
@@ -28,10 +28,12 @@ export class MemoryRoomStore implements ManagedRoomStore {
     this.roomOptions = { ...options.roomOptions };
   }
 
-  async create(mode: RoomMode): Promise<Room> {
+  async create(mode: RoomMode, options: CreateRoomOptions = {}): Promise<Room> {
     if (this.rooms.size >= this.maxRooms) throw new RoomCapacityError(this.maxRooms);
     const code = generateRoomCode(new Set(this.rooms.keys()));
-    const encoded = encodeRoom(new Room(code, mode, this.roomOptions));
+    const room = new Room(code, mode, this.roomOptions);
+    room.hostDisplayName = options.hostDisplayName ?? null;
+    const encoded = encodeRoom(room);
     this.rooms.set(code, encoded);
     return decodeRoom(encoded);
   }

@@ -1,0 +1,21 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "apps/client/src/__tests__/cleanupC2FocusOutline.test.ts",
+      "line": 11,
+      "summary": "The entry 16 guard regex only accepts variant prefixes made of [\\w-] characters, so it misses several Tailwind variant forms that c2.md's 'any variant prefix' covers.",
+      "failure": "A future className such as 'data-[state=open]:outline-none', 'aria-[expanded=true]:outline-none', '[&_svg]:outline-none', 'group-hover/item:outline-none', '@md:outline-none', '*:outline-none' or '!outline-none' does not match, so the test passes while the utility hides the focus ring.",
+      "fix": "Widen the variant group to any non-space run that ends in ':' (for example (?:[^\\s\"'`{}]+:)*) and allow an optional leading '!' before the utility, then add samples for these forms to the self-check."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/pages/RoomSessionPage.tsx",
+      "line": 183,
+      "summary": "Dismissing the room error notice clears state.lastError, which SolverPage also renders in ResultsPanel, so the dismiss removes the error from Results as well (this follows c2.md's suggested ERROR_DISMISSED action).",
+      "failure": "A run fails with a SyntaxError or runtime error: the text shows in the notice and in Results; the person dismisses the notice to clear the toolbar row and the Results panel drops the error text too. A Reload-needed notice can also be dismissed, which leaves isReloadNeeded true with no Reload prompt left on screen.",
+      "fix": "If the lead wants Results to keep the error, track the notice's dismissal separately (for example a dismissed flag reset when lastError changes) instead of clearing lastError; otherwise keep as designed."
+    }
+  ]
+}

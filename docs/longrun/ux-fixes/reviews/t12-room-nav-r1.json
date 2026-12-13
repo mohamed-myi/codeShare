@@ -1,0 +1,37 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "e2e/support/app.ts",
+      "line": 121,
+      "summary": "Hiding the view toggle until a problem is picked makes goToSolver click the toggle after the automatic move has relabelled it to Problems, so 10-problem-flow.spec.ts 'lets either collaborator choose the active problem' sends Alice back to the Problems view.",
+      "failure": "Bob's selectProblem returns as soon as his own page navigates (ProblemsPage.tsx:103 navigates right after the emit), so goToSolver(page) for Alice usually starts before her PROBLEM_LOADED arrives. Before this PR the 'Back to Solver' button was already there and the click went to the Solver at once. Now Playwright waits for toggle-problems-view, which appears in the same update that bumps problemPickCount. useMoveToSolverOnPick then moves Alice to /solve and the same button's label changes to 'Problems'. Playwright clicks it, Alice goes back to Problems, and the solver-page wait at line 123 times out. This is the likely path, not a rare race. Task CI runs only unit tests, so it shows up first in the integration-branch benchmark job.",
+      "fix": "Make goToSolver wait for either the /solve URL or a button named 'Back to Solver', and click only by that name (or have 10-problem-flow.spec.ts:40 wait for the automatic move)."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/components/Header.tsx",
+      "line": 101,
+      "summary": "Below 640px the mode label is removed, not moved into the menu, and AC-F6 says the menu holds everything else.",
+      "failure": "A person in a Collaboration room at 375px wide can't see the room mode anywhere: it isn't in the bar and it isn't in the Room menu.",
+      "fix": "Show the mode label as a non-interactive line at the top of the phone menu."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/components/Header.tsx",
+      "line": 69,
+      "summary": "handleHomeClick always calls preventDefault, so a Cmd/Ctrl-click or Shift-click on the CodeShare link opens the leave confirm in place of opening Home in a new tab or window.",
+      "failure": "A person who Cmd-clicks CodeShare to open Home in a new tab gets 'Leave this room?' instead. Opening a new tab doesn't leave the room, so asking is wrong for that click.",
+      "fix": "Return early without preventDefault when event.metaKey, ctrlKey, shiftKey or altKey is set, or when event.button isn't 0."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/components/HeaderMenu.tsx",
+      "line": 969,
+      "summary": "Choosing 'Problems' or 'Back to Solver' from the phone menu unmounts the focused menu item and moves focus nowhere, so keyboard focus drops to the document body.",
+      "failure": "A keyboard user at phone width opens the Room menu, picks 'Back to Solver' with Enter, and focus ends up on body. The next Tab starts at the top of the page. Only the Leave room item moves focus back to the menu button (Header.tsx:86).",
+      "fix": "In HeaderMenu, move focus back to the menu button on every item select before calling onSelect, and drop the per-item workaround in Header."
+    }
+  ]
+}

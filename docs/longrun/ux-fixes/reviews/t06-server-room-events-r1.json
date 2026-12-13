@@ -1,0 +1,21 @@
+{
+  "verdict": "blocking",
+  "findings": [
+    {
+      "severity": "blocking",
+      "file": "apps/server/src/handlers/roomDisconnectHandler.ts",
+      "line": 44,
+      "summary": "ROOM_LEAVE sends no reply, so the client can't wait for it before the page changes, and a leave that comes right before the socket closes is dropped and the notice only shows up after the 5-minute grace period (AC-F77, R-5).",
+      "failure": "The client sends ROOM_LEAVE and then changes the page. The SocketProvider cleanup (SocketProvider.tsx:89) calls s.disconnect() right away. On the server the event waits in authMiddleware on store.get, and the disconnect packet is handled during that wait. socket.io 4.8.3 dispatch then sees connected=false and ignores the event. Even when the event gets through, handleDisconnect started its markDisconnected update first, so markLeft finds no seat and returns null. In both cases hasLeft stays false, and the others only see 'Blair left the room' when the grace period ends (TIMEOUTS.GRACE_PERIOD_MS is 5 minutes). The store-error path also only logs. Every Leave test in userDeparted.test.ts waits for USER_DEPARTED before it closes the leaver's socket, so this order of events isn't tested.",
+      "fix": "Take a socket.io ack on ROOM_LEAVE and call it after the leave commits or fails, so the client can await it with a short timeout before it changes the page, and add a test that sends ROOM_LEAVE with an ack and then disconnects right away and expects USER_DEPARTED long before the grace period ends."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/server/src/handlers/problemHandler.ts",
+      "line": 246,
+      "summary": "When the picker's seat isn't found by socket id, the problem-loaded event leaves out pickedBy but still sends isSwitch and isEditorReset, so 'only a real pick carries these' doesn't hold.",
+      "failure": "The import path runs loadProblemIntoRoom only after the scrape. If the importer reconnects on a new socket during the scrape, findBySocketId(old socket id) misses at commit time. The room then gets { isSwitch, isEditorReset } with no pickedBy. Client code (t10) that keys the notice on isSwitch shows a notice with no name, and code that keys on pickedBy treats a real switch as a join.",
+      "fix": "Send all 3 pick fields or none, or record the requester's user id when the request arrives and read the name by that id at commit."
+    }
+  ]
+}

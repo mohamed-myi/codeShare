@@ -9,6 +9,8 @@ export const SocketEvents = {
   ROOM_FULL: "room:full", // S -> C
   ROOM_SYNC: "room:sync", // S -> C
   ROOM_CLOSED: "room:closed", // S -> C
+  ROOM_LEAVE: "room:leave", // C -> S, the person pressed Leave room
+  USER_DEPARTED: "user:departed", // S -> Other, a person left for good
 
   // Problem management
   PROBLEM_SELECT: "problem:select", // C -> S
@@ -49,6 +51,9 @@ export const SocketEvents = {
   INTERVIEWER_ERROR: "interviewer:error", // S -> C
   SCORECARD_PENDING: "scorecard:pending", // S -> A
   SCORECARD_READY: "scorecard:ready", // S -> A
+
+  // Interview timer
+  INTERVIEW_TARGET_SET: "interview:target:set", // C -> S, the interviewer sets the target
 
   // Test cases
   TESTCASE_ADD: "testcase:add", // C -> S

@@ -9,7 +9,12 @@ import type {
   SubmitResult,
   TestCase,
 } from "@codeshare/shared";
-import { EXECUTION_OUTPUT_LIMITS, ExecutionErrorType, SocketEvents } from "@codeshare/shared";
+import {
+  EXECUTION_OUTPUT_LIMITS,
+  ExecutionErrorType,
+  RUNNER_UNAVAILABLE_MESSAGE,
+  SocketEvents,
+} from "@codeshare/shared";
 import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
@@ -505,12 +510,12 @@ describe("Execution handler", () => {
       alice.emit(SocketEvents.CODE_RUN);
       const errPayload = await error;
 
-      expect(errPayload.errorType).toBe("api_error");
+      expect(errPayload.errorType).toBe(ExecutionErrorType.CODE_SIZE_LIMIT);
       expect(errPayload.message).toContain("Code size limit exceeded");
       expect(mockSubmit).not.toHaveBeenCalled();
     });
 
-    it("Judge0 API error (non-200 throw) -> EXECUTION_ERROR api_error", async () => {
+    it("Judge0 API error (non-200 throw) -> EXECUTION_ERROR runner_unavailable", async () => {
       const { server, room } = await setup();
       await room.edit((draft) => {
         draft.problemId = VALID_UUID;
@@ -528,7 +533,7 @@ describe("Execution handler", () => {
 
       await started;
       const errPayload = await error;
-      expect(errPayload.errorType).toBe("api_error");
+      expect(errPayload.errorType).toBe(ExecutionErrorType.RUNNER_UNAVAILABLE);
     });
 
     it("logs Judge0 dependency metadata once at the execution ownership layer", async () => {
@@ -569,7 +574,7 @@ describe("Execution handler", () => {
       });
     });
 
-    it("Judge0 timeout (AbortError) -> api_timeout", async () => {
+    it("Judge0 timeout (AbortError) -> runner_unavailable", async () => {
       const { server, room } = await setup();
       await room.edit((draft) => {
         draft.problemId = VALID_UUID;
@@ -585,7 +590,7 @@ describe("Execution handler", () => {
       const error = waitForEvent<ExecutionError>(alice, SocketEvents.EXECUTION_ERROR);
       alice.emit(SocketEvents.CODE_RUN);
       const errPayload = await error;
-      expect(errPayload.errorType).toBe("api_timeout");
+      expect(errPayload.errorType).toBe(ExecutionErrorType.RUNNER_UNAVAILABLE);
     });
 
     it("Judge0 compilation error (status.id === 6) -> compilation_error with stderr", async () => {
@@ -720,7 +725,7 @@ describe("Execution handler", () => {
       expect(errPayload.message).toContain("ModuleNotFoundError");
     });
 
-    it("harness parse failure (no markers) -> parse_error", async () => {
+    it("harness parse failure (no markers) -> runner_unavailable", async () => {
       const { server, room } = await setup();
       await room.edit((draft) => {
         draft.problemId = VALID_UUID;
@@ -741,7 +746,7 @@ describe("Execution handler", () => {
       const error = waitForEvent<ExecutionError>(alice, SocketEvents.EXECUTION_ERROR);
       alice.emit(SocketEvents.CODE_RUN);
       const errPayload = await error;
-      expect(errPayload.errorType).toBe("parse_error");
+      expect(errPayload.errorType).toBe(ExecutionErrorType.RUNNER_UNAVAILABLE);
     });
 
     it("oversized harness payload -> output_limit before schema validation", async () => {
@@ -821,7 +826,7 @@ describe("Execution handler", () => {
       alice.emit(SocketEvents.CODE_RUN);
       const errPayload = await error;
 
-      expect(errPayload.errorType).toBe("api_error");
+      expect(errPayload.errorType).toBe(ExecutionErrorType.RUNNER_UNAVAILABLE);
       expect(mockSubmit).not.toHaveBeenCalled();
       expect((await room.read()).submissionsUsed).toBe(0);
     });
@@ -853,7 +858,7 @@ describe("Execution handler", () => {
       expect((await room.read()).submissionsUsed).toBe(1);
     });
 
-    it("returns parse_error when harness output fails schema validation", async () => {
+    it("returns runner_unavailable when harness output fails schema validation", async () => {
       const { server, room } = await setup();
       await room.edit((draft) => {
         draft.problemId = VALID_UUID;
@@ -878,11 +883,11 @@ describe("Execution handler", () => {
       alice.emit(SocketEvents.CODE_RUN);
       const errPayload = await error;
 
-      expect(errPayload.errorType).toBe(ExecutionErrorType.PARSE_ERROR);
-      expect(errPayload.message).toBe("Execution results failed validation.");
+      expect(errPayload.errorType).toBe(ExecutionErrorType.RUNNER_UNAVAILABLE);
+      expect(errPayload.message).toBe(RUNNER_UNAVAILABLE_MESSAGE);
     });
 
-    it("returns parse_error when Judge0 returns the legacy Python-graded harness shape", async () => {
+    it("returns runner_unavailable when Judge0 returns the legacy Python-graded harness shape", async () => {
       const { server, room } = await setup();
       await room.edit((draft) => {
         draft.problemId = VALID_UUID;
@@ -907,7 +912,7 @@ describe("Execution handler", () => {
       alice.emit(SocketEvents.CODE_RUN);
       const errPayload = await error;
 
-      expect(errPayload.errorType).toBe(ExecutionErrorType.PARSE_ERROR);
+      expect(errPayload.errorType).toBe(ExecutionErrorType.RUNNER_UNAVAILABLE);
     });
 
     it("rejects execution when the per-IP Judge0 limit is reached", async () => {
@@ -961,10 +966,8 @@ describe("Execution handler", () => {
       alice.emit(SocketEvents.CODE_RUN);
       const errPayload = await error;
 
-      expect(errPayload.errorType).toBe(ExecutionErrorType.IP_LIMIT);
-      expect(errPayload.message).toBe(
-        "Code execution is unavailable right now. Try again shortly.",
-      );
+      expect(errPayload.errorType).toBe(ExecutionErrorType.RUNNER_UNAVAILABLE);
+      expect(errPayload.message).toBe(RUNNER_UNAVAILABLE_MESSAGE);
       expect((await room.read()).executionInProgress).toBe(false);
       expect(mockSubmit).not.toHaveBeenCalled();
     });

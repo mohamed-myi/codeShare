@@ -1,4 +1,4 @@
-import { SocketEvents } from "@codeshare/shared";
+import { SocketEvents, type UserDepartedPayload } from "@codeshare/shared";
 import type { Deadline, DeadlineKey, DeadlineScheduler } from "../lib/deadlines/deadline.js";
 import { roomCodeLogFields } from "../lib/logger.js";
 import { committed, emitVersioned } from "../lib/stateVersion.js";
@@ -54,10 +54,26 @@ export async function expireGracePeriod(deps: RoomDeadlineDeps, deadline: Deadli
     "User removed after grace period",
   );
   if (outcome.remainingUsers > 0) {
-    announceTokenRotation(deps, roomCode, { ...outcome, stateVersion: removal.stateVersion });
+    const removedUser = { ...outcome, stateVersion: removal.stateVersion };
+    announceDeparture(deps, removedUser);
+    announceTokenRotation(deps, roomCode, removedUser);
     return;
   }
   await destroyEmptyRoom(deps, roomCode, outcome);
+}
+
+/** Tells the seated others the user is gone for good, unless their Leave room already did. */
+function announceDeparture(
+  deps: RoomDeadlineDeps,
+  removedUser: RemovedUser & { stateVersion: number },
+): void {
+  const { departed, connectedSocketIds, stateVersion } = removedUser;
+  if (!departed || connectedSocketIds.length === 0) return;
+  const payload: UserDepartedPayload = { ...departed };
+  emitVersioned(deps.io.to(connectedSocketIds), SocketEvents.USER_DEPARTED, {
+    ...payload,
+    stateVersion,
+  });
 }
 
 function announceTokenRotation(

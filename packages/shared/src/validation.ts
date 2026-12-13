@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { INTERVIEWER_LIMITS, ROOM_CODE } from "./constants.js";
-import { ExecutionType } from "./enums.js";
+import { INTERVIEW_TIMER_LIMITS, INTERVIEWER_LIMITS, ROOM_CODE } from "./constants.js";
+import { ExecutionErrorType, ExecutionType, RoomMode, UserRole } from "./enums.js";
 import { normalizeLeetCodeUrl } from "./leetcodeUrl.js";
-import type { ExecutionResult } from "./types.js";
+import type { ExecutionError, ExecutionResult, InterviewerStatePayload } from "./types.js";
 
 const roomCodePattern = new RegExp(
   `^[${ROOM_CODE.ALPHABET}]{${ROOM_CODE.SEGMENT_LENGTH}}-[${ROOM_CODE.ALPHABET}]{${ROOM_CODE.SEGMENT_LENGTH}}$`,
@@ -10,9 +10,24 @@ const roomCodePattern = new RegExp(
 
 // --- Socket Event Payload Schemas ---
 
+/** A display name as the server accepts it on join. */
+export const displayNameSchema = z.string().trim().min(1).max(30);
+
 export const userJoinSchema = z.object({
-  displayName: z.string().trim().min(1).max(30),
+  displayName: displayNameSchema,
   reconnectToken: z.string().optional(),
+});
+
+/** The payload of USER_JOINED. Tokens are empty in the copy sent to the rest of the room. */
+export const userJoinedPayloadSchema = z.object({
+  userId: z.string().min(1),
+  displayName: z.string().min(1),
+  role: z.enum(UserRole),
+  mode: z.enum(RoomMode),
+  reconnectToken: z.string(),
+  yjsToken: z.string(),
+  stateVersion: z.number().int().nonnegative(),
+  isImportEnabled: z.boolean(),
 });
 
 export const roomCodeSchema = z.string().trim().toLowerCase().regex(roomCodePattern);
@@ -69,14 +84,59 @@ export type SolutionRevealedPayload = z.infer<typeof solutionRevealedPayloadSche
 // Milliseconds until the run's claim goes stale, measured when the server sends it.
 const executionStaleInMsSchema = z.number().nonnegative();
 
+const executionTypeSchema = z.enum([ExecutionType.RUN, ExecutionType.SUBMIT]);
+
 export const executionStartedPayloadSchema = z.object({
-  executionType: z.enum([ExecutionType.RUN, ExecutionType.SUBMIT]),
+  executionType: executionTypeSchema,
+  // The display name of the person who started it. Older servers don't send it.
+  startedBy: displayNameSchema.optional(),
   // Optional, since servers released before it was added don't send it.
   executionStaleInMs: executionStaleInMsSchema.optional(),
   stateVersion: stateVersionSchema.optional(),
 });
 
 export type ExecutionStartedPayload = z.infer<typeof executionStartedPayloadSchema>;
+
+/** Who started the run in progress, and which action. Null with no run. */
+export const executionStartedBySchema = z
+  .object({
+    displayName: displayNameSchema,
+    executionType: executionTypeSchema,
+  })
+  .nullable();
+
+export type ExecutionStartedBy = z.infer<typeof executionStartedBySchema>;
+
+/**
+ * The fields a problem load carries only for a real pick or switch. A join, reload or
+ * reconnect sends the current problem without them.
+ */
+export const problemLoadedPickSchema = z.object({
+  pickedBy: displayNameSchema.optional(),
+  isSwitch: z.boolean().optional(),
+  isEditorReset: z.boolean().optional(),
+});
+
+export type ProblemLoadedPick = z.infer<typeof problemLoadedPickSchema>;
+
+/** Sent to the others when a person presses Leave room or stays gone past the grace period. */
+export const userDepartedPayloadSchema = z.object({
+  userId: z.string().min(1),
+  displayName: displayNameSchema,
+  stateVersion: stateVersionSchema.optional(),
+});
+
+export type UserDepartedPayload = z.infer<typeof userDepartedPayloadSchema>;
+
+/**
+ * The server's ack to a leave, sent once the leave is saved or failed. The client waits for it,
+ * with a short timeout, before it closes the socket, so the leave isn't lost to the disconnect.
+ */
+export const roomLeaveAckSchema = z.object({
+  ok: z.boolean(),
+});
+
+export type RoomLeaveAck = z.infer<typeof roomLeaveAckSchema>;
 
 /** Sent to the room each time the running claim's stale clock restarts. */
 export const executionRenewedPayloadSchema = z.object({
@@ -102,6 +162,37 @@ export const roomStateOrderSchema = z.object({
 });
 
 export type RoomStateOrder = z.infer<typeof roomStateOrderSchema>;
+
+// --- Interview Timer Schemas ---
+
+/** A timer target in whole minutes, in the allowed range. */
+export const interviewTargetMinutesSchema = z
+  .number()
+  .int()
+  .min(INTERVIEW_TIMER_LIMITS.MIN_TARGET_MINUTES)
+  .max(INTERVIEW_TIMER_LIMITS.MAX_TARGET_MINUTES);
+
+/** Sent by the interviewer to set the timer's target. */
+export const interviewTargetSetSchema = z.object({
+  minutes: interviewTargetMinutesSchema,
+});
+
+export type InterviewTargetSetPayload = z.infer<typeof interviewTargetSetSchema>;
+
+/**
+ * The interview timer in room state. The elapsed time is measured by the server when it sends
+ * the state, so clients with wrong clocks still show the same time.
+ */
+export const interviewTimerStateSchema = z.object({
+  // Set at the first problem pick in an interview room. Null before it.
+  interviewStartedAt: z.iso.datetime().nullable(),
+  // Set when the interviewer presses End interview. Null before it.
+  interviewEndedAt: z.iso.datetime().nullable(),
+  interviewTargetMinutes: interviewTargetMinutesSchema.nullable(),
+  interviewElapsedMs: z.number().int().nonnegative(),
+});
+
+export type InterviewTimerState = z.infer<typeof interviewTimerStateSchema>;
 
 // --- Execution Result Schemas ---
 
@@ -141,6 +232,14 @@ const submitResultSchema = z.object({
     .nullable(),
 });
 
+/** The payload of EXECUTION_ERROR. */
+export const executionErrorSchema: z.ZodType<ExecutionError> = z.object({
+  errorType: z.enum(ExecutionErrorType),
+  message: z.string(),
+  isRunStillActive: z.boolean().optional(),
+  stateVersion: stateVersionSchema.optional(),
+});
+
 export const executionResultSchema: z.ZodType<ExecutionResult> = z.discriminatedUnion("type", [
   runResultSchema,
   submitResultSchema,
@@ -154,6 +253,40 @@ export const interviewerTogglePayloadSchema = z.object({
 
 export const interviewerUserMessageSchema = z.object({
   text: z.string().trim().min(1).max(INTERVIEWER_LIMITS.MAX_USER_MESSAGE_CHARS),
+});
+
+const interviewerTriggerSchema = z.enum([
+  "session_start",
+  "approach_reply",
+  "premature_coding",
+  "milestone",
+  "idle_stall",
+  "churn",
+  "execution_failed",
+  "user_message",
+  "solved",
+]);
+
+/** One chat message. The server sets the author and the problem. */
+export const interviewerMessageSchema = z.object({
+  id: z.string().min(1),
+  role: z.enum(["interviewer", "user"]),
+  text: z.string(),
+  timestamp: z.string().min(1),
+  authorName: z.string().trim().min(1),
+  problemId: z.string().min(1),
+  lineRef: z.number().int().positive().optional(),
+  trigger: interviewerTriggerSchema.optional(),
+});
+
+/** The payload of INTERVIEWER_STATE. Each transcript message carries its author and problem. */
+export const interviewerStatePayloadSchema: z.ZodType<InterviewerStatePayload> = z.object({
+  enabled: z.boolean(),
+  phase: z.enum(["awaiting_approach", "coding", "wrapped"]),
+  interventionsUsed: z.number().int().nonnegative(),
+  interventionLimit: z.number().int().nonnegative(),
+  transcript: z.array(interviewerMessageSchema).max(INTERVIEWER_LIMITS.MAX_TRANSCRIPT_MESSAGES),
+  stateVersion: stateVersionSchema.optional(),
 });
 
 // LLM structured output for one intervention decision. json_schema mode emits
@@ -259,6 +392,15 @@ export const statusResponseSchema = z.object({
 export const roomCreateSchema = z.object({
   mode: z.enum(["collaboration", "interview"]),
   displayName: z.string().trim().min(1).max(30),
+});
+
+/** GET /api/rooms/:roomCode. hostDisplayName is absent or null when the host isn't known. */
+export const roomInfoResponseSchema = z.object({
+  exists: z.boolean(),
+  mode: z.enum(RoomMode).optional(),
+  userCount: z.number().int().nonnegative().optional(),
+  maxUsers: z.number().int().positive().optional(),
+  hostDisplayName: displayNameSchema.nullish(),
 });
 
 export const accessLoginSchema = z.object({

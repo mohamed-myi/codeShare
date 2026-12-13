@@ -1,6 +1,6 @@
 /**
  * Centralized difficulty color constants for consistent styling across components.
- * Uses the --color-difficulty-* CSS variables for neutral, hierarchical styling.
+ * Uses the --color-difficulty-* tokens: a distinct hue per difficulty (AC-F69).
  */
 export const DIFFICULTY_COLORS = {
   easy: "text-[var(--color-difficulty-easy)]",

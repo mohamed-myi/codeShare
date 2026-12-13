@@ -1,0 +1,29 @@
+{
+  "verdict": "blocking",
+  "findings": [
+    {
+      "severity": "blocking",
+      "file": "apps/client/src/pages/ProblemsPage.tsx",
+      "line": 271,
+      "summary": "R-8 breaks: the new no-results message \"No matches for 'X'\" and the \"0 of <total>\" count change as the user types, but neither is in a live region, and no ancestor (RoomSessionPage outlet) supplies one.",
+      "failure": "A screen reader user types \"zzzq\" in Search problems; the list empties and the count reads \"0 of 150\", but nothing is announced, so the user doesn't learn the search found nothing or that a Clear filters button appeared.",
+      "fix": "Put the result text in a polite live region that stays mounted (for example role=\"status\" on the always-rendered problem-count span, with the no-results text inside the same persistent region), not a role=\"status\" element that only mounts with the message."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/pages/ProblemsPage.tsx",
+      "line": 252,
+      "summary": "At phone width the Filters button is in the sticky bar, but the panel it opens renders in the non-sticky block above the list, so after scrolling the panel opens out of view.",
+      "failure": "Phone width (375px), scroll down the list, tap the sticky \"Filters\" button: aria-expanded becomes true and the panel expands above the viewport, so nothing visible happens.",
+      "fix": "On open, move focus to the Category select (which scrolls the panel into view), and keep the panel outside the sticky bar."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/pages/ProblemsPage.tsx",
+      "line": 86,
+      "summary": "Clear filters unmounts itself when it runs, so keyboard focus drops to document body.",
+      "failure": "A keyboard user tabs to \"Clear filters\" and presses Enter; the list returns and the button disappears, focus goes to body, and the user has to tab again from the top of the page.",
+      "fix": "Focus the search input at the end of clearFilters (for example through a ref on the input)."
+    }
+  ]
+}

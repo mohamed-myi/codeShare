@@ -22,6 +22,25 @@ const INTERVIEWER_ONLY_EVENTS = new Set<string>([
   SocketEvents.SOLUTION_REVEAL,
   SocketEvents.INTERVIEWER_TOGGLE,
   SocketEvents.INTERVIEWER_END,
+  SocketEvents.INTERVIEW_TARGET_SET,
+]);
+
+// Events that only work in interview mode, with the reason a Collaboration room gets.
+const INTERVIEW_ONLY_EVENTS = new Map<string, { reason: string; message: string }>([
+  [
+    SocketEvents.SOLUTION_REVEAL,
+    {
+      reason: "solution_reveal_outside_interview_mode",
+      message: "Solutions can only be revealed in interview mode.",
+    },
+  ],
+  [
+    SocketEvents.INTERVIEW_TARGET_SET,
+    {
+      reason: "interview_target_outside_interview_mode",
+      message: "The interview timer is only available in interview mode.",
+    },
+  ],
 ]);
 
 // Events blocked in interview mode entirely
@@ -202,7 +221,8 @@ function reconnectForSeat(check: EventCheck): void {
 
 function passesRoleChecks(check: EventCheck, room: Room, user: RoomMember): boolean {
   const { logger, requestId, socket, eventName, roomCode } = check;
-  if (eventName === SocketEvents.SOLUTION_REVEAL && room.mode !== "interview") {
+  const interviewOnly = INTERVIEW_ONLY_EVENTS.get(eventName);
+  if (interviewOnly && room.mode !== "interview") {
     logger?.info(
       {
         event: "socket_event_rejected",
@@ -210,11 +230,11 @@ function passesRoleChecks(check: EventCheck, room: Room, user: RoomMember): bool
         socket_id: socket.id,
         event_name: eventName,
         ...roomCodeLogFields(roomCode),
-        reason: "solution_reveal_outside_interview_mode",
+        reason: interviewOnly.reason,
       },
-      "Auth middleware: solution reveal outside interview mode",
+      "Auth middleware: interview-only event outside interview mode",
     );
-    reject(check, "Solutions can only be revealed in interview mode.");
+    reject(check, interviewOnly.message);
     return false;
   }
 

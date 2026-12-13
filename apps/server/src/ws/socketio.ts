@@ -467,6 +467,8 @@ function registerSocketHandlers(
     timers: config.roomTimers,
     instance: config.instance,
     disconnectWork: config.disconnectWork,
+    // Import is handled only where the problem handler runs, which needs the room docs.
+    isImportEnabled: Boolean(deps?.roomDocs) && (deps?.enableProblemImport ?? true),
   });
 
   if (deps?.roomDocs) {

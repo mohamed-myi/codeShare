@@ -54,6 +54,19 @@ export const INTERVIEWER_LIMITS = {
   MAX_TRANSCRIPT_MESSAGES: 200,
 } as const;
 
+/** The only text sent with a RUNNER_UNAVAILABLE execution error. */
+export const RUNNER_UNAVAILABLE_MESSAGE =
+  "The code runner isn't available right now. Your code is safe. Try again in a minute.";
+
+/** The author name the server sets on the AI interviewer's chat messages. */
+export const INTERVIEWER_AUTHOR_NAME = "AI interviewer";
+
+/** The range of the interview timer's target, in whole minutes. */
+export const INTERVIEW_TIMER_LIMITS = {
+  MIN_TARGET_MINUTES: 5,
+  MAX_TARGET_MINUTES: 180,
+} as const;
+
 export const DEFAULT_TIME_LIMIT_MS = 5000;
 
 export const SUPPORTED_LANGUAGES = ["python"] as const;

@@ -1,0 +1,123 @@
+import { Menu } from "lucide-react";
+import { type KeyboardEvent, type Ref, useEffect, useId, useRef, useState } from "react";
+
+export interface HeaderMenuItem {
+  label: string;
+  onSelect: () => void;
+  testId?: string;
+}
+
+interface HeaderMenuProps {
+  items: HeaderMenuItem[];
+  /** The menu button, so a caller can move focus back to it. */
+  ref?: Ref<HTMLButtonElement>;
+  className?: string;
+  /** A plain first line in the open popup, outside the menu items, such as the room mode. */
+  label?: string;
+}
+
+/**
+ * The phone header's menu: a button that opens a list of actions. Escape or a
+ * click outside closes it, and the arrow keys move between the items.
+ */
+export function HeaderMenu({ items, ref, className = "", label }: HeaderMenuProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const menuId = useId();
+  const containerRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    listRef.current?.querySelector<HTMLElement>("[role='menuitem']")?.focus();
+
+    function handlePointerDown(event: PointerEvent) {
+      const target = event.target;
+      if (target instanceof Node && containerRef.current?.contains(target)) return;
+      setIsOpen(false);
+    }
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, [isOpen]);
+
+  function setButtonRef(element: HTMLButtonElement | null) {
+    buttonRef.current = element;
+    if (typeof ref === "function") ref(element);
+    else if (ref) ref.current = element;
+  }
+
+  function handleMenuKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const menuItems = Array.from(
+      listRef.current?.querySelectorAll<HTMLElement>("[role='menuitem']") ?? [],
+    );
+    const index = menuItems.indexOf(document.activeElement as HTMLElement);
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setIsOpen(false);
+      buttonRef.current?.focus();
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      menuItems[(index + step + menuItems.length) % menuItems.length]?.focus();
+    } else if (event.key === "Tab") {
+      setIsOpen(false);
+    }
+  }
+
+  return (
+    <div ref={containerRef} className={`relative ${className}`}>
+      <button
+        ref={setButtonRef}
+        type="button"
+        aria-label="Room menu"
+        aria-haspopup="menu"
+        aria-expanded={isOpen}
+        aria-controls={isOpen ? menuId : undefined}
+        onClick={() => setIsOpen((open) => !open)}
+        data-testid="header-menu-button"
+        className="ui-ghost-button flex items-center"
+      >
+        <Menu size={16} aria-hidden="true" />
+      </button>
+      {isOpen && (
+        <div className="ui-select-menu absolute right-0 z-30 mt-1 flex min-w-40 flex-col py-1">
+          {label && (
+            <p
+              data-testid="header-menu-label"
+              className="px-3 py-2 text-xs text-[var(--color-text-tertiary)]"
+            >
+              {label}
+            </p>
+          )}
+          <div
+            ref={listRef}
+            id={menuId}
+            role="menu"
+            aria-label="Room menu"
+            onKeyDown={handleMenuKeyDown}
+            className="flex flex-col"
+          >
+            {items.map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                role="menuitem"
+                tabIndex={-1}
+                data-testid={item.testId}
+                onClick={() => {
+                  // The item unmounts with the menu, so focus goes back to the menu button first.
+                  buttonRef.current?.focus();
+                  setIsOpen(false);
+                  item.onSelect();
+                }}
+                className="px-3 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-tertiary)] hover:text-[var(--color-text-primary)] focus:bg-[var(--color-bg-tertiary)] focus:text-[var(--color-text-primary)]"
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

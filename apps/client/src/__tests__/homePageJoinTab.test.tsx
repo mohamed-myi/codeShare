@@ -109,7 +109,7 @@ describe("Join tab - room code input", () => {
 });
 
 describe("Join tab - button states", () => {
-  it("join button is disabled when room code is incomplete", () => {
+  it("join button stays enabled when room code is incomplete (AC-F72)", () => {
     renderHomePage();
     switchToJoinTab();
     fireEvent.change(screen.getByPlaceholderText("Your display name"), {
@@ -118,16 +118,16 @@ describe("Join tab - button states", () => {
     fireEvent.change(screen.getByTestId("room-code-input"), {
       target: { value: "abc" },
     });
-    expect(screen.getByTestId("join-room-button")).toHaveProperty("disabled", true);
+    expect(screen.getByTestId("join-room-button")).toHaveProperty("disabled", false);
   });
 
-  it("join button is disabled when display name is empty", () => {
+  it("join button stays enabled when display name is empty (AC-F72)", () => {
     renderHomePage();
     switchToJoinTab();
     fireEvent.change(screen.getByTestId("room-code-input"), {
       target: { value: "abcxyz" },
     });
-    expect(screen.getByTestId("join-room-button")).toHaveProperty("disabled", true);
+    expect(screen.getByTestId("join-room-button")).toHaveProperty("disabled", false);
   });
 
   it("join button is enabled when code is complete and name is entered", () => {

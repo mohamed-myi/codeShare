@@ -8,6 +8,8 @@ function message(overrides?: Partial<InterviewerMessage>): InterviewerMessage {
     role: "interviewer",
     text: "Walk me through your approach.",
     timestamp: new Date().toISOString(),
+    authorName: "AI interviewer",
+    problemId: "p1",
     ...overrides,
   };
 }

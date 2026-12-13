@@ -7,6 +7,7 @@ import type {
   RoomMode,
   UserRole,
 } from "./enums.js";
+import type { ExecutionStartedBy, ProblemLoadedPick } from "./validation.js";
 
 // --- Problem Domain ---
 
@@ -97,6 +98,11 @@ export interface RoomState extends StateVersioned {
   executionInProgress: boolean;
   // Milliseconds until the active run's claim goes stale, measured when sent. Absent with no run.
   executionStaleInMs?: number;
+  /**
+   * Who started the run in progress, and which action. Null with no run.
+   * Absent from older servers; clients then treat it as null.
+   */
+  executionStartedBy?: ExecutionStartedBy;
   /** A problem switch couldn't reset the editor, so it still holds the old problem's code. */
   isEditorResetPending: boolean;
   interviewerEnabled: boolean;
@@ -107,6 +113,15 @@ export interface RoomState extends StateVersioned {
   isInterviewerSessionEnded?: boolean;
   /** A scorecard is being made. Absent from older servers; clients then keep what they had. */
   isScorecardPending?: boolean;
+  /**
+   * The interview timer; see interviewTimerStateSchema. Absent from older servers; clients then
+   * treat the timer as not started.
+   */
+  interviewStartedAt?: string | null;
+  interviewEndedAt?: string | null;
+  interviewTargetMinutes?: number | null;
+  // Measured by the server when it sent the state.
+  interviewElapsedMs?: number;
   createdAt: string;
   lastActivityAt: string;
 }
@@ -176,13 +191,15 @@ export interface UserJoinedPayload extends StateVersioned {
   mode: RoomMode;
   reconnectToken: string;
   yjsToken: string;
+  // Whether problem import is on for this server. The client hides Import controls when off.
+  isImportEnabled: boolean;
 }
 
 export interface UserLeftPayload extends StateVersioned {
   userId: string;
 }
 
-export interface ProblemLoadedPayload extends StateVersioned {
+export interface ProblemLoadedPayload extends StateVersioned, ProblemLoadedPick {
   problem: Problem;
   visibleTestCases: TestCase[];
   boilerplate: string;
@@ -257,6 +274,10 @@ export interface InterviewerMessage {
   role: InterviewerRole;
   text: string;
   timestamp: string;
+  // Set by the server: the sender's display name, or the AI interviewer's name.
+  authorName: string;
+  // The room's problem when the message was sent.
+  problemId: string;
   lineRef?: number;
   trigger?: InterviewerTrigger;
 }
@@ -424,6 +445,8 @@ export interface RoomInfoResponse {
   mode?: RoomMode;
   userCount?: number;
   maxUsers?: number;
+  // Display name of the person who created the room. Absent or null when unknown.
+  hostDisplayName?: string | null;
 }
 
 export interface AccessSessionResponse {

@@ -1,7 +1,9 @@
 import { InlineLink, LegalList, LegalPage, LegalSection } from "../components/legal/LegalPage.tsx";
+import { usePageTitle } from "../hooks/usePageTitle.ts";
 import { LOG_RETENTION_NOTE } from "../lib/siteConfig.ts";
 
 export function PrivacyPage() {
+  usePageTitle("Privacy");
   return (
     <LegalPage title="Privacy">
       <LegalSection title="No accounts">
