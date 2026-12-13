@@ -64,3 +64,6 @@
 - **Fix first.** `e2e/tests/81-room-header.spec.ts:349` (AC-H3d, "Leave room height"): failed on the job branch at 91c593a and on #96, and passed on other runs of the same code. Fix: wait for the open menu to finish its layout before measuring the item height.
 - **Fix first.** `e2e/tests/83-problems-list-layout.spec.ts:183` (AC-L14, list position after opening Filters at 375 px): failed once on #96 on a branch that doesn't touch the Problems page. Fix: wait for the scroll position to settle before the comparison.
 - `e2e/tests/61-solution-privacy.spec.ts:83` (AC-XD1e): failed once on the job branch at a9abbda with "Target page, context or browser has been closed", and passed on the next run.
+
+## a03-arrival-notice (#97), round 1
+- `packages/shared/src/types.ts:213`: UserJoinedPayload types isArrival as unknown, while the schema says z.boolean().optional() and the sibling isImportEnabled is typed boolean even though the client also parses it on read. Fix: Type the field as isArrival?: boolean to match the schema. The client already parses it with userJoinedPayloadSchema.shape.isArrival before use.

@@ -1,6 +1,6 @@
 # live-test-fixes status
 
-Updated 2026-12-13T14:54:26Z.
+Updated 2026-12-13T15:37:04Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -20,7 +20,7 @@ Updated 2026-12-13T14:54:26Z.
 | f06-inline-code-spaces | merged | #92 | 1 |  |
 | a02-leave-frees-seat | merged | #90 | 1 |  |
 | d02-solution-reveal-state | merged | #94 | 1 |  |
-| a03-arrival-notice | building |  | 1 |  |
+| a03-arrival-notice | review | #97 | 1 |  |
 | c06-hint-status-line | merged | #85 | 1 |  |
 | d03-hint-history | pending |  |  |  |
 | b03-room-header | merged | #95 | 1 |  |
@@ -41,7 +41,7 @@ Updated 2026-12-13T14:54:26Z.
 | f05-scorecard | pending |  |  |  |
 | d06-hint-request-wait | pending |  |  |  |
 | b06-solver-layout | pending |  |  |  |
-| b07-status-legal | building |  | 1 |  |
+| b07-status-legal | building | #96 | 1 |  |
 | a08-access-expired | pending |  |  |  |
 | a09-invite-gate | pending |  |  |  |
 | a10-home-join-forms | pending |  |  |  |

@@ -123,3 +123,5 @@
 {"at": "2026-12-13T14:54:21Z", "task": "d02-solution-reveal-state", "event": "merge", "detail": "#94 squash-merged"}
 {"at": "2026-12-13T14:54:26Z", "task": "a03-arrival-notice", "event": "dispatch", "detail": "q029 task"}
 {"at": "2026-12-13T14:54:26Z", "task": "-", "event": "note", "detail": "queued task: a03-arrival-notice"}
+{"at": "2026-12-13T15:27:53Z", "task": "a03-arrival-notice", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-13T15:37:04Z", "task": "a03-arrival-notice", "event": "review", "detail": "r1 pass, 0 blocking, 1 minor"}

@@ -1,0 +1,13 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "packages/shared/src/types.ts",
+      "line": 213,
+      "summary": "UserJoinedPayload types isArrival as unknown, while the schema says z.boolean().optional() and the sibling isImportEnabled is typed boolean even though the client also parses it on read.",
+      "failure": "A server change that sets isArrival to a non-boolean (for example a string or the outcome kind) still compiles, because the server builds the payload as UserJoinedPayload. Clients then drop the field and show no arrival notice. The shared test 'lets the shared payload type carry isArrival' also can't fail at the type level.",
+      "fix": "Type the field as isArrival?: boolean to match the schema. The client already parses it with userJoinedPayloadSchema.shape.isArrival before use."
+    }
+  ]
+}

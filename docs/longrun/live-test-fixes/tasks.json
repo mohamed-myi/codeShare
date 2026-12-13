@@ -625,10 +625,13 @@
         "e2e/tests/00-room-lifecycle.spec.ts"
       ],
       "estimatedLines": 50,
-      "status": "building",
+      "status": "review",
       "note": "Read docs/longrun/live-test-fixes/design/A.md first. isArrival is optional; a missing value counts as false, so an older instance's broadcast gives no notice. Rebuild packages/shared before server and client tests. UserJoinedPayload in types.ts is a separate interface, not inferred from the schema, so isArrival goes in both (R-2). The joined notice adds a second element with the partner's name: update the page-wide getByText lookups in e2e/tests/00-room-lifecycle.spec.ts:30-31 so they don't match the notice (R-12).",
       "round": 1,
-      "queuedAt": "2026-12-13T14:54:26Z"
+      "queuedAt": "2026-12-13T14:54:26Z",
+      "pr": 97,
+      "lockSha": "3f000c7041d2a06ad7018759def2b36621c245ae",
+      "reviewedSha": "91406e114e2346b992e3283657742354dd15d7a6"
     },
     {
       "id": "c06-hint-status-line",
@@ -1425,7 +1428,8 @@
       "status": "building",
       "note": "Read docs/longrun/live-test-fixes/design/B.md first. Put the new browser checks in e2e/tests/85-status-legal.spec.ts, and add /status to the 320 px loop in e2e/tests/70-a11y.spec.ts (AC-XB7). Other areas also edit these files: StatusPage.tsx (C: M2 headline and 'Runs today'; A: L7 wording), Footer.tsx (G: section line; area A's L3 footer is written in AccessGate.tsx, not here), index.css (C: fonts; E: L33, M10; G: light mode). In the browser tests, route /api/status to a fixture with a 40-character version and history across midnight.",
       "round": 1,
-      "queuedAt": "2026-12-13T14:48:08Z"
+      "queuedAt": "2026-12-13T14:48:08Z",
+      "pr": 96
     },
     {
       "id": "a08-access-expired",
