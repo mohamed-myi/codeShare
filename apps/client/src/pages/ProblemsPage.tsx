@@ -9,7 +9,11 @@ import { ImportDialog } from "../components/ImportDialog.tsx";
 import { Select } from "../components/Select.tsx";
 import { useMediaQuery } from "../hooks/useMediaQuery.ts";
 import { usePageTitle } from "../hooks/usePageTitle.ts";
-import { isDifficultyFilter, useProblemFilters } from "../hooks/useProblemFilters.ts";
+import {
+  type DifficultyFilter,
+  isDifficultyFilter,
+  useProblemFilters,
+} from "../hooks/useProblemFilters.ts";
 import { useProblems } from "../hooks/useProblems.ts";
 import { useRoom } from "../hooks/useRoom.ts";
 import { useSocket } from "../hooks/useSocket.ts";
@@ -47,8 +51,8 @@ export function ProblemsPage() {
   const {
     filters,
     setQuery: setSearchQuery,
-    setCategory: setCategoryFilter,
-    setDifficulty,
+    setCategory: setStoredCategory,
+    setDifficulty: setStoredDifficulty,
     clear: clearStoredFilters,
   } = useProblemFilters(roomCode ?? "");
   const searchQuery = filters.query;
@@ -119,6 +123,23 @@ export function ProblemsPage() {
   });
   const activeFilterCount = (categoryFilter ? 1 : 0) + (difficultyFilter ? 1 : 0);
   const isFiltering = Boolean(query) || activeFilterCount > 0;
+
+  // A filter change applies a search still waiting on its debounce, so the list and count
+  // show everything entered so far.
+  function flushSearch(): void {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    setDebouncedQuery(searchQuery);
+  }
+
+  function setCategoryFilter(category: string): void {
+    flushSearch();
+    setStoredCategory(category);
+  }
+
+  function setDifficulty(difficulty: DifficultyFilter): void {
+    flushSearch();
+    setStoredDifficulty(difficulty);
+  }
 
   function clearFilters(): void {
     if (debounceRef.current) clearTimeout(debounceRef.current);

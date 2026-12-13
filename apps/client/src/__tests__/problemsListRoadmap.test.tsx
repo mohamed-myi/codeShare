@@ -408,6 +408,20 @@ describe("Problems list (t19-problem-list)", () => {
       expect(rowNumber(rowFor(PROBLEMS[8]))).toBe(4); // Container With Most Water
     });
 
+    it("applies a search still in its debounce as soon as a filter changes (AC-L12)", async () => {
+      const user = userEvent.setup();
+      joinAs("peer", "collaboration");
+      await renderLoaded();
+
+      await user.type(screen.getByRole("textbox", { name: "Search problems" }), "Anagrams");
+      await user.click(screen.getByRole("combobox", { name: "Difficulty" }));
+      await user.click(screen.getByRole("option", { name: "Medium" }));
+
+      // No waitFor: the list and count already show both the search and the filter.
+      expect(allRows()).toEqual([rowFor(PROBLEMS[3])]);
+      expect(screen.getByTestId("problem-count")).toHaveTextContent(`1 of ${PROBLEMS.length}`);
+    });
+
     it("keeps imported problems unnumbered when the list is searched", async () => {
       const user = userEvent.setup();
       joinAs("peer", "collaboration");
