@@ -22,6 +22,7 @@ const SYNC_FIELD_SET: Record<SyncField, true> = {
   executionStaleInMs: true,
   executionStartedBy: true,
   isEditorResetPending: true,
+  isSolutionShown: true,
   interviewerEnabled: true,
   isInterviewerSessionEnded: true,
   isScorecardPending: true,

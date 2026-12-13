@@ -142,7 +142,7 @@ export function SolverPage() {
       : layout.state.activeResultsTab;
   const solutionAvailable = state.currentProblem?.hasSolution === true;
   // The confirms keep the guards of the buttons that open them.
-  const revealAllowed = !actionsDisabled && solutionAvailable;
+  const revealAllowed = !actionsDisabled && solutionAvailable && !state.isSolutionShown;
   const endAllowed =
     connected &&
     interviewer.enabled &&
@@ -441,6 +441,7 @@ export function SolverPage() {
       executionDisabled={executionDisabled}
       importDisabled={importDisabled}
       solutionAvailable={solutionAvailable}
+      isSolutionShown={state.isSolutionShown}
       connected={connected}
       canImport={canImport}
       canRevealSolution={canRevealSolution}
