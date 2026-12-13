@@ -96,3 +96,4 @@
 {"at": "2026-12-13T13:12:41Z", "task": "-", "event": "note", "detail": "queued task: b02-mono-font"}
 {"at": "2026-12-13T13:23:57Z", "task": "b02-mono-font", "event": "park", "detail": "locked browser test checks an element inside the closed Server details section"}
 {"at": "2026-12-13T13:23:57Z", "task": "-", "event": "stop", "detail": "every remaining task depends on parked b02-mono-font; 16 merged, 1 parked, 35 pending"}
+{"at": "2026-12-13T13:33:14Z", "task": "b02-mono-font", "event": "note", "detail": "owner allowed 1 edit to the locked test file; lock baseline moved to c677baca021ea0eae70bc903623d60c5760205c8; run resumed"}

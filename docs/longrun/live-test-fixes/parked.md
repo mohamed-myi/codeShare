@@ -33,3 +33,5 @@ Decision needed from the owner, 1 of:
 - Change the Status page to open "Server details" by default. This is outside the spec.
 
 Waiting on it: every pending task (35), directly or through another task.
+
+Resolved on 2026-12-13: the owner allowed the edit. The test now clicks "Server details" before the circuit check, changed in 1 commit that the orchestrator made (c677bac) and recorded as the new lock baseline. The blocked note is dropped. The task is back in the run.
