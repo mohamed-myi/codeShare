@@ -590,7 +590,7 @@
         "docs/architecture.md"
       ],
       "estimatedLines": 225,
-      "status": "review",
+      "status": "merged",
       "note": "Read docs/longrun/live-test-fixes/design/D.md first. New stored room field solutionShownProblemId (top level, default null, no schema bump). The bindings need the user's own role from the own user:joined to send the notice to the candidate only. Update docs/architecture.md where it describes the reveal's version (line 76) and the join's problem load (line 95). If the room broadcast of solution:revealed is lost, the candidate sees the text after a reload; no resend (see Out of scope).",
       "round": 1,
       "queuedAt": "2026-12-13T13:53:41Z",
