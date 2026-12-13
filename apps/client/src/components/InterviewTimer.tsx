@@ -90,8 +90,8 @@ export function InterviewTimer({
         // Visually hidden below 350 px so the phone header fits, and below 640 px after the end to
         // make room for "Ended"; screen readers still read it.
         <span
-          className={`whitespace-nowrap text-[var(--color-text-tertiary)] max-[350px]:sr-only${
-            isEnded ? " max-sm:sr-only" : ""
+          className={`whitespace-nowrap text-[var(--color-text-tertiary)] max-[350px]:sr-only ${
+            isEnded ? "max-sm:sr-only" : ""
           }`}
           data-testid="interview-target"
         >
