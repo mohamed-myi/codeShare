@@ -24,7 +24,7 @@ export function ConfirmDialog({
       </DialogTitle>
       <p className="mt-3 text-sm leading-7 text-[var(--color-text-secondary)]">{message}</p>
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className="ui-ghost-button text-sm">
+        <button type="button" onClick={onCancel} className="ui-ghost-button px-4 py-2 text-sm">
           Cancel
         </button>
         <button type="button" onClick={onConfirm} className="ui-flat-button text-sm">

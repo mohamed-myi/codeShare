@@ -1,6 +1,7 @@
 import { Check, Copy, X } from "lucide-react";
 import { useEffect } from "react";
 import { inviteUrlFor, useCopyText } from "../hooks/useCopyText.ts";
+import { ICON_BUTTON_CLASS } from "../lib/iconButton.ts";
 import { CopiedAnnouncement } from "./CopiedAnnouncement.tsx";
 import { Dialog, DialogTitle } from "./Dialog.tsx";
 
@@ -25,7 +26,6 @@ export function RoomCodeModal({ isOpen, onClose, roomCode }: RoomCodeModalProps)
     <Dialog
       isOpen={isOpen}
       onClose={onClose}
-      overlayClassName="ui-overlay"
       className="ui-dialog relative w-full max-w-sm p-6"
       closeOnBackdropClick
       testId="room-code-modal"
@@ -35,7 +35,7 @@ export function RoomCodeModal({ isOpen, onClose, roomCode }: RoomCodeModalProps)
         type="button"
         onClick={onClose}
         data-testid="modal-close-button"
-        className="absolute right-4 top-4 text-[var(--color-text-tertiary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]"
+        className={`${ICON_BUTTON_CLASS} absolute right-4 top-4 text-[var(--color-text-tertiary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]`}
         aria-label="Close"
       >
         <X size={18} />
@@ -59,7 +59,7 @@ export function RoomCodeModal({ isOpen, onClose, roomCode }: RoomCodeModalProps)
               type="button"
               onClick={() => copy(roomCode, "code")}
               data-testid="copy-code-button"
-              className="flex items-center gap-1 text-xs text-[var(--color-text-secondary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]"
+              className={`${ICON_BUTTON_CLASS} gap-1 text-xs text-[var(--color-text-secondary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]`}
               aria-label={copiedField === "code" ? "Copied" : "Copy room code"}
             >
               {copiedField === "code" ? (
@@ -87,7 +87,7 @@ export function RoomCodeModal({ isOpen, onClose, roomCode }: RoomCodeModalProps)
               type="button"
               onClick={() => copy(shareUrl, "url")}
               data-testid="copy-url-button"
-              className="flex items-center gap-1 text-xs text-[var(--color-text-secondary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]"
+              className={`${ICON_BUTTON_CLASS} gap-1 text-xs text-[var(--color-text-secondary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]`}
               aria-label={copiedField === "url" ? "Copied" : "Copy shareable link"}
             >
               {copiedField === "url" ? (

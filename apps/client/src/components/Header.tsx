@@ -5,6 +5,7 @@ import { inviteUrlFor } from "../hooks/useCopyText.ts";
 import { parseInterviewTimerState } from "../hooks/useInterviewTimer.ts";
 import { useLeaveRoom } from "../hooks/useLeaveRoom.ts";
 import { useMediaQuery } from "../hooks/useMediaQuery.ts";
+import { ICON_BUTTON_CLASS } from "../lib/iconButton.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { HeaderMenu, type HeaderMenuItem } from "./HeaderMenu.tsx";
 import { HelpDialog } from "./HelpDialog.tsx";
@@ -295,7 +296,7 @@ export function Header({
             data-testid="help-button"
             aria-label="Help"
             title="Help"
-            className={`${NAV_BUTTON_CLASS} flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[var(--color-border-strong)] text-xs`}
+            className={`${NAV_BUTTON_CLASS} ${ICON_BUTTON_CLASS} h-6 w-6 rounded-full border border-[var(--color-border-strong)] text-xs`}
           >
             ?
           </button>

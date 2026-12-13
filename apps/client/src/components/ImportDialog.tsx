@@ -165,7 +165,7 @@ export function ImportDialog({
             type="button"
             onClick={onClose}
             data-testid="cancel-import-button"
-            className="ui-ghost-button text-sm"
+            className="ui-ghost-button px-4 py-2 text-sm"
           >
             Cancel
           </button>

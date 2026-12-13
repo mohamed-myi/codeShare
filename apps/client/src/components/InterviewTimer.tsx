@@ -218,7 +218,13 @@ function TargetControl({
             if (next === null) return;
             dismissRef.current();
           }}
-          className="ui-select-menu absolute top-full right-0 z-20 mt-2 flex w-56 flex-col gap-2 p-3"
+          // From the room menu there's no Target button to hang under, so the form sits
+          // under the header, 16 px from the right edge, inside the viewport (AC-L25).
+          className={`ui-select-menu z-20 flex flex-col gap-2 p-3 ${
+            isButtonHidden
+              ? "fixed top-14 right-4 w-[min(14rem,calc(100vw-2rem))]"
+              : "absolute top-full right-0 mt-2 w-56"
+          }`}
         >
           <label className="flex flex-col gap-1 text-[var(--color-text-secondary)]">
             Target minutes
@@ -245,10 +251,14 @@ function TargetControl({
             </p>
           )}
           <div className="flex justify-end gap-3">
-            <button type="button" onClick={close} className="text-[var(--color-text-secondary)]">
+            <button
+              type="button"
+              onClick={close}
+              className="min-w-6 px-3 text-[var(--color-text-secondary)]"
+            >
               Cancel
             </button>
-            <button type="submit" className="text-[var(--color-accent-text)]">
+            <button type="submit" className="min-w-6 px-3 text-[var(--color-accent-text)]">
               Set
             </button>
           </div>

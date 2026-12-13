@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import type { ReactNode, Ref } from "react";
+import { ICON_BUTTON_CLASS } from "../lib/iconButton.ts";
 
 export type NoticeKind = "error" | "info";
 
@@ -44,7 +45,7 @@ export function NoticeCard({ kind, text, action, onDismiss, testId }: NoticeCard
       {onDismiss && (
         <button
           type="button"
-          className="ui-ghost-button pointer-events-auto p-1"
+          className={`ui-ghost-button ${ICON_BUTTON_CLASS} pointer-events-auto p-1`}
           aria-label="Dismiss notice"
           onClick={onDismiss}
         >

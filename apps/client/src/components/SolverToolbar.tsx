@@ -8,6 +8,7 @@ import {
   PanelLeftOpen,
   Play,
 } from "lucide-react";
+import { ICON_BUTTON_CLASS } from "../lib/iconButton.ts";
 import { getAriaKeyShortcuts, getShortcutLabels } from "../lib/shortcuts.ts";
 
 interface SolverToolbarProps {
@@ -105,7 +106,7 @@ export function SolverToolbar({
             type="button"
             onClick={onToggleProblemPanel}
             data-testid="toggle-problem-panel"
-            className="text-[var(--color-text-tertiary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]"
+            className={`${ICON_BUTTON_CLASS} text-[var(--color-text-tertiary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]`}
             title={problemLabel}
             aria-label={problemLabel}
           >
@@ -119,7 +120,7 @@ export function SolverToolbar({
             type="button"
             onClick={onToggleResultsPanel}
             data-testid="toggle-results-panel"
-            className="text-[var(--color-text-tertiary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]"
+            className={`${ICON_BUTTON_CLASS} text-[var(--color-text-tertiary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]`}
             title={resultsLabel}
             aria-label={resultsLabel}
           >
