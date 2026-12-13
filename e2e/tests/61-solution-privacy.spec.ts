@@ -47,11 +47,17 @@ function recordSolutionCopies(page: Page, label: string): Recorder {
       check(`frame on ${socket.url()}`, payload);
     });
   });
-  page.on("response", (response) => {
+  // Read a body only once its request finished loading. A reload cuts off the responses still
+  // loading (the dev server's editor scripts), and body() on those never settles, which hung
+  // hits() until the test timed out. A cut-off body never reaches the app.
+  page.on("requestfinished", (request) => {
     pending.push(
-      response
-        .body()
-        .then((body) => check(`response ${response.url()}`, body.toString("utf8")))
+      request
+        .response()
+        .then((response) => response?.body())
+        .then((body) => {
+          if (body) check(`response ${request.url()}`, body.toString("utf8"));
+        })
         // A redirect or a body dropped by a reload has nothing to read.
         .catch(() => undefined),
     );
