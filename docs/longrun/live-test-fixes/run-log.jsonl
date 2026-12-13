@@ -90,3 +90,4 @@
 {"at": "2026-12-13T12:57:06Z", "task": "a02-leave-frees-seat", "event": "ci", "detail": "passed, review r1 started"}
 {"at": "2026-12-13T13:07:08Z", "task": "a02-leave-frees-seat", "event": "review", "detail": "r1 pass, 0 blocking, 4 minor"}
 {"at": "2026-12-13T13:07:18Z", "task": "a02-leave-frees-seat", "event": "merge", "detail": "#90 squash-merged"}
+{"at": "2026-12-13T13:12:22Z", "task": "f03-ai-panel-controls", "event": "review", "detail": "r1 pass, 0 blocking, 3 minor"}
