@@ -28,6 +28,8 @@ export const userJoinedPayloadSchema = z.object({
   yjsToken: z.string(),
   stateVersion: z.number().int().nonnegative(),
   isImportEnabled: z.boolean(),
+  // True when the person took a new seat. Only the copy sent to the others carries it.
+  isArrival: z.boolean().optional(),
 });
 
 export const roomCodeSchema = z.string().trim().toLowerCase().regex(roomCodePattern);
