@@ -1,6 +1,6 @@
 import type { InterviewerMessage } from "@codeshare/shared";
-import { Bot, CircleStop, ClipboardList, Loader2, Send } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Bot, CircleStop, ClipboardList, Loader2, Power, Send } from "lucide-react";
+import { type FocusEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { requestLineHighlight } from "../lib/editorHighlight.ts";
 import { selectVisibleTranscript } from "../reducers/roomReducer.ts";
 
@@ -20,7 +20,12 @@ interface InterviewerPanelProps {
   onViewScorecard?: () => void;
   connected: boolean;
   canToggle: boolean;
-  onToggle: (enabled: boolean) => void;
+  /** The interview room's timer stopped: the AI can't start again (AC-M17c, AC-XF2). */
+  isInterviewEnded?: boolean;
+  /** Opens the Start confirm, which the page owns (AC-M20c). */
+  onRequestStart?: () => void;
+  /** Opens the Turn off confirm, which the page owns (AC-M20b). */
+  onRequestTurnOff?: () => void;
   onSendMessage: (text: string) => void;
   /** Opens the End interview confirm, which the page owns so a remount can't drop it. */
   onRequestEnd: () => void;
@@ -29,6 +34,8 @@ interface InterviewerPanelProps {
   draft?: string;
   onDraftChange?: (draft: string) => void;
 }
+
+type PanelControl = "start" | "turnOff" | "end";
 
 const PHASE_LABELS = {
   awaiting_approach: "Discussing approach",
@@ -80,7 +87,9 @@ export function InterviewerPanel({
   onViewScorecard,
   connected,
   canToggle,
-  onToggle,
+  isInterviewEnded = false,
+  onRequestStart,
+  onRequestTurnOff,
   onSendMessage,
   onRequestEnd,
   onSeen,
@@ -92,6 +101,34 @@ export function InterviewerPanel({
   const setDraft = onDraftChange ?? setLocalDraft;
   const scrollRef = useRef<HTMLDivElement>(null);
   const { messages, hiddenCount } = selectVisibleTranscript(transcript, problemId);
+  // R-24: the control that last had focus. When a state change removes it, focus moves on.
+  const lastFocusedRef = useRef<PanelControl | null>(null);
+  const phaseLabelRef = useRef<HTMLSpanElement>(null);
+  const startRef = useRef<HTMLButtonElement>(null);
+  const offTextRef = useRef<HTMLParagraphElement>(null);
+
+  const trackFocus = (control: PanelControl) => ({
+    onFocus: () => {
+      lastFocusedRef.current = control;
+    },
+    // Focus that moves to another element, such as a confirm, forgets the control. A removed
+    // control reports no next element, so it's kept for the effect below.
+    onBlur: (event: FocusEvent) => {
+      if (event.relatedTarget !== null) lastFocusedRef.current = null;
+    },
+  });
+
+  // AC-M20d, AC-XF3: after the AI comes on, goes off or wraps up, focus that was on a removed
+  // control goes to the phase label, or in the off state to Start or the AI tab's text.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs on the changes that remove controls
+  useLayoutEffect(() => {
+    if (lastFocusedRef.current === null) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && active.isConnected) return;
+    lastFocusedRef.current = null;
+    const target = enabled ? phaseLabelRef.current : (startRef.current ?? offTextRef.current);
+    target?.focus();
+  }, [enabled, phase, isInterviewEnded, canToggle]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll on new messages
   useEffect(() => {
@@ -118,18 +155,26 @@ export function InterviewerPanel({
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
         <Bot size={24} className="text-[var(--color-text-tertiary)]" aria-hidden="true" />
-        <p className="max-w-sm text-sm text-[var(--color-text-secondary)]">
-          {viewerRole === "interviewer"
-            ? "The AI interviewer watches the candidate's code as they type, asks them the questions a real interviewer would, and scores the candidate when the interview ends."
-            : "The AI interviewer watches your code as you type, asks the questions a real interviewer would, and scores your interview when you finish."}
+        <p
+          ref={offTextRef}
+          tabIndex={-1}
+          className="max-w-sm text-sm text-[var(--color-text-secondary)]"
+        >
+          {isInterviewEnded
+            ? "The interview has ended."
+            : viewerRole === "interviewer"
+              ? "The AI interviewer watches the candidate's code as they type, asks them the questions a real interviewer would, and scores the candidate when the interview ends."
+              : "The AI interviewer watches your code as you type, asks the questions a real interviewer would, and scores your interview when you finish."}
         </p>
-        {canToggle ? (
+        {isInterviewEnded ? null : canToggle ? (
           <button
+            ref={startRef}
             type="button"
             data-testid="interviewer-enable-button"
-            onClick={() => onToggle(true)}
+            onClick={onRequestStart}
             disabled={!connected}
             className="ui-flat-button px-3 py-1.5 text-xs"
+            {...trackFocus("start")}
           >
             Start AI interview
           </button>
@@ -138,15 +183,26 @@ export function InterviewerPanel({
             Only the interviewer can enable the AI interviewer in this room.
           </p>
         )}
-        {error ? <p className="text-xs text-[var(--color-error-text)]">{error}</p> : null}
+        {error ? (
+          <p role="alert" className="text-xs text-[var(--color-error-text)]">
+            {error}
+          </p>
+        ) : null}
       </div>
     );
   }
 
   return (
     <div className="flex h-full flex-col" data-testid="interviewer-panel">
-      <div className="flex shrink-0 items-center justify-between border-b border-[var(--color-border-subtle)] px-3 py-2">
-        <span className="text-xs text-[var(--color-text-secondary)]">{PHASE_LABELS[phase]}</span>
+      {/* AC-M20e: the label and the buttons wrap to a second row when they don't fit. */}
+      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-[var(--color-border-subtle)] px-3 py-2">
+        <span
+          ref={phaseLabelRef}
+          tabIndex={-1}
+          className="mr-auto text-xs text-[var(--color-text-secondary)]"
+        >
+          {PHASE_LABELS[phase]}
+        </span>
         {hasScorecard && onViewScorecard ? (
           <button
             type="button"
@@ -158,6 +214,19 @@ export function InterviewerPanel({
             View scorecard
           </button>
         ) : null}
+        {canToggle ? (
+          <button
+            type="button"
+            data-testid="interviewer-turn-off-button"
+            onClick={onRequestTurnOff}
+            disabled={!connected || scorecardPending}
+            className="ui-ghost-button px-0 py-1 text-xs"
+            {...trackFocus("turnOff")}
+          >
+            <Power size={12} aria-hidden="true" />
+            Turn off AI interviewer
+          </button>
+        ) : null}
         {phase !== "wrapped" && canToggle ? (
           <button
             type="button"
@@ -165,6 +234,7 @@ export function InterviewerPanel({
             onClick={onRequestEnd}
             disabled={!connected || scorecardPending}
             className="ui-ghost-button px-0 py-1 text-xs"
+            {...trackFocus("end")}
           >
             <CircleStop size={12} aria-hidden="true" />
             End interview
@@ -193,11 +263,19 @@ export function InterviewerPanel({
           {scorecardPending ? (
             <>
               <Loader2 size={12} className="animate-spin" aria-hidden="true" />
-              <span>Compiling your scorecard...</span>
+              <span>
+                {viewerRole === "interviewer"
+                  ? "Compiling the candidate's scorecard..."
+                  : "Compiling your scorecard..."}
+              </span>
             </>
           ) : null}
         </div>
-        {error ? <p className="text-xs text-[var(--color-error-text)]">{error}</p> : null}
+        {error ? (
+          <p role="alert" className="text-xs text-[var(--color-error-text)]">
+            {error}
+          </p>
+        ) : null}
       </div>
 
       {phase !== "wrapped" && viewerRole !== "interviewer" ? (

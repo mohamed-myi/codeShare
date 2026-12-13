@@ -25,7 +25,7 @@ function renderPanel(overrides?: Partial<Parameters<typeof InterviewerPanel>[0]>
     scorecardPending: false,
     connected: true,
     canToggle: true,
-    onToggle: vi.fn(),
+    onRequestStart: vi.fn(),
     onSendMessage: vi.fn(),
     onRequestEnd: vi.fn(),
     onSeen: vi.fn(),
@@ -41,7 +41,7 @@ describe("InterviewerPanel", () => {
 
     const button = screen.getByTestId("interviewer-enable-button");
     fireEvent.click(button);
-    expect(props.onToggle).toHaveBeenCalledWith(true);
+    expect(props.onRequestStart).toHaveBeenCalledTimes(1);
   });
 
   it("hides the enable CTA for candidates in interview mode", () => {

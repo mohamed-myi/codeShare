@@ -105,6 +105,8 @@ export function SolverPage() {
   const phoneIdPrefix = useId();
   const [confirmingReveal, setConfirmingReveal] = useState(false);
   const [confirmingEnd, setConfirmingEnd] = useState(false);
+  const [confirmingStart, setConfirmingStart] = useState(false);
+  const [confirmingTurnOff, setConfirmingTurnOff] = useState(false);
   // Lives here, so the chat keeps it when it remounts across the 768px line.
   const [chatDraft, setChatDraft] = useState("");
   // What Retry repeats: this person's last action, or the run that someone else started.
@@ -143,9 +145,16 @@ export function SolverPage() {
   const revealAllowed = !actionsDisabled && solutionAvailable;
   const endAllowed =
     connected &&
+    interviewer.enabled &&
     !interviewer.scorecardPending &&
     interviewer.phase !== "wrapped" &&
     canControlInterviewer;
+  // AC-M17c: after the end, the AI interviewer can't start again in an interview room.
+  const isInterviewEnded = state.mode === "interview" && (state.interviewEndedAt ?? null) !== null;
+  const startAllowed =
+    connected && !interviewer.enabled && !isInterviewEnded && canControlInterviewer;
+  const turnOffAllowed =
+    connected && interviewer.enabled && !interviewer.scorecardPending && canControlInterviewer;
   const problemEmptyMessage =
     isCandidate && state.mode === "interview"
       ? "Waiting for the interviewer to select a problem."
@@ -170,6 +179,14 @@ export function SolverPage() {
   useEffect(() => {
     if (confirmingEnd && !endAllowed) setConfirmingEnd(false);
   }, [confirmingEnd, endAllowed]);
+
+  useEffect(() => {
+    if (confirmingStart && !startAllowed) setConfirmingStart(false);
+  }, [confirmingStart, startAllowed]);
+
+  useEffect(() => {
+    if (confirmingTurnOff && !turnOffAllowed) setConfirmingTurnOff(false);
+  }, [confirmingTurnOff, turnOffAllowed]);
 
   // Covers a run someone else started, and a join during a run.
   useEffect(() => {
@@ -360,7 +377,9 @@ export function SolverPage() {
       onViewScorecard={interviewer.viewScorecard}
       connected={connected}
       canToggle={canControlInterviewer}
-      onToggle={interviewer.toggleInterviewer}
+      isInterviewEnded={isInterviewEnded}
+      onRequestStart={() => setConfirmingStart(true)}
+      onRequestTurnOff={() => setConfirmingTurnOff(true)}
       onSendMessage={interviewer.sendMessage}
       onRequestEnd={() => setConfirmingEnd(true)}
       onSeen={interviewer.markRead}
@@ -541,6 +560,34 @@ export function SolverPage() {
           interviewer.endInterview();
         }}
         onCancel={() => setConfirmingEnd(false)}
+      />
+
+      <ConfirmDialog
+        isOpen={confirmingStart && startAllowed}
+        title="Start the AI interviewer?"
+        message={
+          state.mode === "interview"
+            ? "It watches the candidate's code, asks questions, and scores the interview when it ends."
+            : "It watches your code, asks questions, and scores the session when you end it."
+        }
+        confirmLabel="Start"
+        onConfirm={() => {
+          setConfirmingStart(false);
+          interviewer.toggleInterviewer(true);
+        }}
+        onCancel={() => setConfirmingStart(false)}
+      />
+
+      <ConfirmDialog
+        isOpen={confirmingTurnOff && turnOffAllowed}
+        title="Turn off the AI interviewer?"
+        message="The chat and the scorecard are cleared for both of you."
+        confirmLabel="Turn off"
+        onConfirm={() => {
+          setConfirmingTurnOff(false);
+          interviewer.toggleInterviewer(false);
+        }}
+        onCancel={() => setConfirmingTurnOff(false)}
       />
 
       {interviewer.scorecard ? (
