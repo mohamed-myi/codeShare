@@ -33,12 +33,6 @@ function findClosingRun(text: string, from: number, length: number): number {
   return -1;
 }
 
-/** Like Markdown: 1 space on each side is dropped when both are there and it isn't all spaces. */
-function codeText(raw: string): string {
-  const isPadded = raw.length > 2 && raw.startsWith(" ") && raw.endsWith(" ") && raw.trim() !== "";
-  return isPadded ? raw.slice(1, -1) : raw;
-}
-
 function segmentsOf(text: string, isStreaming: boolean): Segment[] {
   const segments: Segment[] = [];
   let textStart = 0;
@@ -56,7 +50,8 @@ function segmentsOf(text: string, isStreaming: boolean): Segment[] {
       pushText(index);
       segments.push({
         isCode: true,
-        text: codeText(text.slice(contentStart, close)),
+        // The span text is kept as is, spaces included (AC-NF5).
+        text: text.slice(contentStart, close),
         offset: index,
       });
       textStart = close + length;
