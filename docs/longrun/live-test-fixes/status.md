@@ -1,6 +1,6 @@
 # live-test-fixes status
 
-Updated 2026-12-13T09:00:35Z.
+Updated 2026-12-13T09:03:45Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -28,7 +28,7 @@ Updated 2026-12-13T09:00:35Z.
 | a04-presence-client | pending |  |  |  |
 | d04-interviewer-rejoin | pending |  |  |  |
 | c04-runner-state-status | pending |  |  |  |
-| c05-status-page | building |  | 1 |  |
+| c05-status-page | building | #80 | 1 |  |
 | e03-test-case-draft | pending |  |  |  |
 | a05-room-tokens | pending |  |  |  |
 | a06-refusal-codes | pending |  |  |  |

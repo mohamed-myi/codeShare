@@ -1,0 +1,21 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "e2e/tests/61-solution-privacy.spec.ts",
+      "line": 1,
+      "summary": "The new browser spec is numbered 61, outside area D's 120 to 129 range in the spec's Design section, and the task note asked to update e2e/tests/60-interview-mode.spec.ts.",
+      "failure": "The number ranges exist so 2 tasks never pick the same file name. No file collides today, but a later task that follows the task note looks for the recorder in 60-interview-mode.spec.ts and doesn't find it.",
+      "fix": "Rename the file into the 120 to 129 range (for example e2e/tests/120-solution-privacy.spec.ts), or move the 2 tests into 60-interview-mode.spec.ts."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/server/src/services/__tests__/solutionPromptPrivacy.test.ts",
+      "line": 51,
+      "summary": "The test is named for every interviewer intervention prompt, but its loop leaves out the triggers premature_coding and churn from the InterviewerTrigger union.",
+      "failure": "A future change that adds problem.solution to the prompt only for premature_coding or churn passes this guard.",
+      "fix": "Add premature_coding and churn to the trigger list."
+    }
+  ]
+}
