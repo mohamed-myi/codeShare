@@ -483,8 +483,14 @@ describe("AC-F6: phone header below 640px", () => {
     expect(leavesSeenAtHome).toBe(1);
   });
 
-  it("keeps Leave room in the header bar at 640px and wider", () => {
-    renderRoom(pickedState, { width: 640 });
+  it("keeps Leave room in the header bar at 840px and wider in a Collaboration room", () => {
+    renderRoom(pickedState, { width: 840 });
+
+    expect(within(header()).getByRole("button", { name: "Leave room" })).toBeInTheDocument();
+  });
+
+  it("keeps Leave room in the header bar at 1280px and wider in an interview room", () => {
+    renderRoom({ ...pickedState, mode: "interview" }, { width: 1280 });
 
     expect(within(header()).getByRole("button", { name: "Leave room" })).toBeInTheDocument();
   });
