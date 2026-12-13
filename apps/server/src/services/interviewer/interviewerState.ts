@@ -137,15 +137,17 @@ const storedStateSchema = z.object({
 
 const OLD_USER_AUTHOR_NAME = "Candidate";
 
+/** The problem id of an old message stored with none, when the session had none armed. */
+export const LEGACY_PROBLEM_ID = "legacy";
+
 /**
  * Fills in the author and problem of messages stored before they were kept: the AI's name or
- * a generic one, and the session's armed problem. A message with no problem to give is dropped.
+ * a generic one, and the session's armed problem, or LEGACY_PROBLEM_ID when none is armed.
  */
 function withAuthorAndProblem(state: z.infer<typeof storedStateSchema>): StoredInterviewerState {
   const transcript: InterviewerMessage[] = [];
   for (const message of state.transcript) {
-    const problemId = message.problemId ?? state.armedProblemId;
-    if (problemId === null) continue;
+    const problemId = message.problemId ?? state.armedProblemId ?? LEGACY_PROBLEM_ID;
     const authorName =
       message.authorName ??
       (message.role === "interviewer" ? INTERVIEWER_AUTHOR_NAME : OLD_USER_AUTHOR_NAME);
