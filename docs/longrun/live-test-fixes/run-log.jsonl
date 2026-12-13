@@ -99,3 +99,5 @@
 {"at": "2026-12-13T13:33:14Z", "task": "b02-mono-font", "event": "note", "detail": "owner allowed 1 edit to the locked test file; lock baseline moved to c677baca021ea0eae70bc903623d60c5760205c8; run resumed"}
 {"at": "2026-12-13T13:33:16Z", "task": "b02-mono-font", "event": "dispatch", "detail": "q023 fix the owner allowed 1 edit to the locked test (commit c677bac opens Server details first); pull the task branch, run the full checks and the browser spec, then open the pull request"}
 {"at": "2026-12-13T13:33:16Z", "task": "-", "event": "note", "detail": "queued fix: b02-mono-font"}
+{"at": "2026-12-13T13:47:03Z", "task": "b02-mono-font", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-13T13:53:24Z", "task": "b02-mono-font", "event": "review", "detail": "r1 pass, 0 blocking, 0 minor"}
