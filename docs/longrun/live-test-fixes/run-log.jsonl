@@ -22,3 +22,4 @@
 {"at": "2026-12-13T08:59:01Z", "task": "b01-ui-layer", "event": "dispatch", "detail": "q008 task"}
 {"at": "2026-12-13T08:59:01Z", "task": "e02-editor", "event": "dispatch", "detail": "q009 task"}
 {"at": "2026-12-13T08:59:01Z", "task": "-", "event": "note", "detail": "queued task: b01-ui-layer e02-editor"}
+{"at": "2026-12-13T09:00:35Z", "task": "c02-runner-errors-breakers", "event": "park", "detail": "edit done, scan still fails on the old commit"}

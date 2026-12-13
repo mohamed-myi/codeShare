@@ -1,6 +1,6 @@
 # live-test-fixes status
 
-Updated 2026-12-13T08:59:01Z.
+Updated 2026-12-13T09:00:35Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -12,7 +12,7 @@ Updated 2026-12-13T08:59:01Z.
 | e01-solver-panels | pending |  |  |  |
 | e06-problem-text | fixing | #78 | 2 |  |
 | f01-server-interview-end | pending |  |  |  |
-| c02-runner-errors-breakers | building | #77 | 1 |  |
+| c02-runner-errors-breakers | parked | #77 | 1 | scan fails on old commit; owner decision |
 | c03-run-limits-refusals | pending |  |  |  |
 | e02-editor | building |  | 1 |  |
 | f03-ai-panel-controls | pending |  |  |  |
