@@ -1,0 +1,21 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "apps/server/src/handlers/executionHandler.ts",
+      "line": 270,
+      "summary": "The execution_rejected log in takeClaim records reason: attempt.reason, which now holds the starter's display name for a run-active refusal.",
+      "failure": "2 presses race and the claim refuses the later one: the server writes an info log with reason \"Alex is already running the code.\", so a display name reaches the server logs on a path the Privacy page doesn't list (it says a display name is logged only when someone messages the AI interviewer).",
+      "fix": "In the run-active branch, log a fixed reason such as \"run_active\" and send the text with the name only to the client."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/server/src/__tests__/integration/runLimitRefund.test.ts",
+      "line": 613,
+      "summary": "The real-client open-breaker test uses a 60 ms reset timeout, so the breaker can move to half open before the run reaches the wouldReject check.",
+      "failure": "On a slow CI worker, server creation, socket connect, join and the run path take more than 60 ms after the breaker opens; the timer moves it to half open with no trial, wouldReject returns false, fetch is called and the daily run is used, so expect(fetchMock).not.toHaveBeenCalled() and dailyRunsUsed() === 0 fail intermittently.",
+      "fix": "Build the client for the open case with a long JUDGE0_CB_RESET_TIMEOUT_MS (for example 60_000) and keep the 60 ms value only for the half open case."
+    }
+  ]
+}
