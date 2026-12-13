@@ -1,0 +1,3 @@
+apps/client/src/__tests__/statusVersionLabel.test.tsx
+apps/client/src/__tests__/statusChartTimeAxis.test.tsx
+e2e/tests/85-status-legal.spec.ts
