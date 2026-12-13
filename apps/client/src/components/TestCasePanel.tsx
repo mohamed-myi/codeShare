@@ -45,14 +45,14 @@ export function TestCasePanel({
                   {Object.entries(tc.input).map(([key, value]) => (
                     <div key={key} className="flex gap-1">
                       <span className="font-medium text-[var(--color-text-tertiary)]">{key}:</span>
-                      <span className="font-[var(--font-family-mono)] text-[var(--color-text-secondary)]">
+                      <span className="font-mono text-[var(--color-text-secondary)]">
                         {formatValue(value)}
                       </span>
                     </div>
                   ))}
                   <div className="flex gap-1 border-t border-[var(--color-border-subtle)] pt-1">
                     <span className="font-medium text-[var(--color-text-tertiary)]">Expected:</span>
-                    <span className="font-[var(--font-family-mono)] text-[var(--color-text-secondary)]">
+                    <span className="font-mono text-[var(--color-text-secondary)]">
                       {formatValue(tc.expectedOutput)}
                     </span>
                   </div>
@@ -76,14 +76,14 @@ export function TestCasePanel({
                   {Object.entries(ct.input).map(([key, value]) => (
                     <div key={key} className="flex gap-1">
                       <span className="font-medium text-[var(--color-text-tertiary)]">{key}:</span>
-                      <span className="font-[var(--font-family-mono)] text-[var(--color-text-secondary)]">
+                      <span className="font-mono text-[var(--color-text-secondary)]">
                         {formatValue(value)}
                       </span>
                     </div>
                   ))}
                   <div className="flex gap-1 border-t border-[var(--color-border-subtle)] pt-1">
                     <span className="font-medium text-[var(--color-text-tertiary)]">Expected:</span>
-                    <span className="font-[var(--font-family-mono)] text-[var(--color-text-secondary)]">
+                    <span className="font-mono text-[var(--color-text-secondary)]">
                       {formatValue(ct.expectedOutput)}
                     </span>
                   </div>
@@ -167,7 +167,7 @@ function AddTestCaseForm({ parameterNames, onAdd }: AddTestCaseFormProps) {
               id={`param-${name}`}
               type="text"
               data-testid={`custom-input-${name}`}
-              className="ui-line-control mt-1 font-[var(--font-family-mono)] text-xs"
+              className="ui-line-control mt-1 font-mono text-xs"
               value={values[name] ?? ""}
               onChange={(e) => handleValueChange(name, e.target.value)}
               placeholder={`JSON value for ${name}`}
@@ -185,7 +185,7 @@ function AddTestCaseForm({ parameterNames, onAdd }: AddTestCaseFormProps) {
             id="expected-output"
             type="text"
             data-testid="custom-expected-output"
-            className="ui-line-control mt-1 font-[var(--font-family-mono)] text-xs"
+            className="ui-line-control mt-1 font-mono text-xs"
             value={values.__expected ?? ""}
             onChange={(e) => handleValueChange("__expected", e.target.value)}
             placeholder="JSON expected output"

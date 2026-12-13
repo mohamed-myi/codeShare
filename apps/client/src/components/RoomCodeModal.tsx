@@ -50,7 +50,7 @@ export function RoomCodeModal({ isOpen, onClose, roomCode }: RoomCodeModalProps)
           <p className="mb-1 text-xs text-[var(--color-text-tertiary)]">Room Code</p>
           <div className="flex items-center gap-2">
             <span
-              className="flex-1 border-b border-[var(--color-border-strong)] pb-3 font-[var(--font-family-mono)] text-lg tracking-[0.2em] text-[var(--color-text-primary)]"
+              className="flex-1 border-b border-[var(--color-border-strong)] pb-3 font-mono text-lg tracking-[0.2em] text-[var(--color-text-primary)]"
               data-testid="modal-room-code"
             >
               {roomCode}

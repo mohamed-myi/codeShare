@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 /** Classes for inline code in problem descriptions and hints (AC-F54). */
 export const INLINE_CODE_CLASS =
-  "border-b border-[var(--color-border-subtle)] px-0.5 font-[var(--font-family-mono)] text-xs text-[var(--color-text-primary)]";
+  "border-b border-[var(--color-border-subtle)] px-0.5 font-mono text-xs text-[var(--color-text-primary)]";
 
 interface InlineCodeOptions {
   /** The text is still arriving: hold back a trailing span whose closing run hasn't come yet. */

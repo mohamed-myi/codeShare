@@ -420,7 +420,7 @@ export function SolverPage() {
             <h3 className="text-xs uppercase tracking-[0.08em] text-[var(--color-text-tertiary)]">
               Solution
             </h3>
-            <div className="mt-3 whitespace-pre-wrap border-l border-[var(--color-border-subtle)] pl-4 font-[var(--font-family-mono)] text-sm leading-6 text-[var(--color-text-secondary)]">
+            <div className="mt-3 whitespace-pre-wrap border-l border-[var(--color-border-subtle)] pl-4 font-mono text-sm leading-6 text-[var(--color-text-secondary)]">
               {state.solution}
             </div>
           </section>

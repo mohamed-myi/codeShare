@@ -293,7 +293,7 @@ export function HomePage() {
                       aria-invalid={codeError ? true : undefined}
                       aria-describedby={codeError ? codeErrorId : undefined}
                       data-testid="room-code-input"
-                      className="ui-line-control font-[var(--font-family-mono)] text-base tracking-[0.22em]"
+                      className="ui-line-control font-mono text-base tracking-[0.22em]"
                     />
                     {codeError && (
                       <p

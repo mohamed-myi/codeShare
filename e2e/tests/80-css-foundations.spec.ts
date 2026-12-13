@@ -115,3 +115,114 @@ test.describe("CSS foundations: utilities win over .ui-* rules", () => {
     }
   });
 });
+
+// AC-XB2 (longrun live-test-fixes, task b02-mono-font): monospace text uses the app's
+// monospace font. Tailwind compiles `font-[var(--font-family-mono)]` to a font-weight, and
+// `font-mono` uses Tailwind's default stack, so these checks read the computed font-family
+// in a real browser (R-17).
+
+/** The computed font-family that the `--font-family-mono` token resolves to on this page. */
+async function tokenFontFamily(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const probe = document.createElement("span");
+    probe.style.fontFamily = "var(--font-family-mono)";
+    document.body.appendChild(probe);
+    const family = window.getComputedStyle(probe).fontFamily;
+    probe.remove();
+    return family;
+  });
+}
+
+async function fontFamily(locator: Locator): Promise<string> {
+  return (await computed(locator, ["font-family"]))["font-family"] ?? "";
+}
+
+const STARTS_WITH_JETBRAINS_MONO = /^\s*["']?JetBrains Mono["']?\s*(,|$)/;
+
+async function expectAppMonoFont(locator: Locator, label: string): Promise<void> {
+  await expect(locator, label).toBeVisible();
+  expect(await fontFamily(locator), label).toMatch(STARTS_WITH_JETBRAINS_MONO);
+}
+
+test.describe("CSS foundations: monospace text uses the app's monospace font", () => {
+  test.use({ viewport: DESKTOP });
+
+  test.beforeEach(async ({ request }) => {
+    await resetTestState(request);
+  });
+
+  test("the token stack starts with JetBrains Mono", async ({ page }) => {
+    await page.goto("/");
+    expect(await tokenFontFamily(page)).toMatch(STARTS_WITH_JETBRAINS_MONO);
+  });
+
+  test("the Home room code field uses JetBrains Mono", async ({ page }) => {
+    await page.goto("/");
+    await page.getByTestId("tab-join").click();
+    await expectAppMonoFont(page.getByTestId("room-code-input"), "Home room code field");
+  });
+
+  test("the room code in the header and in the Share dialog uses JetBrains Mono", async ({
+    page,
+  }) => {
+    const roomCode = await createRoom(page, { displayName: "Alice" });
+    const share = page.getByTestId("room-code");
+    await expectAppMonoFont(share.getByText(roomCode, { exact: true }), "header room code");
+
+    await share.click();
+    await expectAppMonoFont(page.getByTestId("modal-room-code"), "Share dialog room code");
+  });
+
+  test("the interview timer uses JetBrains Mono", async ({ browser, page }) => {
+    const roomCode = await createRoom(page, { displayName: "Ivy", mode: "interview" });
+    const candidate = await browser.newPage();
+    try {
+      await joinRoom(candidate, roomCode, "Cara");
+      // The first problem pick starts the interview timer.
+      await goToProblems(page);
+      await selectProblem(page, "two-sum");
+      await expectAppMonoFont(
+        page.getByTestId("room-header").getByRole("timer"),
+        "interview timer",
+      );
+    } finally {
+      await candidate.close();
+    }
+  });
+
+  test("a test case value and the custom test case fields use JetBrains Mono", async ({ page }) => {
+    await createRoom(page, { displayName: "Alice" });
+    await goToProblems(page);
+    await selectProblem(page, "two-sum");
+    await page.getByTestId("results-tab-testcases").click();
+
+    const panel = page.getByTestId("testcases-panel");
+    const expectedValue = panel
+      .getByText("Expected:", { exact: true })
+      .first()
+      .locator("xpath=following-sibling::span[1]");
+    await expectAppMonoFont(expectedValue, "test case expected value");
+    await expectAppMonoFont(page.getByTestId("custom-input-nums"), "custom test case input");
+    await expectAppMonoFont(
+      page.getByTestId("custom-expected-output"),
+      "custom test case expected output",
+    );
+  });
+
+  test("font-mono text on the Status page uses the app's monospace stack", async ({ page }) => {
+    await page.goto("/status");
+    const token = await tokenFontFamily(page);
+
+    const tileValue = page
+      .getByRole("region", { name: "Live counters" })
+      .getByText("Active rooms", { exact: true })
+      .locator("xpath=following-sibling::span[1]");
+    await expect(tileValue).toBeVisible();
+    expect(await fontFamily(tileValue), "Status tile value").toBe(token);
+
+    await page.getByText("Server details", { exact: true }).click();
+    const circuitName = page.getByLabel("Dependency circuits").locator("dt").first();
+    await expect(circuitName).toBeVisible();
+    expect(await fontFamily(circuitName), "circuit name").toBe(token);
+  });
+});

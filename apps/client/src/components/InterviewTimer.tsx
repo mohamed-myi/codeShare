@@ -62,7 +62,7 @@ export function InterviewTimer({
         <span
           role="timer"
           aria-label={`Interview time ${formatElapsed(elapsedMs)}${isEnded ? ", ended" : ""}`}
-          className={`font-[var(--font-family-mono)] tabular-nums ${
+          className={`font-mono tabular-nums ${
             isOverTarget ? "text-[var(--color-warning-text)]" : "text-[var(--color-text-primary)]"
           }`}
         >
