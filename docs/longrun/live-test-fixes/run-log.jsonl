@@ -61,3 +61,5 @@
 {"at": "2026-12-13T10:13:48Z", "task": "-", "event": "note", "detail": "queued fix: f01-server-interview-end"}
 {"at": "2026-12-13T10:14:15Z", "task": "c06-hint-status-line", "event": "review", "detail": "r1 pass, 0 blocking, 1 minor"}
 {"at": "2026-12-13T10:14:22Z", "task": "c06-hint-status-line", "event": "merge", "detail": "#85 squash-merged"}
+{"at": "2026-12-13T10:18:53Z", "task": "e01-solver-panels", "event": "dispatch", "detail": "q017 fix CI failed"}
+{"at": "2026-12-13T10:18:53Z", "task": "-", "event": "note", "detail": "queued fix: e01-solver-panels"}
