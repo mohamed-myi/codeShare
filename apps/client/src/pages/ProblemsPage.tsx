@@ -344,7 +344,7 @@ export function ProblemsPage() {
                       disabled={selectionDisabled || candidateLocked}
                       aria-current={isCurrent ? "true" : undefined}
                       style={{ ["--stagger-delay" as string]: `${Math.min(i * 50, 400)}ms` }}
-                      className={`fade-up-in grid w-full ${layout} border-l-2 text-left transition-all duration-[140ms] ease-in-out hover:bg-[var(--color-hover-overlay)] focus-visible:outline-offset-[-3px] disabled:opacity-40 ${
+                      className={`fade-up-in grid w-full ${layout} border-l-2 text-left transition-colors duration-[140ms] ease-in-out hover:bg-[var(--color-hover-overlay)] focus-visible:outline-offset-[-3px] disabled:opacity-40 ${
                         isCurrent
                           ? "border-l-[var(--color-accent)] bg-[var(--color-accent-subtle)]"
                           : "border-l-transparent"
