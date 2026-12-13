@@ -1,0 +1,4 @@
+apps/server/src/__tests__/integration/solutionRevealState.test.ts
+apps/server/src/models/__tests__/roomSolutionShown.test.ts
+apps/client/src/__tests__/solutionRevealState.test.tsx
+e2e/tests/62-solution-reveal-state.spec.ts
