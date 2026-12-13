@@ -493,10 +493,13 @@
         "apps/client/src/components/InlineCode.tsx"
       ],
       "estimatedLines": 5,
-      "status": "building",
+      "status": "review",
       "note": "Read docs/longrun/live-test-fixes/design/F.md first. Only the code element's text changes; no white-space class. Area B's monospace fix edits line 5 of the same file.",
       "round": 1,
-      "queuedAt": "2026-12-13T13:53:41Z"
+      "queuedAt": "2026-12-13T13:53:41Z",
+      "pr": 92,
+      "lockSha": "8d1160df3fd8137b3ce58e8e867fbbab26e335f1",
+      "reviewedSha": "4180d3864a6e598f9cd8d2208dc072487efcab15"
     },
     {
       "id": "a02-leave-frees-seat",
@@ -1206,7 +1209,8 @@
       "status": "building",
       "note": "Read docs/longrun/live-test-fixes/design/E.md first. useProblemFilters.ts is a new file. Put the browser checks in e2e/tests/94-problems-page.spec.ts. Run the 'All difficulties' width check after area B's .ui-* layer task (B-x1), which changes control widths. Other areas edit ProblemsPage.tsx: area B (L8, L13, L14) and area D (L57 switch dialog text).",
       "round": 1,
-      "queuedAt": "2026-12-13T13:53:41Z"
+      "queuedAt": "2026-12-13T13:53:41Z",
+      "pr": 93
     },
     {
       "id": "a07-join-failure-page",

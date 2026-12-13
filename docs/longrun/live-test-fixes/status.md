@@ -1,6 +1,6 @@
 # live-test-fixes status
 
-Updated 2026-12-13T13:53:41Z.
+Updated 2026-12-13T14:10:34Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -17,7 +17,7 @@ Updated 2026-12-13T13:53:41Z.
 | e02-editor | merged | #81 | 1 |  |
 | f03-ai-panel-controls | merged | #89 | 1 |  |
 | b02-mono-font | merged | #91 | 1 |  |
-| f06-inline-code-spaces | building |  | 1 |  |
+| f06-inline-code-spaces | review | #92 | 1 |  |
 | a02-leave-frees-seat | merged | #90 | 1 |  |
 | d02-solution-reveal-state | building |  | 1 |  |
 | a03-arrival-notice | pending |  |  |  |
@@ -36,7 +36,7 @@ Updated 2026-12-13T13:53:41Z.
 | d05-hint-denial-errors | pending |  |  |  |
 | b04-controls-dialogs | pending |  |  |  |
 | b05-problems-list | merged | #86 | 2 |  |
-| e05-problems-page | building |  | 1 |  |
+| e05-problems-page | building | #93 | 1 |  |
 | a07-join-failure-page | pending |  |  |  |
 | f05-scorecard | pending |  |  |  |
 | d06-hint-request-wait | pending |  |  |  |
