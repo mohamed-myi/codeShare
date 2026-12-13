@@ -1,20 +1,20 @@
 # live-test-fixes status
 
-Updated 2026-12-13T09:13:13Z.
+Updated 2026-12-13T09:26:54Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
 | d01-solution-privacy | merged | #79 | 1 |  |
 | d08-focus-guard-regex | merged | #75 | 1 |  |
-| a01-retry-minutes | building |  | 1 |  |
+| a01-retry-minutes | building | #82 | 1 |  |
 | c01-fonts-privacy | merged | #76 | 1 |  |
-| b01-ui-layer | building |  | 1 |  |
+| b01-ui-layer | building | #83 | 1 |  |
 | e01-solver-panels | pending |  |  |  |
 | e06-problem-text | merged | #78 | 2 |  |
 | f01-server-interview-end | pending |  |  |  |
-| c02-runner-errors-breakers | parked | #77 | 1 | scan fails on old commit; owner decision |
+| c02-runner-errors-breakers | building | #77 | 1 |  |
 | c03-run-limits-refusals | pending |  |  |  |
-| e02-editor | building | #81 | 1 |  |
+| e02-editor | review | #81 | 1 |  |
 | f03-ai-panel-controls | pending |  |  |  |
 | b02-mono-font | pending |  |  |  |
 | f06-inline-code-spaces | pending |  |  |  |

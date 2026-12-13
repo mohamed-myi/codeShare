@@ -101,7 +101,8 @@
       "status": "building",
       "note": "Read docs/longrun/live-test-fixes/design/A.md first. Each handler change is 1 line, in files that areas C, D, E and F also edit. Rebuild packages/shared before server tests. Search apps/*/src and e2e for 'Try again in' to find every assertion that changes. Leave the runner error 'Try again in a minute.' (AC-F8) and 'The room is unavailable right now. Try again shortly.' as they are: R-15 doesn't cover them.",
       "round": 1,
-      "queuedAt": "2026-12-13T09:03:58Z"
+      "queuedAt": "2026-12-13T09:03:58Z",
+      "pr": 82
     },
     {
       "id": "c01-fonts-privacy",
@@ -164,7 +165,8 @@
       "status": "building",
       "note": "Read docs/longrun/live-test-fixes/design/B.md first. Early task: b03 and b04 depend on it. Wrap only the .ui-* rules (index.css 198 to 343) in @layer components; the line count assumes the block is indented. The hint Deny button (ProblemHintStatus.tsx:89) is the only .ui-* button with a color utility: after the move it loses the .ui-ghost-button:hover color change, so give it a hover utility with a token color (design/B.md lists the expected changes). Put the browser checks in e2e/tests/80-css-foundations.spec.ts. Take screenshots before the change and after it at 375 and 1280 px (pages and dialogs listed in the Test notes) as a reviewer's aid, keep them out of the repository, and list each changed element with the utility that caused it in the pull request. Don't change other component classes in this task unless a control would drop below 24 px tall. index.css is also edited by area C (hosted fonts, L1), area E (L33 fade-up, M10 resize handles) and area G (light mode, section lines). ProblemHintStatus.tsx is also edited by areas A, C and D.",
       "round": 1,
-      "queuedAt": "2026-12-13T08:59:01Z"
+      "queuedAt": "2026-12-13T08:59:01Z",
+      "pr": 83
     },
     {
       "id": "e01-solver-panels",
@@ -299,13 +301,13 @@
         "apps/server/src/server.ts"
       ],
       "estimatedLines": 160,
-      "status": "parked",
+      "status": "building",
       "note": "Read docs/longrun/live-test-fixes/design/C.md first. The half open change applies to every breaker (Judge0, Groq, OpenAI). OpenAIClient already accepts onCircuitStateChange, so only server.ts wires it. Keep the body reader in Judge0Client, because c04's key check reuses it. Add wouldReject() to the breaker and expose it on the Judge0 client; c03 uses it.",
       "round": 1,
-      "queuedAt": "2026-12-13T08:58:51Z",
+      "queuedAt": "2026-12-13T09:26:54Z",
       "pr": 77,
-      "statusNote": "scan fails on old commit; owner decision",
-      "lockSha": "4683b7c4a2294c8e6ba52fdbc37907afd2b55f21"
+      "statusNote": "",
+      "lockSha": "2e6262534d988259a7c53e9c98a17caec9c430c8"
     },
     {
       "id": "c03-run-limits-refusals",
@@ -362,11 +364,13 @@
         "apps/client/src/lib/shortcuts.ts"
       ],
       "estimatedLines": 90,
-      "status": "building",
+      "status": "review",
       "note": "Read docs/longrun/live-test-fixes/design/E.md first. The 3 translucent theme colors move to 8 digit hex and keep their alphas; their base becomes the text color #FAFAFA in place of #FFFFFF, which isn't a visible change, so R-9 isn't broken. Derive them in 1 place from the theme's text color (editor.foreground) plus an alpha, so area G's light editor theme gets a dark selection from its own text color (#18181B1F); don't hard-code #FFFFFF values. Put the browser checks in e2e/tests/91-editor.spec.ts, and check there that the added action's key wins over Monaco's built-in Tab focus binding. The test mock apps/client/src/__tests__/utils/mockMonacoEditor.tsx needs updateOptions and the third action. Area G also edits CodeEditor.tsx (light editor theme). Area C's c01 hosts the fonts on the site: wait for the editor font with document.fonts.load before calling remeasureFonts(), so the editor measures the hosted font.",
       "round": 1,
       "queuedAt": "2026-12-13T08:59:01Z",
-      "pr": 81
+      "pr": 81,
+      "lockSha": "4268c900abfdb1b8ced78bf5866977c41321b477",
+      "reviewedSha": "f53969e5e733f66b4f6ffe158f9ceefda46c8c70"
     },
     {
       "id": "f03-ai-panel-controls",

@@ -19,3 +19,5 @@ Waiting on it: c03-run-limits-refusals, c04-runner-state-status.
 Resolved on 2026-12-13: the owner allowed the edit. The value is now `test-judge0-key`, changed in 1 commit that the orchestrator made and recorded as the new lock baseline. The task is back in the run.
 
 Still parked on 2026-12-13: the secret scan checks every commit of the pull request, and the old test commit still holds the old value, so the scan stays failed. The final files are clean. Open: rewrite the task branch's history with a force push, or mark the incident in GitGuardian, or accept the failed scan.
+
+Resolved on 2026-12-13: the owner approved the force push. The task branch is rewritten: the value is replaced in the test commit itself, the 3 implementation commits are replayed unchanged, and the blocked note is dropped. The final files are the same as before the rewrite. The task is back in the run.
