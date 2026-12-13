@@ -40,13 +40,7 @@ vi.mock("../lib/testControls.ts", () => ({ getJoinAckDelayMs: () => 0 }));
 vi.mock("y-monaco", () => ({ MonacoBinding: vi.fn(() => ({ destroy: vi.fn() })) }));
 vi.mock("@monaco-editor/react", () => ({ default: () => <div data-testid="mock-editor" /> }));
 vi.mock("../lib/monacoEnvironment.ts", () => ({}));
-vi.mock("react-resizable-panels", () => ({
-  Panel: ({ children, ...props }: { children: ReactNode; [key: string]: unknown }) => (
-    <div data-testid={`panel-${props.id ?? "unknown"}`}>{children}</div>
-  ),
-  Group: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  Separator: ({ id }: { id?: string }) => <div data-testid={id ?? "resize-handle"} />,
-}));
+vi.mock("react-resizable-panels", () => import("./utils/mockResizablePanels.tsx"));
 
 import { SolverToolbar } from "../components/SolverToolbar.tsx";
 import { SolverPage } from "../pages/SolverPage.tsx";

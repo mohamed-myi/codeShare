@@ -161,8 +161,14 @@ body::before {
   background: rgba(255, 255, 255, 0.18);
 }
 
+/* Solver resize handles (react-resizable-panels 4 separators). Each handle is sized by its own
+   class, since version 4 doesn't mark the group direction on the separator. The base focus ring
+   stays (AC-M10); the stacking context draws it above the next panel. The line colors mix the
+   accent token, so they follow the theme (AC-XE3). The strong state keys on the pointer being
+   over the 4 px handle itself, keyboard focus, and the library's drag state. */
 .solver-resize-handle {
   position: relative;
+  z-index: 1;
   background: transparent;
 }
 
@@ -170,48 +176,44 @@ body::before {
   content: "";
   position: absolute;
   border-radius: 1px;
-  background: rgba(255, 255, 255, 0.18);
-  box-shadow: 0 0 0 rgba(255, 255, 255, 0);
+  background: color-mix(in srgb, var(--color-accent) 18%, transparent);
+  box-shadow: 0 0 0 transparent;
   opacity: 0.78;
-  will-change: opacity, box-shadow, background-color;
+  will-change: opacity, box-shadow;
+  /* No background-color transition: Chrome serializes an in-flight color as oklab(). */
   transition:
     opacity var(--transition-fast),
-    background-color var(--transition-fast),
     box-shadow var(--transition-fast);
-}
-
-.solver-resize-handle:focus-visible {
-  outline: none;
 }
 
 .solver-resize-handle:hover::before,
 .solver-resize-handle:focus-visible::before,
-.solver-resize-handle[data-resize-handle-active]::before {
-  background: rgba(255, 255, 255, 0.96);
+.solver-resize-handle[data-separator="active"]::before {
+  background: color-mix(in srgb, var(--color-accent) 96%, transparent);
   box-shadow:
-    0 0 8px rgba(255, 255, 255, 0.48),
-    0 0 18px rgba(255, 255, 255, 0.2);
+    0 0 8px color-mix(in srgb, var(--color-accent) 48%, transparent),
+    0 0 18px color-mix(in srgb, var(--color-accent) 20%, transparent);
   opacity: 1;
 }
 
-.solver-resize-handle[data-panel-group-direction="horizontal"] {
+.solver-resize-handle-column {
   width: 4px;
   cursor: col-resize;
 }
 
-.solver-resize-handle[data-panel-group-direction="horizontal"]::before {
+.solver-resize-handle-column::before {
   inset-block: 0;
   left: 50%;
   width: 1px;
   transform: translateX(-50%);
 }
 
-.solver-resize-handle[data-panel-group-direction="vertical"] {
+.solver-resize-handle-row {
   height: 4px;
   cursor: row-resize;
 }
 
-.solver-resize-handle[data-panel-group-direction="vertical"]::before {
+.solver-resize-handle-row::before {
   top: 50%;
   inset-inline: 0;
   height: 1px;

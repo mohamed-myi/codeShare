@@ -4,38 +4,35 @@ import { getBrowserLogger } from "../lib/logger.ts";
 
 type ResultsTab = "testcases" | "results" | "interviewer";
 
+/**
+ * Only the results tab is stored. The panels open after every reload (AC-XE2), so their
+ * collapsed state lives in the Solver and follows the panel library.
+ */
 interface LayoutState {
-  problemCollapsed: boolean;
-  resultsCollapsed: boolean;
   activeResultsTab: ResultsTab;
 }
 
 const STORAGE_KEY = "codeshare:layout";
 
 const DEFAULT_STATE: LayoutState = {
-  problemCollapsed: false,
-  resultsCollapsed: false,
   activeResultsTab: "testcases",
 };
 
+const RESULTS_TABS: readonly ResultsTab[] = ["testcases", "results", "interviewer"];
+
+function isResultsTab(value: unknown): value is ResultsTab {
+  return RESULTS_TABS.includes(value as ResultsTab);
+}
+
+/** Reads the stored tab. A layout saved by an earlier release also held 2 collapsed flags. */
 function readFromStorage(): LayoutState {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_STATE;
     const parsed: unknown = JSON.parse(raw);
-    if (
-      typeof parsed === "object" &&
-      parsed !== null &&
-      "problemCollapsed" in parsed &&
-      "resultsCollapsed" in parsed &&
-      "activeResultsTab" in parsed &&
-      typeof (parsed as LayoutState).problemCollapsed === "boolean" &&
-      typeof (parsed as LayoutState).resultsCollapsed === "boolean" &&
-      ((parsed as LayoutState).activeResultsTab === "testcases" ||
-        (parsed as LayoutState).activeResultsTab === "results" ||
-        (parsed as LayoutState).activeResultsTab === "interviewer")
-    ) {
-      return parsed as LayoutState;
+    if (typeof parsed === "object" && parsed !== null && "activeResultsTab" in parsed) {
+      const tab = (parsed as { activeResultsTab: unknown }).activeResultsTab;
+      if (isResultsTab(tab)) return { activeResultsTab: tab };
     }
     return DEFAULT_STATE;
   } catch (error) {
@@ -67,31 +64,6 @@ function writeToStorage(state: LayoutState): void {
 export function useLayoutState() {
   const [state, setState] = useState<LayoutState>(readFromStorage);
 
-  const toggleProblemPanel = useCallback(() => {
-    setState((prev) => {
-      const next = { ...prev, problemCollapsed: !prev.problemCollapsed };
-      writeToStorage(next);
-      return next;
-    });
-  }, []);
-
-  const toggleResultsPanel = useCallback(() => {
-    setState((prev) => {
-      const next = { ...prev, resultsCollapsed: !prev.resultsCollapsed };
-      writeToStorage(next);
-      return next;
-    });
-  }, []);
-
-  const expandResultsPanel = useCallback(() => {
-    setState((prev) => {
-      if (!prev.resultsCollapsed) return prev;
-      const next = { ...prev, resultsCollapsed: false };
-      writeToStorage(next);
-      return next;
-    });
-  }, []);
-
   const setActiveResultsTab = useCallback((tab: ResultsTab) => {
     setState((prev) => {
       if (prev.activeResultsTab === tab) return prev;
@@ -103,9 +75,6 @@ export function useLayoutState() {
 
   return {
     state,
-    toggleProblemPanel,
-    toggleResultsPanel,
-    expandResultsPanel,
     setActiveResultsTab,
   };
 }

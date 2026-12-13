@@ -47,13 +47,7 @@ vi.mock("../providers/YjsProvider.tsx", () => ({
 vi.mock("y-monaco", () => ({ MonacoBinding: vi.fn(() => ({ destroy: vi.fn() })) }));
 vi.mock("@monaco-editor/react", () => ({ default: () => <div data-testid="mock-editor" /> }));
 vi.mock("../lib/monacoEnvironment.ts", () => ({}));
-vi.mock("react-resizable-panels", () => ({
-  Panel: ({ children, ...props }: { children: ReactNode; [key: string]: unknown }) => (
-    <div data-testid={`panel-${props.id ?? "unknown"}`}>{children}</div>
-  ),
-  Group: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  Separator: ({ id }: { id?: string }) => <div data-testid={id ?? "resize-handle"} />,
-}));
+vi.mock("react-resizable-panels", () => import("./utils/mockResizablePanels.tsx"));
 
 import { ProblemsPage } from "../pages/ProblemsPage.tsx";
 import { RoomSessionPage } from "../pages/RoomSessionPage.tsx";
@@ -147,7 +141,9 @@ function setViewportWidth(width: number): void {
   vi.stubGlobal(
     "matchMedia",
     vi.fn((query: string) => {
-      const q = query.toLowerCase();
+      // "not all and (...)" is the exact opposite of the condition after it.
+      const negated = /^\s*not all and\s+/.test(query.toLowerCase());
+      const q = query.toLowerCase().replace(/^\s*not all and\s+/, "");
       let matches = false;
       const min = /min-width\s*:\s*(\d+)px/.exec(q);
       const max = /max-width\s*:\s*(\d+)px/.exec(q);
@@ -155,6 +151,7 @@ function setViewportWidth(width: number): void {
       if (min) matches = width >= Number(min[1]);
       else if (max) matches = width <= Number(max[1]);
       else if (lt) matches = width < Number(lt[1]);
+      if (negated) matches = !matches;
       return {
         matches,
         media: query,
