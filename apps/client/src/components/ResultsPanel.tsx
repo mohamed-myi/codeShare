@@ -143,7 +143,7 @@ function RunResultView({ result }: { result: RunResult }) {
           <h4 className="mb-2 text-xs uppercase tracking-[0.08em] text-[var(--color-text-tertiary)]">
             Console Output
           </h4>
-          <pre className="whitespace-pre-wrap border-l border-[var(--color-border-subtle)] pl-4 font-[var(--font-family-mono)] text-xs leading-6 text-[var(--color-text-secondary)]">
+          <pre className="whitespace-pre-wrap border-l border-[var(--color-border-subtle)] pl-4 font-mono text-xs leading-6 text-[var(--color-text-secondary)]">
             {result.userStdout}
           </pre>
           {result.output?.hasTruncatedUserStdout && (
@@ -182,7 +182,7 @@ function CaseResultView({ caseResult }: { caseResult: CaseResult }) {
 
       {caseResult.error && (
         <>
-          <pre className="mt-2 whitespace-pre-wrap font-[var(--font-family-mono)] text-xs leading-6 text-[var(--color-error-text)]">
+          <pre className="mt-2 whitespace-pre-wrap font-mono text-xs leading-6 text-[var(--color-error-text)]">
             {caseResult.error}
           </pre>
           {caseResult.isErrorTruncated && (
@@ -198,22 +198,20 @@ function CaseResultView({ caseResult }: { caseResult: CaseResult }) {
           {caseResult.input && (
             <div>
               <span className="font-medium text-[var(--color-text-tertiary)]">Input: </span>
-              <span className="font-[var(--font-family-mono)] text-[var(--color-text-secondary)]">
+              <span className="font-mono text-[var(--color-text-secondary)]">
                 {caseResult.input}
               </span>
             </div>
           )}
           <div>
             <span className="font-medium text-[var(--color-text-tertiary)]">Expected: </span>
-            <span className="font-[var(--font-family-mono)] text-[var(--color-text-secondary)]">
+            <span className="font-mono text-[var(--color-text-secondary)]">
               {caseResult.expected}
             </span>
           </div>
           <div>
             <span className="font-medium text-[var(--color-text-tertiary)]">Got: </span>
-            <span className="font-[var(--font-family-mono)] text-[var(--color-text-secondary)]">
-              {caseResult.got}
-            </span>
+            <span className="font-mono text-[var(--color-text-secondary)]">{caseResult.got}</span>
           </div>
         </div>
       )}
@@ -247,20 +245,20 @@ function SubmitResultView({ result }: { result: SubmitResult }) {
           {result.firstFailure.input && (
             <div>
               <span className="font-medium text-[var(--color-text-tertiary)]">Input: </span>
-              <span className="font-[var(--font-family-mono)] text-[var(--color-text-secondary)]">
+              <span className="font-mono text-[var(--color-text-secondary)]">
                 {result.firstFailure.input}
               </span>
             </div>
           )}
           <div>
             <span className="font-medium text-[var(--color-text-tertiary)]">Expected: </span>
-            <span className="font-[var(--font-family-mono)] text-[var(--color-text-secondary)]">
+            <span className="font-mono text-[var(--color-text-secondary)]">
               {result.firstFailure.expected}
             </span>
           </div>
           <div>
             <span className="font-medium text-[var(--color-text-tertiary)]">Got: </span>
-            <span className="font-[var(--font-family-mono)] text-[var(--color-text-secondary)]">
+            <span className="font-mono text-[var(--color-text-secondary)]">
               {result.firstFailure.got}
             </span>
           </div>

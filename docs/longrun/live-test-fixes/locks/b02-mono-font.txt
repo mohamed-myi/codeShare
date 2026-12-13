@@ -1,0 +1,2 @@
+apps/client/src/__tests__/monoFontB02.test.ts
+e2e/tests/80-css-foundations.spec.ts
