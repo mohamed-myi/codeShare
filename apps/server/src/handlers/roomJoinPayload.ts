@@ -61,6 +61,7 @@ export function emitPresenceBroadcast(
   context: Pick<RoomHandlerContext, "socket" | "deps">,
   roomCode: string,
   view: JoinView,
+  isArrival: boolean,
 ): void {
   const { socket } = context;
   const joined: UserJoinedPayload = {
@@ -71,6 +72,7 @@ export function emitPresenceBroadcast(
     reconnectToken: "",
     yjsToken: "",
     isImportEnabled: context.deps.isImportEnabled ?? false,
+    isArrival,
   };
   emitVersioned(socket.to(roomCode), SocketEvents.USER_JOINED, {
     ...joined,

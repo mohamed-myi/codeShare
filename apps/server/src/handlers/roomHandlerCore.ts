@@ -298,7 +298,7 @@ async function finishJoin(
 
   await emitJoinedPayload(context, roomCode, view);
   if (seated.outcome.kind !== "duplicate") {
-    emitPresenceBroadcast(context, roomCode, view);
+    emitPresenceBroadcast(context, roomCode, view, seated.outcome.kind === "joined");
   }
   logSeated(context, roomCode, { ...view, kind: seated.outcome.kind });
 }
