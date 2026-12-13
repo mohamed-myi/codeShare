@@ -1,6 +1,6 @@
 # live-test-fixes status
 
-Updated 2026-12-13T10:46:59Z.
+Updated 2026-12-13T10:47:06Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -9,7 +9,7 @@ Updated 2026-12-13T10:46:59Z.
 | a01-retry-minutes | merged | #82 | 1 |  |
 | c01-fonts-privacy | merged | #76 | 1 |  |
 | b01-ui-layer | merged | #83 | 1 |  |
-| e01-solver-panels | review | #87 | 1 |  |
+| e01-solver-panels | merged | #87 | 1 |  |
 | e06-problem-text | merged | #78 | 2 |  |
 | f01-server-interview-end | merged | #84 | 2 |  |
 | c02-runner-errors-breakers | merged | #77 | 1 |  |
