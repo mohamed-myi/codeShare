@@ -1420,8 +1420,10 @@
         "apps/client/src/index.css"
       ],
       "estimatedLines": 130,
-      "status": "pending",
-      "note": "Read docs/longrun/live-test-fixes/design/B.md first. Put the new browser checks in e2e/tests/85-status-legal.spec.ts, and add /status to the 320 px loop in e2e/tests/70-a11y.spec.ts (AC-XB7). Other areas also edit these files: StatusPage.tsx (C: M2 headline and 'Runs today'; A: L7 wording), Footer.tsx (G: section line; area A's L3 footer is written in AccessGate.tsx, not here), index.css (C: fonts; E: L33, M10; G: light mode). In the browser tests, route /api/status to a fixture with a 40-character version and history across midnight."
+      "status": "building",
+      "note": "Read docs/longrun/live-test-fixes/design/B.md first. Put the new browser checks in e2e/tests/85-status-legal.spec.ts, and add /status to the 320 px loop in e2e/tests/70-a11y.spec.ts (AC-XB7). Other areas also edit these files: StatusPage.tsx (C: M2 headline and 'Runs today'; A: L7 wording), Footer.tsx (G: section line; area A's L3 footer is written in AccessGate.tsx, not here), index.css (C: fonts; E: L33, M10; G: light mode). In the browser tests, route /api/status to a fixture with a 40-character version and history across midnight.",
+      "round": 1,
+      "queuedAt": "2026-12-13T14:48:08Z"
     },
     {
       "id": "a08-access-expired",

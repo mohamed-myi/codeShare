@@ -1,6 +1,6 @@
 # live-test-fixes status
 
-Updated 2026-12-13T14:48:03Z.
+Updated 2026-12-13T14:48:08Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -41,7 +41,7 @@ Updated 2026-12-13T14:48:03Z.
 | f05-scorecard | pending |  |  |  |
 | d06-hint-request-wait | pending |  |  |  |
 | b06-solver-layout | pending |  |  |  |
-| b07-status-legal | pending |  |  |  |
+| b07-status-legal | building |  | 1 |  |
 | a08-access-expired | pending |  |  |  |
 | a09-invite-gate | pending |  |  |  |
 | a10-home-join-forms | pending |  |  |  |
