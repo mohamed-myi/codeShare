@@ -130,7 +130,7 @@
         "apps/server/src/plugins/securityHeaders.ts"
       ],
       "estimatedLines": 70,
-      "status": "review",
+      "status": "merged",
       "note": "Read docs/longrun/live-test-fixes/design/C.md first. Run this early: area B measures the header widths after the fonts load. Copy the 4 woff2 files from the @fontsource packages or the upstream releases into src/assets/fonts, so the build gives them hashed names (a fixed name under public/ gets a 1-year immutable cache). The 2 OFL texts go under public/fonts so they ship with the site. Add no dependency. The line count leaves out the binary and license files. Only add @font-face rules to index.css: area B edits the tokens, the mono classes and the .ui-* layers. The Privacy retention text holds before and after area A's H2 task, so it needs no ordering.",
       "round": 1,
       "queuedAt": "2026-12-13T08:32:55Z",

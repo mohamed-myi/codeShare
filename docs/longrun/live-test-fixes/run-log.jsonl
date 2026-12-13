@@ -17,3 +17,4 @@
 {"at": "2026-12-13T08:56:52Z", "task": "e06-problem-text", "event": "dispatch", "detail": "q007 fix fix the blocking findings in docs/longrun/live-test-fixes/reviews/e06-problem-text-r1.json; pull request 78 exists"}
 {"at": "2026-12-13T08:56:52Z", "task": "-", "event": "note", "detail": "queued fix: e06-problem-text"}
 {"at": "2026-12-13T08:58:04Z", "task": "c01-fonts-privacy", "event": "review", "detail": "r1 pass, 0 blocking, 0 minor"}
+{"at": "2026-12-13T08:58:11Z", "task": "c01-fonts-privacy", "event": "merge", "detail": "#76 squash-merged"}
