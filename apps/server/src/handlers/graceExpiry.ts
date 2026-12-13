@@ -76,10 +76,17 @@ function announceDeparture(
   });
 }
 
-function announceTokenRotation(
-  deps: RoomDeadlineDeps,
+export interface TokenRotation {
+  yjsToken: string;
+  connectedSocketIds: string[];
+  stateVersion: number;
+}
+
+/** Sends the rotated Yjs token to the seated sockets after a user was removed. */
+export function announceTokenRotation(
+  deps: Pick<RoomDeadlineDeps, "io" | "logger">,
   roomCode: string,
-  removed: RemovedUser & { stateVersion: number },
+  removed: TokenRotation,
 ): void {
   // Seated sockets only. A socket still waiting for its seat is in the room but gets no token.
   // An empty list would make io.to() reach every socket.

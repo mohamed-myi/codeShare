@@ -11,8 +11,17 @@ type RoomReader = Pick<RoomStore, "get">;
 type RoomMember = Room["users"][number];
 type Next = (err?: Error) => void;
 
-// Events that bypass membership check (pre-join)
-const BYPASS_EVENTS = new Set<string>([SocketEvents.USER_JOIN]);
+// Events that bypass membership check (pre-join). A leave answers a socket with no seat itself.
+const BYPASS_EVENTS = new Set<string>([SocketEvents.USER_JOIN, SocketEvents.ROOM_LEAVE]);
+
+/** Set on socket.data.leaveState while Leave room is recorded ("leaving") and after ("left"). */
+export type LeaveState = "leaving" | "left";
+
+/** True when this socket's leave is being recorded or is recorded. */
+export function isLeavingRoom(socket: Socket): boolean {
+  const state: unknown = socket.data.leaveState;
+  return state === "leaving" || state === "left";
+}
 
 // Events that only interviewers can trigger in interview mode
 const INTERVIEWER_ONLY_EVENTS = new Set<string>([
@@ -91,6 +100,10 @@ export function createAuthMiddleware(store: RoomReader, options: AuthMiddlewareO
         runWithRequestId(requestId, () => next());
       };
 
+      // First: a leaving socket must not be seated again or told its seat was reset.
+      if (dropsAfterLeave(socket, eventName, { logger, requestId }, next)) {
+        return;
+      }
       if (BYPASS_EVENTS.has(eventName)) {
         pass();
         return;
@@ -117,11 +130,40 @@ export function createAuthMiddleware(store: RoomReader, options: AuthMiddlewareO
       if (room === "unavailable") {
         return;
       }
+      // The leave may have started while the room was read.
+      if (dropsAfterLeave(socket, eventName, { logger, requestId }, next)) {
+        return;
+      }
       if (passesRoomChecks(check, room, next)) {
         pass();
       }
     };
   };
+}
+
+/** Drops every event but room:leave from a leaving socket, with no reply. */
+function dropsAfterLeave(
+  socket: Socket,
+  eventName: string,
+  log: { logger?: Logger; requestId: string },
+  next: Next,
+): boolean {
+  if (eventName === SocketEvents.ROOM_LEAVE || !isLeavingRoom(socket)) {
+    return false;
+  }
+  log.logger?.info(
+    {
+      event: "socket_event_rejected",
+      request_id: log.requestId,
+      socket_id: socket.id,
+      event_name: eventName,
+      ...roomCodeLogFields(socket.data.roomCode as string | undefined),
+      reason: "socket_left_room",
+    },
+    "Auth middleware: socket left the room; event dropped",
+  );
+  next(new Error("silent"));
+  return true;
 }
 
 /** Reads the room. On a store failure, rejects the event and returns "unavailable". */

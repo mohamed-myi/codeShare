@@ -224,24 +224,46 @@ async function handleHintDeny(ctx: HintContext, payload: unknown): Promise<void>
   announceDenied(denialTarget(ctx), { resolution: denied.resolution, reason: "peer_denied" });
 }
 
-// A store failure here leaves the request to its consent timeout.
-async function handleParticipantDisconnect(ctx: HintContext): Promise<void> {
-  const cancelled = await ctx.deps.store.update(ctx.roomCode, (room) =>
-    cancelHintRequestOnDisconnect(room, { socketId: ctx.socket.id }),
+/** A socket that left the room, by a disconnect or by Leave room. */
+export interface ParticipantExit {
+  io: Server;
+  socket: Socket;
+  logger: Logger;
+  roomCode: string;
+  deps: Pick<HintHandlerDeps, "store" | "deadlines">;
+}
+
+/**
+ * Clears a pending hint request from or to the socket that left, and tells a requester who
+ * stays. A store failure rejects, and the request is left to its consent timeout.
+ */
+export async function cancelHintOnParticipantExit(exit: ParticipantExit): Promise<void> {
+  const cancelled = await exit.deps.store.update(exit.roomCode, (room) =>
+    cancelHintRequestOnDisconnect(room, { socketId: exit.socket.id }),
   );
   if (!cancelled) return;
 
-  void cancelConsentTimeout(denialTarget(ctx), cancelled.requestId);
-  ctx.io.to(ctx.roomCode).emit(SocketEvents.ROOM_SYNC, cancelled.sync);
-  ctx.logger.info({
+  const logFields = handlerLogContext(exit.roomCode, exit.socket);
+  void cancelConsentTimeout(
+    {
+      io: exit.io,
+      logger: exit.logger,
+      deadlines: exit.deps.deadlines,
+      roomCode: exit.roomCode,
+      logFields,
+    },
+    cancelled.requestId,
+  );
+  exit.io.to(exit.roomCode).emit(SocketEvents.ROOM_SYNC, cancelled.sync);
+  exit.logger.info({
     event: "hint_request_cancelled",
-    ...handlerLogContext(ctx.roomCode, ctx.socket),
+    ...logFields,
     requested_by: cancelled.requesterId,
     reason: "participant_left",
   });
   if (cancelled.requesterSocketId) {
     const message = "The other participant left before answering. Request the hint again.";
-    ctx.io
+    exit.io
       .to(cancelled.requesterSocketId)
       .emit(SocketEvents.HINT_ERROR, withStateVersion({ message }, cancelled.sync.stateVersion));
   }
@@ -287,7 +309,7 @@ export function registerHintHandler(
   socket.on("disconnect", () => {
     const ctx = contextFor();
     if (!ctx) return;
-    const cleanup = handleParticipantDisconnect(ctx).catch((err: unknown) => {
+    const cleanup = cancelHintOnParticipantExit(ctx).catch((err: unknown) => {
       logger.error({
         event: "hint_disconnect_cleanup_failed",
         err,

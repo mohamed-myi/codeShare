@@ -1,0 +1,4 @@
+apps/server/src/__tests__/integration/roomLeaveFreesSeat.test.ts
+apps/server/src/__tests__/integration/roomLeaveSocketMark.test.ts
+apps/server/src/__tests__/integration/roomLeaveHint.test.ts
+apps/server/src/__tests__/integration/roomLeaveRun.test.ts
