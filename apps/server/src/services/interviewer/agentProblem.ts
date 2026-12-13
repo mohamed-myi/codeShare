@@ -2,6 +2,7 @@ import type { Problem } from "@codeshare/shared";
 import { roomCodeLogFields } from "../../lib/logger.js";
 import { armedSession } from "./agentSession.js";
 import type { InterviewerAgent } from "./InterviewerAgent.js";
+import { isInterviewOver } from "./interviewerRoom.js";
 
 /** Follows the room's problem: greets on a new one, reloads a restored one without a greeting. */
 export class ProblemFlow {
@@ -20,11 +21,19 @@ export class ProblemFlow {
   }
 
   async catchUp(): Promise<void> {
-    if (this.agent.room.problemId !== this.armedFor) {
+    if (this.agent.room.problemId !== this.armedFor && !this.keepsArmedProblem()) {
       await this.arm();
     } else if (this.needsReload) {
       await this.reload();
     }
+  }
+
+  /**
+   * After the end of an interview the session stays on its armed problem, so a pick after a
+   * failed scorecard doesn't greet, and a retried End scores the problem it was on.
+   */
+  private keepsArmedProblem(): boolean {
+    return this.armedFor !== null && isInterviewOver(this.agent.room);
   }
 
   private async arm(): Promise<void> {

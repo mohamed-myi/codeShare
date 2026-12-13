@@ -436,12 +436,17 @@ export class Room {
     return pending && now - pending.startedAt <= SCORECARD_STALE_MS ? pending : null;
   }
 
-  /** The interviewer is on, and its session ended on the current problem or with none picked. */
+  /**
+   * The interviewer is on, and its session ended on the current problem or with none picked.
+   * After the end of an interview no new session starts, so a closed session stays ended.
+   */
   isInterviewerSessionEnded(): boolean {
     return (
       this.interviewerEnabled &&
       this.interviewerSessionId === null &&
-      (this.problemId === null || this.problemId === this.interviewerEndedProblemId)
+      (this.problemId === null ||
+        this.problemId === this.interviewerEndedProblemId ||
+        (this.mode === "interview" && this.interviewEndedAt !== null))
     );
   }
 
