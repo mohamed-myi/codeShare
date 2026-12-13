@@ -106,10 +106,14 @@ describe("Privacy page details", () => {
     ).toBeInTheDocument();
   });
 
-  it("discloses Google Fonts and that hosting logs can show room codes", () => {
+  it("discloses Redis Cloud and that hosting logs can show room codes", () => {
     renderPage(PrivacyPage);
 
-    expect(screen.getByText(/Google Fonts, which sends your IP address to Google/)).toBeVisible();
+    // AC-L1b: the fonts are self-hosted, so the Google Fonts line is gone.
+    expect(screen.queryByText(/Google Fonts/)).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Rooms, with your display name and code, are kept in Redis Cloud/),
+    ).toBeVisible();
     expect(screen.getByText(/request logs can still show them/)).toBeVisible();
   });
 });
