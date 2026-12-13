@@ -419,6 +419,19 @@ describe("Problems list (t19-problem-list)", () => {
       expect(rowNumber(rowFor(PROBLEMS[5]))).toBeNull();
       expect(screen.getByRole("heading", { name: "Imported" })).toBeInTheDocument();
     });
+
+    it("finds a problem by its number, and never an unnumbered imported one (AC-L10)", async () => {
+      const user = userEvent.setup();
+      joinAs("peer", "collaboration");
+      await renderLoaded();
+
+      const anagrams = PROBLEMS[3];
+      const shown = rowNumber(rowFor(anagrams));
+      expect(shown).not.toBeNull();
+      await user.type(screen.getByRole("textbox", { name: "Search problems" }), String(shown));
+      await waitFor(() => expect(allRows()).toEqual([rowFor(anagrams)]), { timeout: 2000 });
+      expect(screen.queryByRole("heading", { name: "Imported" })).toBeNull();
+    });
   });
 
   describe("AC-F23: single-line rows with columns", () => {
@@ -591,6 +604,25 @@ describe("Problems list (t19-problem-list)", () => {
       renderPage();
       await screen.findByRole("heading", { name: "Arrays & Hashing" });
       expect(screen.queryByText(CANDIDATE_LINE)).toBeNull();
+    });
+
+    it("shows the picked problem's title and Go to Solver once a problem is picked (AC-L15)", async () => {
+      const user = userEvent.setup();
+      joinAs("candidate", "interview");
+      mockRoomState.state.problemId = PROBLEMS[4].id;
+      await renderLoaded();
+
+      // The title comes from the list while the problem itself hasn't loaded yet.
+      expect(screen.getByText(PROBLEMS[4].title, { selector: "p span" })).toBeInTheDocument();
+      expect(screen.getByText(/^The interviewer picked/)).toHaveTextContent(
+        `The interviewer picked ${PROBLEMS[4].title}.`,
+      );
+      expect(screen.queryByText(CANDIDATE_LINE)).toBeNull();
+      for (const problem of PROBLEMS) expect(rowFor(problem)).toBeDisabled();
+
+      await user.click(screen.getByRole("button", { name: "Go to Solver" }));
+      expect(mockNavigate).toHaveBeenCalledWith("/room/abc-xyz/session/solve");
+      expect(mockSocket.emit).not.toHaveBeenCalled();
     });
   });
 });

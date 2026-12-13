@@ -9,6 +9,7 @@ import { ImportDialog } from "../components/ImportDialog.tsx";
 import { Select } from "../components/Select.tsx";
 import { useMediaQuery } from "../hooks/useMediaQuery.ts";
 import { usePageTitle } from "../hooks/usePageTitle.ts";
+import { isDifficultyFilter, useProblemFilters } from "../hooks/useProblemFilters.ts";
 import { useProblems } from "../hooks/useProblems.ts";
 import { useRoom } from "../hooks/useRoom.ts";
 import { useSocket } from "../hooks/useSocket.ts";
@@ -23,6 +24,17 @@ const DIFFICULTY_OPTIONS = [
   { value: "hard", label: "Hard" },
 ];
 
+/**
+ * Search matches the title or the category (substring, case ignored), or the roadmap
+ * number when the query is a whole number (AC-L10).
+ */
+function matchesQuery(problem: ProblemListItem, number: number | null, query: string): boolean {
+  const needle = query.toLowerCase();
+  if (problem.title.toLowerCase().includes(needle)) return true;
+  if (problem.category.toLowerCase().includes(needle)) return true;
+  return /^\d+$/.test(query) && Number(query) === number;
+}
+
 export function ProblemsPage() {
   const { roomCode } = useParams<{ roomCode: string }>();
   usePageTitle("Problems", roomCode);
@@ -31,10 +43,18 @@ export function ProblemsPage() {
   const { state } = useRoom();
   const { problems, loading, error } = useProblems();
 
-  const [searchQuery, setSearchQuery] = useState("");
-  const [debouncedQuery, setDebouncedQuery] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("");
-  const [difficultyFilter, setDifficultyFilter] = useState("");
+  // Kept per room for the tab's session, so the list is filtered on the first render (AC-L12).
+  const {
+    filters,
+    setQuery: setSearchQuery,
+    setCategory: setCategoryFilter,
+    setDifficulty,
+    clear: clearStoredFilters,
+  } = useProblemFilters(roomCode ?? "");
+  const searchQuery = filters.query;
+  const categoryFilter = filters.category;
+  const difficultyFilter = filters.difficulty;
+  const [debouncedQuery, setDebouncedQuery] = useState(filters.query);
   const [pendingSelection, setPendingSelection] = useState<ProblemListItem | null>(null);
   const [showImportDialog, setShowImportDialog] = useState(false);
   const [phoneFiltersOpen, setPhoneFiltersOpen] = useState(false);
@@ -87,28 +107,23 @@ export function ProblemsPage() {
   const ordered = useMemo(() => orderByRoadmap(problems), [problems]);
   const categories = sortCategories([...new Set(problems.map((p) => p.category))]);
   const candidateLocked = isCandidate && state.mode === "interview";
-
-  const filtered = ordered.filter(({ problem: p }) => {
-    if (categoryFilter && p.category !== categoryFilter) return false;
-    if (difficultyFilter && p.difficulty !== difficultyFilter) return false;
-    if (
-      debouncedQuery.trim() &&
-      !p.title.toLowerCase().includes(debouncedQuery.trim().toLowerCase())
-    )
-      return false;
-    return true;
-  });
+  const pickedTitle = state.problemId
+    ? (state.currentProblem?.title ?? problems.find((p) => p.id === state.problemId)?.title ?? null)
+    : null;
 
   const query = debouncedQuery.trim();
+  const filtered = ordered.filter(({ problem: p, number }) => {
+    if (categoryFilter && p.category !== categoryFilter) return false;
+    if (difficultyFilter && p.difficulty !== difficultyFilter) return false;
+    return !query || matchesQuery(p, number, query);
+  });
   const activeFilterCount = (categoryFilter ? 1 : 0) + (difficultyFilter ? 1 : 0);
   const isFiltering = Boolean(query) || activeFilterCount > 0;
 
   function clearFilters(): void {
     if (debounceRef.current) clearTimeout(debounceRef.current);
-    setSearchQuery("");
+    clearStoredFilters();
     setDebouncedQuery("");
-    setCategoryFilter("");
-    setDifficultyFilter("");
     // The Clear filters button unmounts itself, so focus goes back to the search.
     searchInputRef.current?.focus();
   }
@@ -165,8 +180,10 @@ export function ProblemsPage() {
     <Select
       ariaLabel="Difficulty"
       value={difficultyFilter}
-      onChange={setDifficultyFilter}
-      placeholder="Difficulty"
+      onChange={(value) => {
+        if (isDifficultyFilter(value)) setDifficulty(value);
+      }}
+      placeholder="All difficulties"
       options={DIFFICULTY_OPTIONS}
       className="text-[1.1rem]"
     />
@@ -221,11 +238,25 @@ export function ProblemsPage() {
               : `${problems.length} ${problems.length === 1 ? "problem" : "problems"}`}
           </span>
         </div>
-        {candidateLocked && (
-          <p className="mt-2 text-sm text-[var(--color-text-secondary)]">
-            The interviewer picks the problem. You'll move to it automatically.
-          </p>
-        )}
+        {candidateLocked &&
+          (pickedTitle !== null ? (
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <p className="text-sm text-[var(--color-text-secondary)]">
+                The interviewer picked <span>{pickedTitle}</span>.
+              </p>
+              <button
+                type="button"
+                onClick={() => navigate(`/room/${roomCode}/session/solve`)}
+                className="ui-ghost-button text-sm"
+              >
+                Go to Solver
+              </button>
+            </div>
+          ) : (
+            <p className="mt-2 text-sm text-[var(--color-text-secondary)]">
+              The interviewer picks the problem. You'll move to it automatically.
+            </p>
+          ))}
         {isJoiningRoom && (
           <p
             className="mt-2 text-xs text-[var(--color-text-tertiary)]"
@@ -238,7 +269,7 @@ export function ProblemsPage() {
       </div>
 
       <div
-        className={`sticky top-0 z-10 grid gap-x-8 bg-[var(--color-bg-primary)] px-6 py-6 md:grid-cols-[minmax(0,1fr)_132px_132px_auto] md:items-end md:px-12 ${
+        className={`sticky top-0 z-10 grid gap-x-8 bg-[var(--color-bg-primary)] px-6 py-6 md:grid-cols-[minmax(0,1fr)_132px_176px_auto] md:items-end md:px-12 ${
           isPhone
             ? // No row gap here: the open panel carries its own top padding, so the bar
               // grows by exactly the panel's height.
