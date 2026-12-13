@@ -526,7 +526,7 @@
         "docs/architecture.md"
       ],
       "estimatedLines": 240,
-      "status": "review",
+      "status": "merged",
       "note": "Read docs/longrun/live-test-fixes/design/A.md first. Keep the hasLeft field, its serialization and the grace path for rooms an older release wrote (rolling deploy). No ROOM_SCHEMA_VERSION bump. The leave sets lastActivityAt so an empty room gets the full idle time. hintHandler.ts is also edited by area D (hints). room:leave bypasses the auth middleware's seat check, as user:join does. Mark the socket as leaving before the commit and clear the mark on failure. The leave-mark check is the middleware's first check, before BYPASS_EVENTS: a marked socket gets only room:leave through, and every other event (user:join included) is dropped silently, with no error reply. Ack { ok: false } when no user is seated on the socket, and { ok: true } for a repeat after a recorded leave. Ack right after the commit, then send the events and run the hint cancel. AC-H2l only checks that the run's result reaches the stayer and that room state keeps the starter; the refusal text is area C's (c03).",
       "round": 1,
       "queuedAt": "2026-12-13T11:17:20Z",
