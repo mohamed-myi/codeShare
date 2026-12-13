@@ -22,11 +22,17 @@ function interviewerFromSync(
 const PROBLEM_SCOPED_RESET: Readonly<
   Pick<
     ClientRoomState,
-    "hintTexts" | "streamingHintText" | "announcedHint" | "solution" | "executionResult"
+    | "hintTexts"
+    | "streamingHintText"
+    | "hasStreamChunks"
+    | "announcedHint"
+    | "solution"
+    | "executionResult"
   >
 > = {
   hintTexts: [],
   streamingHintText: "",
+  hasStreamChunks: false,
   announcedHint: null,
   solution: null,
   executionResult: null,
@@ -97,7 +103,9 @@ export function withLoadedProblem(
       ? { hintLimit: HINT_LIMIT_BY_DIFFICULTY[loaded.problem.difficulty] }
       : {}),
     ...(applies("hintsUsed") ? { hintsUsed: 0 } : {}),
-    ...(applies("hintTexts") ? { hintTexts: [], streamingHintText: "", announcedHint: null } : {}),
+    ...(applies("hintTexts")
+      ? { hintTexts: [], streamingHintText: "", hasStreamChunks: false, announcedHint: null }
+      : {}),
     ...(applies("isSolutionShown") ? { isSolutionShown: loaded.solution !== undefined } : {}),
     ...(applies("pendingHintRequest") ? { pendingHintRequest: null } : {}),
     ...(applies("hintStreamActive") ? { isHintStreaming: false } : {}),
@@ -136,8 +144,9 @@ export function withOlderHintDone(state: ClientRoomState, done: HintDonePayload)
   return {
     ...state,
     streamingHintText: "",
-    hintShownCount:
-      state.streamingHintText === "" ? state.hintShownCount + 1 : state.hintShownCount,
+    hasStreamChunks: false,
+    // Room state may have emptied the buffer already, so only the chunk flag tells (AC-M9a).
+    hintShownCount: state.hasStreamChunks ? state.hintShownCount : state.hintShownCount + 1,
     ...(index >= 0 ? { announcedHint: { number: index + 1, text: done.fullHint } } : {}),
   };
 }

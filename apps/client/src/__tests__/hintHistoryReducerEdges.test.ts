@@ -1,7 +1,7 @@
 import type { RoomState } from "@codeshare/shared";
 import { describe, expect, it } from "vitest";
 import { type ClientRoomState, initialRoomState, roomReducer } from "../reducers/roomReducer.ts";
-import { problemLoadedAt, syncAt } from "./utils/roomOrderFixtures.ts";
+import { problemLoadedAt, setupOrderedRoom, syncAt } from "./utils/roomOrderFixtures.ts";
 
 // Edge cases of the hint list and the streaming buffer (d03-hint-history: AC-M3a, AC-XD3a,
 // AC-M9a, AC-M9c) that the acceptance tests don't reach.
@@ -82,7 +82,8 @@ describe("hint events", () => {
   });
 
   it("doesn't move the tab for a stale hint:done whose stream already did", () => {
-    const state = { ...onP1, hintTexts: ["Streamed."], streamingHintText: "Streamed." };
+    const streamed = roomReducer(onP1, { type: "HINT_CHUNK", payload: { text: "Streamed." } });
+    const state = { ...streamed, hintTexts: ["Streamed."] };
 
     const next = roomReducer(state, {
       type: "HINT_DONE",
@@ -90,8 +91,57 @@ describe("hint events", () => {
       isStale: true,
     });
 
-    expect(next.hintShownCount).toBe(0);
+    expect(next.hintShownCount).toBe(1);
     expect(next.streamingHintText).toBe("");
+  });
+
+  it("doesn't move the tab again when a newer room state ended the stream before its hint:done", () => {
+    const room = setupOrderedRoom();
+    room.handlers.onRoomSync(syncAt(3, { problemId: "p1", hintsUsed: 0, hintTexts: [] }));
+    room.handlers.onHintChunk({ text: "Think " });
+    expect(room.state().hintShownCount).toBe(1);
+
+    room.handlers.onRoomSync(
+      syncAt(5, { problemId: "p1", hintsUsed: 1, hintStreamActive: false, hintTexts: ["Think."] }),
+    );
+    room.handlers.onHintDone({
+      fullHint: "Think.",
+      hintsRemaining: 1,
+      problemId: "p1",
+      stateVersion: 4,
+    });
+
+    expect(room.state().streamingHintText).toBe("");
+    expect(room.state().hintShownCount).toBe(1);
+    expect(room.state().announcedHint).toEqual({ number: 1, text: "Think." });
+  });
+
+  it("moves the tab for the next stored hint after a stream's hint:done", () => {
+    const streamed = roomReducer(onP1, { type: "HINT_CHUNK", payload: { text: "A." } });
+    const done = roomReducer(streamed, {
+      type: "HINT_DONE",
+      payload: { fullHint: "A.", hintsRemaining: 1, problemId: "p1", stateVersion: 4 },
+    });
+
+    const next = roomReducer(done, {
+      type: "HINT_DONE",
+      payload: { fullHint: "B.", hintsRemaining: 0, problemId: "p1", stateVersion: 6 },
+    });
+
+    expect(done.hintShownCount).toBe(1);
+    expect(next.hintShownCount).toBe(2);
+  });
+
+  it("moves the tab for a stored hint after a stream that a hint:error ended", () => {
+    const streamed = roomReducer(onP1, { type: "HINT_CHUNK", payload: { text: "Blo" } });
+    const failed = roomReducer(streamed, { type: "HINT_ERROR", payload: { message: "Failed." } });
+
+    const next = roomReducer(failed, {
+      type: "HINT_DONE",
+      payload: { fullHint: "Stored.", hintsRemaining: 0, problemId: "p1", stateVersion: 6 },
+    });
+
+    expect(next.hintShownCount).toBe(2);
   });
 
   it("clears the list, the stream and the announcement on a new problem load", () => {

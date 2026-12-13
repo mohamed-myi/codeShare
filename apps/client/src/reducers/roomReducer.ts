@@ -103,6 +103,11 @@ export interface ClientRoomState
   hintTexts: string[];
   /** The text of the AI hint streaming now. Client only: room state never carries it. */
   streamingHintText: string;
+  /**
+   * A chunk of the current stream arrived, so its `hint:done` isn't a stored hint (AC-M9a).
+   * Client only: room state never clears it, unlike `streamingHintText`.
+   */
+  hasStreamChunks: boolean;
   /** The last hint a live `hint:done` delivered, for the announcement. Never from room state. */
   announcedHint: { number: number; text: string } | null;
   isHintStreaming: boolean;
@@ -164,6 +169,7 @@ export const initialRoomState: ClientRoomState = {
   importStatus: null,
   hintTexts: [],
   streamingHintText: "",
+  hasStreamChunks: false,
   announcedHint: null,
   isHintStreaming: false,
   interviewerTranscript: [],
@@ -256,6 +262,7 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
         ...state,
         lastError: action.payload.message,
         streamingHintText: "",
+        hasStreamChunks: false,
         isHintStreaming: false,
         pendingHintRequest: null,
       };
@@ -310,6 +317,7 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       return {
         ...state,
         streamingHintText: state.streamingHintText + action.payload.text,
+        hasStreamChunks: true,
         isHintStreaming: true,
         // Only the first chunk of a stream counts; a stream known from room state doesn't.
         hintShownCount: state.isHintStreaming ? state.hintShownCount : state.hintShownCount + 1,
@@ -322,10 +330,10 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
         ...state,
         hintTexts,
         streamingHintText: "",
+        hasStreamChunks: false,
         announcedHint: { number: hintTexts.length, text: action.payload.fullHint },
         // A stored hint has no chunk before it; a stream already counted its first chunk.
-        hintShownCount:
-          state.streamingHintText === "" ? state.hintShownCount + 1 : state.hintShownCount,
+        hintShownCount: state.hasStreamChunks ? state.hintShownCount : state.hintShownCount + 1,
         hintsUsed: state.hintsUsed + 1,
         isHintStreaming: false,
         pendingHintRequest: null,
