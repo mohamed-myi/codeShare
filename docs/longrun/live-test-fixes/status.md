@@ -1,6 +1,6 @@
 # live-test-fixes status
 
-Updated 2026-12-13T17:49:46Z.
+Updated 2026-12-13T17:57:32Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -22,37 +22,42 @@ Updated 2026-12-13T17:49:46Z.
 | d02-solution-reveal-state | merged | #94 | 1 |  |
 | a03-arrival-notice | merged | #97 | 1 |  |
 | c06-hint-status-line | merged | #85 | 1 |  |
-| d03-hint-history | fixing | #98 | 1 |  |
+| d03-hint-history | review | #98 | 1 |  |
 | b03-room-header | merged | #95 | 1 |  |
-| f02-header-timer-notices | pending |  |  |  |
-| a04-presence-client | pending |  |  |  |
-| d04-interviewer-rejoin | pending |  |  |  |
-| c04-runner-state-status | pending |  |  |  |
+| f02-header-timer-notices | combined |  |  | combined into m1-presence-header-rejoin |
+| a04-presence-client | combined |  |  | combined into m1-presence-header-rejoin |
+| d04-interviewer-rejoin | combined |  |  | combined into m1-presence-header-rejoin |
+| c04-runner-state-status | combined |  |  | combined into m2-server-state-refusals |
 | c05-status-page | merged | #80 | 1 |  |
-| e03-test-case-draft | pending |  |  |  |
-| a05-room-tokens | pending |  |  |  |
-| a06-refusal-codes | pending |  |  |  |
-| f04-chat-announcements-unread | pending |  |  |  |
-| d05-hint-denial-errors | pending |  |  |  |
-| b04-controls-dialogs | pending |  |  |  |
+| e03-test-case-draft | combined |  |  | combined into m1-presence-header-rejoin |
+| a05-room-tokens | combined |  |  | combined into m2-server-state-refusals |
+| a06-refusal-codes | combined |  |  | combined into m2-server-state-refusals |
+| f04-chat-announcements-unread | combined |  |  | combined into m2-server-state-refusals |
+| d05-hint-denial-errors | combined |  |  | combined into m2-server-state-refusals |
+| b04-controls-dialogs | combined |  |  | combined into m1-presence-header-rejoin |
 | b05-problems-list | merged | #86 | 2 |  |
 | e05-problems-page | merged | #93 | 1 |  |
-| a07-join-failure-page | pending |  |  |  |
-| f05-scorecard | pending |  |  |  |
-| d06-hint-request-wait | pending |  |  |  |
-| b06-solver-layout | pending |  |  |  |
+| a07-join-failure-page | combined |  |  | combined into m3-failure-pages-scorecard |
+| f05-scorecard | combined |  |  | combined into m3-failure-pages-scorecard |
+| d06-hint-request-wait | combined |  |  | combined into m4-forms-hint-wait-wording |
+| b06-solver-layout | combined |  |  | combined into m4-forms-hint-wait-wording |
 | b07-status-legal | merged | #96 | 1 |  |
-| a08-access-expired | pending |  |  |  |
-| a09-invite-gate | pending |  |  |  |
-| a10-home-join-forms | pending |  |  |  |
-| d07-help-copy | pending |  |  |  |
-| e07-roadmap-order | pending |  |  |  |
-| a11-wording-sweep | pending |  |  |  |
-| a12-focus-reset | pending |  |  |  |
-| e04-solver-keyboard-focus | pending |  |  |  |
-| e08-problem-examples | pending |  |  |  |
-| d09-chat-keepalive | pending |  |  |  |
-| g01-theme-tokens | pending |  |  |  |
-| g02-section-lines | pending |  |  |  |
-| g03-editor-theme | pending |  |  |  |
-| g04-theme-toggle | pending |  |  |  |
+| a08-access-expired | combined |  |  | combined into m3-failure-pages-scorecard |
+| a09-invite-gate | combined |  |  | combined into m4-forms-hint-wait-wording |
+| a10-home-join-forms | combined |  |  | combined into m4-forms-hint-wait-wording |
+| d07-help-copy | combined |  |  | combined into m4-forms-hint-wait-wording |
+| e07-roadmap-order | combined |  |  | combined into m3-failure-pages-scorecard |
+| a11-wording-sweep | combined |  |  | combined into m4-forms-hint-wait-wording |
+| a12-focus-reset | combined |  |  | combined into m5-focus-light-theme |
+| e04-solver-keyboard-focus | combined |  |  | combined into m5-focus-light-theme |
+| e08-problem-examples | combined |  |  | combined into m5-focus-light-theme |
+| d09-chat-keepalive | combined |  |  | combined into m3-failure-pages-scorecard |
+| g01-theme-tokens | combined |  |  | combined into m5-focus-light-theme |
+| g02-section-lines | combined |  |  | combined into m5-focus-light-theme |
+| g03-editor-theme | combined |  |  | combined into m5-focus-light-theme |
+| g04-theme-toggle | combined |  |  | combined into m5-focus-light-theme |
+| m1-presence-header-rejoin | pending |  |  |  |
+| m2-server-state-refusals | pending |  |  |  |
+| m3-failure-pages-scorecard | pending |  |  |  |
+| m4-forms-hint-wait-wording | pending |  |  |  |
+| m5-focus-light-theme | pending |  |  |  |
