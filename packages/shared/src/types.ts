@@ -354,6 +354,16 @@ export interface Scorecard {
   generatedAt: string;
 }
 
+/**
+ * Sent to a joining socket only: the chat of the room's current AI session, its phase and the
+ * last scorecard. Unlike `interviewer:state` and `scorecard:ready`, it opens nothing.
+ */
+export interface InterviewerHistoryPayload extends StateVersioned {
+  phase: "awaiting_approach" | "coding" | "wrapped";
+  transcript: InterviewerMessage[];
+  lastScorecard: Scorecard | null;
+}
+
 // --- Status Page ---
 
 export type CircuitStateName = "closed" | "open" | "half_open";

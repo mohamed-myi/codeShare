@@ -2,7 +2,12 @@ import { z } from "zod";
 import { INTERVIEW_TIMER_LIMITS, INTERVIEWER_LIMITS, ROOM_CODE } from "./constants.js";
 import { ExecutionErrorType, ExecutionType, RoomMode, UserRole } from "./enums.js";
 import { normalizeLeetCodeUrl } from "./leetcodeUrl.js";
-import type { ExecutionError, ExecutionResult, InterviewerStatePayload } from "./types.js";
+import type {
+  ExecutionError,
+  ExecutionResult,
+  InterviewerHistoryPayload,
+  InterviewerStatePayload,
+} from "./types.js";
 
 const roomCodePattern = new RegExp(
   `^[${ROOM_CODE.ALPHABET}]{${ROOM_CODE.SEGMENT_LENGTH}}-[${ROOM_CODE.ALPHABET}]{${ROOM_CODE.SEGMENT_LENGTH}}$`,
@@ -362,6 +367,13 @@ export const scorecardSchema = scorecardLLMSchema.extend({
   problemTitle: z.string(),
   durationMs: z.number().min(0),
   generatedAt: z.string(),
+});
+
+export const interviewerHistoryPayloadSchema: z.ZodType<InterviewerHistoryPayload> = z.object({
+  phase: z.enum(["awaiting_approach", "coding", "wrapped"]),
+  transcript: z.array(interviewerMessageSchema).max(INTERVIEWER_LIMITS.MAX_TRANSCRIPT_MESSAGES),
+  lastScorecard: scorecardSchema.nullable(),
+  stateVersion: stateVersionSchema.optional(),
 });
 
 // --- Status Page Schemas ---

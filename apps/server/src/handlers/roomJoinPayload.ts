@@ -1,11 +1,21 @@
-import type { ProblemLoadedPayload, UserJoinedPayload } from "@codeshare/shared";
-import { SocketEvents } from "@codeshare/shared";
+import type {
+  InterviewerHistoryPayload,
+  ProblemLoadedPayload,
+  UserJoinedPayload,
+} from "@codeshare/shared";
+import { INTERVIEWER_LIMITS, SocketEvents } from "@codeshare/shared";
 import { handlerLogContext } from "../lib/handlerContext.js";
 import { toPublicProblemDetail } from "../lib/publicProblem.js";
 import { emitVersioned } from "../lib/stateVersion.js";
 import { type JoinView, joinViewForSocket } from "../models/roomLifecycle.js";
+import type { StoredInterviewerState } from "../services/interviewer/interviewerState.js";
 import { problemService } from "../services/ProblemService.js";
 import type { RoomHandlerContext } from "./roomHandlerCore.js";
+
+/** Reads the AI interviewer's stored state of a room. */
+export interface InterviewerStateReader {
+  loadState(roomCode: string): Promise<StoredInterviewerState | null>;
+}
 
 /** Sends the joined user their tokens, the room state and the active problem. */
 export async function emitJoinedPayload(
@@ -85,8 +95,71 @@ async function emitRoomHydration(
   roomCode: string,
   view: JoinView,
 ): Promise<void> {
+  context.socket.emit(SocketEvents.ROOM_SYNC, view.sync);
+  await emitJoinProblem(context, roomCode, view);
+  // Its own step: no problem picked, a missing problem or a failed load never stops it.
+  await emitInterviewerHistory(context, roomCode, view);
+}
+
+/**
+ * The stored state belongs to the room when it is the running session, or the ended session
+ * whose transcript the next session takes (the rule of `sessionToRun`). A state from before a
+ * Turn off matches neither, also after a later Start.
+ */
+function belongsToRoom(stored: StoredInterviewerState, view: JoinView): boolean {
+  if (stored.sessionId !== null && stored.sessionId === view.interviewerSessionId) return true;
+  return (
+    view.interviewerEndedProblemId !== null &&
+    stored.scorecard.step === "announced" &&
+    stored.armedProblemId === view.interviewerEndedProblemId
+  );
+}
+
+/** Sends the joining socket the room's AI chat, phase and last scorecard, when the AI is on. */
+async function emitInterviewerHistory(
+  context: RoomHandlerContext,
+  roomCode: string,
+  view: JoinView,
+): Promise<void> {
+  const reader = context.deps.interviewerStore;
+  if (!reader || !view.sync.interviewerEnabled) return;
   const { socket, logger } = context;
-  socket.emit(SocketEvents.ROOM_SYNC, view.sync);
+  let stored: StoredInterviewerState | null;
+  try {
+    stored = await reader.loadState(roomCode);
+  } catch (err) {
+    logger.warn(
+      {
+        event: "room_hydration_interviewer_failed",
+        err,
+        ...handlerLogContext(roomCode, socket),
+      },
+      "Could not read the AI interviewer's chat during room hydration",
+    );
+    return;
+  }
+  if (!stored || !belongsToRoom(stored, view)) return;
+
+  // Ended or scoring reads as wrapped; in the switch window the stored state is the ended one.
+  const isWrapped =
+    view.sync.isInterviewerSessionEnded === true || view.sync.isScorecardPending === true;
+  const payload: InterviewerHistoryPayload = {
+    phase: isWrapped ? "wrapped" : stored.phase,
+    transcript: stored.transcript.slice(-INTERVIEWER_LIMITS.MAX_TRANSCRIPT_MESSAGES),
+    lastScorecard: stored.lastScorecard,
+  };
+  emitVersioned(socket, SocketEvents.INTERVIEWER_HISTORY, {
+    ...payload,
+    stateVersion: view.sync.stateVersion,
+  });
+}
+
+async function emitJoinProblem(
+  context: RoomHandlerContext,
+  roomCode: string,
+  view: JoinView,
+): Promise<void> {
+  const { socket, logger } = context;
   const problemId = view.sync.problemId;
   if (!problemId) {
     return;

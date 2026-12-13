@@ -26,6 +26,7 @@ import {
   hasSolutionSchema,
   hintTextsSchema,
   interviewEndedPayloadSchema,
+  interviewerHistoryPayloadSchema,
   interviewerMessageSchema,
   interviewerStatePayloadSchema,
   interviewTargetChangedPayloadSchema,
@@ -138,6 +139,7 @@ interface RoomSocketHandlers {
   onRoomClosed: (payload: unknown) => void;
   onYjsTokenRotated: (payload: YjsTokenRotatedPayload) => void;
   onInterviewerState: (payload: unknown) => void;
+  onInterviewerHistory: (payload: unknown) => void;
   onInterviewerMessage: (payload: InterviewerMessage) => void;
   onInterviewerError: (payload: { message: string }) => void;
   onInterviewEnded: (payload: unknown) => void;
@@ -602,6 +604,17 @@ export function createRoomSocketHandlers({
       const isUnversioned = stateVersionOf(state) === undefined;
       dispatch({ type: "INTERVIEWER_STATE", payload: state, isUnversioned });
     },
+    onInterviewerHistory: (payload) => {
+      // The join's replay of the chat: no notice, no announcement and no unread count (R-22).
+      const history = parseServerPayload(
+        interviewerHistoryPayloadSchema,
+        payload,
+        checkFor(SocketEvents.INTERVIEWER_HISTORY),
+      );
+      // Older than the room state that last turned the AI on or off (AC-M5d).
+      if (!history || order.isStale(history, ["interviewerEnabled"])) return;
+      dispatch({ type: "INTERVIEWER_HISTORY", payload: history });
+    },
     onInterviewerMessage: (payload) => {
       // A message without its author or problem can't be shown.
       const message = parseServerPayload(
@@ -688,6 +701,7 @@ export function bindSocketHandlers(socket: Socket, handlers: RoomSocketHandlers)
   socket.on(SocketEvents.ROOM_CLOSED, handlers.onRoomClosed);
   socket.on(SocketEvents.YJS_TOKEN_ROTATED, handlers.onYjsTokenRotated);
   socket.on(SocketEvents.INTERVIEWER_STATE, handlers.onInterviewerState);
+  socket.on(SocketEvents.INTERVIEWER_HISTORY, handlers.onInterviewerHistory);
   socket.on(SocketEvents.INTERVIEWER_MESSAGE, handlers.onInterviewerMessage);
   socket.on(SocketEvents.INTERVIEWER_ERROR, handlers.onInterviewerError);
   socket.on(SocketEvents.INTERVIEW_ENDED, handlers.onInterviewEnded);
@@ -721,6 +735,7 @@ export function bindSocketHandlers(socket: Socket, handlers: RoomSocketHandlers)
     socket.off(SocketEvents.ROOM_CLOSED, handlers.onRoomClosed);
     socket.off(SocketEvents.YJS_TOKEN_ROTATED, handlers.onYjsTokenRotated);
     socket.off(SocketEvents.INTERVIEWER_STATE, handlers.onInterviewerState);
+    socket.off(SocketEvents.INTERVIEWER_HISTORY, handlers.onInterviewerHistory);
     socket.off(SocketEvents.INTERVIEWER_MESSAGE, handlers.onInterviewerMessage);
     socket.off(SocketEvents.INTERVIEWER_ERROR, handlers.onInterviewerError);
     socket.off(SocketEvents.INTERVIEW_ENDED, handlers.onInterviewEnded);
