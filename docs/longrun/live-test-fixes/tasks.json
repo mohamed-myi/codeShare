@@ -1147,7 +1147,7 @@
         "apps/client/src/pages/ProblemsPage.tsx"
       ],
       "estimatedLines": 60,
-      "status": "review",
+      "status": "merged",
       "note": "Read docs/longrun/live-test-fixes/design/B.md first. Put the browser checks in e2e/tests/83-problems-list-layout.spec.ts. Area E also edits ProblemsPage.tsx (L9, L10, L12, L15), and areas A and D may too. The list is ProblemsPage.tsx; components/ProblemSelector.tsx is only used by its own test.",
       "round": 2,
       "queuedAt": "2026-12-13T10:44:03Z",

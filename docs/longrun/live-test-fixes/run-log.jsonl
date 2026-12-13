@@ -80,3 +80,4 @@
 {"at": "2026-12-13T10:58:01Z", "task": "b05-problems-list", "event": "ci", "detail": "passed, review r2 started"}
 {"at": "2026-12-13T11:07:39Z", "task": "c03-run-limits-refusals", "event": "ci", "detail": "passed, review r1 started"}
 {"at": "2026-12-13T11:10:59Z", "task": "b05-problems-list", "event": "review", "detail": "r2 pass, 0 blocking, 2 minor"}
+{"at": "2026-12-13T11:11:07Z", "task": "b05-problems-list", "event": "merge", "detail": "#86 squash-merged"}

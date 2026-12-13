@@ -1,6 +1,6 @@
 # live-test-fixes status
 
-Updated 2026-12-13T11:10:59Z.
+Updated 2026-12-13T11:11:07Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -35,7 +35,7 @@ Updated 2026-12-13T11:10:59Z.
 | f04-chat-announcements-unread | pending |  |  |  |
 | d05-hint-denial-errors | pending |  |  |  |
 | b04-controls-dialogs | pending |  |  |  |
-| b05-problems-list | review | #86 | 2 |  |
+| b05-problems-list | merged | #86 | 2 |  |
 | e05-problems-page | pending |  |  |  |
 | a07-join-failure-page | pending |  |  |  |
 | f05-scorecard | pending |  |  |  |
