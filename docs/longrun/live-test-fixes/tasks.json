@@ -305,7 +305,7 @@
         "apps/server/src/server.ts"
       ],
       "estimatedLines": 160,
-      "status": "review",
+      "status": "merged",
       "note": "Read docs/longrun/live-test-fixes/design/C.md first. The half open change applies to every breaker (Judge0, Groq, OpenAI). OpenAIClient already accepts onCircuitStateChange, so only server.ts wires it. Keep the body reader in Judge0Client, because c04's key check reuses it. Add wouldReject() to the breaker and expose it on the Judge0 client; c03 uses it.",
       "round": 1,
       "queuedAt": "2026-12-13T09:26:54Z",
