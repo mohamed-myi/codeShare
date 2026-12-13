@@ -19,3 +19,6 @@
 {"at": "2026-12-13T08:58:04Z", "task": "c01-fonts-privacy", "event": "review", "detail": "r1 pass, 0 blocking, 0 minor"}
 {"at": "2026-12-13T08:58:11Z", "task": "c01-fonts-privacy", "event": "merge", "detail": "#76 squash-merged"}
 {"at": "2026-12-13T08:58:51Z", "task": "c02-runner-errors-breakers", "event": "note", "detail": "owner allowed 1 edit to the locked test file; lock baseline moved to 4683b7c4a2294c8e6ba52fdbc37907afd2b55f21"}
+{"at": "2026-12-13T08:59:01Z", "task": "b01-ui-layer", "event": "dispatch", "detail": "q008 task"}
+{"at": "2026-12-13T08:59:01Z", "task": "e02-editor", "event": "dispatch", "detail": "q009 task"}
+{"at": "2026-12-13T08:59:01Z", "task": "-", "event": "note", "detail": "queued task: b01-ui-layer e02-editor"}

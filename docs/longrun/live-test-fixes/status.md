@@ -1,6 +1,6 @@
 # live-test-fixes status
 
-Updated 2026-12-13T08:58:51Z.
+Updated 2026-12-13T08:59:01Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -8,13 +8,13 @@ Updated 2026-12-13T08:58:51Z.
 | d08-focus-guard-regex | merged | #75 | 1 |  |
 | a01-retry-minutes | pending |  |  |  |
 | c01-fonts-privacy | merged | #76 | 1 |  |
-| b01-ui-layer | pending |  |  |  |
+| b01-ui-layer | building |  | 1 |  |
 | e01-solver-panels | pending |  |  |  |
 | e06-problem-text | fixing | #78 | 2 |  |
 | f01-server-interview-end | pending |  |  |  |
 | c02-runner-errors-breakers | building | #77 | 1 |  |
 | c03-run-limits-refusals | pending |  |  |  |
-| e02-editor | pending |  |  |  |
+| e02-editor | building |  | 1 |  |
 | f03-ai-panel-controls | pending |  |  |  |
 | b02-mono-font | pending |  |  |  |
 | f06-inline-code-spaces | pending |  |  |  |

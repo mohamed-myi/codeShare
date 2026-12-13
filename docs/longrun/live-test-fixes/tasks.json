@@ -159,8 +159,10 @@
         "apps/client/src/components/ProblemHintStatus.tsx"
       ],
       "estimatedLines": 152,
-      "status": "pending",
-      "note": "Read docs/longrun/live-test-fixes/design/B.md first. Early task: b03 and b04 depend on it. Wrap only the .ui-* rules (index.css 198 to 343) in @layer components; the line count assumes the block is indented. The hint Deny button (ProblemHintStatus.tsx:89) is the only .ui-* button with a color utility: after the move it loses the .ui-ghost-button:hover color change, so give it a hover utility with a token color (design/B.md lists the expected changes). Put the browser checks in e2e/tests/80-css-foundations.spec.ts. Take screenshots before the change and after it at 375 and 1280 px (pages and dialogs listed in the Test notes) as a reviewer's aid, keep them out of the repository, and list each changed element with the utility that caused it in the pull request. Don't change other component classes in this task unless a control would drop below 24 px tall. index.css is also edited by area C (hosted fonts, L1), area E (L33 fade-up, M10 resize handles) and area G (light mode, section lines). ProblemHintStatus.tsx is also edited by areas A, C and D."
+      "status": "building",
+      "note": "Read docs/longrun/live-test-fixes/design/B.md first. Early task: b03 and b04 depend on it. Wrap only the .ui-* rules (index.css 198 to 343) in @layer components; the line count assumes the block is indented. The hint Deny button (ProblemHintStatus.tsx:89) is the only .ui-* button with a color utility: after the move it loses the .ui-ghost-button:hover color change, so give it a hover utility with a token color (design/B.md lists the expected changes). Put the browser checks in e2e/tests/80-css-foundations.spec.ts. Take screenshots before the change and after it at 375 and 1280 px (pages and dialogs listed in the Test notes) as a reviewer's aid, keep them out of the repository, and list each changed element with the utility that caused it in the pull request. Don't change other component classes in this task unless a control would drop below 24 px tall. index.css is also edited by area C (hosted fonts, L1), area E (L33 fade-up, M10 resize handles) and area G (light mode, section lines). ProblemHintStatus.tsx is also edited by areas A, C and D.",
+      "round": 1,
+      "queuedAt": "2026-12-13T08:59:01Z"
     },
     {
       "id": "e01-solver-panels",
@@ -358,8 +360,10 @@
         "apps/client/src/lib/shortcuts.ts"
       ],
       "estimatedLines": 90,
-      "status": "pending",
-      "note": "Read docs/longrun/live-test-fixes/design/E.md first. The 3 translucent theme colors move to 8 digit hex and keep their alphas; their base becomes the text color #FAFAFA in place of #FFFFFF, which isn't a visible change, so R-9 isn't broken. Derive them in 1 place from the theme's text color (editor.foreground) plus an alpha, so area G's light editor theme gets a dark selection from its own text color (#18181B1F); don't hard-code #FFFFFF values. Put the browser checks in e2e/tests/91-editor.spec.ts, and check there that the added action's key wins over Monaco's built-in Tab focus binding. The test mock apps/client/src/__tests__/utils/mockMonacoEditor.tsx needs updateOptions and the third action. Area G also edits CodeEditor.tsx (light editor theme). Area C's c01 hosts the fonts on the site: wait for the editor font with document.fonts.load before calling remeasureFonts(), so the editor measures the hosted font."
+      "status": "building",
+      "note": "Read docs/longrun/live-test-fixes/design/E.md first. The 3 translucent theme colors move to 8 digit hex and keep their alphas; their base becomes the text color #FAFAFA in place of #FFFFFF, which isn't a visible change, so R-9 isn't broken. Derive them in 1 place from the theme's text color (editor.foreground) plus an alpha, so area G's light editor theme gets a dark selection from its own text color (#18181B1F); don't hard-code #FFFFFF values. Put the browser checks in e2e/tests/91-editor.spec.ts, and check there that the added action's key wins over Monaco's built-in Tab focus binding. The test mock apps/client/src/__tests__/utils/mockMonacoEditor.tsx needs updateOptions and the third action. Area G also edits CodeEditor.tsx (light editor theme). Area C's c01 hosts the fonts on the site: wait for the editor font with document.fonts.load before calling remeasureFonts(), so the editor measures the hosted font.",
+      "round": 1,
+      "queuedAt": "2026-12-13T08:59:01Z"
     },
     {
       "id": "f03-ai-panel-controls",
