@@ -365,7 +365,8 @@
       "status": "building",
       "note": "Read docs/longrun/live-test-fixes/design/E.md first. The 3 translucent theme colors move to 8 digit hex and keep their alphas; their base becomes the text color #FAFAFA in place of #FFFFFF, which isn't a visible change, so R-9 isn't broken. Derive them in 1 place from the theme's text color (editor.foreground) plus an alpha, so area G's light editor theme gets a dark selection from its own text color (#18181B1F); don't hard-code #FFFFFF values. Put the browser checks in e2e/tests/91-editor.spec.ts, and check there that the added action's key wins over Monaco's built-in Tab focus binding. The test mock apps/client/src/__tests__/utils/mockMonacoEditor.tsx needs updateOptions and the third action. Area G also edits CodeEditor.tsx (light editor theme). Area C's c01 hosts the fonts on the site: wait for the editor font with document.fonts.load before calling remeasureFonts(), so the editor measures the hosted font.",
       "round": 1,
-      "queuedAt": "2026-12-13T08:59:01Z"
+      "queuedAt": "2026-12-13T08:59:01Z",
+      "pr": 81
     },
     {
       "id": "f03-ai-panel-controls",
