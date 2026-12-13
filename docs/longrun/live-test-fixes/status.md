@@ -1,6 +1,6 @@
 # live-test-fixes status
 
-Updated 2026-12-13T09:03:58Z.
+Updated 2026-12-13T09:10:31Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -10,7 +10,7 @@ Updated 2026-12-13T09:03:58Z.
 | c01-fonts-privacy | merged | #76 | 1 |  |
 | b01-ui-layer | building |  | 1 |  |
 | e01-solver-panels | pending |  |  |  |
-| e06-problem-text | fixing | #78 | 2 |  |
+| e06-problem-text | review | #78 | 2 |  |
 | f01-server-interview-end | pending |  |  |  |
 | c02-runner-errors-breakers | parked | #77 | 1 | scan fails on old commit; owner decision |
 | c03-run-limits-refusals | pending |  |  |  |
@@ -28,7 +28,7 @@ Updated 2026-12-13T09:03:58Z.
 | a04-presence-client | pending |  |  |  |
 | d04-interviewer-rejoin | pending |  |  |  |
 | c04-runner-state-status | pending |  |  |  |
-| c05-status-page | building | #80 | 1 |  |
+| c05-status-page | review | #80 | 1 |  |
 | e03-test-case-draft | pending |  |  |  |
 | a05-room-tokens | pending |  |  |  |
 | a06-refusal-codes | pending |  |  |  |
