@@ -86,7 +86,7 @@ export function ProblemHintStatus({
               <button
                 type="button"
                 data-testid="deny-hint-button"
-                className="ui-ghost-button px-0 py-1.5 text-xs text-[var(--color-info-text)]"
+                className="ui-ghost-button px-0 py-1.5 text-xs text-[var(--color-info-text)] hover:text-[var(--color-text-primary)]"
                 onClick={() => onDenyHint(pendingHintRequest.requestId)}
               >
                 Deny
