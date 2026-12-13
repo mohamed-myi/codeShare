@@ -50,3 +50,8 @@
 
 ## b03-room-header (#95), round 1
 - `e2e/tests/81-room-header.spec.ts:426`: The interview room's disconnected check cuts the candidate first and checks 4 widths before it cuts the interviewer, so the interviewer's half measures a header with no avatars. Fix: Cut both people before running expectHeaderFits for either, so each page keeps its 2-person list while disconnected.
+
+## e05-problems-page (#93), round 1
+- `apps/client/src/__tests__/problemsListRoadmap.test.tsx:580`: AC-L33 says the fade-up CSS text check is added to the class-only AC-F3 test, but the check went into the new file fadeUpOpacityE05.test.ts and the AC-F3 test still asserts only that an opacity class exists. Fix: Call the same keyframes and fill-mode assertion from the AC-F3 test (or move it there) so that test is no longer class-only.
+- `apps/client/src/pages/ProblemsPage.tsx:114`: pickedTitle prefers state.currentProblem.title without checking that currentProblem.id equals state.problemId. Fix: Use currentProblem.title only when currentProblem.id === state.problemId, and otherwise fall back to the list lookup by problemId.
+- `apps/client/src/hooks/useProblemFilters.ts:14`: A stored category is accepted as any string, so a category that matches no option is restored. Fix: Drop a restored category that isn't in the page's categories list, the same way an unknown difficulty is ignored.

@@ -1,0 +1,29 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "apps/client/src/__tests__/problemsListRoadmap.test.tsx",
+      "line": 580,
+      "summary": "AC-L33 says the fade-up CSS text check is added to the class-only AC-F3 test, but the check went into the new file fadeUpOpacityE05.test.ts and the AC-F3 test still asserts only that an opacity class exists.",
+      "failure": "The AC-F3 test alone still passes when fade-up holds opacity 1 on a disabled row. The suite still catches that regression through fadeUpOpacityE05.test.ts and the Playwright check, so no detection is lost, but the criterion's literal placement isn't met.",
+      "fix": "Call the same keyframes and fill-mode assertion from the AC-F3 test (or move it there) so that test is no longer class-only."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/pages/ProblemsPage.tsx",
+      "line": 114,
+      "summary": "pickedTitle prefers state.currentProblem.title without checking that currentProblem.id equals state.problemId.",
+      "failure": "withSync applies a new problemId but keeps the old currentProblem until problem:loaded arrives, so a candidate on the Problems page can briefly read \"The interviewer picked <previous title>.\" after the interviewer switches problems.",
+      "fix": "Use currentProblem.title only when currentProblem.id === state.problemId, and otherwise fall back to the list lookup by problemId."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/hooks/useProblemFilters.ts",
+      "line": 14,
+      "summary": "A stored category is accepted as any string, so a category that matches no option is restored.",
+      "failure": "With {\"query\":\"\",\"category\":\"Nope\",\"difficulty\":\"\"} stored, the Category trigger shows \"All categories\" while the list is filtered to 0 rows and the count reads \"0 of N\".",
+      "fix": "Drop a restored category that isn't in the page's categories list, the same way an unknown difficulty is ignored."
+    }
+  ]
+}
