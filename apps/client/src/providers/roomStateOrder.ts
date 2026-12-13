@@ -12,6 +12,7 @@ export const LOAD_FIELDS: readonly SyncField[] = [
   "problemId",
   "hintsUsed",
   "hintLimit",
+  "hintTexts",
   "pendingHintRequest",
   "hintStreamActive",
   "customTestCases",

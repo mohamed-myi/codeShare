@@ -50,7 +50,8 @@ function props(overrides: Partial<ProblemHintStatusProps> = {}): ProblemHintStat
     pendingHintRequest: null,
     isHintStreaming: false,
     executionInProgress: false,
-    hintText: "",
+    hintTexts: [],
+    streamingHintText: "",
     currentUserId: "user-1",
     mode: "collaboration",
     onRequestHint: vi.fn(),
@@ -145,19 +146,25 @@ describe("AC-L39a: 1 hint status line that stays in the page", () => {
     expect(statusLine()).toBe(line);
     expect(lineText()).toBe("");
 
-    rerender(<ProblemHintStatus {...props({ isHintStreaming: true, hintText: "Use a map" })} />);
+    rerender(
+      <ProblemHintStatus {...props({ isHintStreaming: true, streamingHintText: "Use a map" })} />,
+    );
     expect(statusLine()).toBe(line);
     expect(lineText()).toBe("");
 
     rerender(
       <ProblemHintStatus
-        {...props({ isHintStreaming: true, hintText: "Use a map", executionInProgress: true })}
+        {...props({
+          isHintStreaming: true,
+          streamingHintText: "Use a map",
+          executionInProgress: true,
+        })}
       />,
     );
     expect(statusLine()).toBe(line);
     expect(lineText()).toBe("");
 
-    rerender(<ProblemHintStatus {...props({ hintsUsed: 1, hintText: "Use a map" })} />);
+    rerender(<ProblemHintStatus {...props({ hintsUsed: 1, hintTexts: ["Use a map"] })} />);
     expect(statusLine()).toBe(line);
     expect(lineText()).toBe("");
   });

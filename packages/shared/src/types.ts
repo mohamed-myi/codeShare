@@ -96,6 +96,11 @@ export interface RoomState extends StateVersioned {
   language: SupportedLanguage;
   hintsUsed: number;
   hintLimit: number;
+  /**
+   * The text of each hint delivered for the current problem, in delivery order. Absent from
+   * older servers; clients then keep the list they have.
+   */
+  hintTexts?: string[];
   pendingHintRequest: PendingHintRequest | null;
   hintStreamActive: boolean;
   customTestCases: CustomTestCase[];

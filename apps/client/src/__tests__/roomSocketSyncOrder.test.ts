@@ -64,7 +64,7 @@ describe("room socket bindings: full room state order", () => {
 
     handlers.onRoomSync(syncAt(5, { pendingHintRequest: PENDING_HINT }));
 
-    expect(state()).toMatchObject({ hintsUsed: 1, hintText: "Use a map." });
+    expect(state()).toMatchObject({ hintsUsed: 1, hintTexts: ["Use a map."] });
     expect(state().pendingHintRequest).toBeNull();
   });
 

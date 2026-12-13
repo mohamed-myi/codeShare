@@ -212,7 +212,8 @@ function hintProps(overrides: Partial<ProblemHintStatusProps> = {}): ProblemHint
     pendingHintRequest: null,
     isHintStreaming: false,
     executionInProgress: false,
-    hintText: "",
+    hintTexts: [],
+    streamingHintText: "",
     currentUserId: "user-1",
     mode: "collaboration",
     onRequestHint: vi.fn(),
@@ -448,7 +449,7 @@ describe("AC-F54: inline code in hint text", () => {
     render(
       <ProblemPanel
         problem={problem}
-        hint={hintProps({ hintsUsed: 1, hintText: "Store each `num` in a `dict` as you go." })}
+        hint={hintProps({ hintsUsed: 1, hintTexts: ["Store each `num` in a `dict` as you go."] })}
       />,
     );
     const output = hintOutput();
@@ -462,7 +463,7 @@ describe("AC-F54: inline code in hint text", () => {
     render(
       <ProblemPanel
         problem={problem}
-        hint={hintProps({ hintsUsed: 1, hintText: "Compare against `target - x`." })}
+        hint={hintProps({ hintsUsed: 1, hintTexts: ["Compare against `target - x`."] })}
       />,
     );
     const hintCode = hintOutput().querySelector("code");
@@ -477,7 +478,7 @@ describe("AC-F54: inline code in hint text", () => {
     render(
       <ProblemPanel
         problem={problem}
-        hint={hintProps({ isHintStreaming: true, hintText: "Try a `set` to " })}
+        hint={hintProps({ isHintStreaming: true, streamingHintText: "Try a `set` to " })}
       />,
     );
     const output = hintOutput();
@@ -489,7 +490,10 @@ describe("AC-F54: inline code in hint text", () => {
 
   it("renders code at the start and end of the hint and keeps plain hints unchanged", () => {
     const { rerender } = render(
-      <ProblemPanel problem={problem} hint={hintProps({ hintsUsed: 1, hintText: "`a` or `b`" })} />,
+      <ProblemPanel
+        problem={problem}
+        hint={hintProps({ hintsUsed: 1, hintTexts: ["`a` or `b`"] })}
+      />,
     );
     expect(hintOutput().textContent).toBe("a or b");
     expect(Array.from(hintOutput().querySelectorAll("code")).map((c) => c.textContent)).toEqual([
@@ -500,7 +504,7 @@ describe("AC-F54: inline code in hint text", () => {
     rerender(
       <ProblemPanel
         problem={problem}
-        hint={hintProps({ hintsUsed: 1, hintText: "Think about what you have seen." })}
+        hint={hintProps({ hintsUsed: 1, hintTexts: ["Think about what you have seen."] })}
       />,
     );
     expect(hintOutput().textContent).toBe("Think about what you have seen.");
@@ -513,7 +517,7 @@ describe("AC-F54: inline code in hint text", () => {
         problem={problem}
         hint={hintProps({
           hintsUsed: 1,
-          hintText: 'Use `<b>bold</b>` and <img src="x" onerror="alert(1)"> here.',
+          hintTexts: ['Use `<b>bold</b>` and <img src="x" onerror="alert(1)"> here.'],
         })}
       />,
     );
@@ -524,18 +528,17 @@ describe("AC-F54: inline code in hint text", () => {
     expect(output.textContent).toContain('<img src="x" onerror="alert(1)">');
   });
 
-  it("R-8: announces a finished hint through a polite live region", () => {
+  // AC-M9c changes this: the Solver page announces a live hint once, so the list itself isn't
+  // a live region and a hint from room state isn't read.
+  it("R-8: keeps a finished hint outside any live region of the panel", () => {
     const { rerender } = render(<ProblemPanel problem={problem} hint={hintProps()} />);
     rerender(
       <ProblemPanel
         problem={problem}
-        hint={hintProps({ hintsUsed: 1, hintText: "Use a `dict`." })}
+        hint={hintProps({ hintsUsed: 1, hintTexts: ["Use a `dict`."] })}
       />,
     );
     const region = hintOutput().closest('[aria-live], [role="status"], [role="log"]');
-    expect(region, "the hint is not inside a live region").not.toBeNull();
-    expect(region?.getAttribute("role")).not.toBe("alert");
-    const live = region?.getAttribute("aria-live");
-    if (live !== null && live !== undefined) expect(live).toBe("polite");
+    expect(region, "the hint is inside a live region").toBeNull();
   });
 });

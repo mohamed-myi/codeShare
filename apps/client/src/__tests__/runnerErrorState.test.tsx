@@ -111,7 +111,8 @@ describe("hint text while code runs", () => {
         pendingHintRequest={null}
         isHintStreaming={false}
         executionInProgress
-        hintText=""
+        hintTexts={[]}
+        streamingHintText=""
         currentUserId="u1"
         mode="collaboration"
         onRequestHint={vi.fn()}
