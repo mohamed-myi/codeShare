@@ -56,6 +56,8 @@ interface Judge0Client {
     time: string | null;
     memory: number | null;
   }>;
+  // True while the breaker would refuse the call. Optional for test doubles.
+  wouldReject?(): boolean;
 }
 
 export interface SocketIODeps {
