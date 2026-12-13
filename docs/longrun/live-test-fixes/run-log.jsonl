@@ -110,3 +110,7 @@
 {"at": "2026-12-13T14:07:32Z", "task": "f06-inline-code-spaces", "event": "ci", "detail": "passed, review r1 started"}
 {"at": "2026-12-13T14:10:34Z", "task": "f06-inline-code-spaces", "event": "review", "detail": "r1 pass, 0 blocking, 0 minor"}
 {"at": "2026-12-13T14:10:44Z", "task": "f06-inline-code-spaces", "event": "merge", "detail": "#92 squash-merged"}
+{"at": "2026-12-13T14:30:02Z", "task": "b03-room-header", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-13T14:39:43Z", "task": "d02-solution-reveal-state", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-13T14:39:46Z", "task": "e05-problems-page", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-13T14:44:46Z", "task": "b03-room-header", "event": "review", "detail": "r1 pass, 0 blocking, 1 minor"}

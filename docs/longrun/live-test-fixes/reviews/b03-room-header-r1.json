@@ -1,0 +1,13 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "e2e/tests/81-room-header.spec.ts",
+      "line": 426,
+      "summary": "The interview room's disconnected check cuts the candidate first and checks 4 widths before it cuts the interviewer, so the interviewer's half measures a header with no avatars.",
+      "failure": "After the candidate's socket is cut, the server removes the candidate when the 1.5 s grace period ends and the interviewer's page gets a 1-user list; once the interviewer is cut, connected is false and users.length is 1, so Header.tsx:220 renders no people group and AC-H3f's avatar items aren't measured in that half.",
+      "fix": "Cut both people before running expectHeaderFits for either, so each page keeps its 2-person list while disconnected."
+    }
+  ]
+}
