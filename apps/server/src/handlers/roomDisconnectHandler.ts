@@ -6,14 +6,21 @@ import {
 } from "@codeshare/shared";
 import { handlerLogContext } from "../lib/handlerContext.js";
 import { type Committed, committed, emitVersioned } from "../lib/stateVersion.js";
+import type { LeaveState } from "../middleware/authMiddleware.js";
 import {
-  type DepartedUser,
+  type LeavingUserRemoval,
   markDisconnected,
-  markLeft,
   type ReleasedUser,
+  removeLeavingUser,
 } from "../models/roomLifecycle.js";
 import { cancelDeadline } from "./deadlineContext.js";
-import { type GraceExpiry, graceKey, scheduleGraceExpiry } from "./graceExpiry.js";
+import {
+  announceTokenRotation,
+  type GraceExpiry,
+  graceKey,
+  scheduleGraceExpiry,
+} from "./graceExpiry.js";
+import { cancelHintOnParticipantExit } from "./hintHandler.js";
 import { scheduleReleaseRetry } from "./releaseRetries.js";
 import type { RoomHandlerContext } from "./roomHandlerCore.js";
 
@@ -43,55 +50,105 @@ export async function handleDisconnect(context: RoomHandlerContext): Promise<voi
 }
 
 /**
- * Leave room: tells the others who left. The seat stays until the socket closes and the grace
- * period ends, and that removal sends no second notice. Acks once the leave is saved or failed,
- * so the client can wait for it before it closes the socket.
+ * Leave room: removes the user on this socket at once, so the seat is free. From the moment
+ * the leave starts, the auth middleware drops every other event from this socket. Acks right
+ * after the commit, then tells the others and clears a pending hint.
  */
 export async function handleRoomLeave(
   context: RoomHandlerContext,
   ack?: (reply: RoomLeaveAck) => void,
 ): Promise<void> {
-  const ok = await recordLeave(context);
-  ack?.({ ok });
+  const { socket } = context;
+  if (socket.data.leaveState === "left") {
+    ack?.({ ok: true });
+    return;
+  }
+  const roomCode = socket.data.roomCode as string | undefined;
+  if (!roomCode) {
+    ack?.({ ok: false });
+    return;
+  }
+  // Set before the store update, so events that arrive while it runs are dropped.
+  setLeaveState(socket, "leaving");
+  const left = await commitLeave(context, roomCode);
+  const removal = left?.value;
+  if (!left || !removal) {
+    // A concurrent leave on this socket may have recorded it first.
+    if (isLeft(socket)) {
+      ack?.({ ok: true });
+      return;
+    }
+    setLeaveState(socket, undefined);
+    ack?.({ ok: false });
+    return;
+  }
+  setLeaveState(socket, "left");
+  ack?.({ ok: true });
+  announceLeave(context, roomCode, { ...removal, stateVersion: left.stateVersion });
+  const exit = {
+    ...context,
+    roomCode,
+    deps: { store: context.store, deadlines: context.deps.deadlines },
+  };
+  await cancelHintOnParticipantExit(exit).catch((err: unknown) => {
+    context.logger.error({
+      event: "hint_leave_cleanup_failed",
+      err,
+      ...handlerLogContext(roomCode, socket),
+    });
+  });
 }
 
-/** Returns false only when the leave couldn't be saved. A repeated leave counts as saved. */
-async function recordLeave(context: RoomHandlerContext): Promise<boolean> {
-  const roomCode = context.socket.data.roomCode as string | undefined;
-  if (!roomCode) {
-    return false;
-  }
-  let left: Committed<DepartedUser | null> | undefined;
+function setLeaveState(socket: RoomHandlerContext["socket"], state: LeaveState | undefined): void {
+  socket.data.leaveState = state;
+}
+
+function isLeft(socket: RoomHandlerContext["socket"]): boolean {
+  return socket.data.leaveState === "left";
+}
+
+/** Null or a null value when the room is gone or no user is seated on this socket. */
+async function commitLeave(
+  context: RoomHandlerContext,
+  roomCode: string,
+): Promise<Committed<LeavingUserRemoval | null> | undefined | null> {
+  const request = { socketId: context.socket.id, nowMs: Date.now() };
   try {
-    left = await context.store.update(
+    return await context.store.update(
       roomCode,
-      committed((room) => markLeft(room, context.socket.id)),
+      committed((room) => removeLeavingUser(room, request)),
     );
   } catch (err) {
     context.logger.error(
       { event: "room_leave_failed", err, ...handlerLogContext(roomCode, context.socket) },
       "Failed to record a leave",
     );
-    return false;
+    return null;
   }
-  const departed = left?.value;
-  if (!left || !departed) {
-    return true;
-  }
-  const payload: UserDepartedPayload = { ...departed };
-  emitVersioned(context.socket.to(roomCode), SocketEvents.USER_DEPARTED, {
+}
+
+function announceLeave(
+  context: RoomHandlerContext,
+  roomCode: string,
+  removal: LeavingUserRemoval & { stateVersion: number },
+): void {
+  const { socket } = context;
+  const payload: UserDepartedPayload = { ...removal.departed };
+  emitVersioned(socket.to(roomCode), SocketEvents.USER_DEPARTED, {
     ...payload,
-    stateVersion: left.stateVersion,
+    stateVersion: removal.stateVersion,
   });
+  announceTokenRotation(context, roomCode, removal);
+  void socket.leave(roomCode);
   context.logger.info(
     {
       event: "room_user_left",
-      ...handlerLogContext(roomCode, context.socket),
-      user_id: departed.userId,
+      ...handlerLogContext(roomCode, socket),
+      user_id: removal.departed.userId,
+      remaining_users: removal.remainingUsers,
     },
-    "User pressed Leave room",
+    "User pressed Leave room and was removed",
   );
-  return true;
 }
 
 /** Ends a user's grace period early, as when they come back. Never rejects. */
