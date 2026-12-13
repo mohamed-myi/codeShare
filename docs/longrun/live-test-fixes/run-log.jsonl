@@ -119,3 +119,4 @@
 {"at": "2026-12-13T14:48:03Z", "task": "e05-problems-page", "event": "merge", "detail": "#93 squash-merged"}
 {"at": "2026-12-13T14:48:08Z", "task": "b07-status-legal", "event": "dispatch", "detail": "q028 task"}
 {"at": "2026-12-13T14:48:08Z", "task": "-", "event": "note", "detail": "queued task: b07-status-legal"}
+{"at": "2026-12-13T14:54:11Z", "task": "d02-solution-reveal-state", "event": "review", "detail": "r1 pass, 0 blocking, 2 minor"}

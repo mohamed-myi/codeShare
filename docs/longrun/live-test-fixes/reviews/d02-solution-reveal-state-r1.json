@@ -1,0 +1,21 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "apps/client/src/reducers/roomReducer.ts",
+      "line": 338,
+      "summary": "A stale solution:revealed still sets the solution text when the newer room state already says the solution isn't shown for the same problem.",
+      "failure": "Across instances, a reveal for p1 at version R arrives after a room:sync at S > R for p1 with isSolutionShown false (the room switched p1 to p2 and back, and this client missed the p2 events). isBeforeProblemChange is false because the shown id never changed, recordChange marks the reveal stale, and the reducer sets solution anyway. The Solution section then shows p1's text while room state and the button say it isn't shown, against AC-M4c.",
+      "fix": "In the SOLUTION_REVEALED case, return the state unchanged when action.isStale is true and state.isSolutionShown is false."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/client/src/components/SolverToolbar.tsx",
+      "line": 76,
+      "summary": "After a reveal, the focused Show solution button becomes disabled, so keyboard focus falls to the page body (R-24 says focus never stays on the body).",
+      "failure": "The interviewer confirms with the keyboard. The confirm closes and Dialog returns focus to the Show solution button, which is still enabled. Then solution:revealed arrives, the button becomes disabled \"Solution shown\", and the browser moves focus to body. The same happens when the confirm closes by itself (AC-L52a), because Dialog gives focus back to the disabled opener. This is minor because the control stays in the page, and the Run button already drops focus the same way during a run.",
+      "fix": "When isSolutionShown turns true while the reveal button or body has focus, move focus to a named target in the same area, for example the Solution section heading with tabIndex -1."
+    }
+  ]
+}
