@@ -98,11 +98,13 @@
         "apps/server/src/handlers/interviewerHandler.ts"
       ],
       "estimatedLines": 70,
-      "status": "building",
+      "status": "review",
       "note": "Read docs/longrun/live-test-fixes/design/A.md first. Each handler change is 1 line, in files that areas C, D, E and F also edit. Rebuild packages/shared before server tests. Search apps/*/src and e2e for 'Try again in' to find every assertion that changes. Leave the runner error 'Try again in a minute.' (AC-F8) and 'The room is unavailable right now. Try again shortly.' as they are: R-15 doesn't cover them.",
       "round": 1,
       "queuedAt": "2026-12-13T09:03:58Z",
-      "pr": 82
+      "pr": 82,
+      "lockSha": "38b70b7f15cb556e0fa53e1808e8e0780d26c838",
+      "reviewedSha": "d9cc3a56b174309188b73166d5ed012253105041"
     },
     {
       "id": "c01-fonts-privacy",
@@ -162,10 +164,10 @@
         "apps/client/src/components/ProblemHintStatus.tsx"
       ],
       "estimatedLines": 152,
-      "status": "building",
+      "status": "fixing",
       "note": "Read docs/longrun/live-test-fixes/design/B.md first. Early task: b03 and b04 depend on it. Wrap only the .ui-* rules (index.css 198 to 343) in @layer components; the line count assumes the block is indented. The hint Deny button (ProblemHintStatus.tsx:89) is the only .ui-* button with a color utility: after the move it loses the .ui-ghost-button:hover color change, so give it a hover utility with a token color (design/B.md lists the expected changes). Put the browser checks in e2e/tests/80-css-foundations.spec.ts. Take screenshots before the change and after it at 375 and 1280 px (pages and dialogs listed in the Test notes) as a reviewer's aid, keep them out of the repository, and list each changed element with the utility that caused it in the pull request. Don't change other component classes in this task unless a control would drop below 24 px tall. index.css is also edited by area C (hosted fonts, L1), area E (L33 fade-up, M10 resize handles) and area G (light mode, section lines). ProblemHintStatus.tsx is also edited by areas A, C and D.",
       "round": 1,
-      "queuedAt": "2026-12-13T08:59:01Z",
+      "queuedAt": "2026-12-13T09:30:25Z",
       "pr": 83
     },
     {
