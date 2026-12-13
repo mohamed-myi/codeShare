@@ -69,10 +69,10 @@ test.describe("MVP accessibility smoke", () => {
     await joinCtx.close();
   });
 
-  test("privacy and terms pages are free of obvious axe violations and fit a narrow screen", async ({
+  test("status, privacy and terms pages are free of obvious axe violations and fit a narrow screen", async ({
     page,
   }) => {
-    for (const path of ["/privacy", "/terms"]) {
+    for (const path of ["/status", "/privacy", "/terms"]) {
       await page.setViewportSize({ width: 1280, height: 720 });
       await page.goto(path);
       await page.getByRole("heading", { level: 1 }).waitFor();
