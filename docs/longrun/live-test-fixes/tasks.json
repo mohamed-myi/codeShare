@@ -468,7 +468,7 @@
         "apps/client/src/pages/SolverPage.tsx"
       ],
       "estimatedLines": 35,
-      "status": "review",
+      "status": "merged",
       "note": "Read docs/longrun/live-test-fixes/design/B.md first. Early task: the header task b03 measures widths after it. Owner asked for this as its own task with a before and after browser check: run the computed font-family Playwright check before the change to see it fail. Add the check to e2e/tests/80-css-foundations.spec.ts, which b01 creates. Keep the token --font-family-mono unchanged (area C's font task reads it) and add --font-mono: var(--font-family-mono) to @theme. Every file here is also edited by other areas (Header.tsx by A, D, E, F; InterviewTimer.tsx by F; RoomCodeModal.tsx by A for L7; SolverPage.tsx by C, D, E, F; HomePage.tsx by A and E; TestCasePanel.tsx and ResultsPanel.tsx by C, D, E).",
       "round": 1,
       "queuedAt": "2026-12-13T13:33:16Z",

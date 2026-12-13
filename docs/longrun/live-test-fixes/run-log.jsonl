@@ -101,3 +101,4 @@
 {"at": "2026-12-13T13:33:16Z", "task": "-", "event": "note", "detail": "queued fix: b02-mono-font"}
 {"at": "2026-12-13T13:47:03Z", "task": "b02-mono-font", "event": "ci", "detail": "passed, review r1 started"}
 {"at": "2026-12-13T13:53:24Z", "task": "b02-mono-font", "event": "review", "detail": "r1 pass, 0 blocking, 0 minor"}
+{"at": "2026-12-13T13:53:35Z", "task": "b02-mono-font", "event": "merge", "detail": "#91 squash-merged"}
