@@ -47,3 +47,5 @@ Decision needed from the owner, 1 of:
 - Add a criterion that Request Hint stays disabled during the requester's cooldown. This is new scope outside d03.
 
 Waiting on it: every pending task (28), directly or through another task.
+
+Resolved on 2026-12-13: the owner allowed the edit. The test now waits 1.1 seconds before the second request, changed in 1 commit that the orchestrator made (46b8d93) and recorded as the new lock baseline. The blocked note is dropped. The task is back in the run.

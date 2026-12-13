@@ -709,7 +709,8 @@
       "round": 1,
       "queuedAt": "2026-12-13T15:37:20Z",
       "pr": 98,
-      "statusNote": "locked test needs 1 edit; owner decision"
+      "statusNote": "",
+      "lockSha": "46b8d936ea2b6c6c244293317525c346337b821e"
     },
     {
       "id": "b03-room-header",
