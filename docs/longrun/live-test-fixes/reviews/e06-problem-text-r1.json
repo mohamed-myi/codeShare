@@ -1,0 +1,21 @@
+{
+  "verdict": "blocking",
+  "findings": [
+    {
+      "severity": "blocking",
+      "file": "packages/db/src/seeds/data/linked-list.ts",
+      "line": 202,
+      "summary": "Reorder List still writes its node sequence with bare subscripts (`L0 -> L1 -> ... -> Ln - 1 -> Ln` and `L0 -> Ln -> L1 -> Ln - 1 -> L2 -> Ln - 2 -> ...`), and 008_fix_problem_subscripts.sql has no UPDATE for reorder-list.",
+      "failure": "The seeded and migrated Reorder List description shows L0, L1, L2 and Ln. These are subscripts of the same `x_1` kind as Word Ladder's s1 -> s2 -> sk, and `L` isn't in the problem's parameterNames (`head`), so AC-L46a (every subscript uses an underscore) fails. AC-XE7 and R-23 also fail for this problem, because the migration doesn't cover it. The fixtures test still passes because L0, L1 and Ln aren't in BARE_SUBSCRIPT_FORMS, and the migration test's hand-written SLUGS_WITH_BARE_SUBSCRIPTS list leaves reorder-list out.",
+      "fix": "Rewrite both sequences with underscores (for example `L_0 -> L_1 -> ... -> L_(n-1) -> L_n` and `L_0 -> L_n -> L_1 -> L_(n-1) -> L_2 -> L_(n-2) -> ...`), add a matching reorder-list UPDATE (WHERE slug = 'reorder-list' AND source = 'curated') to 008, add reorder-list to SLUGS_WITH_BARE_SUBSCRIPTS, and add L0, L1, L2 and Ln to BARE_SUBSCRIPT_FORMS."
+    },
+    {
+      "severity": "minor",
+      "file": "packages/db/src/seeds/data/two-pointers.ts",
+      "line": 55,
+      "summary": "Two Sum II keeps `index1` and `index2`, which LeetCode writes as index<sub>1</sub> and index<sub>2</sub> and which aren't in the problem's parameterNames (`numbers`, `target`).",
+      "failure": "Under AC-L46a's rule that only parameter names are exempt, these read as subscripts, so the seed would show `index1` while an imported copy of the same problem shows `index_1` through the new parser. This is minor rather than blocking because in this seed text the 2 words read as names for the returned values, so it isn't clear that the AC covers them.",
+      "fix": "Decide whether these are names or subscripts: if they're subscripts, change them to `index_1` and `index_2` in the fixture and in 008, and add the slug to SLUGS_WITH_BARE_SUBSCRIPTS; if they're names, leave them as they are."
+    }
+  ]
+}

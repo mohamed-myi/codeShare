@@ -1,16 +1,16 @@
 # live-test-fixes status
 
-Updated 2026-12-13T08:54:06Z.
+Updated 2026-12-13T08:56:52Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
-| d01-solution-privacy | building | #79 | 1 |  |
+| d01-solution-privacy | review | #79 | 1 |  |
 | d08-focus-guard-regex | merged | #75 | 1 |  |
 | a01-retry-minutes | pending |  |  |  |
 | c01-fonts-privacy | review | #76 | 1 |  |
 | b01-ui-layer | pending |  |  |  |
 | e01-solver-panels | pending |  |  |  |
-| e06-problem-text | review | #78 | 1 |  |
+| e06-problem-text | fixing | #78 | 2 |  |
 | f01-server-interview-end | pending |  |  |  |
 | c02-runner-errors-breakers | parked | #77 | 1 | owner decision: fake key in locked test |
 | c03-run-limits-refusals | pending |  |  |  |

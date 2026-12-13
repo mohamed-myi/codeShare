@@ -36,11 +36,13 @@
         "apps/client/src/components/ProblemPanel.tsx"
       ],
       "estimatedLines": 120,
-      "status": "building",
+      "status": "review",
       "note": "Read docs/longrun/live-test-fixes/design/D.md first. Top priority of the whole job: run it first. The emitted problem uses the public type; server code that needs the full detail (switchProblem, resetCodeDocument, test case generation, solutionHandler) keeps it. About 17 client test fixtures change type only (drop solution, add hasSolution). Add a server unit test that the hint, interviewer and scorecard prompt builders never include problem.solution. AC-XD1e is a browser test: update e2e/tests/60-interview-mode.spec.ts (R-25). This task has no dependency and every other task that shares its files waits for it.",
       "round": 1,
       "queuedAt": "2026-12-13T08:32:55Z",
-      "pr": 79
+      "pr": 79,
+      "lockSha": "67767360b0aed7ddc3faafa583e05ab6141dab85",
+      "reviewedSha": "3ee57657665e37919e5e04285ed48a9275bcb66f"
     },
     {
       "id": "d08-focus-guard-regex",
@@ -223,10 +225,10 @@
       ],
       "estimatedLines": 375,
       "sizeReason": "The migration repeats the full corrected text of about 20 problems so a test can compare it with the fixtures. Splitting it from the seed edit would let the 2 drift.",
-      "status": "review",
+      "status": "fixing",
       "note": "Read docs/longrun/live-test-fixes/design/E.md first. Search every seed data file for bare subscripts; the files listed are the ones known at main, and any other file found is added. A name in the fixture's boilerplate.parameterNames is a name, not a subscript: s1, s2 and s3 stay in Permutation in String (sliding-window.ts, no change) and Interleaving String (dp-2d.ts), while Interleaving String's substring notation and Word Ladder's s1 -> s2 -> ... -> sk (graphs.ts:1568) change. The migration updates WHERE slug = ... AND source = 'curated'. Use the next free migration number (008 at main); e07 takes 009. Rebuild @codeshare/db before server tests.",
-      "round": 1,
-      "queuedAt": "2026-12-13T08:32:55Z",
+      "round": 2,
+      "queuedAt": "2026-12-13T08:56:52Z",
       "pr": 78,
       "lockSha": "3387e25f4ae8e8b392126bc73c32219a38401d08",
       "reviewedSha": "90d099df75ce14cebf7e27816c518864298c445b"
