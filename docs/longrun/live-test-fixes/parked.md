@@ -1,0 +1,17 @@
+# Parked tasks
+
+## c02-runner-errors-breakers (pull request #77)
+
+Parked on 2026-12-13, round 1. The implementation is done and the task checks pass.
+
+Reason: the GitGuardian secret scan fails on the pull request. The locked test file
+`apps/server/src/__tests__/integration/runnerProviderErrors.test.ts` line 23 holds a made-up test value
+with an `sk-live-` prefix, which the scan reads as a live key. The value never reaches a real service.
+The file is on the task's lock list, so the worker may not edit it.
+
+Decision needed from the owner, 1 of:
+- Allow 1 change to the locked file that makes the value plainly fake, for example `test-judge0-key`.
+- Mark the incident as a test credential or false positive in GitGuardian.
+- Accept the failed scan and let the review and merge go on as it is.
+
+Waiting on it: c03-run-limits-refusals, c04-runner-state-status.

@@ -39,7 +39,8 @@
       "status": "building",
       "note": "Read docs/longrun/live-test-fixes/design/D.md first. Top priority of the whole job: run it first. The emitted problem uses the public type; server code that needs the full detail (switchProblem, resetCodeDocument, test case generation, solutionHandler) keeps it. About 17 client test fixtures change type only (drop solution, add hasSolution). Add a server unit test that the hint, interviewer and scorecard prompt builders never include problem.solution. AC-XD1e is a browser test: update e2e/tests/60-interview-mode.spec.ts (R-25). This task has no dependency and every other task that shares its files waits for it.",
       "round": 1,
-      "queuedAt": "2026-12-13T08:32:55Z"
+      "queuedAt": "2026-12-13T08:32:55Z",
+      "pr": 79
     },
     {
       "id": "d08-focus-guard-regex",
@@ -55,10 +56,13 @@
         "apps/client/src/__tests__/cleanupC2FocusOutline.test.ts"
       ],
       "estimatedLines": 0,
-      "status": "building",
+      "status": "review",
       "note": "Read docs/longrun/live-test-fixes/design/D.md first. Test-only change. The test file is listed because area E's e01 also edits it (AC-XE9); d08 runs first, and the orchestrator orders e01 after it. A search at main found no use of the wider forms, so no product file should change. If the wider guard finds one anyway, fix it in this task and add the file to files.",
       "round": 1,
-      "queuedAt": "2026-12-13T08:32:55Z"
+      "queuedAt": "2026-12-13T08:32:55Z",
+      "pr": 75,
+      "lockSha": "0e3ac194aac059edda936c030094edb7de6f7909",
+      "reviewedSha": "e82187c64cb8984a12f15c62907ecc537e7d81fe"
     },
     {
       "id": "a01-retry-minutes",
@@ -124,10 +128,13 @@
         "apps/server/src/plugins/securityHeaders.ts"
       ],
       "estimatedLines": 70,
-      "status": "building",
+      "status": "review",
       "note": "Read docs/longrun/live-test-fixes/design/C.md first. Run this early: area B measures the header widths after the fonts load. Copy the 4 woff2 files from the @fontsource packages or the upstream releases into src/assets/fonts, so the build gives them hashed names (a fixed name under public/ gets a 1-year immutable cache). The 2 OFL texts go under public/fonts so they ship with the site. Add no dependency. The line count leaves out the binary and license files. Only add @font-face rules to index.css: area B edits the tokens, the mono classes and the .ui-* layers. The Privacy retention text holds before and after area A's H2 task, so it needs no ordering.",
       "round": 1,
-      "queuedAt": "2026-12-13T08:32:55Z"
+      "queuedAt": "2026-12-13T08:32:55Z",
+      "pr": 76,
+      "lockSha": "6d1865c420003e962ad6ccdc1679496b1f2ec684",
+      "reviewedSha": "fd20d4b39c35278a687883609a08eb391a509a22"
     },
     {
       "id": "b01-ui-layer",
@@ -219,7 +226,8 @@
       "status": "building",
       "note": "Read docs/longrun/live-test-fixes/design/E.md first. Search every seed data file for bare subscripts; the files listed are the ones known at main, and any other file found is added. A name in the fixture's boilerplate.parameterNames is a name, not a subscript: s1, s2 and s3 stay in Permutation in String (sliding-window.ts, no change) and Interleaving String (dp-2d.ts), while Interleaving String's substring notation and Word Ladder's s1 -> s2 -> ... -> sk (graphs.ts:1568) change. The migration updates WHERE slug = ... AND source = 'curated'. Use the next free migration number (008 at main); e07 takes 009. Rebuild @codeshare/db before server tests.",
       "round": 1,
-      "queuedAt": "2026-12-13T08:32:55Z"
+      "queuedAt": "2026-12-13T08:32:55Z",
+      "pr": 78
     },
     {
       "id": "f01-server-interview-end",
@@ -283,10 +291,12 @@
         "apps/server/src/server.ts"
       ],
       "estimatedLines": 160,
-      "status": "building",
+      "status": "parked",
       "note": "Read docs/longrun/live-test-fixes/design/C.md first. The half open change applies to every breaker (Judge0, Groq, OpenAI). OpenAIClient already accepts onCircuitStateChange, so only server.ts wires it. Keep the body reader in Judge0Client, because c04's key check reuses it. Add wouldReject() to the breaker and expose it on the Judge0 client; c03 uses it.",
       "round": 1,
-      "queuedAt": "2026-12-13T08:32:55Z"
+      "queuedAt": "2026-12-13T08:32:55Z",
+      "pr": 77,
+      "statusNote": "owner decision: fake key in locked test"
     },
     {
       "id": "c03-run-limits-refusals",

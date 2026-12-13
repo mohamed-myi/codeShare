@@ -4,3 +4,6 @@
 {"at": "2026-12-13T08:32:55Z", "task": "e06-problem-text", "event": "dispatch", "detail": "q004 task"}
 {"at": "2026-12-13T08:32:55Z", "task": "c02-runner-errors-breakers", "event": "dispatch", "detail": "q005 task"}
 {"at": "2026-12-13T08:32:55Z", "task": "-", "event": "note", "detail": "queued task: d01-solution-privacy d08-focus-guard-regex c01-fonts-privacy e06-problem-text c02-runner-errors-breakers"}
+{"at": "2026-12-13T08:47:32Z", "task": "d08-focus-guard-regex", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-13T08:47:35Z", "task": "c01-fonts-privacy", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-13T08:49:18Z", "task": "c02-runner-errors-breakers", "event": "park", "detail": "secret scan flags a fake key in a locked test file"}
