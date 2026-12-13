@@ -1,5 +1,13 @@
 import { Menu } from "lucide-react";
-import { type KeyboardEvent, type Ref, useEffect, useId, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 
 export interface HeaderMenuItem {
   label: string;
@@ -14,13 +22,19 @@ interface HeaderMenuProps {
   className?: string;
   /** A plain first line in the open popup, outside the menu items, such as the room mode. */
   label?: string;
+  /**
+   * Lines between the label and the menu items, such as the people in the room. They aren't
+   * menu items, so the arrow keys, Home and End skip them.
+   */
+  people?: ReactNode;
 }
 
 /**
  * The phone header's menu: a button that opens a list of actions. Escape or a
- * click outside closes it, and the arrow keys move between the items.
+ * click outside closes it, the arrow keys move between the items, and Home and End move to the
+ * first and last item.
  */
-export function HeaderMenu({ items, ref, className = "", label }: HeaderMenuProps) {
+export function HeaderMenu({ items, ref, className = "", label, people }: HeaderMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
   const menuId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -59,6 +73,9 @@ export function HeaderMenu({ items, ref, className = "", label }: HeaderMenuProp
       event.preventDefault();
       const step = event.key === "ArrowDown" ? 1 : -1;
       menuItems[(index + step + menuItems.length) % menuItems.length]?.focus();
+    } else if (event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      menuItems[event.key === "Home" ? 0 : menuItems.length - 1]?.focus();
     } else if (event.key === "Tab") {
       setIsOpen(false);
     }
@@ -80,7 +97,7 @@ export function HeaderMenu({ items, ref, className = "", label }: HeaderMenuProp
         <Menu size={16} aria-hidden="true" />
       </button>
       {isOpen && (
-        <div className="ui-select-menu absolute right-0 z-30 mt-1 flex min-w-40 flex-col py-1">
+        <div className="ui-select-menu absolute right-0 z-30 mt-1 flex max-w-[calc(100vw-2rem)] min-w-40 flex-col py-1">
           {label && (
             <p
               data-testid="header-menu-label"
@@ -89,6 +106,7 @@ export function HeaderMenu({ items, ref, className = "", label }: HeaderMenuProp
               {label}
             </p>
           )}
+          {people}
           <div
             ref={listRef}
             id={menuId}
@@ -110,7 +128,7 @@ export function HeaderMenu({ items, ref, className = "", label }: HeaderMenuProp
                   setIsOpen(false);
                   item.onSelect();
                 }}
-                className="px-3 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-tertiary)] hover:text-[var(--color-text-primary)] focus:bg-[var(--color-bg-tertiary)] focus:text-[var(--color-text-primary)]"
+                className="shrink-0 px-3 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-tertiary)] hover:text-[var(--color-text-primary)] focus:bg-[var(--color-bg-tertiary)] focus:text-[var(--color-text-primary)]"
               >
                 {item.label}
               </button>

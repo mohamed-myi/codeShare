@@ -57,8 +57,25 @@ export async function createRoom(
   }
   await page.getByTestId("create-room-button").click();
   await expect(page).toHaveURL(ROOM_URL_RE);
-  await expect(page.getByTestId("room-header")).toContainText(options.displayName);
+  await expectNameInHeader(page, options.displayName);
   return extractRoomCode(page.url());
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Waits for a person in the room header: the name in the full header, or the avatar named
+ * "<name>, ..." in the menu header (AC-H3c), where the name is only in the avatar's label.
+ */
+export async function expectNameInHeader(page: Page, displayName: string): Promise<void> {
+  const header = page.getByTestId("room-header");
+  const asText = header.getByText(displayName, { exact: true });
+  const asAvatar = header.getByRole("img", {
+    name: new RegExp(`^${escapeRegExp(displayName)}, `),
+  });
+  await expect(asText.or(asAvatar).first()).toBeVisible();
 }
 
 export async function joinRoom(page: Page, roomCode: string, displayName: string): Promise<void> {
@@ -67,7 +84,7 @@ export async function joinRoom(page: Page, roomCode: string, displayName: string
   await page.getByLabel("Display name").fill(displayName);
   await page.getByTestId("join-room-button").click();
   await expect(page).toHaveURL(new RegExp(`/room/${roomCode}/session$`));
-  await expect(page.getByTestId("room-header")).toContainText(displayName);
+  await expectNameInHeader(page, displayName);
 }
 
 export async function openSessionPage(
