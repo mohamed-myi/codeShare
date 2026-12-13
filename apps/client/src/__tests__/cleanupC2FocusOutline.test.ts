@@ -6,9 +6,11 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 const SRC_DIR = path.resolve(__dirname, "..");
-// Any variant prefix, such as focus: or focus-visible:, then the utility.
+// Any variant prefix (a run without spaces or quotes that ends in ":", such as focus:,
+// group-hover/item:, data-[state=open]: or [&>input]:), then the utility, with the
+// important modifier allowed before or after it.
 const OUTLINE_UTILITY =
-  /(?:^|[\s"'`{])(?:[\w-]+:)*(outline-none|outline-hidden|outline-0)(?![\w-])/;
+  /(?:^|[\s"'`{])(?:[^\s"'`]*:)?!?(outline-none|outline-hidden|outline-0)!?(?![\w-])/;
 
 function tsxFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -29,10 +31,29 @@ describe("no utility hides the focus ring", () => {
       'className="px-2 focus:outline-none"',
       'className="focus-visible:outline-hidden"',
       "className={`md:hover:outline-0 text-sm`}",
+      'className="group-hover/item:outline-none"',
+      'className="peer-focus/field:outline-hidden"',
+      'className="data-[state=open]:outline-hidden"',
+      'className="[&>input]:outline-0"',
+      'className="aria-invalid:outline-none"',
+      'className="!outline-none"',
+      'className="outline-none!"',
+      'className="focus:!outline-0"',
+      'className="hover:outline-hidden!"',
+      'className="data-[state=open]:!outline-none"',
+      "cn('text-sm', 'aria-invalid:!outline-none')",
     ]) {
       expect(OUTLINE_UTILITY.test(sample), sample).toBe(true);
     }
-    for (const sample of ['className="outline-2"', 'className="outline-offset-0"']) {
+    for (const sample of [
+      'className="outline-2"',
+      'className="outline-offset-0"',
+      'className="group-hover/item:outline-2"',
+      'className="data-[state=open]:outline-offset-0"',
+      'className="!outline-2"',
+      'className="outline-offset-2!"',
+      'className="[&>input]:outline-dashed"',
+    ]) {
       expect(OUTLINE_UTILITY.test(sample), sample).toBe(false);
     }
   });
