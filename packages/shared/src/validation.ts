@@ -185,6 +185,23 @@ export const interviewTargetSetSchema = z.object({
 
 export type InterviewTargetSetPayload = z.infer<typeof interviewTargetSetSchema>;
 
+/** Sent to the others when the interviewer sets a new target. */
+export const interviewTargetChangedPayloadSchema = z.object({
+  minutes: interviewTargetMinutesSchema,
+  setBy: displayNameSchema,
+  stateVersion: stateVersionSchema.optional(),
+});
+
+export type InterviewTargetChangedPayload = z.infer<typeof interviewTargetChangedPayloadSchema>;
+
+/** Sent to the room once when End stops the interview timer. */
+export const interviewEndedPayloadSchema = z.object({
+  endedBy: displayNameSchema,
+  stateVersion: stateVersionSchema.optional(),
+});
+
+export type InterviewEndedPayload = z.infer<typeof interviewEndedPayloadSchema>;
+
 /**
  * The interview timer in room state. The elapsed time is measured by the server when it sends
  * the state, so clients with wrong clocks still show the same time.

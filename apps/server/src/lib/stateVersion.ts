@@ -4,6 +4,8 @@ import {
   type HintDeniedPayload,
   type HintDonePayload,
   type HintPendingPayload,
+  type InterviewEndedPayload,
+  type InterviewTargetChangedPayload,
   type ProblemLoadedPayload,
   type RoomState,
   SocketEvents,
@@ -48,6 +50,8 @@ interface VersionedEventPayloads {
   [SocketEvents.HINT_DONE]: HintDonePayload;
   [SocketEvents.TESTCASE_ADDED]: TestCaseAddedPayload;
   [SocketEvents.SOLUTION_REVEALED]: SolutionRevealedPayload;
+  [SocketEvents.INTERVIEW_ENDED]: InterviewEndedPayload;
+  [SocketEvents.INTERVIEW_TARGET_CHANGED]: InterviewTargetChangedPayload;
 }
 
 export type VersionedEvent = keyof VersionedEventPayloads;
@@ -66,6 +70,8 @@ const VERSIONED_EVENT_SET: Record<VersionedEvent, true> = {
   [SocketEvents.HINT_DONE]: true,
   [SocketEvents.TESTCASE_ADDED]: true,
   [SocketEvents.SOLUTION_REVEALED]: true,
+  [SocketEvents.INTERVIEW_ENDED]: true,
+  [SocketEvents.INTERVIEW_TARGET_CHANGED]: true,
 };
 
 /** Sent only through `emitVersioned`; a test fails on any other emit of them. */

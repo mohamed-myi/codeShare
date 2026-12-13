@@ -6,6 +6,14 @@ import type { PendingScorecard, Room } from "../../models/Room.js";
 export const INTERVIEWER_ENDED =
   "This interview has ended. Pick another problem to start a new one.";
 
+/** Sent in an interview room after its end, when the AI interviewer can't start again. */
+export const INTERVIEW_OVER = "The interview has ended.";
+
+/** An interview room whose timer was stopped by End. */
+export function isInterviewOver(room: Room): boolean {
+  return room.mode === "interview" && room.interviewEndedAt !== null;
+}
+
 // Mutators for store.update: synchronous and pure, and they return copies, not room parts.
 
 export interface EnableResult {

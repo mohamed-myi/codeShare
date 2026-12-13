@@ -110,7 +110,7 @@ describe("interviewer state encoding", () => {
     expect(second).toMatchObject({ authorName: "Cam", problemId: PROBLEM_ID });
   });
 
-  it("drops an old message that has no problem to give it", () => {
+  it("keeps an old message that has no problem to give it under legacy (AC-NF2)", () => {
     const raw = encodedWith((json) => {
       json.armedProblemId = null;
       const [first] = json.transcript as Array<Record<string, unknown>>;
@@ -119,8 +119,9 @@ describe("interviewer state encoding", () => {
 
     const transcript = decodeInterviewerState(raw).transcript;
 
-    expect(transcript).toHaveLength(1);
-    expect(transcript[0]?.problemId).toBe(PROBLEM_ID);
+    expect(transcript).toHaveLength(2);
+    expect(transcript[0]?.problemId).toBe("legacy");
+    expect(transcript[1]?.problemId).toBe(PROBLEM_ID);
   });
 
   it("rejects a stored message with an empty author name", () => {

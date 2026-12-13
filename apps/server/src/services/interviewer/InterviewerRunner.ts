@@ -122,10 +122,10 @@ export class InterviewerRunner {
         await this.agent.endInterview();
         return;
       case "execution_result":
-        this.agent.handleExecutionResult(event.result);
+        await this.agent.handleExecutionResult(event.result);
         return;
       case "custom_test_added":
-        this.agent.noteCustomTestAdded();
+        await this.agent.noteCustomTestAdded();
         return;
       case "interviewer_handover":
         return;
