@@ -83,10 +83,13 @@ export function ProblemHintStatus({
               >
                 Approve
               </button>
+              {/* Tailwind wraps `hover:` in `@media (hover: hover)`. The
+                  `[&:hover]:` copy keeps the hover color where a browser
+                  reports no hover support, as `.ui-ghost-button:hover` does. */}
               <button
                 type="button"
                 data-testid="deny-hint-button"
-                className="ui-ghost-button px-0 py-1.5 text-xs text-[var(--color-info-text)] hover:text-[var(--color-text-primary)]"
+                className="ui-ghost-button px-0 py-1.5 text-xs text-[var(--color-info-text)] hover:text-[var(--color-text-primary)] [&:hover]:text-[var(--color-text-primary)]"
                 onClick={() => onDenyHint(pendingHintRequest.requestId)}
               >
                 Deny
