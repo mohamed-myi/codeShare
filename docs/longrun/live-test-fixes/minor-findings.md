@@ -22,3 +22,6 @@
 
 ## b05-problems-list (#86), round 1
 - `e2e/tests/83-problems-list-layout.spec.ts:135`: The AC-L8a check measures the titles as soon as the first row is visible, without waiting for the self-hosted font to load. Fix: Await document.fonts.ready (page.evaluate) before measureTitles.
+
+## f01-server-interview-end (#84), round 2
+- `apps/server/src/services/interviewer/InterviewerAgent.ts:173`: The agent refuses a chat message on a problem picked after the end with commit(), which sends interviewer:error to the whole room, so the person who didn't send the message also gets the error. Fix: Send the refusal only to the sender, for example by carrying the sender's socket id in the interviewer_user_message bus event and emitting to io.to(socketId), and add a test that the partner gets no interviewer:error.

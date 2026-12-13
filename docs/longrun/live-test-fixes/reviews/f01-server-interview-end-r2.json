@@ -1,0 +1,13 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "apps/server/src/services/interviewer/InterviewerAgent.ts",
+      "line": 173,
+      "summary": "The agent refuses a chat message on a problem picked after the end with commit(), which sends interviewer:error to the whole room, so the person who didn't send the message also gets the error.",
+      "failure": "Ended interview, failed scorecard, the interviewer picks Contains Duplicate, the candidate sends 'Next one?': both pages get interviewer:error 'The interview has ended.', the reducer sets interviewerError and clears scorecardPending on the interviewer's page too, and the AI panel's role=alert error is read to the interviewer, who did nothing. The handler path in the same pull request answers only the sender's socket, and the tests only check room-level emits.",
+      "fix": "Send the refusal only to the sender, for example by carrying the sender's socket id in the interviewer_user_message bus event and emitting to io.to(socketId), and add a test that the partner gets no interviewer:error."
+    }
+  ]
+}
