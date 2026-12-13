@@ -226,8 +226,10 @@ body::before {
   background: var(--color-bg-primary);
 }
 
+/* Fill mode backwards: the first frame covers the stagger delay, and nothing is held after
+   the end, so a disabled row's opacity applies (AC-L33). */
 .fade-up-in {
-  animation: fade-up 300ms ease-out both;
+  animation: fade-up 300ms ease-out backwards;
   animation-delay: var(--stagger-delay, 0ms);
 }
 
@@ -381,15 +383,11 @@ body::before {
   }
 }
 
+/* No "to" frame: the animation ends at the element's own opacity and transform. */
 @keyframes fade-up {
   from {
     opacity: 0;
     transform: translateY(4px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
   }
 }
 
