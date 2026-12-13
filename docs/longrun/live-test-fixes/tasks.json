@@ -36,7 +36,7 @@
         "apps/client/src/components/ProblemPanel.tsx"
       ],
       "estimatedLines": 120,
-      "status": "review",
+      "status": "merged",
       "note": "Read docs/longrun/live-test-fixes/design/D.md first. Top priority of the whole job: run it first. The emitted problem uses the public type; server code that needs the full detail (switchProblem, resetCodeDocument, test case generation, solutionHandler) keeps it. About 17 client test fixtures change type only (drop solution, add hasSolution). Add a server unit test that the hint, interviewer and scorecard prompt builders never include problem.solution. AC-XD1e is a browser test: update e2e/tests/60-interview-mode.spec.ts (R-25). This task has no dependency and every other task that shares its files waits for it.",
       "round": 1,
       "queuedAt": "2026-12-13T08:32:55Z",

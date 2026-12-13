@@ -1,10 +1,10 @@
 # live-test-fixes status
 
-Updated 2026-12-13T09:03:45Z.
+Updated 2026-12-13T09:03:52Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
-| d01-solution-privacy | review | #79 | 1 |  |
+| d01-solution-privacy | merged | #79 | 1 |  |
 | d08-focus-guard-regex | merged | #75 | 1 |  |
 | a01-retry-minutes | pending |  |  |  |
 | c01-fonts-privacy | merged | #76 | 1 |  |
