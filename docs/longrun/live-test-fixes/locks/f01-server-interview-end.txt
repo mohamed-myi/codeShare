@@ -1,0 +1,4 @@
+packages/shared/src/__tests__/interviewEndEvents.test.ts
+apps/server/src/__tests__/integration/interviewEndEvents.test.ts
+apps/server/src/__tests__/integration/interviewEndAnswers.test.ts
+apps/server/src/services/interviewer/__tests__/interviewOver.test.ts

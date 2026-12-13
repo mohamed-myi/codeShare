@@ -16,14 +16,16 @@ import { getClientIp } from "../lib/ipUtils.js";
 import type { RateLimitCheckResult } from "../lib/reliabilityStore.js";
 import type { RoomEvent } from "../lib/roomBus.js";
 import { createStoreHandlerSession, type StoreHandlerSession } from "../lib/sessionFactory.js";
-import { type VersionedRoomState, withStateVersion } from "../lib/stateVersion.js";
+import { emitVersioned, type VersionedRoomState, withStateVersion } from "../lib/stateVersion.js";
 import type { Room } from "../models/Room.js";
 import type { RoomStore } from "../models/RoomStore.js";
 import {
   disabledStatePayload,
   disableInterviewerOn,
   enableInterviewerOn,
+  INTERVIEW_OVER,
   INTERVIEWER_ENDED,
+  isInterviewOver,
 } from "../services/interviewer/interviewerRoom.js";
 import { INTERVIEWER_UNAVAILABLE } from "../services/interviewer/outageNotices.js";
 
@@ -56,6 +58,7 @@ const IP_LIMIT_MESSAGES: Record<LimitedAction, string> = {
 const AGENT_OFF = "The AI interviewer is off.";
 const INTERVIEW_ALREADY_ENDED = "The interview has already ended.";
 const INTERVIEW_NOT_STARTED = "The interview starts when the first problem is picked.";
+const AGENT_NOT_STARTED = "The AI interviewer starts when a problem is picked.";
 const INVALID_TARGET = `The target must be a whole number of minutes from ${INTERVIEW_TIMER_LIMITS.MIN_TARGET_MINUTES} to ${INTERVIEW_TIMER_LIMITS.MAX_TARGET_MINUTES}.`;
 const TARGET_FORBIDDEN = "Only the interviewer can set the target in an interview room.";
 const TIMER_UNAVAILABLE = "The timer isn't available right now. Try again.";
@@ -69,6 +72,12 @@ type InterviewerSession = StoreHandlerSession<{
 
 function emitError(session: Pick<InterviewerSession, "socket">, message: string): void {
   emitMessageEvent({ socket: session.socket }, SocketEvents.INTERVIEWER_ERROR, message);
+}
+
+/** The display name of the sender's seat, or undefined when it has none. */
+function senderName(session: InterviewerSession): string | undefined {
+  const { room, socket } = session;
+  return room.users.find((candidate) => candidate.socketId === socket.id)?.displayName;
 }
 
 function canControlInterviewer(session: InterviewerSession): boolean {
@@ -97,12 +106,14 @@ async function consumeLimit(
 
 /**
  * Consumes 1 per-IP request for the action. Sends a rejection through `reject`, which is
- * INTERVIEWER_ERROR unless the action gives its own.
+ * INTERVIEWER_ERROR unless the action gives its own. `unavailable` is the text sent when the
+ * check itself fails; target and timer-only End failures are timer failures.
  */
 async function checkIpLimit(
   session: InterviewerSession,
   action: LimitedAction,
   reject: (message: string) => void = (message) => emitError(session, message),
+  unavailable = action === "target" ? TIMER_UNAVAILABLE : INTERVIEWER_UNAVAILABLE,
 ): Promise<boolean> {
   const clientIp = getClientIp(session.socket);
   const logContext = { ...handlerLogContext(session.roomCode, session.socket), action };
@@ -114,7 +125,7 @@ async function checkIpLimit(
       { event: "interviewer_rate_limit_check_failed", err: error, ...logContext },
       "Interviewer rate limit check failed",
     );
-    reject(action === "target" ? TIMER_UNAVAILABLE : INTERVIEWER_UNAVAILABLE);
+    reject(unavailable);
     return false;
   }
   if (check.allowed) {
@@ -136,7 +147,8 @@ async function checkIpLimit(
 function isSessionOpen(session: InterviewerSession): boolean {
   const { room, socket } = session;
   if (room.isInterviewerSessionEnded()) {
-    emitError(session, INTERVIEWER_ENDED);
+    // After the end of an interview no new session starts, so a pick doesn't help.
+    emitError(session, isInterviewOver(room) ? INTERVIEW_OVER : INTERVIEWER_ENDED);
     return false;
   }
   const pending = room.pendingScorecard();
@@ -210,6 +222,10 @@ async function handleToggle(session: InterviewerSession, payload: unknown): Prom
     emitError(session, "Only the interviewer can control the AI interviewer in interview mode.");
     return;
   }
+  if (parsed.data.enabled && isInterviewOver(session.room)) {
+    emitError(session, INTERVIEW_OVER);
+    return;
+  }
 
   if (!(await checkIpLimit(session, "toggle"))) {
     return;
@@ -261,6 +277,11 @@ async function endAgentOnly(session: InterviewerSession): Promise<void> {
     emitError(session, AGENT_OFF);
     return;
   }
+  if (session.room.problemId === null) {
+    // The runner has no problem to score, so it would drop the End.
+    emitError(session, AGENT_NOT_STARTED);
+    return;
+  }
   if (!isSessionOpen(session) || !(await checkIpLimit(session, "end"))) {
     return;
   }
@@ -283,6 +304,31 @@ function rejectNothingToEnd(session: InterviewerSession): void {
   emitError(session, isEnded ? INTERVIEW_ALREADY_ENDED : INTERVIEW_NOT_STARTED);
 }
 
+/**
+ * Commits the end. Without an AI session a failed write is answered here with the timer text,
+ * and the result is false; with one, the failure reaches the AI interviewer's text.
+ */
+async function endTimer(
+  session: InterviewerSession,
+  hasAgentSession: boolean,
+): Promise<VersionedRoomState | null | undefined | false> {
+  if (hasAgentSession) return session.updateRoom(endInterviewOn);
+  try {
+    return await session.updateRoom(endInterviewOn);
+  } catch (error) {
+    session.logger.error(
+      {
+        event: "interview_end_failed",
+        err: error,
+        ...handlerLogContext(session.roomCode, session.socket),
+      },
+      "Interview end failed",
+    );
+    emitError(session, TIMER_UNAVAILABLE);
+    return false;
+  }
+}
+
 /** Stops the timer, and ends the AI interviewer's session when it has one open. */
 async function handleEnd(session: InterviewerSession): Promise<void> {
   if (!canControlInterviewer(session)) {
@@ -294,16 +340,25 @@ async function handleEnd(session: InterviewerSession): Promise<void> {
     return;
   }
 
+  if (session.room.interviewerEnabled && session.room.problemId === null) {
+    // Before the first pick the AI has no problem to score, so its runner would drop the End.
+    emitError(session, INTERVIEW_NOT_STARTED);
+    return;
+  }
   const hasAgentSession = isAgentSessionOpen(session);
   if (!session.room.isInterviewRunning() && !hasAgentSession) {
     rejectNothingToEnd(session);
     return;
   }
-  if (!(await checkIpLimit(session, "end"))) {
+  // With no AI session open, End only stops the timer, so its failures are timer failures.
+  const unavailable = hasAgentSession ? INTERVIEWER_UNAVAILABLE : TIMER_UNAVAILABLE;
+  const reject = (message: string) => emitError(session, message);
+  if (!(await checkIpLimit(session, "end", reject, unavailable))) {
     return;
   }
 
-  const ended = await session.updateRoom(endInterviewOn);
+  const ended = await endTimer(session, hasAgentSession);
+  if (ended === false) return;
   if (ended) {
     session.logger.info({
       event: "interview_ended",
@@ -311,6 +366,13 @@ async function handleEnd(session: InterviewerSession): Promise<void> {
       elapsed_ms: ended.interviewElapsedMs,
     });
     session.io.to(session.roomCode).emit(SocketEvents.ROOM_SYNC, ended);
+    const endedBy = senderName(session);
+    if (endedBy) {
+      emitVersioned(session.io.to(session.roomCode), SocketEvents.INTERVIEW_ENDED, {
+        endedBy,
+        stateVersion: ended.stateVersion,
+      });
+    }
   }
   if (hasAgentSession) {
     await sendEvent(session, { type: "interviewer_end" });
@@ -370,6 +432,14 @@ async function handleTargetSet(session: InterviewerSession, payload: unknown): P
     target_minutes: minutes,
   });
   session.io.to(session.roomCode).emit(SocketEvents.ROOM_SYNC, updated);
+  const setBy = senderName(session);
+  if (setBy) {
+    emitVersioned(session.socket.to(session.roomCode), SocketEvents.INTERVIEW_TARGET_CHANGED, {
+      minutes,
+      setBy,
+      stateVersion: updated.stateVersion,
+    });
+  }
 }
 
 type InterviewerAction = (session: InterviewerSession, payload: unknown) => Promise<void>;
