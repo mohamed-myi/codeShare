@@ -120,8 +120,8 @@ export const heapProblems: ProblemFixture[] = [
       difficulty: "medium",
       category: "Heap / Priority Queue",
       description:
-        "Given an array of `points` where `points[i] = [xi, yi]` represents a point on the X-Y plane and an integer `k`, return the `k` closest points to the origin `(0, 0)`.\n\nThe distance between two points on the X-Y plane is the Euclidean distance (i.e., `sqrt(x1^2 + y1^2)`).\n\nYou may return the answer in any order. The answer is guaranteed to be unique (except for the order that it is in).",
-      constraints: ["1 <= k <= points.length <= 10^4", "-10^4 <= xi, yi <= 10^4"],
+        "Given an array of `points` where `points[i] = [x_i, y_i]` represents a point on the X-Y plane and an integer `k`, return the `k` closest points to the origin `(0, 0)`.\n\nThe distance between two points on the X-Y plane is the Euclidean distance (i.e., `sqrt(x_1^2 + y_1^2)`).\n\nYou may return the answer in any order. The answer is guaranteed to be unique (except for the order that it is in).",
+      constraints: ["1 <= k <= points.length <= 10^4", "-10^4 <= x_i, y_i <= 10^4"],
       solution:
         "Use a max-heap of size k keyed by distance. For each point, push it onto the heap; if the heap exceeds size k, pop the farthest point. The remaining k points are the closest.",
       timeLimitMs: 5000,
