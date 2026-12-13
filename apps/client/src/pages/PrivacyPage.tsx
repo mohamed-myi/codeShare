@@ -8,18 +8,19 @@ export function PrivacyPage() {
     <LegalPage title="Privacy">
       <LegalSection title="No accounts">
         <p>
-          CodeShare has no accounts. You enter a display name for each room. The server keeps it in
-          memory with the room and doesn't save it to the database. If you message the AI
-          interviewer, your display name is written to the server logs.
+          CodeShare has no accounts. You enter a display name for each room. The server keeps it
+          with the room until the room is deleted. If you message the AI interviewer, your display
+          name is written to the server logs.
         </p>
       </LegalSection>
 
       <LegalSection title="Rooms and code">
         <p>
-          Rooms and the code typed in them are only kept in server memory. By default, a room is
-          deleted within about 5 minutes after the last person leaves. A room that no one joins is
-          deleted after 30 minutes. A server restart ends every room. Your code isn't saved to the
-          database.
+          Rooms and the code typed in them are kept in Redis Cloud, a hosted database service, so a
+          server restart doesn't end a room. By default, a room and everything in it are deleted
+          within about 1 hour after the last person leaves. A room that no one joins is deleted
+          within about 1 hour after it's created. CodeShare doesn't keep your code after the room is
+          deleted.
         </p>
       </LegalSection>
 
@@ -41,7 +42,10 @@ export function PrivacyPage() {
             If you import a LeetCode problem, the server fetches it from leetcode.com, may send it
             to Groq to write test cases, and saves it in the database.
           </li>
-          <li>Pages request fonts from Google Fonts, which sends your IP address to Google.</li>
+          <li>
+            Rooms, with your display name and code, are kept in Redis Cloud, a hosted database
+            service.
+          </li>
         </LegalList>
         <p>Each of these services handles the data under its own privacy policy.</p>
       </LegalSection>

@@ -1,0 +1,4 @@
+apps/client/src/__tests__/selfHostedFonts.test.ts
+apps/client/src/__tests__/privacyStorageText.test.tsx
+apps/server/src/__tests__/clientCspGuard.test.ts
+e2e/tests/15-self-hosted-fonts.spec.ts
