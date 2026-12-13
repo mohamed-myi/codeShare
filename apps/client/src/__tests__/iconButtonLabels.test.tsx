@@ -4,7 +4,7 @@
 // The pages are swept in their main states: the App routes, and the room shell with the
 // Problems page and the Solver, in both modes and at desktop and phone width.
 
-import type { Problem, StatusResponse } from "@codeshare/shared";
+import type { PublicProblem, StatusResponse } from "@codeshare/shared";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -226,13 +226,13 @@ const PROBLEM = {
   category: "Arrays & Hashing",
   description: "Find two numbers.",
   constraints: [],
-  solution: "def two_sum(): pass",
+  hasSolution: true,
   timeLimitMs: 2000,
   source: "seed",
   sourceUrl: null,
   createdAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-01-01T00:00:00.000Z",
-} as unknown as Problem;
+} as unknown as PublicProblem;
 
 const PEERS = [
   { id: "u1", displayName: "Alice", role: "peer", connected: true },

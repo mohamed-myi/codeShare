@@ -1,5 +1,6 @@
 import { problemListQuerySchema } from "@codeshare/shared";
 import type { FastifyInstance } from "fastify";
+import { toPublicProblemDetail } from "../lib/publicProblem.js";
 import { problemService } from "../services/ProblemService.js";
 
 export async function problemRoutes(app: FastifyInstance): Promise<void> {
@@ -16,6 +17,6 @@ export async function problemRoutes(app: FastifyInstance): Promise<void> {
     const { id } = request.params;
     const detail = await problemService.getById(id);
     if (!detail) return reply.code(404).send({ error: "Problem not found" });
-    return detail;
+    return toPublicProblemDetail(detail);
   });
 }

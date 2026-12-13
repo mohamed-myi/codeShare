@@ -108,6 +108,12 @@ export const executionStartedBySchema = z
 export type ExecutionStartedBy = z.infer<typeof executionStartedBySchema>;
 
 /**
+ * Whether a problem has a stored solution. An invalid value counts as false, so a client never
+ * offers Show solution on a malformed load (R-1, R-21).
+ */
+export const hasSolutionSchema = z.boolean().catch(false);
+
+/**
  * The fields a problem load carries only for a real pick or switch. A join, reload or
  * reconnect sends the current problem without them.
  */

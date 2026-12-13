@@ -51,6 +51,7 @@ Code is never sent in a Socket.io event. The server keeps its own Yjs document f
 
 - A room has a 6-letter code (`abc-xyz`), a mode, and at most 2 users.
 - Collaboration mode has two peers with equal rights. Mock Interview mode has an interviewer and a candidate. Only the interviewer can pick or import a problem, reveal the solution, and turn on or end the AI interviewer. Hints are off.
+- The solution text leaves the server only in `solution:revealed`. Problem loads and `GET /api/problems/:id` carry the public problem (`PublicProblem`, `PublicProblemDetail`), which has `hasSolution` in place of the text (`apps/server/src/lib/publicProblem.ts`). The AI prompts never include it.
 - The room store holds all rooms. Room state includes the users, the selected problem, custom test cases, and the counters for runs, hints and imports. With `STATE_STORE=memory`, `MemoryRoomStore` keeps them in the process and hands out copies only. With `STATE_STORE=redis`, `RedisRoomStore` keeps them in Redis. The store is built once at startup (`apps/server/src/lib/roomRuntime.ts`).
 - A user who disconnects has 5 minutes to come back with a reconnect token. After that the slot is freed.
 - A room with no connected users is destroyed after 30 minutes without activity.

@@ -31,7 +31,7 @@ const mockRoomState = vi.hoisted(() => ({
       category: string;
       description: string;
       constraints: string[];
-      solution: string | null;
+      hasSolution: boolean;
       timeLimitMs: number;
       source: string;
       sourceUrl: string | null;
@@ -277,7 +277,7 @@ describe("SolverPage", () => {
       category: "Arrays",
       description: "Find two numbers.",
       constraints: [],
-      solution: null,
+      hasSolution: false,
       timeLimitMs: 5000,
       source: "curated",
       sourceUrl: null,
@@ -303,7 +303,7 @@ describe("SolverPage", () => {
       category: "Arrays",
       description: "Find two numbers.",
       constraints: [],
-      solution: "Use a hash map.",
+      hasSolution: true,
       timeLimitMs: 5000,
       source: "curated",
       sourceUrl: null,

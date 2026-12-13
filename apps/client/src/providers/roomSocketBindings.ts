@@ -23,6 +23,7 @@ import {
   executionRenewedPayloadSchema,
   executionStartedBySchema,
   executionStartedPayloadSchema,
+  hasSolutionSchema,
   interviewerMessageSchema,
   interviewerStatePayloadSchema,
   JOIN_REJECTION_CODES,
@@ -229,6 +230,20 @@ function storeSessionValue(
 }
 
 /** The notice for a real pick or switch, or null for a load that isn't one. */
+/**
+ * Keeps only the public problem: `hasSolution` checked with Zod (invalid counts as false), and
+ * no solution text even if an older server sent one (R-1, R-21).
+ */
+function withPublicProblem(payload: ProblemLoadedPayload): ProblemLoadedPayload {
+  const { solution: _dropped, ...problem } = payload.problem as ProblemLoadedPayload["problem"] & {
+    solution?: unknown;
+  };
+  return {
+    ...payload,
+    problem: { ...problem, hasSolution: hasSolutionSchema.parse(problem.hasSolution) },
+  };
+}
+
 function pickNoticeText(payload: ProblemLoadedPayload): string | null {
   const pick = problemLoadedPickSchema.safeParse(payload).data;
   if (!pick?.pickedBy) return null;
@@ -418,7 +433,8 @@ export function createRoomSocketHandlers({
       }
       dispatch({ type: "EVENT_REJECTED", payload });
     },
-    onProblemLoaded: (payload) => {
+    onProblemLoaded: (received) => {
+      const payload = withPublicProblem(received);
       const { skipped, customTestCases } = order.acceptLoad(payload);
       // Only a real pick carries the picker. A different problem shown now means it's old news.
       // A sync that arrived first may already show this problem, which is still this pick.

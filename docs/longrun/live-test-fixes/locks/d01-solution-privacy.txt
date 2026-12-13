@@ -1,0 +1,5 @@
+apps/server/src/__tests__/integration/solutionPrivacy.test.ts
+apps/server/src/__tests__/integration/problemDetailPrivacy.test.ts
+apps/server/src/services/__tests__/solutionPromptPrivacy.test.ts
+apps/client/src/__tests__/solutionPrivacy.test.tsx
+e2e/tests/61-solution-privacy.spec.ts

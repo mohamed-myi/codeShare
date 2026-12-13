@@ -28,6 +28,12 @@ export interface Problem {
   updatedAt: string;
 }
 
+/**
+ * A problem as it leaves the server: no solution text, only whether one is stored (R-21).
+ * The text goes out only in `solution:revealed`.
+ */
+export type PublicProblem = Omit<Problem, "solution"> & { hasSolution: boolean };
+
 export interface TestCase {
   id: string;
   problemId: string;
@@ -200,7 +206,7 @@ export interface UserLeftPayload extends StateVersioned {
 }
 
 export interface ProblemLoadedPayload extends StateVersioned, ProblemLoadedPick {
-  problem: Problem;
+  problem: PublicProblem;
   visibleTestCases: TestCase[];
   boilerplate: string;
   parameterNames: string[];
@@ -399,6 +405,9 @@ export interface ProblemDetail extends Problem {
   visibleTestCases: TestCase[];
   boilerplate: BoilerplateTemplate | null;
 }
+
+/** The body of `GET /api/problems/:id`: the detail without the solution text (R-21). */
+export type PublicProblemDetail = Omit<ProblemDetail, "solution"> & { hasSolution: boolean };
 
 export interface DependencyHealth {
   available: boolean;

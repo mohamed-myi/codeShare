@@ -103,7 +103,7 @@ function interviewSync(
 
 function problemWithSolution(stateVersion: number) {
   const loaded = problemLoadedAt(stateVersion, "p1");
-  return { ...loaded, problem: { ...loaded.problem, solution: SOLUTION } };
+  return { ...loaded, problem: { ...loaded.problem, hasSolution: true } };
 }
 
 /** This user joins an interview room as `role`, with a problem that has a solution. */

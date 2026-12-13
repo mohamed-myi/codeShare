@@ -11,7 +11,7 @@
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import type { PendingHintRequest, Problem, ProblemListItem } from "@codeshare/shared";
+import type { PendingHintRequest, ProblemListItem, PublicProblem } from "@codeshare/shared";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -259,7 +259,7 @@ function checkTag(text: HTMLElement, level: Level): string {
 // Fixtures
 // ---------------------------------------------------------------------------
 
-function problemOf(level: Level): Problem {
+function problemOf(level: Level): PublicProblem {
   return {
     id: `p-${level}`,
     slug: `${level}-problem`,
@@ -268,7 +268,7 @@ function problemOf(level: Level): Problem {
     category: "Arrays & Hashing",
     description: "Given `nums`, return something.",
     constraints: [],
-    solution: "Use a hash map",
+    hasSolution: true,
     timeLimitMs: 5000,
     source: "curated",
     sourceUrl: null,
