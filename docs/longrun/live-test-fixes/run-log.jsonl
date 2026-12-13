@@ -148,3 +148,5 @@
 {"at": "2026-12-13T18:49:43Z", "task": "-", "event": "note", "detail": "owner's rules from now on: no test-first step and no locked tests, 1 agent writes code and tests with judgement, 1 review per pull request, new findings are logged and not fixed, no cleanup pass unless the owner asks; added s01-stable-browser-tests"}
 {"at": "2026-12-13T18:49:46Z", "task": "s01-stable-browser-tests", "event": "dispatch", "detail": "q034 build test-only task with no lock list; follow the note in the task entry"}
 {"at": "2026-12-13T18:49:46Z", "task": "-", "event": "note", "detail": "queued build: s01-stable-browser-tests"}
+{"at": "2026-12-13T18:51:22Z", "task": "d03-hint-history", "event": "ci", "detail": "passed, review r2 started"}
+{"at": "2026-12-13T18:58:36Z", "task": "d03-hint-history", "event": "review", "detail": "r2 pass, 0 blocking, 0 minor"}
