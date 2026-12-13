@@ -42,3 +42,4 @@
 {"at": "2026-12-13T09:30:25Z", "task": "-", "event": "note", "detail": "queued fix: b01-ui-layer"}
 {"at": "2026-12-13T09:33:51Z", "task": "c02-runner-errors-breakers", "event": "ci", "detail": "passed, review r1 started"}
 {"at": "2026-12-13T09:36:50Z", "task": "a01-retry-minutes", "event": "review", "detail": "r1 pass, 0 blocking, 0 minor"}
+{"at": "2026-12-13T09:36:57Z", "task": "a01-retry-minutes", "event": "merge", "detail": "#82 squash-merged"}

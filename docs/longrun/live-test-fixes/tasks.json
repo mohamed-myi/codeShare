@@ -98,7 +98,7 @@
         "apps/server/src/handlers/interviewerHandler.ts"
       ],
       "estimatedLines": 70,
-      "status": "review",
+      "status": "merged",
       "note": "Read docs/longrun/live-test-fixes/design/A.md first. Each handler change is 1 line, in files that areas C, D, E and F also edit. Rebuild packages/shared before server tests. Search apps/*/src and e2e for 'Try again in' to find every assertion that changes. Leave the runner error 'Try again in a minute.' (AC-F8) and 'The room is unavailable right now. Try again shortly.' as they are: R-15 doesn't cover them.",
       "round": 1,
       "queuedAt": "2026-12-13T09:03:58Z",
