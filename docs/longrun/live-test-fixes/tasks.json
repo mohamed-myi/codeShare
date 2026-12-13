@@ -278,8 +278,10 @@
         "docs/architecture.md"
       ],
       "estimatedLines": 160,
-      "status": "pending",
-      "note": "Read docs/longrun/live-test-fixes/design/F.md first. Keep INTERVIEWER_ENDED unchanged for Collaboration rooms and for a session that ended while the timer runs; interviewerHandler.test.ts:483 imports it. The new isInterviewerSessionEnded rule keeps its interviewerEnabled guard, and a scorecard that compiles or failed after the end still lets End reach the AI. The existing AI unit and supervisor fixtures use Collaboration rooms, so add an interview room fixture for M17. Area A's L2 changes the limit text in interviewerHandler.ts. Area D's L57 switch text must not promise a new AI session after the end. Rebuild packages/shared before server tests. After the end in an interview room, the agent doesn't arm a new problem while one is armed (agentProblem.ts), so a pick after a failed scorecard doesn't greet, and a retried End scores the armed problem (AC-M17b). Update docs/architecture.md where it describes the timer events (line 97), the versioned events (line 76) and the next AI session (line 118)."
+      "status": "building",
+      "note": "Read docs/longrun/live-test-fixes/design/F.md first. Keep INTERVIEWER_ENDED unchanged for Collaboration rooms and for a session that ended while the timer runs; interviewerHandler.test.ts:483 imports it. The new isInterviewerSessionEnded rule keeps its interviewerEnabled guard, and a scorecard that compiles or failed after the end still lets End reach the AI. The existing AI unit and supervisor fixtures use Collaboration rooms, so add an interview room fixture for M17. Area A's L2 changes the limit text in interviewerHandler.ts. Area D's L57 switch text must not promise a new AI session after the end. Rebuild packages/shared before server tests. After the end in an interview room, the agent doesn't arm a new problem while one is armed (agentProblem.ts), so a pick after a failed scorecard doesn't greet, and a retried End scores the armed problem (AC-M17b). Update docs/architecture.md where it describes the timer events (line 97), the versioned events (line 76) and the next AI session (line 118).",
+      "round": 1,
+      "queuedAt": "2026-12-13T09:37:02Z"
     },
     {
       "id": "c02-runner-errors-breakers",
