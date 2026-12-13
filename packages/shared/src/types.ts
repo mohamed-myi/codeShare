@@ -111,6 +111,11 @@ export interface RoomState extends StateVersioned {
   executionStartedBy?: ExecutionStartedBy;
   /** A problem switch couldn't reset the editor, so it still holds the old problem's code. */
   isEditorResetPending: boolean;
+  /**
+   * The interviewer showed the solution of the current problem. Absent from older servers;
+   * clients then treat it as false.
+   */
+  isSolutionShown?: boolean;
   interviewerEnabled: boolean;
   /**
    * The interviewer is on, and its session ended on the room's current problem.
@@ -210,6 +215,11 @@ export interface ProblemLoadedPayload extends StateVersioned, ProblemLoadedPick 
   visibleTestCases: TestCase[];
   boilerplate: string;
   parameterNames: string[];
+  /**
+   * The shown solution. Only a join's load carries it, and only when the interviewer showed
+   * the solution of the loaded problem (R-21). A pick never carries it.
+   */
+  solution?: string;
 }
 
 export interface HintPendingPayload extends StateVersioned {

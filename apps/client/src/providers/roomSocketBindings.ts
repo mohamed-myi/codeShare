@@ -26,7 +26,9 @@ import {
   hasSolutionSchema,
   interviewerMessageSchema,
   interviewerStatePayloadSchema,
+  isSolutionShownSchema,
   JOIN_REJECTION_CODES,
+  joinSolutionSchema,
   problemLoadedPickSchema,
   roomClosedPayloadSchema,
   SocketEvents,
@@ -238,9 +240,13 @@ function withPublicProblem(payload: ProblemLoadedPayload): ProblemLoadedPayload 
   const { solution: _dropped, ...problem } = payload.problem as ProblemLoadedPayload["problem"] & {
     solution?: unknown;
   };
+  // A join's shown solution sits at the top level; an invalid one is dropped (R-1).
+  const { solution: joinSolution, ...rest } = payload;
+  const solution = joinSolutionSchema.safeParse(joinSolution).data;
   return {
-    ...payload,
+    ...rest,
     problem: { ...problem, hasSolution: hasSolutionSchema.parse(problem.hasSolution) },
+    ...(solution === undefined ? {} : { solution }),
   };
 }
 
@@ -268,6 +274,8 @@ export function createRoomSocketHandlers({
   let lastJoin: JoinSent | null = null;
   // A hint request is announced once, and never to the user who made it (R-13).
   let ownUserId: string | null = null;
+  // From this user's own join, so the reveal notice goes to the candidate only (AC-XD6).
+  let ownRole: string | null = null;
   let lastAnnouncedHintRequestId: string | null = null;
   // Checked before dispatch, so a dropped sync can't change the run lock timer.
   const order = createRoomStateOrder();
@@ -304,7 +312,10 @@ export function createRoomSocketHandlers({
       // Only this user's own join carries a token. It always applies, and keeps the order.
       const isStale = order.recordChange(payload, ["users"]);
       if (isStale && !payload.reconnectToken) return;
-      if (payload.reconnectToken) ownUserId = payload.userId;
+      if (payload.reconnectToken) {
+        ownUserId = payload.userId;
+        ownRole = userJoinedPayloadSchema.shape.role.safeParse(payload.role).data ?? null;
+      }
       storeSessionValue(payload.reconnectToken, "reconnectToken", logSessionPersistFailure);
       storeSessionValue(payload.yjsToken, "yjsToken", logSessionPersistFailure);
       // An invalid or missing import flag leaves import off.
@@ -351,9 +362,17 @@ export function createRoomSocketHandlers({
       const executionStartedBy = executionStartedBySchema.safeParse(
         payload.executionStartedBy ?? null,
       ).data;
+      // Absent or invalid means not shown (R-1).
+      const isSolutionShown =
+        isSolutionShownSchema.safeParse(payload.isSolutionShown).data === true;
       dispatch({
         type: "ROOM_SYNC",
-        payload: { ...payload, customTestCases, executionStartedBy: executionStartedBy ?? null },
+        payload: {
+          ...payload,
+          customTestCases,
+          executionStartedBy: executionStartedBy ?? null,
+          isSolutionShown,
+        },
         skipped,
       });
       if (skipped.includes("executionInProgress")) return;
@@ -494,14 +513,16 @@ export function createRoomSocketHandlers({
         payload,
         checkFor(SocketEvents.SOLUTION_REVEALED),
       );
-      if (!revealed) return;
-      dispatch({ type: "SOLUTION_REVEALED", payload: revealed });
-      // The server only sends this when the interviewer shows it now. One for an older
-      // problem is old news, and the reducer drops one for a problem not shown.
+      // One for a problem a switch replaced is old news.
+      if (!revealed || order.isBeforeProblemChange(revealed)) return;
+      const isStale = order.recordChange(revealed, ["isSolutionShown"]);
+      dispatch({ type: "SOLUTION_REVEALED", payload: revealed, ...(isStale ? { isStale } : {}) });
+      // The server only sends this to the room when the interviewer shows it now, and the
+      // reducer drops one for a problem not shown. The interviewer gets no notice (AC-XD6).
       const shownId = order.shownProblemId();
       const isForShownProblem =
         revealed.problemId === undefined || shownId === null || revealed.problemId === shownId;
-      if (isForShownProblem && !order.isBeforeProblemChange(revealed)) {
+      if (isForShownProblem && ownRole !== "interviewer") {
         notify({ kind: "info", text: "The interviewer showed the solution" });
       }
     },

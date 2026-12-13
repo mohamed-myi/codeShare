@@ -18,6 +18,7 @@ export const LOAD_FIELDS: readonly SyncField[] = [
   "executionInProgress",
   "executionStaleInMs",
   "executionStartedBy",
+  "isSolutionShown",
   "isInterviewerSessionEnded",
 ];
 

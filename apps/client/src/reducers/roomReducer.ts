@@ -52,7 +52,8 @@ export type RoomAction =
   | { type: "IMPORT_STATUS"; payload: { status: ImportStatus; message?: string } }
   | { type: "TESTCASE_ADDED"; payload: { testCase: CustomTestCase } }
   | { type: "TESTCASE_ERROR"; payload: { message: string } }
-  | { type: "SOLUTION_REVEALED"; payload: SolutionRevealedPayload }
+  // Stale: a newer state already set isSolutionShown, so only the text applies.
+  | { type: "SOLUTION_REVEALED"; payload: SolutionRevealedPayload; isStale?: boolean }
   | { type: "EVENT_REJECTED"; payload: { event: string; reason: string } }
   | { type: "ERROR_DISMISSED" }
   | { type: "ROOM_CLOSED"; payload: RoomClosedPayload }
@@ -74,8 +75,14 @@ export type RoomAction =
 export interface ClientRoomState
   extends Omit<
     RoomState,
-    "executionStaleInMs" | "isInterviewerSessionEnded" | "isScorecardPending" | "stateVersion"
+    | "executionStaleInMs"
+    | "isInterviewerSessionEnded"
+    | "isScorecardPending"
+    | "isSolutionShown"
+    | "stateVersion"
   > {
+  /** The interviewer showed the current problem's solution. False when absent or invalid. */
+  isSolutionShown: boolean;
   currentUserId: string | null;
   currentProblem: PublicProblem | null;
   visibleTestCases: TestCase[];
@@ -131,6 +138,7 @@ export const initialRoomState: ClientRoomState = {
   executionInProgress: false,
   executionStartedBy: null,
   isEditorResetPending: false,
+  isSolutionShown: false,
   interviewerEnabled: false,
   createdAt: "",
   lastActivityAt: "",
@@ -327,7 +335,11 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       // A reveal can arrive after a switch. Older servers send no problemId.
       const { problemId } = action.payload;
       if (problemId !== undefined && problemId !== state.problemId) return state;
-      return { ...state, solution: action.payload.solution };
+      return {
+        ...state,
+        solution: action.payload.solution,
+        ...(action.isStale ? {} : { isSolutionShown: true }),
+      };
     }
 
     case "EVENT_REJECTED": {

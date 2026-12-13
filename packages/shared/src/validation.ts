@@ -81,6 +81,12 @@ export const solutionRevealedPayloadSchema = z.object({
 
 export type SolutionRevealedPayload = z.infer<typeof solutionRevealedPayloadSchema>;
 
+/** Room state's isSolutionShown. Clients treat an absent or invalid value as false. */
+export const isSolutionShownSchema = z.boolean();
+
+/** The shown solution in a join's problem:loaded. Clients ignore an invalid value. */
+export const joinSolutionSchema = z.string();
+
 // Milliseconds until the run's claim goes stale, measured when the server sends it.
 const executionStaleInMsSchema = z.number().nonnegative();
 
