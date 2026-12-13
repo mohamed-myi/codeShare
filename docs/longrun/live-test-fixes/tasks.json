@@ -1,1773 +1,1783 @@
 {
- "job": "live-test-fixes",
- "integrationBranch": "longrun/live-test-fixes/main",
- "approved": true,
- "approvedOn": "2026-12-13",
- "tasks": [
-  {
-   "id": "d01-solution-privacy",
-   "title": "Stop sending the solution text before it's shown; clients read hasSolution",
-   "dependsOn": [],
-   "criteria": [
-    "AC-XD1a",
-    "AC-XD1b",
-    "AC-XD1c",
-    "AC-XD1d",
-    "AC-XD1e"
-   ],
-   "rules": [
-    "R-1",
-    "R-2",
-    "R-21",
-    "R-25"
-   ],
-   "files": [
-    "packages/shared/src/types.ts",
-    "packages/shared/src/validation.ts",
-    "apps/server/src/services/ProblemService.ts",
-    "apps/server/src/routes/problems.ts",
-    "apps/server/src/handlers/problemHandler.ts",
-    "apps/server/src/handlers/roomJoinPayload.ts",
-    "apps/client/src/reducers/roomReducer.ts",
-    "apps/client/src/reducers/roomStateApply.ts",
-    "apps/client/src/providers/roomSocketBindings.ts",
-    "apps/client/src/pages/SolverPage.tsx",
-    "apps/client/src/types/index.ts",
-    "apps/client/src/components/ProblemPanel.tsx"
-   ],
-   "estimatedLines": 120,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/D.md first. Top priority of the whole job: run it first. The emitted problem uses the public type; server code that needs the full detail (switchProblem, resetCodeDocument, test case generation, solutionHandler) keeps it. About 17 client test fixtures change type only (drop solution, add hasSolution). Add a server unit test that the hint, interviewer and scorecard prompt builders never include problem.solution. AC-XD1e is a browser test: update e2e/tests/60-interview-mode.spec.ts (R-25). This task has no dependency and every other task that shares its files waits for it."
-  },
-  {
-   "id": "d08-focus-guard-regex",
-   "title": "Widen the focus ring guard test to every Tailwind variant form",
-   "dependsOn": [],
-   "criteria": [
-    "AC-ND1"
-   ],
-   "rules": [
-    "R-12"
-   ],
-   "files": [
-    "apps/client/src/__tests__/cleanupC2FocusOutline.test.ts"
-   ],
-   "estimatedLines": 0,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/D.md first. Test-only change. The test file is listed because area E's e01 also edits it (AC-XE9); d08 runs first, and the orchestrator orders e01 after it. A search at main found no use of the wider forms, so no product file should change. If the wider guard finds one anyway, fix it in this task and add the file to files."
-  },
-  {
-   "id": "a01-retry-minutes",
-   "title": "Shared wait formatter in whole minutes, used by every server rate limit message and the HTTP 429 body",
-   "dependsOn": [
-    "d01-solution-privacy"
-   ],
-   "criteria": [
-    "AC-L2a",
-    "AC-L2c",
-    "AC-XA4"
-   ],
-   "rules": [
-    "R-1",
-    "R-2",
-    "R-6",
-    "R-12",
-    "R-15"
-   ],
-   "files": [
-    "packages/shared/src/retryAfter.ts",
-    "packages/shared/src/index.ts",
-    "apps/server/src/plugins/rateLimit.ts",
-    "apps/server/src/handlers/roomHandlerCore.ts",
-    "apps/server/src/ws/socketio.ts",
-    "apps/server/src/handlers/executionHandler.ts",
-    "apps/server/src/handlers/llmHintRequest.ts",
-    "apps/server/src/handlers/hintContext.ts",
-    "apps/server/src/handlers/problemHandler.ts",
-    "apps/server/src/handlers/editorResetHandler.ts",
-    "apps/server/src/handlers/interviewerHandler.ts"
-   ],
-   "estimatedLines": 70,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/A.md first. Each handler change is 1 line, in files that areas C, D, E and F also edit. Rebuild packages/shared before server tests. Search apps/*/src and e2e for 'Try again in' to find every assertion that changes. Leave the runner error 'Try again in a minute.' (AC-F8) and 'The room is unavailable right now. Try again shortly.' as they are: R-15 doesn't cover them."
-  },
-  {
-   "id": "c01-fonts-privacy",
-   "title": "Host the 4 font files on the site, correct the Privacy text, and add the CSP guard test",
-   "dependsOn": [],
-   "criteria": [
-    "AC-L1a",
-    "AC-L1b",
-    "AC-XC10",
-    "AC-XC11"
-   ],
-   "rules": [
-    "R-9",
-    "R-12",
-    "R-25"
-   ],
-   "files": [
-    "apps/client/index.html",
-    "apps/client/src/index.css",
-    "apps/client/src/assets/fonts/space-grotesk-latin-400-normal.woff2",
-    "apps/client/src/assets/fonts/space-grotesk-latin-500-normal.woff2",
-    "apps/client/src/assets/fonts/jetbrains-mono-latin-400-normal.woff2",
-    "apps/client/src/assets/fonts/jetbrains-mono-latin-500-normal.woff2",
-    "apps/client/public/fonts/OFL-space-grotesk.txt",
-    "apps/client/public/fonts/OFL-jetbrains-mono.txt",
-    "apps/client/src/pages/PrivacyPage.tsx",
-    "apps/client/src/lib/siteConfig.ts",
-    "apps/server/src/plugins/securityHeaders.ts"
-   ],
-   "estimatedLines": 70,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/C.md first. Run this early: area B measures the header widths after the fonts load. Copy the 4 woff2 files from the @fontsource packages or the upstream releases into src/assets/fonts, so the build gives them hashed names (a fixed name under public/ gets a 1-year immutable cache). The 2 OFL texts go under public/fonts so they ship with the site. Add no dependency. The line count leaves out the binary and license files. Only add @font-face rules to index.css: area B edits the tokens, the mono classes and the .ui-* layers. The Privacy retention text holds before and after area A's H2 task, so it needs no ordering."
-  },
-  {
-   "id": "b01-ui-layer",
-   "title": "Move the .ui-* rules into the components cascade layer so Tailwind utilities win",
-   "dependsOn": [
-    "c01-fonts-privacy"
-   ],
-   "criteria": [
-    "AC-XB1"
-   ],
-   "rules": [
-    "R-9",
-    "R-12",
-    "R-17",
-    "R-18",
-    "R-25"
-   ],
-   "files": [
-    "apps/client/src/index.css",
-    "apps/client/src/components/ProblemHintStatus.tsx"
-   ],
-   "estimatedLines": 152,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/B.md first. Early task: b03 and b04 depend on it. Wrap only the .ui-* rules (index.css 198 to 343) in @layer components; the line count assumes the block is indented. The hint Deny button (ProblemHintStatus.tsx:89) is the only .ui-* button with a color utility: after the move it loses the .ui-ghost-button:hover color change, so give it a hover utility with a token color (design/B.md lists the expected changes). Put the browser checks in e2e/tests/80-css-foundations.spec.ts. Take screenshots before the change and after it at 375 and 1280 px (pages and dialogs listed in the Test notes) as a reviewer's aid, keep them out of the repository, and list each changed element with the utility that caused it in the pull request. Don't change other component classes in this task unless a control would drop below 24 px tall. index.css is also edited by area C (hosted fonts, L1), area E (L33 fade-up, M10 resize handles) and area G (light mode, section lines). ProblemHintStatus.tsx is also edited by areas A, C and D."
-  },
-  {
-   "id": "e01-solver-panels",
-   "title": "Solver panels: percent sizes, toggles that follow the panels, visible resize handles, notice offset before paint",
-   "dependsOn": [
-    "d08-focus-guard-regex",
-    "b01-ui-layer",
-    "d01-solution-privacy"
-   ],
-   "criteria": [
-    "AC-M6a",
-    "AC-M6b",
-    "AC-M10",
-    "AC-L35",
-    "AC-XE1",
-    "AC-XE2",
-    "AC-XE3",
-    "AC-XE9",
-    "AC-NE1",
-    "AC-L45"
-   ],
-   "rules": [
-    "R-9",
-    "R-10",
-    "R-12",
-    "R-17",
-    "R-25"
-   ],
-   "files": [
-    "apps/client/src/pages/SolverPage.tsx",
-    "apps/client/src/hooks/useLayoutState.ts",
-    "apps/client/src/index.css",
-    "apps/client/src/__tests__/cleanupC2FocusOutline.test.ts"
-   ],
-   "estimatedLines": 170,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/E.md first. Area D's d08 edits cleanupC2FocusOutline.test.ts first (it widens the regex); the orchestrator orders d08 before this task. Add the index.css scan (AC-XE9) to d08's version. 17 client test files mock react-resizable-panels with a handle that has only isCollapsed, collapse and expand (design/E.md lists them): replace those mocks with 1 shared mock in apps/client/src/__tests__/utils/mockResizablePanels.tsx that accepts string sizes, offers resize, and calls the Panel's onResize, without changing assertions. The new PHONE_QUERY also needs the matchMedia mocks in 5 of those files to handle 'not all and' (listed in design/E.md). Keep the solver-resize-handle class (roomPage.test.tsx asserts it). The handle line uses `color-mix` of `--color-accent` at today's alphas (design/E.md); area G's g02 later sets the resting line. Put the browser checks in e2e/tests/90-solver-panels.spec.ts; they need the real library and real CSS. SolverToolbar.tsx needs no change; area B edits it for L22. index.css is also edited by area B (B-x1 .ui-* layer, B-x2 monospace class) and area G; keep the handle rules outside the .ui-* block."
-  },
-  {
-   "id": "e06-problem-text",
-   "title": "Problem text: subscripts as a_i in the seed and in a data migration, sub and sup kept by the import parser",
-   "dependsOn": [],
-   "criteria": [
-    "AC-L46a",
-    "AC-XE7",
-    "AC-L46c",
-    "AC-XE6"
-   ],
-   "rules": [
-    "R-12",
-    "R-23"
-   ],
-   "files": [
-    "packages/db/src/seeds/data/graphs.ts",
-    "packages/db/src/seeds/data/advanced-graphs.ts",
-    "packages/db/src/seeds/data/heap.ts",
-    "packages/db/src/seeds/data/greedy.ts",
-    "packages/db/src/seeds/data/intervals.ts",
-    "packages/db/src/seeds/data/dp-2d.ts",
-    "packages/db/src/migrations/008_fix_problem_subscripts.sql",
-    "apps/server/src/services/scraper/parsers.ts"
-   ],
-   "estimatedLines": 375,
-   "sizeReason": "The migration repeats the full corrected text of about 20 problems so a test can compare it with the fixtures. Splitting it from the seed edit would let the 2 drift.",
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/E.md first. Search every seed data file for bare subscripts; the files listed are the ones known at main, and any other file found is added. A name in the fixture's boilerplate.parameterNames is a name, not a subscript: s1, s2 and s3 stay in Permutation in String (sliding-window.ts, no change) and Interleaving String (dp-2d.ts), while Interleaving String's substring notation and Word Ladder's s1 -> s2 -> ... -> sk (graphs.ts:1568) change. The migration updates WHERE slug = ... AND source = 'curated'. Use the next free migration number (008 at main); e07 takes 009. Rebuild @codeshare/db before server tests."
-  },
-  {
-   "id": "f01-server-interview-end",
-   "title": "Server: interview end and target events, no AI after the end, End answers before the first pick, timer text for End failures, legacy transcript decode",
-   "dependsOn": [
-    "a01-retry-minutes"
-   ],
-   "criteria": [
-    "AC-M16c",
-    "AC-M17a",
-    "AC-M17b",
-    "AC-L50a",
-    "AC-XF5",
-    "AC-NF1",
-    "AC-NF2"
-   ],
-   "rules": [
-    "R-1",
-    "R-2",
-    "R-4",
-    "R-5",
-    "R-6",
-    "R-11",
-    "R-13"
-   ],
-   "files": [
-    "packages/shared/src/events.ts",
-    "packages/shared/src/validation.ts",
-    "packages/shared/src/types.ts",
-    "apps/server/src/lib/stateVersion.ts",
-    "apps/server/src/handlers/interviewerHandler.ts",
-    "apps/server/src/services/interviewer/interviewerRoom.ts",
-    "apps/server/src/models/Room.ts",
-    "apps/server/src/services/interviewer/interviewerState.ts",
-    "apps/server/src/services/interviewer/agentProblem.ts",
-    "docs/architecture.md"
-   ],
-   "estimatedLines": 160,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/F.md first. Keep INTERVIEWER_ENDED unchanged for Collaboration rooms and for a session that ended while the timer runs; interviewerHandler.test.ts:483 imports it. The new isInterviewerSessionEnded rule keeps its interviewerEnabled guard, and a scorecard that compiles or failed after the end still lets End reach the AI. The existing AI unit and supervisor fixtures use Collaboration rooms, so add an interview room fixture for M17. Area A's L2 changes the limit text in interviewerHandler.ts. Area D's L57 switch text must not promise a new AI session after the end. Rebuild packages/shared before server tests. After the end in an interview room, the agent doesn't arm a new problem while one is armed (agentProblem.ts), so a pick after a failed scorecard doesn't greet, and a retried End scores the armed problem (AC-M17b). Update docs/architecture.md where it describes the timer events (line 97), the versioned events (line 76) and the next AI session (line 118)."
-  },
-  {
-   "id": "c02-runner-errors-breakers",
-   "title": "Name Judge0 auth and rate errors with the provider message in logs, log breaker changes, allow 1 half open trial call",
-   "dependsOn": [],
-   "criteria": [
-    "AC-H1a",
-    "AC-XC3",
-    "AC-XC4"
-   ],
-   "rules": [
-    "R-6",
-    "R-20"
-   ],
-   "files": [
-    "apps/server/src/clients/Judge0Client.ts",
-    "apps/server/src/clients/GroqClient.ts",
-    "apps/server/src/lib/circuitBreaker.ts",
-    "apps/server/src/lib/dependencyError.ts",
-    "apps/server/src/lib/circuitStateLog.ts",
-    "apps/server/src/server.ts"
-   ],
-   "estimatedLines": 160,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/C.md first. The half open change applies to every breaker (Judge0, Groq, OpenAI). OpenAIClient already accepts onCircuitStateChange, so only server.ts wires it. Keep the body reader in Judge0Client, because c04's key check reuses it. Add wouldReject() to the breaker and expose it on the Judge0 client; c03 uses it."
-  },
-  {
-   "id": "c03-run-limits-refusals",
-   "title": "Refund the room run on runner failures, skip the daily run while the breaker would refuse the call, name the starter in a refused second run",
-   "dependsOn": [
-    "c02-runner-errors-breakers",
-    "a01-retry-minutes",
-    "f01-server-interview-end"
-   ],
-   "criteria": [
-    "AC-M1a",
-    "AC-M1b",
-    "AC-L43a",
-    "AC-L43b"
-   ],
-   "rules": [
-    "R-1",
-    "R-2",
-    "R-5",
-    "R-6",
-    "R-12"
-   ],
-   "files": [
-    "apps/server/src/handlers/executionHandler.ts",
-    "apps/server/src/models/executionClaims.ts",
-    "apps/server/src/models/Room.ts",
-    "apps/server/src/ws/socketio.ts",
-    "docs/architecture.md"
-   ],
-   "estimatedLines": 115,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/C.md first. It depends on c02 for the Judge0 client's wouldReject(); it doesn't edit Judge0Client.ts. The execution:error type in packages/shared doesn't change; only the fields this refusal fills change. No client code changes: the client test only proves the existing isRunStillActive handling keeps the lock and that a later execution:started still applies. Room.ts is also edited by areas A and D, which add room state fields. Change only canExecute here."
-  },
-  {
-   "id": "e02-editor",
-   "title": "Editor: hex theme colors, a Tab mode toggle the hint follows, hint at the top on phones",
-   "dependsOn": [
-    "c01-fonts-privacy"
-   ],
-   "criteria": [
-    "AC-L31",
-    "AC-XE4",
-    "AC-L32",
-    "AC-L36"
-   ],
-   "rules": [
-    "R-9",
-    "R-12",
-    "R-17",
-    "R-25"
-   ],
-   "files": [
-    "apps/client/src/components/CodeEditor.tsx",
-    "apps/client/src/lib/shortcuts.ts"
-   ],
-   "estimatedLines": 90,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/E.md first. The 3 translucent theme colors move to 8 digit hex and keep their alphas; their base becomes the text color #FAFAFA in place of #FFFFFF, which isn't a visible change, so R-9 isn't broken. Derive them in 1 place from the theme's text color (editor.foreground) plus an alpha, so area G's light editor theme gets a dark selection from its own text color (#18181B1F); don't hard-code #FFFFFF values. Put the browser checks in e2e/tests/91-editor.spec.ts, and check there that the added action's key wins over Monaco's built-in Tab focus binding. The test mock apps/client/src/__tests__/utils/mockMonacoEditor.tsx needs updateOptions and the third action. Area G also edits CodeEditor.tsx (light editor theme). Area C's c01 hosts the fonts on the site: wait for the editor font with document.fonts.load before calling remeasureFonts(), so the editor measures the hosted font."
-  },
-  {
-   "id": "f03-ai-panel-controls",
-   "title": "Client: Turn off and Start confirms, no Start after the end, per-role compiling text, panel errors as alerts, panel focus after state changes",
-   "dependsOn": [
-    "e01-solver-panels"
-   ],
-   "criteria": [
-    "AC-M17c",
-    "AC-XF2",
-    "AC-M20a",
-    "AC-M20b",
-    "AC-M20c",
-    "AC-M20d",
-    "AC-M20e",
-    "AC-L54",
-    "AC-XF3",
-    "AC-XF4",
-    "AC-NF4"
-   ],
-   "rules": [
-    "R-4",
-    "R-7",
-    "R-8",
-    "R-12",
-    "R-17",
-    "R-24",
-    "R-25"
-   ],
-   "files": [
-    "apps/client/src/components/InterviewerPanel.tsx",
-    "apps/client/src/pages/SolverPage.tsx",
-    "apps/client/src/hooks/useInterviewer.ts",
-    "e2e/playwright.config.ts",
-    "e2e/support/stub-server.mjs",
-    "apps/client/src/reducers/roomReducer.ts",
-    "apps/client/src/reducers/roomStateApply.ts"
-   ],
-   "estimatedLines": 195,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/F.md first. The e2e files are test setup, not counted in estimatedLines. AC-M20e needs the AI interviewer on in e2e: set OPENAI_API_KEY and point OPENAI_API_URL at the stub (the greeting makes no model call). The stub tells the calls apart by response_format.json_schema.name: 'scorecard' returns a scorecard, 'intervention' returns action 'none', and a request with no JSON schema is a Groq hint call. A test chooses a short or a long summary through /__scenario. f05's AC-NF3 and area B's AC-L58 and 'Close scorecard' (AC-XB4) checks use this stub, so 1 task owns it. Read docs/benchmark.md first. Turn off clears the chat and the scorecard for both people: the off state has no 'View scorecard', and the reducer drops latestScorecard and an open scorecard whenever an applied versioned state has the AI off. Area B (L47) and area D (L30) also edit InterviewerPanel.tsx; areas B, D and E edit SolverPage.tsx."
-  },
-  {
-   "id": "b02-mono-font",
-   "title": "Make monospace text use the app's monospace font",
-   "dependsOn": [
-    "b01-ui-layer",
-    "e01-solver-panels",
-    "f03-ai-panel-controls"
-   ],
-   "criteria": [
-    "AC-XB2"
-   ],
-   "rules": [
-    "R-9",
-    "R-12",
-    "R-17",
-    "R-18",
-    "R-25"
-   ],
-   "files": [
-    "apps/client/src/index.css",
-    "apps/client/src/components/Header.tsx",
-    "apps/client/src/components/InterviewTimer.tsx",
-    "apps/client/src/components/RoomCodeModal.tsx",
-    "apps/client/src/components/TestCasePanel.tsx",
-    "apps/client/src/components/ResultsPanel.tsx",
-    "apps/client/src/components/InlineCode.tsx",
-    "apps/client/src/pages/HomePage.tsx",
-    "apps/client/src/pages/SolverPage.tsx"
-   ],
-   "estimatedLines": 35,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/B.md first. Early task: the header task b03 measures widths after it. Owner asked for this as its own task with a before and after browser check: run the computed font-family Playwright check before the change to see it fail. Add the check to e2e/tests/80-css-foundations.spec.ts, which b01 creates. Keep the token --font-family-mono unchanged (area C's font task reads it) and add --font-mono: var(--font-family-mono) to @theme. Every file here is also edited by other areas (Header.tsx by A, D, E, F; InterviewTimer.tsx by F; RoomCodeModal.tsx by A for L7; SolverPage.tsx by C, D, E, F; HomePage.tsx by A and E; TestCasePanel.tsx and ResultsPanel.tsx by C, D, E)."
-  },
-  {
-   "id": "f06-inline-code-spaces",
-   "title": "Client: keep the spaces inside inline code spans",
-   "dependsOn": [
-    "b02-mono-font"
-   ],
-   "criteria": [
-    "AC-NF5"
-   ],
-   "rules": [
-    "R-12"
-   ],
-   "files": [
-    "apps/client/src/components/InlineCode.tsx"
-   ],
-   "estimatedLines": 5,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/F.md first. Only the code element's text changes; no white-space class. Area B's monospace fix edits line 5 of the same file."
-  },
-  {
-   "id": "a02-leave-frees-seat",
-   "title": "Leave room removes the user at once, rotates the Yjs token, clears a pending hint and keeps an emptied room until the idle sweep",
-   "dependsOn": [
-    "c03-run-limits-refusals"
-   ],
-   "criteria": [
-    "AC-H2a",
-    "AC-H2b",
-    "AC-H2c",
-    "AC-H2d",
-    "AC-H2e",
-    "AC-H2f",
-    "AC-H2g",
-    "AC-H2h",
-    "AC-H2j",
-    "AC-H2l",
-    "AC-XA6",
-    "AC-M13d"
-   ],
-   "rules": [
-    "R-1",
-    "R-2",
-    "R-5",
-    "R-12",
-    "R-14"
-   ],
-   "files": [
-    "apps/server/src/models/roomLifecycle.ts",
-    "apps/server/src/handlers/roomDisconnectHandler.ts",
-    "apps/server/src/middleware/authMiddleware.ts",
-    "apps/server/src/handlers/graceExpiry.ts",
-    "apps/server/src/handlers/hintHandler.ts",
-    "docs/architecture.md"
-   ],
-   "estimatedLines": 240,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/A.md first. Keep the hasLeft field, its serialization and the grace path for rooms an older release wrote (rolling deploy). No ROOM_SCHEMA_VERSION bump. The leave sets lastActivityAt so an empty room gets the full idle time. hintHandler.ts is also edited by area D (hints). room:leave bypasses the auth middleware's seat check, as user:join does. Mark the socket as leaving before the commit and clear the mark on failure. The leave-mark check is the middleware's first check, before BYPASS_EVENTS: a marked socket gets only room:leave through, and every other event (user:join included) is dropped silently, with no error reply. Ack { ok: false } when no user is seated on the socket, and { ok: true } for a repeat after a recorded leave. Ack right after the commit, then send the events and run the hint cancel. AC-H2l only checks that the run's result reaches the stayer and that room state keeps the starter; the refusal text is area C's (c03)."
-  },
-  {
-   "id": "d02-solution-reveal-state",
-   "title": "Store the reveal per problem, send the text on rejoin, Solution shown button, candidate-only notice",
-   "dependsOn": [
-    "d01-solution-privacy",
-    "b02-mono-font",
-    "c03-run-limits-refusals",
-    "a02-leave-frees-seat"
-   ],
-   "criteria": [
-    "AC-M4a",
-    "AC-M4b",
-    "AC-M4c",
-    "AC-L52a",
-    "AC-L52b",
-    "AC-XD6",
-    "AC-XD7"
-   ],
-   "rules": [
-    "R-1",
-    "R-2",
-    "R-4",
-    "R-5",
-    "R-13",
-    "R-21",
-    "R-22",
-    "R-25"
-   ],
-   "files": [
-    "packages/shared/src/types.ts",
-    "packages/shared/src/validation.ts",
-    "apps/server/src/models/Room.ts",
-    "apps/server/src/models/roomSerialization.ts",
-    "apps/server/src/handlers/solutionHandler.ts",
-    "apps/server/src/handlers/roomJoinPayload.ts",
-    "apps/client/src/reducers/roomSyncFields.ts",
-    "apps/client/src/reducers/roomReducer.ts",
-    "apps/client/src/reducers/roomStateApply.ts",
-    "apps/client/src/providers/roomStateOrder.ts",
-    "apps/client/src/providers/roomSocketBindings.ts",
-    "apps/client/src/components/SolverToolbar.tsx",
-    "apps/client/src/pages/SolverPage.tsx",
-    "docs/architecture.md"
-   ],
-   "estimatedLines": 225,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/D.md first. New stored room field solutionShownProblemId (top level, default null, no schema bump). The bindings need the user's own role from the own user:joined to send the notice to the candidate only. Update docs/architecture.md where it describes the reveal's version (line 76) and the join's problem load (line 95). If the room broadcast of solution:revealed is lost, the candidate sees the text after a reload; no resend (see Out of scope)."
-  },
-  {
-   "id": "a03-arrival-notice",
-   "title": "user:joined carries isArrival, and the others get a polite '<name> joined the room' notice for a new seat only",
-   "dependsOn": [
-    "a01-retry-minutes",
-    "d02-solution-reveal-state"
-   ],
-   "criteria": [
-    "AC-L26a",
-    "AC-L26b"
-   ],
-   "rules": [
-    "R-1",
-    "R-2",
-    "R-8",
-    "R-11",
-    "R-13"
-   ],
-   "files": [
-    "packages/shared/src/validation.ts",
-    "packages/shared/src/types.ts",
-    "apps/server/src/handlers/roomJoinPayload.ts",
-    "apps/server/src/handlers/roomHandlerCore.ts",
-    "apps/client/src/providers/roomSocketBindings.ts",
-    "e2e/tests/00-room-lifecycle.spec.ts"
-   ],
-   "estimatedLines": 50,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/A.md first. isArrival is optional; a missing value counts as false, so an older instance's broadcast gives no notice. Rebuild packages/shared before server and client tests. UserJoinedPayload in types.ts is a separate interface, not inferred from the schema, so isArrival goes in both (R-2). The joined notice adds a second element with the partner's name: update the page-wide getByText lookups in e2e/tests/00-room-lifecycle.spec.ts:30-31 so they don't match the notice (R-12)."
-  },
-  {
-   "id": "c06-hint-status-line",
-   "title": "Keep 1 hint status line in the Problem panel so the description doesn't move during a run",
-   "dependsOn": [
-    "b01-ui-layer"
-   ],
-   "criteria": [
-    "AC-L39a",
-    "AC-L39b"
-   ],
-   "rules": [
-    "R-8",
-    "R-12",
-    "R-25"
-   ],
-   "files": [
-    "apps/client/src/components/ProblemHintStatus.tsx"
-   ],
-   "estimatedLines": 50,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/C.md first. Area D edits ProblemHintStatus.tsx too (M3 every hint, L37 countdown and live region, L38, L52). L37's text and live region go inside this status line. Don't edit ProblemPanel.tsx, which area E edits for L46."
-  },
-  {
-   "id": "d03-hint-history",
-   "title": "Hint texts in room state, numbered hints, clean AI streams, tab move and announcement for every delivered hint",
-   "dependsOn": [
-    "d02-solution-reveal-state",
-    "c06-hint-status-line",
-    "a03-arrival-notice"
-   ],
-   "criteria": [
-    "AC-M3a",
-    "AC-M3b",
-    "AC-M3c",
-    "AC-XD2",
-    "AC-XD3a",
-    "AC-XD3b",
-    "AC-M9a",
-    "AC-M9b",
-    "AC-M9c"
-   ],
-   "rules": [
-    "R-1",
-    "R-2",
-    "R-8",
-    "R-12",
-    "R-13",
-    "R-17",
-    "R-22",
-    "R-25"
-   ],
-   "files": [
-    "packages/shared/src/types.ts",
-    "packages/shared/src/validation.ts",
-    "apps/server/src/models/Room.ts",
-    "apps/server/src/handlers/llmHintStream.ts",
-    "apps/client/src/reducers/roomSyncFields.ts",
-    "apps/client/src/reducers/roomReducer.ts",
-    "apps/client/src/reducers/roomStateApply.ts",
-    "apps/client/src/providers/roomStateOrder.ts",
-    "apps/client/src/providers/roomSocketBindings.ts",
-    "apps/client/src/components/ProblemHintStatus.tsx",
-    "apps/client/src/pages/SolverPage.tsx",
-    "docs/architecture.md"
-   ],
-   "estimatedLines": 305,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/D.md first. Amends AC-D3. The text of the shown hints is already stored in room.hintHistory. Area C's L39 task also edits ProblemHintStatus.tsx. Update docs/architecture.md where it describes hints and an older delivered hint (line 77). AC-M9c is a browser test (R-25)."
-  },
-  {
-   "id": "b03-room-header",
-   "title": "Room header: no overlap at any width, menu header below 840 or 1280 px, avatars, timer text",
-   "dependsOn": [
-    "b02-mono-font",
-    "c01-fonts-privacy"
-   ],
-   "criteria": [
-    "AC-H3a",
-    "AC-H3b",
-    "AC-H3c",
-    "AC-H3d",
-    "AC-H3e",
-    "AC-H3f",
-    "AC-L48",
-    "AC-L23"
-   ],
-   "rules": [
-    "R-8",
-    "R-9",
-    "R-11",
-    "R-12",
-    "R-17",
-    "R-25"
-   ],
-   "files": [
-    "apps/client/src/components/Header.tsx",
-    "apps/client/src/components/HeaderMenu.tsx",
-    "apps/client/src/components/PersonAvatar.tsx",
-    "apps/client/src/components/InterviewTimer.tsx",
-    "e2e/support/app.ts",
-    "e2e/tests/75-keyboard-and-phone.spec.ts"
-   ],
-   "estimatedLines": 260,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/B.md first. Needs the area C task that hosts the fonts on the site (L1) first, and b01 and b02 here: the owner wants the header widths measured again with the hosted fonts. Put the browser checks in e2e/tests/81-room-header.spec.ts and write the AC-H3f checks as a helper that takes the room and the state. If any AC-H3f check fails at any width with the widths and hidden texts the spec sets, stop: write the measured width of each header item at that width to docs/longrun/live-test-fixes/blocked/b03-room-header.md for the owner, and don't move the widths, change the gaps or font sizes from the values the spec sets, or hide more text. Add the disconnected state to the AC-H3f helper (page.routeWebSocket, refusing the reconnect while the checks run; the client uses only the WebSocket transport, SocketProvider.tsx:40). Below 640 px the header hides \"Reconnecting...\" (AC-H3a). Measure the header without the theme toggle: area G's task adds it later and runs the AC-H3f checks again. Area F's f02 runs after this task, adds the 'Ended' label and runs the AC-H3f checks in the ended state with the helper. Area F also edits Header.tsx (M16 End title, L53 focus) and InterviewTimer.tsx (L49, L50, L51). The avatar is role=img with an aria-label, so update e2e/support/app.ts createRoom and joinRoom (lines 60 and 70), which look for the name in the header text, and the phone header assertions in e2e/tests/75-keyboard-and-phone.spec.ts:177-230, under R-12. Area A's a11 also edits both e2e files (app.ts:17, the 75 spec at 68 and 80)."
-  },
-  {
-   "id": "f02-header-timer-notices",
-   "title": "Client: honest header End, Ended label and focus, end and target notices, digit-only target, target reached notice, no header End while the next AI session starts",
-   "dependsOn": [
-    "f01-server-interview-end",
-    "b03-room-header",
-    "d03-hint-history"
-   ],
-   "criteria": [
-    "AC-M16a",
-    "AC-M16b",
-    "AC-M16d",
-    "AC-L49",
-    "AC-L50b",
-    "AC-L51a",
-    "AC-L51b",
-    "AC-L53a",
-    "AC-XF1a",
-    "AC-XF1b",
-    "AC-M16e"
-   ],
-   "rules": [
-    "R-1",
-    "R-3",
-    "R-8",
-    "R-11",
-    "R-12",
-    "R-13",
-    "R-17",
-    "R-24",
-    "R-25"
-   ],
-   "files": [
-    "apps/client/src/components/Header.tsx",
-    "apps/client/src/components/InterviewTimer.tsx",
-    "apps/client/src/hooks/useInterviewTimer.ts",
-    "apps/client/src/hooks/useTargetReachedNotice.ts",
-    "apps/client/src/pages/RoomSessionPage.tsx",
-    "apps/client/src/providers/roomSocketBindings.ts",
-    "apps/client/src/reducers/roomReducer.ts",
-    "apps/client/src/reducers/roomStateApply.ts"
-   ],
-   "estimatedLines": 210,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/F.md first. Area B owns the header layout and the timer's position at each width (H3, L25, L48 also edit Header.tsx and InterviewTimer.tsx). AC-M16e: extend b03's AC-H3f Playwright spec with the ended state (Ended label shown, target text visually hidden below 640 px) at every AC-H3f width, as the candidate and as the interviewer. If a width fails, stop and report the measured widths, as b03's note says; don't move the widths. AC-XF1b derives from 1 client field kept from the last applied sync (default false) and the phase, so it holds whether the sync or area D's interviewer:history comes first. Mount the target reached hook once in RoomSessionLayout, not in InterviewTimer. AC-XF1a's no-scorecard half is existing server behavior: add a server integration test for it."
-  },
-  {
-   "id": "a04-presence-client",
-   "title": "Client removes a departed user, shows the waiting banner only with no partner seated, and handles the leave ack",
-   "dependsOn": [
-    "a02-leave-frees-seat",
-    "a03-arrival-notice",
-    "f02-header-timer-notices"
-   ],
-   "criteria": [
-    "AC-H2i",
-    "AC-H2k",
-    "AC-M13a",
-    "AC-M13b",
-    "AC-M13c",
-    "AC-L27",
-    "AC-XA7"
-   ],
-   "rules": [
-    "R-3",
-    "R-8",
-    "R-12",
-    "R-13",
-    "R-14"
-   ],
-   "files": [
-    "apps/client/src/providers/roomSocketBindings.ts",
-    "apps/client/src/reducers/roomReducer.ts",
-    "apps/client/src/pages/RoomSessionPage.tsx",
-    "apps/client/src/hooks/useLeaveRoom.ts"
-   ],
-   "estimatedLines": 155,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/A.md first. The banner condition (AC-L27) must ship in the same pull request as the user removal (AC-M13a), never alone. The XA7 alert text 'Couldn't leave the room. Try again.' and AC-H2k are spec writer defaults listed in SPEC.md. Area B changes how 'offline' shows (H3-b), so test offline presence through the full header's dot name '<name> offline' or the menu header's avatar name (AC-H3c), such as '<name>, offline'. After { ok: false }, a page whose own join hadn't completed sends the join again (AC-XA7); test it with a join that the leave mark drops."
-  },
-  {
-   "id": "d04-interviewer-rejoin",
-   "title": "Send the AI chat, phase and last scorecard to a joining socket; keep the last scorecard",
-   "dependsOn": [
-    "d03-hint-history",
-    "f02-header-timer-notices",
-    "a04-presence-client"
-   ],
-   "criteria": [
-    "AC-M5a",
-    "AC-M5b",
-    "AC-M5c",
-    "AC-M5d",
-    "AC-M5e",
-    "AC-M5f",
-    "AC-M5g",
-    "AC-XD8"
-   ],
-   "rules": [
-    "R-1",
-    "R-2",
-    "R-5",
-    "R-13",
-    "R-22"
-   ],
-   "files": [
-    "packages/shared/src/events.ts",
-    "packages/shared/src/types.ts",
-    "packages/shared/src/validation.ts",
-    "apps/server/src/handlers/roomJoinPayload.ts",
-    "apps/server/src/handlers/roomHandlerCore.ts",
-    "apps/server/src/handlers/roomHandler.ts",
-    "apps/server/src/ws/socketio.ts",
-    "apps/server/src/services/interviewer/createInterviewers.ts",
-    "apps/server/src/services/interviewer/interviewerState.ts",
-    "apps/server/src/services/interviewer/agentSession.ts",
-    "apps/server/src/services/interviewer/agentScorecard.ts",
-    "apps/client/src/providers/roomSocketBindings.ts",
-    "apps/client/src/reducers/roomReducer.ts",
-    "apps/server/src/lib/stateVersion.ts",
-    "apps/server/src/models/roomLifecycle.ts",
-    "docs/architecture.md"
-   ],
-   "estimatedLines": 310,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/D.md first. Needs area F's f02 first (cross-area): f02's AC-XF1b rule derives from the last applied sync and the phase, so it must also hold after INTERVIEWER_HISTORY; test a reload in the switch window (AC-XD8). Send the history only when the stored state belongs to the room (the sessionToRun rule, with the 2 server-only JoinView fields), so a join after Turn off, also after a later Start, never gets the old chat or scorecard. The history is versioned (emitVersioned) and doesn't depend on the problem load. Save lastScorecard with step \"generated\", and parse it with scorecardSchema.nullable().catch(null). Area F edits the same interviewer files for M17, M18 and M20, and the scorecard schema: a new scorecard field must stay optional so a stored lastScorecard still loads. Area F's f04 announces only interviewer:message; interviewer:history must stay unannounced and uncounted. Update docs/architecture.md (lines 77 and 118, and the interviewer:{code} key row). Clear interviewerTranscript, latestScorecard and scorecard on the own user:joined (AC-M5g). Test: a page with an old chat and an open scorecard in state reconnects without a reload after Turn off and Start, before and after the new runner's first save: no old message, no open dialog and no 'View scorecard'. After an ordinary reconnect, the history brings 'View scorecard' back."
-  },
-  {
-   "id": "c04-runner-state-status",
-   "title": "Share the runner's access state through the state store, add the startup key check, fix /api/status and keep Judge0 out of /api/ready",
-   "dependsOn": [
-    "c02-runner-errors-breakers",
-    "c03-run-limits-refusals",
-    "d04-interviewer-rejoin"
-   ],
-   "criteria": [
-    "AC-H1b",
-    "AC-M2c",
-    "AC-M2d",
-    "AC-M2e",
-    "AC-XC8"
-   ],
-   "rules": [
-    "R-1",
-    "R-2",
-    "R-6",
-    "R-20"
-   ],
-   "files": [
-    "apps/server/src/lib/reliabilityStore.ts",
-    "apps/server/src/lib/runnerAccess.ts",
-    "apps/server/src/clients/Judge0Client.ts",
-    "apps/server/src/server.ts",
-    "apps/server/src/index.ts",
-    "apps/server/src/routes/status.ts",
-    "apps/server/src/routes/health.ts",
-    "packages/shared/src/types.ts",
-    "e2e/support/stub-server.mjs",
-    "scripts/multi-instance.mjs",
-    "scripts/lib/multi-instance-scenario.mjs",
-    "docs/architecture.md"
-   ],
-   "estimatedLines": 305,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/C.md first. It depends on c02 for Judge0Client.ts and server.ts, and on c03 only for docs/architecture.md. The StatusResponse shape and its Zod schema don't change: don't widen the circuitState enum. Only index.ts may call the key check, so integration tests send no real request. The key check never rejects and is skipped with NODE_ENV=development. Don't edit .github/workflows/ (locked, R-25): the orchestrator points the container smoke step's JUDGE0_API_URL at a local address before the first task starts. Run the Redis store test with TEST_REDIS_URL, as CI does. Rebuild packages/shared after the doc comment change."
-  },
-  {
-   "id": "c05-status-page",
-   "title": "Status page headline follows the worst badge, Outage when unavailable, tile renamed Runs today",
-   "dependsOn": [],
-   "criteria": [
-    "AC-M2a",
-    "AC-M2b",
-    "AC-M2f"
-   ],
-   "rules": [
-    "R-8",
-    "R-12"
-   ],
-   "files": [
-    "apps/client/src/pages/StatusPage.tsx",
-    "apps/client/src/components/status/DependencyBadge.tsx"
-   ],
-   "estimatedLines": 55,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/C.md first. It works with the current server, so it doesn't wait for c04. Areas A (a11, the page heading) and B (L16 commit hash, L20 control sizes) also edit StatusPage.tsx, so the orchestrator orders the tasks. Fix the half open test data in statusServiceNames.test.tsx (XC7). The chart and latency texts of AC-M2f are in the same file."
-  },
-  {
-   "id": "e03-test-case-draft",
-   "title": "Test case form: draft kept in the Solver, no shortcuts inside the form, error linked to its field",
-   "dependsOn": [
-    "e01-solver-panels",
-    "b02-mono-font",
-    "d03-hint-history"
-   ],
-   "criteria": [
-    "AC-M7a",
-    "AC-M7b",
-    "AC-XE5a",
-    "AC-XE5b",
-    "AC-L42",
-    "AC-L44d"
-   ],
-   "rules": [
-    "R-8",
-    "R-12",
-    "R-17",
-    "R-24",
-    "R-25"
-   ],
-   "files": [
-    "apps/client/src/pages/SolverPage.tsx",
-    "apps/client/src/components/TestCasePanel.tsx"
-   ],
-   "estimatedLines": 140,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/E.md first. Clear the draft on a change of state.problemId, never on a new parameterNames array. Put the browser check for the modified Enter in e2e/tests/92-test-case-form.spec.ts. Area B's B-x2 task edits the monospace classes in TestCasePanel.tsx, and area A's L7 wording task may rename its headings. Don't change the error texts."
-  },
-  {
-   "id": "a05-room-tokens",
-   "title": "Store the reconnect and Yjs tokens per room, and remove them on Leave room",
-   "dependsOn": [
-    "a04-presence-client",
-    "d04-interviewer-rejoin"
-   ],
-   "criteria": [
-    "AC-XA5"
-   ],
-   "rules": [
-    "R-12"
-   ],
-   "files": [
-    "apps/client/src/providers/roomSocketBindings.ts",
-    "apps/client/src/providers/YjsProvider.tsx",
-    "apps/client/src/hooks/useLeaveRoom.ts",
-    "e2e/support/app.ts",
-    "e2e/tests/00-room-lifecycle.spec.ts"
-   ],
-   "estimatedLines": 50,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/A.md first. Remove the tokens only on { ok: true }; a timeout, { ok: false } and a leave while disconnected keep them. No fallback to the old global keys (the owner's rule: no backward compatibility unless asked). Update e2e/support/app.ts:153 and e2e/tests/00-room-lifecycle.spec.ts:89-93, which read the global 'yjsToken' key, and the client tests that read 'reconnectToken' or 'yjsToken'."
-  },
-  {
-   "id": "a06-refusal-codes",
-   "title": "Server sends a code with every join refusal and handshake refusal, and answers 503 when it can't check access",
-   "dependsOn": [
-    "a02-leave-frees-seat",
-    "a03-arrival-notice",
-    "d04-interviewer-rejoin",
-    "c04-runner-state-status"
-   ],
-   "criteria": [
-    "AC-M11e",
-    "AC-XA2a",
-    "AC-M12d",
-    "AC-M12e"
-   ],
-   "rules": [
-    "R-1",
-    "R-2",
-    "R-5",
-    "R-6",
-    "R-12"
-   ],
-   "files": [
-    "packages/shared/src/constants.ts",
-    "packages/shared/src/validation.ts",
-    "packages/shared/src/types.ts",
-    "apps/server/src/handlers/roomHandlerCore.ts",
-    "apps/server/src/ws/socketio.ts",
-    "apps/server/src/middleware/authMiddleware.ts",
-    "apps/server/src/plugins/privateAccess.ts",
-    "apps/server/src/routes/access.ts",
-    "docs/architecture.md"
-   ],
-   "estimatedLines": 155,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/A.md first. session_active keeps its meaning. An invalid or missing invite cookie keeps 401 'Access required.'; only a thrown access check becomes 503 or 'unavailable'. The access event middleware runs before the auth middleware, so on an access store failure it refuses the event itself: event:rejected with the room-unavailable text, code join_unavailable for user:join, and { ok: false } through room:leave's ack with no event:rejected. Before the access check, and again when it returns, drop an event other than room:leave from a socket whose socket.data.leaveState is set (a02's leave mark) with no reply, so AC-H2d holds during an access store outage. It depends on a02 for authMiddleware.ts (export ROOM_UNAVAILABLE_MESSAGE) and the leave mark. Rebuild packages/shared before server tests."
-  },
-  {
-   "id": "f04-chat-announcements-unread",
-   "title": "Client: announce live AI interviewer chat messages from the room shell, and name the unread badge",
-   "dependsOn": [
-    "f02-header-timer-notices",
-    "f03-ai-panel-controls",
-    "a04-presence-client",
-    "e03-test-case-draft",
-    "d04-interviewer-rejoin"
-   ],
-   "criteria": [
-    "AC-M19a",
-    "AC-M19b",
-    "AC-L55a",
-    "AC-L55b"
-   ],
-   "rules": [
-    "R-8",
-    "R-11",
-    "R-12",
-    "R-13"
-   ],
-   "files": [
-    "apps/client/src/reducers/roomReducer.ts",
-    "apps/client/src/components/InterviewerAnnouncer.tsx",
-    "apps/client/src/pages/RoomSessionPage.tsx",
-    "apps/client/src/pages/SolverPage.tsx",
-    "apps/client/src/components/SolverResultsTabs.tsx"
-   ],
-   "estimatedLines": 100,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/F.md first. Area D's chat replay on join comes as INTERVIEWER_HISTORY (interviewer:history). Test that it's never announced and never raises the unread count. Area E's L44 also edits RoomSessionPage.tsx."
-  },
-  {
-   "id": "d05-hint-denial-errors",
-   "title": "Hint denial reason and info notices, Results shows only run errors, sync keeps errors, consent seconds from the server",
-   "dependsOn": [
-    "d04-interviewer-rejoin",
-    "f04-chat-announcements-unread",
-    "a05-room-tokens",
-    "a06-refusal-codes"
-   ],
-   "criteria": [
-    "AC-M8a",
-    "AC-M8b",
-    "AC-M8c",
-    "AC-XD5",
-    "AC-ND2",
-    "AC-XD4",
-    "AC-XD9"
-   ],
-   "rules": [
-    "R-1",
-    "R-2",
-    "R-5",
-    "R-8",
-    "R-12",
-    "R-13",
-    "R-25"
-   ],
-   "files": [
-    "packages/shared/src/types.ts",
-    "packages/shared/src/validation.ts",
-    "apps/server/src/handlers/hintConsentExpiry.ts",
-    "apps/server/src/handlers/hintHandler.ts",
-    "apps/server/src/handlers/roomJoinPayload.ts",
-    "apps/server/src/handlers/roomHandlerCore.ts",
-    "apps/server/src/ws/socketio.ts",
-    "apps/client/src/providers/roomSocketBindings.ts",
-    "apps/client/src/reducers/roomReducer.ts",
-    "apps/client/src/reducers/roomStateApply.ts",
-    "apps/client/src/components/ResultsPanel.tsx",
-    "apps/client/src/pages/SolverPage.tsx",
-    "docs/architecture.md"
-   ],
-   "estimatedLines": 185,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/D.md first. Updates e2e/tests/50-hints.spec.ts:78 and :94 (R-12, R-25). hintConsentSeconds is optional in the schema and only the joining user's own user:joined carries it; the client defaults it to 30. Update docs/architecture.md where it describes an older denial (line 77) and the consent window (Hints section). Area C's L43 task also changes run errors in roomSocketBindings.ts and roomReducer.ts. Area A's L26 task also adds a field to the user:joined payload."
-  },
-  {
-   "id": "b04-controls-dialogs",
-   "title": "Tap targets of 24 by 24 px, Cancel padding, Share dialog margin, target form position, scorecard summary",
-   "dependsOn": [
-    "b03-room-header",
-    "f03-ai-panel-controls",
-    "f02-header-timer-notices",
-    "d02-solution-reveal-state"
-   ],
-   "criteria": [
-    "AC-L22a",
-    "AC-L22b",
-    "AC-XB4",
-    "AC-L21",
-    "AC-XB5",
-    "AC-L24",
-    "AC-L25",
-    "AC-L58",
-    "AC-NB1"
-   ],
-   "rules": [
-    "R-7",
-    "R-8",
-    "R-9",
-    "R-12",
-    "R-17",
-    "R-18",
-    "R-25"
-   ],
-   "files": [
-    "apps/client/src/lib/iconButton.ts",
-    "apps/client/src/components/HeaderMenu.tsx",
-    "apps/client/src/components/Header.tsx",
-    "apps/client/src/components/RoomCodeModal.tsx",
-    "apps/client/src/components/SolverToolbar.tsx",
-    "apps/client/src/components/NoticeStack.tsx",
-    "apps/client/src/components/ScorecardModal.tsx",
-    "apps/client/src/components/InterviewTimer.tsx",
-    "apps/client/src/components/ConfirmDialog.tsx",
-    "apps/client/src/components/ImportDialog.tsx",
-    "e2e/tests/75-keyboard-and-phone.spec.ts"
-   ],
-   "estimatedLines": 110,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/B.md first. Needs area F's f03 first: AC-L58 and the 'Close scorecard' part of AC-XB4 are browser checks that use the AI stub f03 adds to the e2e setup (it returns a scorecard and lets a test choose a long summary). The orchestrator orders them. Put the browser checks in e2e/tests/82-controls-dialogs.spec.ts; AC-NB1 only renames the test at e2e/tests/75-keyboard-and-phone.spec.ts:55. The Cancel padding (AC-L21, AC-XB5) relies on b01: after it, padding utilities next to ui-ghost-button apply. The target form position (AC-L25) follows the menu header widths from b03. Other areas also edit these files: RoomCodeModal.tsx (A, L7 sentence case), ScorecardModal.tsx (F: M18, L56, L53), NoticeStack.tsx and SolverToolbar.tsx (D, E), ConfirmDialog.tsx (A), InterviewTimer.tsx and Header.tsx (F)."
-  },
-  {
-   "id": "b05-problems-list",
-   "title": "Problems page: 2-line titles at phone width, title tooltips, inset focus outline, sticky open filters",
-   "dependsOn": [
-    "b01-ui-layer"
-   ],
-   "criteria": [
-    "AC-L8a",
-    "AC-L8b",
-    "AC-L13",
-    "AC-L14"
-   ],
-   "rules": [
-    "R-9",
-    "R-12",
-    "R-17",
-    "R-25"
-   ],
-   "files": [
-    "apps/client/src/pages/ProblemsPage.tsx"
-   ],
-   "estimatedLines": 60,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/B.md first. Put the browser checks in e2e/tests/83-problems-list-layout.spec.ts. Area E also edits ProblemsPage.tsx (L9, L10, L12, L15), and areas A and D may too. The list is ProblemsPage.tsx; components/ProblemSelector.tsx is only used by its own test."
-  },
-  {
-   "id": "e05-problems-page",
-   "title": "Problems page: All difficulties, search by number and category, filters kept per room, late candidate line, dimmed rows",
-   "dependsOn": [
-    "e01-solver-panels",
-    "b02-mono-font",
-    "b05-problems-list"
-   ],
-   "criteria": [
-    "AC-L9",
-    "AC-L10",
-    "AC-L12",
-    "AC-L15",
-    "AC-L33",
-    "AC-XE8"
-   ],
-   "rules": [
-    "R-10",
-    "R-11",
-    "R-12",
-    "R-17",
-    "R-25"
-   ],
-   "files": [
-    "apps/client/src/pages/ProblemsPage.tsx",
-    "apps/client/src/hooks/useProblemFilters.ts",
-    "apps/client/src/index.css"
-   ],
-   "estimatedLines": 160,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/E.md first. useProblemFilters.ts is a new file. Put the browser checks in e2e/tests/94-problems-page.spec.ts. Run the 'All difficulties' width check after area B's .ui-* layer task (B-x1), which changes control widths. Other areas edit ProblemsPage.tsx: area B (L8, L13, L14) and area D (L57 switch dialog text)."
-  },
-  {
-   "id": "a07-join-failure-page",
-   "title": "A refused join or connection shows a full failure page in place of the room shell, and the header and invite link use the route's room code",
-   "dependsOn": [
-    "a05-room-tokens",
-    "a06-refusal-codes",
-    "f04-chat-announcements-unread",
-    "d05-hint-denial-errors"
-   ],
-   "criteria": [
-    "AC-M11a",
-    "AC-M11b",
-    "AC-M11c",
-    "AC-M11d",
-    "AC-XA1",
-    "AC-XA2b",
-    "AC-XA2c",
-    "AC-XA9",
-    "AC-NA2"
-   ],
-   "rules": [
-    "R-2",
-    "R-5",
-    "R-8",
-    "R-9",
-    "R-12",
-    "R-15",
-    "R-16",
-    "R-25"
-   ],
-   "files": [
-    "apps/client/src/providers/roomSocketBindings.ts",
-    "apps/client/src/reducers/roomReducer.ts",
-    "apps/client/src/providers/RoomProvider.tsx",
-    "apps/client/src/providers/SocketProvider.tsx",
-    "apps/client/src/pages/RoomSessionPage.tsx",
-    "apps/client/src/components/JoinFailurePage.tsx"
-   ],
-   "estimatedLines": 300,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/A.md first. Only a connect_error with socket.active false is final; a network failure keeps the reconnecting banner. Prove the active flag and err.data.code with a server integration test that uses the real socket.io client, not only the mock socket. The access_required refusal is wired to the invite code page in a08. Header.tsx doesn't change: RoomSessionPage passes the route code while state.roomCode is empty. Add Playwright checks that an unknown room's session link shows 'Room not found' and a full room's session link shows 'This room is full'."
-  },
-  {
-   "id": "f05-scorecard",
-   "title": "Scorecard: whole-interview duration and last-of-N label, Copied announcement, dialog focus fallback, validated scorecard event, summary toggle only when cut off",
-   "dependsOn": [
-    "f01-server-interview-end",
-    "f02-header-timer-notices",
-    "f03-ai-panel-controls",
-    "f04-chat-announcements-unread",
-    "b04-controls-dialogs",
-    "d05-hint-denial-errors",
-    "a07-join-failure-page"
-   ],
-   "criteria": [
-    "AC-M18a",
-    "AC-M18b",
-    "AC-M18c",
-    "AC-L53b",
-    "AC-L56",
-    "AC-XF6",
-    "AC-NF3"
-   ],
-   "rules": [
-    "R-1",
-    "R-2",
-    "R-7",
-    "R-8",
-    "R-12",
-    "R-17",
-    "R-24",
-    "R-25"
-   ],
-   "files": [
-    "apps/server/src/services/interviewer/agentScorecard.ts",
-    "apps/server/src/services/interviewer/ScorecardService.ts",
-    "packages/shared/src/validation.ts",
-    "packages/shared/src/types.ts",
-    "apps/client/src/components/ScorecardModal.tsx",
-    "apps/client/src/components/Dialog.tsx",
-    "apps/client/src/pages/SolverPage.tsx",
-    "apps/client/src/components/InterviewerPanel.tsx",
-    "apps/client/src/providers/roomSocketBindings.ts"
-   ],
-   "estimatedLines": 180,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/F.md first. problemCount must be optional: interviewerState.ts and area D's stored scorecard parse with scorecardSchema. Area B's L58 moves 'Show full summary' under the summary in ScorecardModal.tsx; keep that place. AC-NF3's Playwright check uses the e2e AI stub from f03 and picks the short or long summary through /__scenario, so the stub needs no change here. The off state has no 'View scorecard', so the fallback focus ref goes only to the on state's button. Rebuild packages/shared before server and client tests."
-  },
-  {
-   "id": "d06-hint-request-wait",
-   "title": "Server-measured countdown for a pending hint request, status region, request notice with Review",
-   "dependsOn": [
-    "d05-hint-denial-errors",
-    "e01-solver-panels",
-    "a07-join-failure-page",
-    "f05-scorecard"
-   ],
-   "criteria": [
-    "AC-L37a",
-    "AC-L37b",
-    "AC-L37c",
-    "AC-L38a",
-    "AC-L38b"
-   ],
-   "rules": [
-    "R-1",
-    "R-2",
-    "R-3",
-    "R-8",
-    "R-11",
-    "R-12",
-    "R-13"
-   ],
-   "files": [
-    "packages/shared/src/types.ts",
-    "packages/shared/src/validation.ts",
-    "apps/server/src/models/Room.ts",
-    "apps/server/src/models/hintRequests.ts",
-    "apps/server/src/handlers/hintHandler.ts",
-    "apps/client/src/reducers/roomSyncFields.ts",
-    "apps/client/src/providers/roomStateOrder.ts",
-    "apps/client/src/reducers/roomReducer.ts",
-    "apps/client/src/reducers/roomStateApply.ts",
-    "apps/client/src/providers/roomSocketBindings.ts",
-    "apps/client/src/components/ProblemHintStatus.tsx",
-    "apps/client/src/pages/RoomSessionPage.tsx",
-    "apps/client/src/pages/SolverPage.tsx",
-    "apps/client/src/hooks/useLayoutState.ts"
-   ],
-   "estimatedLines": 280,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/D.md first. Needs the area E task for M6 first if possible: AC-L38b opens a collapsed Problem panel through the toggle path that M6 fixes. The waiting text and the seconds left go on area C's AC-L39a status line (task c06), so AC-L39b still holds. A reload or disconnect of either person cancels the request, as today; don't change that rule."
-  },
-  {
-   "id": "b06-solver-layout",
-   "title": "Solver: problem title as the h1, inset tab focus outline, AI chat column of at least 240 px, buttons not shorter than their content",
-   "dependsOn": [
-    "b02-mono-font",
-    "f05-scorecard",
-    "d01-solution-privacy",
-    "d05-hint-denial-errors",
-    "e03-test-case-draft",
-    "d06-hint-request-wait"
-   ],
-   "criteria": [
-    "AC-L28",
-    "AC-L41",
-    "AC-L47",
-    "AC-XB3"
-   ],
-   "rules": [
-    "R-9",
-    "R-12",
-    "R-17",
-    "R-19",
-    "R-25"
-   ],
-   "files": [
-    "apps/client/src/components/ProblemPanel.tsx",
-    "apps/client/src/pages/SolverPage.tsx",
-    "apps/client/src/components/TestCasePanel.tsx",
-    "apps/client/src/components/ResultsPanel.tsx",
-    "apps/client/src/components/SolverPanelTabs.tsx",
-    "apps/client/src/components/InterviewerPanel.tsx"
-   ],
-   "estimatedLines": 70,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/B.md first. AC-L28: every section heading in the panels becomes an h2, because each one shows only in some states; test a problem with no constraints and no visible test cases on each Results tab. Put the browser checks in e2e/tests/84-solver-layout.spec.ts. AC-XB3: the known short button is Start AI interview. If the check finds a short button in a file not listed here, report it before editing that file. Area E's fix for the react-resizable-panels 4 sizes (M6, M10, L35) changes the panel widths in SolverPage.tsx; if it's merged first, measure the chat column after it. Other areas also edit these files: InterviewerPanel.tsx (F: M16, M17, M19, M20, L54, L55; D), SolverPanelTabs.tsx (E, L40), ProblemPanel.tsx (C, E for L46 examples), SolverPage.tsx, TestCasePanel.tsx and ResultsPanel.tsx (C, D, E, F)."
-  },
-  {
-   "id": "b07-status-legal",
-   "title": "Status, Privacy and Terms: short commit hash, chart labels and time axis, controls of at least 24 px",
-   "dependsOn": [
-    "b02-mono-font",
-    "e05-problems-page",
-    "c05-status-page"
-   ],
-   "criteria": [
-    "AC-L16a",
-    "AC-L16b",
-    "AC-XB7",
-    "AC-L17a",
-    "AC-L17b",
-    "AC-XB6",
-    "AC-L20"
-   ],
-   "rules": [
-    "R-9",
-    "R-12",
-    "R-17",
-    "R-25"
-   ],
-   "files": [
-    "apps/client/src/pages/StatusPage.tsx",
-    "apps/client/src/components/status/TimeSeriesChart.tsx",
-    "apps/client/src/components/Footer.tsx",
-    "apps/client/src/components/legal/LegalPage.tsx",
-    "apps/client/src/index.css"
-   ],
-   "estimatedLines": 130,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/B.md first. Put the new browser checks in e2e/tests/85-status-legal.spec.ts, and add /status to the 320 px loop in e2e/tests/70-a11y.spec.ts (AC-XB7). Other areas also edit these files: StatusPage.tsx (C: M2 headline and 'Runs today'; A: L7 wording), Footer.tsx (G: section line; area A's L3 footer is written in AccessGate.tsx, not here), index.css (C: fonts; E: L33, M10; G: light mode). In the browser tests, route /api/status to a fixture with a 40-character version and history across midnight."
-  },
-  {
-   "id": "a08-access-expired",
-   "title": "A 401 from any protected request or an access_required refusal opens the invite code page; Problems and Home show plain errors",
-   "dependsOn": [
-    "a07-join-failure-page",
-    "b02-mono-font",
-    "e05-problems-page"
-   ],
-   "criteria": [
-    "AC-M12a",
-    "AC-M12b",
-    "AC-M12c",
-    "AC-XA3",
-    "AC-XA10"
-   ],
-   "rules": [
-    "R-6",
-    "R-8",
-    "R-12",
-    "R-15"
-   ],
-   "files": [
-    "apps/client/src/lib/api.ts",
-    "apps/client/src/lib/accessEvents.ts",
-    "apps/client/src/components/AccessGate.tsx",
-    "apps/client/src/providers/SocketProvider.tsx",
-    "apps/client/src/pages/HomePage.tsx",
-    "apps/client/src/hooks/useProblems.ts",
-    "apps/client/src/pages/ProblemsPage.tsx"
-   ],
-   "estimatedLines": 160,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/A.md first. A 401 under /api/access/ never sends the event. ProblemsPage.tsx is also edited by area E. ProblemSelector.tsx still imports useProblems until a11 deletes it, so keep the hook's existing return fields. Throw RateLimitedError from parseJsonResponse here; a10 uses it for the Join page's 429 screen (AC-XA13)."
-  },
-  {
-   "id": "a09-invite-gate",
-   "title": "Invite code page: announced errors, a visible label, plain unavailable and rate limit text, the CodeShare wordmark and a footer",
-   "dependsOn": [
-    "a08-access-expired"
-   ],
-   "criteria": [
-    "AC-M15a",
-    "AC-M15b",
-    "AC-L2b",
-    "AC-L3",
-    "AC-XA11"
-   ],
-   "rules": [
-    "R-8",
-    "R-9",
-    "R-12",
-    "R-15",
-    "R-16"
-   ],
-   "files": [
-    "apps/client/src/components/AccessGate.tsx",
-    "apps/client/src/lib/api.ts"
-   ],
-   "estimatedLines": 120,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/A.md first. The footer has Privacy, Terms and Status, and no Home link. Write the footer in AccessGate.tsx. Don't edit or reuse the shared Footer.tsx: it has a Home link, and area B (b07) edits it. 'Invite session limit reached.' stays as it is."
-  },
-  {
-   "id": "a10-home-join-forms",
-   "title": "Room code field accepts a pasted invite link, both Home tab panels exist, and Home and Join page wording is fixed",
-   "dependsOn": [
-    "a08-access-expired",
-    "d06-hint-request-wait"
-   ],
-   "criteria": [
-    "AC-M14a",
-    "AC-M14b",
-    "AC-M14c",
-    "AC-M14d",
-    "AC-L5",
-    "AC-L7a",
-    "AC-L7b",
-    "AC-L7d",
-    "AC-L7g",
-    "AC-XA13"
-   ],
-   "rules": [
-    "R-8",
-    "R-12",
-    "R-16",
-    "R-25"
-   ],
-   "files": [
-    "apps/client/src/pages/HomePage.tsx",
-    "apps/client/src/lib/roomCodeUtils.ts",
-    "apps/client/src/lib/formStyles.ts",
-    "apps/client/src/pages/JoinPage.tsx",
-    "apps/client/src/pages/RoomSessionPage.tsx"
-   ],
-   "estimatedLines": 145,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/A.md first. Use a neutral host such as codeshare.example.com in tests, never the production host. Test pastes with user.paste, and add a Playwright check that pastes a full link. RoomSessionPage only changes the room-closed banner link to 'Go to Home'. AC-XA13 catches a08's RateLimitedError in the Join page's room check."
-  },
-  {
-   "id": "d07-help-copy",
-   "title": "Help guide lines, Run tooltip, Collaboration AI panel text, switch dialog text per room",
-   "dependsOn": [
-    "d06-hint-request-wait",
-    "b04-controls-dialogs",
-    "b06-solver-layout",
-    "a08-access-expired",
-    "a10-home-join-forms"
-   ],
-   "criteria": [
-    "AC-L29a",
-    "AC-L29b",
-    "AC-L29c",
-    "AC-L30a",
-    "AC-L30b",
-    "AC-L57"
-   ],
-   "rules": [
-    "R-8",
-    "R-12"
-   ],
-   "files": [
-    "apps/client/src/components/HelpDialog.tsx",
-    "apps/client/src/components/Header.tsx",
-    "apps/client/src/pages/RoomSessionPage.tsx",
-    "apps/client/src/components/SolverToolbar.tsx",
-    "apps/client/src/components/InterviewerPanel.tsx",
-    "apps/client/src/pages/SolverPage.tsx",
-    "apps/client/src/pages/ProblemsPage.tsx"
-   ],
-   "estimatedLines": 85,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/D.md first. Area A's a11 adds the Browser Back line (AC-L6) to HelpDialog.tsx, and area A's L7 task renames 'Mock Interview' there. Area F also edits InterviewerPanel.tsx and the interview room off-state text."
-  },
-  {
-   "id": "e07-roadmap-order",
-   "title": "Problem order inside each category follows the public NeetCode 150 roadmap",
-   "dependsOn": [
-    "e06-problem-text",
-    "d05-hint-denial-errors"
-   ],
-   "criteria": [
-    "AC-L11a",
-    "AC-L11b",
-    "AC-L11c"
-   ],
-   "rules": [
-    "R-12",
-    "R-23",
-    "R-25"
-   ],
-   "files": [
-    "packages/db/src/migrations/009_add_problem_roadmap_order.sql",
-    "packages/db/src/seeds/roadmapOrder.ts",
-    "packages/db/src/seeds/seed.ts",
-    "packages/db/src/repositories/problemRepository.ts",
-    "packages/db/src/types.ts",
-    "docs/architecture.md"
-   ],
-   "estimatedLines": 350,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/E.md first. Use docs/longrun/live-test-fixes/roadmap-order.json for the order inside each category (the public NeetCode 150 list; source and date are in the file). Make no web request and don't write the order from memory. Cite the file's source and date in the migration comment and the pull request. All 150 seed slugs are in the file under the same categories, so match by slug. Don't change seed titles or difficulty from the file: 9 titles and Edit Distance's difficulty differ, and the seed keeps its own. Keep the order in 1 ordered slug list (packages/db/src/seeds/roadmapOrder.ts) that seed.ts and the migration test read; don't move fixture entries in the seed data files. About 300 of the lines are the 150-slug list and the migration's 150-row VALUES list. The migration updates WHERE slug = ... AND source = 'curated'. Use the migration number after e06's (009 at main). Update the Problems and Data model sections of docs/architecture.md (where the order comes from, the roadmap_order column). Put the browser check in e2e/tests/95-roadmap-order.spec.ts. Rebuild @codeshare/db before server tests."
-  },
-  {
-   "id": "a11-wording-sweep",
-   "title": "Sentence case for titles, buttons and labels, 'Interview' as the mode name, 'Status', the Back line in Help, and removal of ProblemSelector",
-   "dependsOn": [
-    "a09-invite-gate",
-    "a10-home-join-forms",
-    "d07-help-copy",
-    "b07-status-legal"
-   ],
-   "criteria": [
-    "AC-L6",
-    "AC-L7c",
-    "AC-L7e",
-    "AC-L7f",
-    "AC-XA8",
-    "AC-NA1"
-   ],
-   "rules": [
-    "R-12",
-    "R-16"
-   ],
-   "files": [
-    "apps/client/src/pages/HomePage.tsx",
-    "apps/client/src/pages/JoinPage.tsx",
-    "apps/client/src/components/HelpDialog.tsx",
-    "apps/client/src/pages/StatusPage.tsx",
-    "apps/client/src/components/RoomCodeModal.tsx",
-    "apps/client/src/components/ImportDialog.tsx",
-    "apps/client/src/components/TestCasePanel.tsx",
-    "apps/client/src/components/SolverResultsTabs.tsx",
-    "apps/client/src/components/ResultsPanel.tsx",
-    "apps/client/src/components/ProblemHintStatus.tsx",
-    "apps/client/src/components/ScorecardModal.tsx",
-    "apps/client/src/components/ProblemSelector.tsx",
-    "e2e/support/app.ts",
-    "e2e/tests/75-keyboard-and-phone.spec.ts"
-   ],
-   "estimatedLines": 170,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/A.md first. Touches the Help guide file (HelpDialog.tsx), which area D also edits for L29, and files owned by areas C, D, E and F (1 to 3 lines each). About 130 of the lines are the deleted ProblemSelector.tsx; also delete its test. AC-NA1 is test-only (inviteShare.test.tsx:247). Update e2e/support/app.ts:17 and e2e/tests/75-keyboard-and-phone.spec.ts:68 and :80. It depends on a09 so the invite code page's footer exists when AC-L7c is checked. The Help line is the AC-L6 text exactly; area D removes its own Back line (AC-L29d)."
-  },
-  {
-   "id": "a12-focus-reset",
-   "title": "Move focus to the top of the page when a page change removes the focused control, and name a focus target on the failure, Problems and invite code pages",
-   "dependsOn": [
-    "a09-invite-gate",
-    "a11-wording-sweep"
-   ],
-   "criteria": [
-    "AC-L4",
-    "AC-M11f",
-    "AC-M15c",
-    "AC-XA12"
-   ],
-   "rules": [
-    "R-12",
-    "R-24",
-    "R-25"
-   ],
-   "files": [
-    "apps/client/src/App.tsx",
-    "apps/client/src/hooks/useFocusReset.ts",
-    "apps/client/src/components/AccessGate.tsx",
-    "apps/client/src/pages/JoinPage.tsx",
-    "apps/client/src/components/JoinFailurePage.tsx",
-    "apps/client/src/pages/ProblemsPage.tsx",
-    "apps/client/src/pages/RoomSessionPage.tsx"
-   ],
-   "estimatedLines": 120,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/A.md first. Move focus only when it is on body or null. e04 depends on this task for AC-L44a and adds no focus rule of its own. jsdom doesn't reproduce the bug, so the Tab order needs a Playwright test. ProblemsPage.tsx and RoomSessionPage.tsx are also edited by areas B, D, E and F; change only the focus code there."
-  },
-  {
-   "id": "e04-solver-keyboard-focus",
-   "title": "Solver tabs: Home and End, tab panels for Results; focus after Retry, Dismiss notice and a problem pick",
-   "dependsOn": [
-    "e03-test-case-draft",
-    "a12-focus-reset"
-   ],
-   "criteria": [
-    "AC-L40a",
-    "AC-L40b",
-    "AC-L44a",
-    "AC-L44b",
-    "AC-L44c"
-   ],
-   "rules": [
-    "R-8",
-    "R-12",
-    "R-24",
-    "R-25"
-   ],
-   "files": [
-    "apps/client/src/components/SolverResultsTabs.tsx",
-    "apps/client/src/components/SolverPanelTabs.tsx",
-    "apps/client/src/pages/SolverPage.tsx",
-    "apps/client/src/components/ResultsPanel.tsx",
-    "apps/client/src/components/NoticeStack.tsx"
-   ],
-   "estimatedLines": 150,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/E.md first. AC-L44a needs area A's a12 (the focus reset after a page change, AC-L4) first; the orchestrator orders a12 before this task. Enter on a problem row unmounts the row and changes the route to the Solver, so a12's reset covers it. This task adds only the AC-L44a browser test, in e2e/tests/93-solver-focus.spec.ts. If the AC-L44a test fails, write docs/longrun/live-test-fixes/blocked/e04-solver-keyboard-focus.md with the cause and stop. App.tsx and useFocusReset.ts belong to a12; don't edit them, and don't add a focus rule in the Solver. Other areas edit the same files: area F (L55 unread badge name in SolverResultsTabs.tsx), area B (L41 tab outline in SolverPanelTabs.tsx, L22 dismiss button width in NoticeStack.tsx), area D (M8 Results text in ResultsPanel.tsx)."
-  },
-  {
-   "id": "e08-problem-examples",
-   "title": "Problem panel shows the visible test cases as examples",
-   "dependsOn": [
-    "e04-solver-keyboard-focus"
-   ],
-   "criteria": [
-    "AC-L46b"
-   ],
-   "rules": [
-    "R-9",
-    "R-11",
-    "R-12"
-   ],
-   "files": [
-    "apps/client/src/components/ProblemPanel.tsx",
-    "apps/client/src/pages/SolverPage.tsx"
-   ],
-   "estimatedLines": 70,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/E.md first. Area B's L28 task makes the problem title the h1 and every panel section heading an h2; the 'Example N' headings are h2 too (R-19). Area D's M4 task may change how the solution reaches the client; the examples use only state.visibleTestCases."
-  },
-  {
-   "id": "d09-chat-keepalive",
-   "title": "Keep the stored AI chat and scorecard alive as long as the room",
-   "dependsOn": [
-    "d04-interviewer-rejoin",
-    "e07-roadmap-order"
-   ],
-   "criteria": [
-    "AC-M5h"
-   ],
-   "rules": [
-    "R-5"
-   ],
-   "files": [
-    "apps/server/src/lib/roomTouch.ts",
-    "apps/server/src/services/interviewer/interviewerStore.ts",
-    "apps/server/src/services/interviewer/redisInterviewerStore.ts",
-    "apps/server/src/lib/roomUpkeep.ts",
-    "docs/architecture.md"
-   ],
-   "estimatedLines": 60,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/D.md first. The refresh must never create a missing key and never extend a key for a room the store reports as gone. startRoomTouch is wired in apps/server/src/lib/roomUpkeep.ts: add \"interviewerBackend\" to the RoomUpkeepOptions.rooms Pick and pass rooms.interviewerBackend.store; index.ts already passes the whole room runtime. touchMany becomes a required InterviewerStore method that only the memory and Redis stores implement (the test doubles wrap a real store); RoomTouchOptions takes it as a narrow Pick<InterviewerStore, \"touchMany\">."
-  },
-  {
-   "id": "g01-theme-tokens",
-   "title": "Light mode foundation: light token block, theme attribute set before first paint, device following, stored choice, no hard-coded colors",
-   "dependsOn": [
-    "c01-fonts-privacy",
-    "b07-status-legal",
-    "a11-wording-sweep"
-   ],
-   "criteria": [
-    "AC-G1",
-    "AC-G6",
-    "AC-G7",
-    "AC-G8",
-    "AC-G9",
-    "AC-G10",
-    "AC-G11",
-    "AC-G12",
-    "AC-G13",
-    "AC-G14"
-   ],
-   "rules": [
-    "R-9",
-    "R-12",
-    "R-17",
-    "R-25",
-    "R-26",
-    "R-28"
-   ],
-   "files": [
-    "apps/client/index.html",
-    "apps/client/public/theme-init-v1.js",
-    "apps/client/src/index.css",
-    "apps/client/src/lib/theme.ts",
-    "apps/client/src/hooks/useTheme.ts",
-    "apps/client/src/main.tsx",
-    "apps/client/src/pages/HomePage.tsx",
-    "e2e/playwright.config.ts",
-    "e2e/support/app.ts"
-   ],
-   "estimatedLines": 220,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/G.md first. Runs after every other area's task that shares its files: c01 (index.html, and the exported buildContentSecurityPolicy that the AC-G9 check reads), b01, b02, e01, e05 and b07 (index.css), a08, a10 and a11 (HomePage.tsx), f03 (e2e/playwright.config.ts) and b03 (e2e/support/app.ts). Find the index.css rules by selector, not by line number. Mark the token block @theme static so Tailwind emits every token. e01 already draws the handle line with color-mix of --color-accent; don't convert it again. If the AC-G13 scan finds a color literal in a file this task doesn't list, report it before editing that file. Add colorScheme 'dark' to the Playwright project first, confirm that pages opened with browser.newPage() get it too, then run the whole browser suite to confirm existing tests still pass unchanged. Put the browser checks in e2e/tests/140-theme.spec.ts, including the dark computed color check of AC-G13; the local dark screenshot comparison (Test notes) stays as a reviewer's aid, and only the dialog background may change. Add 1 shared helper to e2e/support/app.ts that opens a page in a given theme; g02 to g04 use it and don't edit app.ts. Add a unit test that stores theme-init-v1.js's name and content hash and fails when the content changes under the same name. This task adds --color-border-section with the rest of the token set; g02 applies it. No server change: the script loads from the site's own origin under script-src 'self'."
-  },
-  {
-   "id": "g02-section-lines",
-   "title": "Section lines: a visible 1 px line between the header, banners, problem panel, code area, results and chat column, and on the other pages",
-   "dependsOn": [
-    "g01-theme-tokens",
-    "a12-focus-reset",
-    "b07-status-legal",
-    "d07-help-copy",
-    "e04-solver-keyboard-focus",
-    "e08-problem-examples"
-   ],
-   "criteria": [
-    "AC-G2",
-    "AC-G3",
-    "AC-G4",
-    "AC-G5"
-   ],
-   "rules": [
-    "R-9",
-    "R-12",
-    "R-17",
-    "R-25",
-    "R-27"
-   ],
-   "files": [
-    "apps/client/src/index.css",
-    "apps/client/src/components/Header.tsx",
-    "apps/client/src/pages/RoomSessionPage.tsx",
-    "apps/client/src/pages/ProblemsPage.tsx",
-    "apps/client/src/pages/SolverPage.tsx",
-    "apps/client/src/components/SolverPanelTabs.tsx",
-    "apps/client/src/pages/HomePage.tsx",
-    "apps/client/src/components/AccessGate.tsx",
-    "apps/client/src/pages/JoinPage.tsx",
-    "apps/client/src/components/JoinFailurePage.tsx",
-    "apps/client/src/components/Footer.tsx"
-   ],
-   "estimatedLines": 40,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/G.md first. What e01 leaves to this task: e01 sizes the 2 resize handles (4 px), draws the 1 px ::before line, makes it stronger on :hover, :focus-visible and [data-separator=\"active\"], restores the focus outline, and draws every handle color as color-mix of --color-accent. It keeps the resting line of main (the accent at 18% at opacity 0.78, about 14% in effect). Here the resting line becomes var(--color-border-section) at opacity 1. Keep e01's sizes, selectors, states and AC-XE3 checks; in light mode AC-XE3's 'stronger' reads as darker (AC-G3). b05 and e05 change the Problems page's filter bar (L14 puts the open Filters panel in the sticky bar): the sticky bar gets the section line at every width (today its border-b is only at 640 px and wider), and the block under it keeps its subtle line. Put the browser checks in e2e/tests/141-section-lines.spec.ts and open themed pages with g01's helper; don't edit e2e/support/app.ts. JoinFailurePage.tsx is a07's new file: if it draws the Join page's rule above its message, give that rule the section token. The Design's line numbers are at 134e5f3; find each element by its class or test id. Every file here is also edited by other areas, so run after them."
-  },
-  {
-   "id": "g03-editor-theme",
-   "title": "Editor: a light Monaco theme that follows the site theme, also while the editor is open",
-   "dependsOn": [
-    "g01-theme-tokens",
-    "e02-editor"
-   ],
-   "criteria": [
-    "AC-G15",
-    "AC-G16",
-    "AC-G17"
-   ],
-   "rules": [
-    "R-9",
-    "R-12",
-    "R-17",
-    "R-25",
-    "R-26"
-   ],
-   "files": [
-    "apps/client/src/components/CodeEditor.tsx"
-   ],
-   "estimatedLines": 60,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/G.md first. Needs area E's e02 merged (hex theme colors, the exported colors map, the Tab mode action): keep its export, its 6 or 8 digit hex rule and its helper that derives the 3 translucent colors from editor.foreground, and add the light map with the same keys next to it. The light editor.foreground is #18181B, so the selection and input border are #18181B1F and the widget border is #18181B0F (AC-G15 and design/G.md agree). Put the browser checks in e2e/tests/142-editor-theme.spec.ts and open themed pages with g01's helper; don't edit e2e/support/app.ts. The theme comes from useTheme (g01) and drives the Editor's theme prop; @monaco-editor/react calls setTheme when it changes. The test mock apps/client/src/__tests__/utils/mockMonacoEditor.tsx needs to record the theme prop. The remote cursor colors come from the presence tokens that g01 sets; this task only checks them in the browser with 2 contexts in light mode."
-  },
-  {
-   "id": "g04-theme-toggle",
-   "title": "Theme toggle in the full header, in the room menu and on Home",
-   "dependsOn": [
-    "g01-theme-tokens",
-    "g02-section-lines"
-   ],
-   "criteria": [
-    "AC-G18",
-    "AC-G19",
-    "AC-G20",
-    "AC-G21",
-    "AC-G22"
-   ],
-   "rules": [
-    "R-8",
-    "R-12",
-    "R-17",
-    "R-18",
-    "R-24",
-    "R-25"
-   ],
-   "files": [
-    "apps/client/src/components/ThemeToggle.tsx",
-    "apps/client/src/components/Header.tsx",
-    "apps/client/src/components/HeaderMenu.tsx",
-    "apps/client/src/pages/HomePage.tsx"
-   ],
-   "estimatedLines": 120,
-   "status": "pending",
-   "note": "Read docs/longrun/live-test-fixes/design/G.md first. Needs the header work from other areas merged first: b03 (menu header widths, avatars, Home and End in HeaderMenu), b04 (ICON_BUTTON_CLASS in lib/iconButton.ts and the AC-L22a size checks), f02 (End title, Ended label) and d07 (Help changes in Header.tsx). Put the toggle right before the '?' Help button in the full header, and make it the last menu item at menu header widths, so b03's widths still hold. Run b03's AC-H3d, AC-H3e and AC-H3f browser checks with the toggle at every width and in every state they check, the disconnected state included, and run f02's ended-state checks (AC-M16e) with the toggle too. AC-H3d's item query includes the menuitemcheckbox. If any of these checks fails at any width with the toggle, stop: write the measured width of each header item at that width to docs/longrun/live-test-fixes/blocked/g04-theme-toggle.md for the owner, and don't move the widths, change the gaps or font sizes, hide more text, or move the toggle. Give the menuitemcheckbox the same classes as the other items, shrink-0 included. Put the new browser checks in e2e/tests/143-theme-toggle.spec.ts and open themed pages with g01's helper; don't edit e2e/support/app.ts. Add the toggle to b03's AC-H3f item list and to b04's AC-L22a size checks (R-12: AC-G21 and AC-G18 amend them). HomePage.tsx is also edited by a08, a10, a11, g01 and g02."
-  }
- ]
+  "job": "live-test-fixes",
+  "integrationBranch": "longrun/live-test-fixes/main",
+  "approved": true,
+  "approvedOn": "2026-12-13",
+  "tasks": [
+    {
+      "id": "d01-solution-privacy",
+      "title": "Stop sending the solution text before it's shown; clients read hasSolution",
+      "dependsOn": [],
+      "criteria": [
+        "AC-XD1a",
+        "AC-XD1b",
+        "AC-XD1c",
+        "AC-XD1d",
+        "AC-XD1e"
+      ],
+      "rules": [
+        "R-1",
+        "R-2",
+        "R-21",
+        "R-25"
+      ],
+      "files": [
+        "packages/shared/src/types.ts",
+        "packages/shared/src/validation.ts",
+        "apps/server/src/services/ProblemService.ts",
+        "apps/server/src/routes/problems.ts",
+        "apps/server/src/handlers/problemHandler.ts",
+        "apps/server/src/handlers/roomJoinPayload.ts",
+        "apps/client/src/reducers/roomReducer.ts",
+        "apps/client/src/reducers/roomStateApply.ts",
+        "apps/client/src/providers/roomSocketBindings.ts",
+        "apps/client/src/pages/SolverPage.tsx",
+        "apps/client/src/types/index.ts",
+        "apps/client/src/components/ProblemPanel.tsx"
+      ],
+      "estimatedLines": 120,
+      "status": "building",
+      "note": "Read docs/longrun/live-test-fixes/design/D.md first. Top priority of the whole job: run it first. The emitted problem uses the public type; server code that needs the full detail (switchProblem, resetCodeDocument, test case generation, solutionHandler) keeps it. About 17 client test fixtures change type only (drop solution, add hasSolution). Add a server unit test that the hint, interviewer and scorecard prompt builders never include problem.solution. AC-XD1e is a browser test: update e2e/tests/60-interview-mode.spec.ts (R-25). This task has no dependency and every other task that shares its files waits for it.",
+      "round": 1,
+      "queuedAt": "2026-12-13T08:32:55Z"
+    },
+    {
+      "id": "d08-focus-guard-regex",
+      "title": "Widen the focus ring guard test to every Tailwind variant form",
+      "dependsOn": [],
+      "criteria": [
+        "AC-ND1"
+      ],
+      "rules": [
+        "R-12"
+      ],
+      "files": [
+        "apps/client/src/__tests__/cleanupC2FocusOutline.test.ts"
+      ],
+      "estimatedLines": 0,
+      "status": "building",
+      "note": "Read docs/longrun/live-test-fixes/design/D.md first. Test-only change. The test file is listed because area E's e01 also edits it (AC-XE9); d08 runs first, and the orchestrator orders e01 after it. A search at main found no use of the wider forms, so no product file should change. If the wider guard finds one anyway, fix it in this task and add the file to files.",
+      "round": 1,
+      "queuedAt": "2026-12-13T08:32:55Z"
+    },
+    {
+      "id": "a01-retry-minutes",
+      "title": "Shared wait formatter in whole minutes, used by every server rate limit message and the HTTP 429 body",
+      "dependsOn": [
+        "d01-solution-privacy"
+      ],
+      "criteria": [
+        "AC-L2a",
+        "AC-L2c",
+        "AC-XA4"
+      ],
+      "rules": [
+        "R-1",
+        "R-2",
+        "R-6",
+        "R-12",
+        "R-15"
+      ],
+      "files": [
+        "packages/shared/src/retryAfter.ts",
+        "packages/shared/src/index.ts",
+        "apps/server/src/plugins/rateLimit.ts",
+        "apps/server/src/handlers/roomHandlerCore.ts",
+        "apps/server/src/ws/socketio.ts",
+        "apps/server/src/handlers/executionHandler.ts",
+        "apps/server/src/handlers/llmHintRequest.ts",
+        "apps/server/src/handlers/hintContext.ts",
+        "apps/server/src/handlers/problemHandler.ts",
+        "apps/server/src/handlers/editorResetHandler.ts",
+        "apps/server/src/handlers/interviewerHandler.ts"
+      ],
+      "estimatedLines": 70,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/A.md first. Each handler change is 1 line, in files that areas C, D, E and F also edit. Rebuild packages/shared before server tests. Search apps/*/src and e2e for 'Try again in' to find every assertion that changes. Leave the runner error 'Try again in a minute.' (AC-F8) and 'The room is unavailable right now. Try again shortly.' as they are: R-15 doesn't cover them."
+    },
+    {
+      "id": "c01-fonts-privacy",
+      "title": "Host the 4 font files on the site, correct the Privacy text, and add the CSP guard test",
+      "dependsOn": [],
+      "criteria": [
+        "AC-L1a",
+        "AC-L1b",
+        "AC-XC10",
+        "AC-XC11"
+      ],
+      "rules": [
+        "R-9",
+        "R-12",
+        "R-25"
+      ],
+      "files": [
+        "apps/client/index.html",
+        "apps/client/src/index.css",
+        "apps/client/src/assets/fonts/space-grotesk-latin-400-normal.woff2",
+        "apps/client/src/assets/fonts/space-grotesk-latin-500-normal.woff2",
+        "apps/client/src/assets/fonts/jetbrains-mono-latin-400-normal.woff2",
+        "apps/client/src/assets/fonts/jetbrains-mono-latin-500-normal.woff2",
+        "apps/client/public/fonts/OFL-space-grotesk.txt",
+        "apps/client/public/fonts/OFL-jetbrains-mono.txt",
+        "apps/client/src/pages/PrivacyPage.tsx",
+        "apps/client/src/lib/siteConfig.ts",
+        "apps/server/src/plugins/securityHeaders.ts"
+      ],
+      "estimatedLines": 70,
+      "status": "building",
+      "note": "Read docs/longrun/live-test-fixes/design/C.md first. Run this early: area B measures the header widths after the fonts load. Copy the 4 woff2 files from the @fontsource packages or the upstream releases into src/assets/fonts, so the build gives them hashed names (a fixed name under public/ gets a 1-year immutable cache). The 2 OFL texts go under public/fonts so they ship with the site. Add no dependency. The line count leaves out the binary and license files. Only add @font-face rules to index.css: area B edits the tokens, the mono classes and the .ui-* layers. The Privacy retention text holds before and after area A's H2 task, so it needs no ordering.",
+      "round": 1,
+      "queuedAt": "2026-12-13T08:32:55Z"
+    },
+    {
+      "id": "b01-ui-layer",
+      "title": "Move the .ui-* rules into the components cascade layer so Tailwind utilities win",
+      "dependsOn": [
+        "c01-fonts-privacy"
+      ],
+      "criteria": [
+        "AC-XB1"
+      ],
+      "rules": [
+        "R-9",
+        "R-12",
+        "R-17",
+        "R-18",
+        "R-25"
+      ],
+      "files": [
+        "apps/client/src/index.css",
+        "apps/client/src/components/ProblemHintStatus.tsx"
+      ],
+      "estimatedLines": 152,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/B.md first. Early task: b03 and b04 depend on it. Wrap only the .ui-* rules (index.css 198 to 343) in @layer components; the line count assumes the block is indented. The hint Deny button (ProblemHintStatus.tsx:89) is the only .ui-* button with a color utility: after the move it loses the .ui-ghost-button:hover color change, so give it a hover utility with a token color (design/B.md lists the expected changes). Put the browser checks in e2e/tests/80-css-foundations.spec.ts. Take screenshots before the change and after it at 375 and 1280 px (pages and dialogs listed in the Test notes) as a reviewer's aid, keep them out of the repository, and list each changed element with the utility that caused it in the pull request. Don't change other component classes in this task unless a control would drop below 24 px tall. index.css is also edited by area C (hosted fonts, L1), area E (L33 fade-up, M10 resize handles) and area G (light mode, section lines). ProblemHintStatus.tsx is also edited by areas A, C and D."
+    },
+    {
+      "id": "e01-solver-panels",
+      "title": "Solver panels: percent sizes, toggles that follow the panels, visible resize handles, notice offset before paint",
+      "dependsOn": [
+        "d08-focus-guard-regex",
+        "b01-ui-layer",
+        "d01-solution-privacy"
+      ],
+      "criteria": [
+        "AC-M6a",
+        "AC-M6b",
+        "AC-M10",
+        "AC-L35",
+        "AC-XE1",
+        "AC-XE2",
+        "AC-XE3",
+        "AC-XE9",
+        "AC-NE1",
+        "AC-L45"
+      ],
+      "rules": [
+        "R-9",
+        "R-10",
+        "R-12",
+        "R-17",
+        "R-25"
+      ],
+      "files": [
+        "apps/client/src/pages/SolverPage.tsx",
+        "apps/client/src/hooks/useLayoutState.ts",
+        "apps/client/src/index.css",
+        "apps/client/src/__tests__/cleanupC2FocusOutline.test.ts"
+      ],
+      "estimatedLines": 170,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/E.md first. Area D's d08 edits cleanupC2FocusOutline.test.ts first (it widens the regex); the orchestrator orders d08 before this task. Add the index.css scan (AC-XE9) to d08's version. 17 client test files mock react-resizable-panels with a handle that has only isCollapsed, collapse and expand (design/E.md lists them): replace those mocks with 1 shared mock in apps/client/src/__tests__/utils/mockResizablePanels.tsx that accepts string sizes, offers resize, and calls the Panel's onResize, without changing assertions. The new PHONE_QUERY also needs the matchMedia mocks in 5 of those files to handle 'not all and' (listed in design/E.md). Keep the solver-resize-handle class (roomPage.test.tsx asserts it). The handle line uses `color-mix` of `--color-accent` at today's alphas (design/E.md); area G's g02 later sets the resting line. Put the browser checks in e2e/tests/90-solver-panels.spec.ts; they need the real library and real CSS. SolverToolbar.tsx needs no change; area B edits it for L22. index.css is also edited by area B (B-x1 .ui-* layer, B-x2 monospace class) and area G; keep the handle rules outside the .ui-* block."
+    },
+    {
+      "id": "e06-problem-text",
+      "title": "Problem text: subscripts as a_i in the seed and in a data migration, sub and sup kept by the import parser",
+      "dependsOn": [],
+      "criteria": [
+        "AC-L46a",
+        "AC-XE7",
+        "AC-L46c",
+        "AC-XE6"
+      ],
+      "rules": [
+        "R-12",
+        "R-23"
+      ],
+      "files": [
+        "packages/db/src/seeds/data/graphs.ts",
+        "packages/db/src/seeds/data/advanced-graphs.ts",
+        "packages/db/src/seeds/data/heap.ts",
+        "packages/db/src/seeds/data/greedy.ts",
+        "packages/db/src/seeds/data/intervals.ts",
+        "packages/db/src/seeds/data/dp-2d.ts",
+        "packages/db/src/migrations/008_fix_problem_subscripts.sql",
+        "apps/server/src/services/scraper/parsers.ts"
+      ],
+      "estimatedLines": 375,
+      "sizeReason": "The migration repeats the full corrected text of about 20 problems so a test can compare it with the fixtures. Splitting it from the seed edit would let the 2 drift.",
+      "status": "building",
+      "note": "Read docs/longrun/live-test-fixes/design/E.md first. Search every seed data file for bare subscripts; the files listed are the ones known at main, and any other file found is added. A name in the fixture's boilerplate.parameterNames is a name, not a subscript: s1, s2 and s3 stay in Permutation in String (sliding-window.ts, no change) and Interleaving String (dp-2d.ts), while Interleaving String's substring notation and Word Ladder's s1 -> s2 -> ... -> sk (graphs.ts:1568) change. The migration updates WHERE slug = ... AND source = 'curated'. Use the next free migration number (008 at main); e07 takes 009. Rebuild @codeshare/db before server tests.",
+      "round": 1,
+      "queuedAt": "2026-12-13T08:32:55Z"
+    },
+    {
+      "id": "f01-server-interview-end",
+      "title": "Server: interview end and target events, no AI after the end, End answers before the first pick, timer text for End failures, legacy transcript decode",
+      "dependsOn": [
+        "a01-retry-minutes"
+      ],
+      "criteria": [
+        "AC-M16c",
+        "AC-M17a",
+        "AC-M17b",
+        "AC-L50a",
+        "AC-XF5",
+        "AC-NF1",
+        "AC-NF2"
+      ],
+      "rules": [
+        "R-1",
+        "R-2",
+        "R-4",
+        "R-5",
+        "R-6",
+        "R-11",
+        "R-13"
+      ],
+      "files": [
+        "packages/shared/src/events.ts",
+        "packages/shared/src/validation.ts",
+        "packages/shared/src/types.ts",
+        "apps/server/src/lib/stateVersion.ts",
+        "apps/server/src/handlers/interviewerHandler.ts",
+        "apps/server/src/services/interviewer/interviewerRoom.ts",
+        "apps/server/src/models/Room.ts",
+        "apps/server/src/services/interviewer/interviewerState.ts",
+        "apps/server/src/services/interviewer/agentProblem.ts",
+        "docs/architecture.md"
+      ],
+      "estimatedLines": 160,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/F.md first. Keep INTERVIEWER_ENDED unchanged for Collaboration rooms and for a session that ended while the timer runs; interviewerHandler.test.ts:483 imports it. The new isInterviewerSessionEnded rule keeps its interviewerEnabled guard, and a scorecard that compiles or failed after the end still lets End reach the AI. The existing AI unit and supervisor fixtures use Collaboration rooms, so add an interview room fixture for M17. Area A's L2 changes the limit text in interviewerHandler.ts. Area D's L57 switch text must not promise a new AI session after the end. Rebuild packages/shared before server tests. After the end in an interview room, the agent doesn't arm a new problem while one is armed (agentProblem.ts), so a pick after a failed scorecard doesn't greet, and a retried End scores the armed problem (AC-M17b). Update docs/architecture.md where it describes the timer events (line 97), the versioned events (line 76) and the next AI session (line 118)."
+    },
+    {
+      "id": "c02-runner-errors-breakers",
+      "title": "Name Judge0 auth and rate errors with the provider message in logs, log breaker changes, allow 1 half open trial call",
+      "dependsOn": [],
+      "criteria": [
+        "AC-H1a",
+        "AC-XC3",
+        "AC-XC4"
+      ],
+      "rules": [
+        "R-6",
+        "R-20"
+      ],
+      "files": [
+        "apps/server/src/clients/Judge0Client.ts",
+        "apps/server/src/clients/GroqClient.ts",
+        "apps/server/src/lib/circuitBreaker.ts",
+        "apps/server/src/lib/dependencyError.ts",
+        "apps/server/src/lib/circuitStateLog.ts",
+        "apps/server/src/server.ts"
+      ],
+      "estimatedLines": 160,
+      "status": "building",
+      "note": "Read docs/longrun/live-test-fixes/design/C.md first. The half open change applies to every breaker (Judge0, Groq, OpenAI). OpenAIClient already accepts onCircuitStateChange, so only server.ts wires it. Keep the body reader in Judge0Client, because c04's key check reuses it. Add wouldReject() to the breaker and expose it on the Judge0 client; c03 uses it.",
+      "round": 1,
+      "queuedAt": "2026-12-13T08:32:55Z"
+    },
+    {
+      "id": "c03-run-limits-refusals",
+      "title": "Refund the room run on runner failures, skip the daily run while the breaker would refuse the call, name the starter in a refused second run",
+      "dependsOn": [
+        "c02-runner-errors-breakers",
+        "a01-retry-minutes",
+        "f01-server-interview-end"
+      ],
+      "criteria": [
+        "AC-M1a",
+        "AC-M1b",
+        "AC-L43a",
+        "AC-L43b"
+      ],
+      "rules": [
+        "R-1",
+        "R-2",
+        "R-5",
+        "R-6",
+        "R-12"
+      ],
+      "files": [
+        "apps/server/src/handlers/executionHandler.ts",
+        "apps/server/src/models/executionClaims.ts",
+        "apps/server/src/models/Room.ts",
+        "apps/server/src/ws/socketio.ts",
+        "docs/architecture.md"
+      ],
+      "estimatedLines": 115,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/C.md first. It depends on c02 for the Judge0 client's wouldReject(); it doesn't edit Judge0Client.ts. The execution:error type in packages/shared doesn't change; only the fields this refusal fills change. No client code changes: the client test only proves the existing isRunStillActive handling keeps the lock and that a later execution:started still applies. Room.ts is also edited by areas A and D, which add room state fields. Change only canExecute here."
+    },
+    {
+      "id": "e02-editor",
+      "title": "Editor: hex theme colors, a Tab mode toggle the hint follows, hint at the top on phones",
+      "dependsOn": [
+        "c01-fonts-privacy"
+      ],
+      "criteria": [
+        "AC-L31",
+        "AC-XE4",
+        "AC-L32",
+        "AC-L36"
+      ],
+      "rules": [
+        "R-9",
+        "R-12",
+        "R-17",
+        "R-25"
+      ],
+      "files": [
+        "apps/client/src/components/CodeEditor.tsx",
+        "apps/client/src/lib/shortcuts.ts"
+      ],
+      "estimatedLines": 90,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/E.md first. The 3 translucent theme colors move to 8 digit hex and keep their alphas; their base becomes the text color #FAFAFA in place of #FFFFFF, which isn't a visible change, so R-9 isn't broken. Derive them in 1 place from the theme's text color (editor.foreground) plus an alpha, so area G's light editor theme gets a dark selection from its own text color (#18181B1F); don't hard-code #FFFFFF values. Put the browser checks in e2e/tests/91-editor.spec.ts, and check there that the added action's key wins over Monaco's built-in Tab focus binding. The test mock apps/client/src/__tests__/utils/mockMonacoEditor.tsx needs updateOptions and the third action. Area G also edits CodeEditor.tsx (light editor theme). Area C's c01 hosts the fonts on the site: wait for the editor font with document.fonts.load before calling remeasureFonts(), so the editor measures the hosted font."
+    },
+    {
+      "id": "f03-ai-panel-controls",
+      "title": "Client: Turn off and Start confirms, no Start after the end, per-role compiling text, panel errors as alerts, panel focus after state changes",
+      "dependsOn": [
+        "e01-solver-panels"
+      ],
+      "criteria": [
+        "AC-M17c",
+        "AC-XF2",
+        "AC-M20a",
+        "AC-M20b",
+        "AC-M20c",
+        "AC-M20d",
+        "AC-M20e",
+        "AC-L54",
+        "AC-XF3",
+        "AC-XF4",
+        "AC-NF4"
+      ],
+      "rules": [
+        "R-4",
+        "R-7",
+        "R-8",
+        "R-12",
+        "R-17",
+        "R-24",
+        "R-25"
+      ],
+      "files": [
+        "apps/client/src/components/InterviewerPanel.tsx",
+        "apps/client/src/pages/SolverPage.tsx",
+        "apps/client/src/hooks/useInterviewer.ts",
+        "e2e/playwright.config.ts",
+        "e2e/support/stub-server.mjs",
+        "apps/client/src/reducers/roomReducer.ts",
+        "apps/client/src/reducers/roomStateApply.ts"
+      ],
+      "estimatedLines": 195,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/F.md first. The e2e files are test setup, not counted in estimatedLines. AC-M20e needs the AI interviewer on in e2e: set OPENAI_API_KEY and point OPENAI_API_URL at the stub (the greeting makes no model call). The stub tells the calls apart by response_format.json_schema.name: 'scorecard' returns a scorecard, 'intervention' returns action 'none', and a request with no JSON schema is a Groq hint call. A test chooses a short or a long summary through /__scenario. f05's AC-NF3 and area B's AC-L58 and 'Close scorecard' (AC-XB4) checks use this stub, so 1 task owns it. Read docs/benchmark.md first. Turn off clears the chat and the scorecard for both people: the off state has no 'View scorecard', and the reducer drops latestScorecard and an open scorecard whenever an applied versioned state has the AI off. Area B (L47) and area D (L30) also edit InterviewerPanel.tsx; areas B, D and E edit SolverPage.tsx."
+    },
+    {
+      "id": "b02-mono-font",
+      "title": "Make monospace text use the app's monospace font",
+      "dependsOn": [
+        "b01-ui-layer",
+        "e01-solver-panels",
+        "f03-ai-panel-controls"
+      ],
+      "criteria": [
+        "AC-XB2"
+      ],
+      "rules": [
+        "R-9",
+        "R-12",
+        "R-17",
+        "R-18",
+        "R-25"
+      ],
+      "files": [
+        "apps/client/src/index.css",
+        "apps/client/src/components/Header.tsx",
+        "apps/client/src/components/InterviewTimer.tsx",
+        "apps/client/src/components/RoomCodeModal.tsx",
+        "apps/client/src/components/TestCasePanel.tsx",
+        "apps/client/src/components/ResultsPanel.tsx",
+        "apps/client/src/components/InlineCode.tsx",
+        "apps/client/src/pages/HomePage.tsx",
+        "apps/client/src/pages/SolverPage.tsx"
+      ],
+      "estimatedLines": 35,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/B.md first. Early task: the header task b03 measures widths after it. Owner asked for this as its own task with a before and after browser check: run the computed font-family Playwright check before the change to see it fail. Add the check to e2e/tests/80-css-foundations.spec.ts, which b01 creates. Keep the token --font-family-mono unchanged (area C's font task reads it) and add --font-mono: var(--font-family-mono) to @theme. Every file here is also edited by other areas (Header.tsx by A, D, E, F; InterviewTimer.tsx by F; RoomCodeModal.tsx by A for L7; SolverPage.tsx by C, D, E, F; HomePage.tsx by A and E; TestCasePanel.tsx and ResultsPanel.tsx by C, D, E)."
+    },
+    {
+      "id": "f06-inline-code-spaces",
+      "title": "Client: keep the spaces inside inline code spans",
+      "dependsOn": [
+        "b02-mono-font"
+      ],
+      "criteria": [
+        "AC-NF5"
+      ],
+      "rules": [
+        "R-12"
+      ],
+      "files": [
+        "apps/client/src/components/InlineCode.tsx"
+      ],
+      "estimatedLines": 5,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/F.md first. Only the code element's text changes; no white-space class. Area B's monospace fix edits line 5 of the same file."
+    },
+    {
+      "id": "a02-leave-frees-seat",
+      "title": "Leave room removes the user at once, rotates the Yjs token, clears a pending hint and keeps an emptied room until the idle sweep",
+      "dependsOn": [
+        "c03-run-limits-refusals"
+      ],
+      "criteria": [
+        "AC-H2a",
+        "AC-H2b",
+        "AC-H2c",
+        "AC-H2d",
+        "AC-H2e",
+        "AC-H2f",
+        "AC-H2g",
+        "AC-H2h",
+        "AC-H2j",
+        "AC-H2l",
+        "AC-XA6",
+        "AC-M13d"
+      ],
+      "rules": [
+        "R-1",
+        "R-2",
+        "R-5",
+        "R-12",
+        "R-14"
+      ],
+      "files": [
+        "apps/server/src/models/roomLifecycle.ts",
+        "apps/server/src/handlers/roomDisconnectHandler.ts",
+        "apps/server/src/middleware/authMiddleware.ts",
+        "apps/server/src/handlers/graceExpiry.ts",
+        "apps/server/src/handlers/hintHandler.ts",
+        "docs/architecture.md"
+      ],
+      "estimatedLines": 240,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/A.md first. Keep the hasLeft field, its serialization and the grace path for rooms an older release wrote (rolling deploy). No ROOM_SCHEMA_VERSION bump. The leave sets lastActivityAt so an empty room gets the full idle time. hintHandler.ts is also edited by area D (hints). room:leave bypasses the auth middleware's seat check, as user:join does. Mark the socket as leaving before the commit and clear the mark on failure. The leave-mark check is the middleware's first check, before BYPASS_EVENTS: a marked socket gets only room:leave through, and every other event (user:join included) is dropped silently, with no error reply. Ack { ok: false } when no user is seated on the socket, and { ok: true } for a repeat after a recorded leave. Ack right after the commit, then send the events and run the hint cancel. AC-H2l only checks that the run's result reaches the stayer and that room state keeps the starter; the refusal text is area C's (c03)."
+    },
+    {
+      "id": "d02-solution-reveal-state",
+      "title": "Store the reveal per problem, send the text on rejoin, Solution shown button, candidate-only notice",
+      "dependsOn": [
+        "d01-solution-privacy",
+        "b02-mono-font",
+        "c03-run-limits-refusals",
+        "a02-leave-frees-seat"
+      ],
+      "criteria": [
+        "AC-M4a",
+        "AC-M4b",
+        "AC-M4c",
+        "AC-L52a",
+        "AC-L52b",
+        "AC-XD6",
+        "AC-XD7"
+      ],
+      "rules": [
+        "R-1",
+        "R-2",
+        "R-4",
+        "R-5",
+        "R-13",
+        "R-21",
+        "R-22",
+        "R-25"
+      ],
+      "files": [
+        "packages/shared/src/types.ts",
+        "packages/shared/src/validation.ts",
+        "apps/server/src/models/Room.ts",
+        "apps/server/src/models/roomSerialization.ts",
+        "apps/server/src/handlers/solutionHandler.ts",
+        "apps/server/src/handlers/roomJoinPayload.ts",
+        "apps/client/src/reducers/roomSyncFields.ts",
+        "apps/client/src/reducers/roomReducer.ts",
+        "apps/client/src/reducers/roomStateApply.ts",
+        "apps/client/src/providers/roomStateOrder.ts",
+        "apps/client/src/providers/roomSocketBindings.ts",
+        "apps/client/src/components/SolverToolbar.tsx",
+        "apps/client/src/pages/SolverPage.tsx",
+        "docs/architecture.md"
+      ],
+      "estimatedLines": 225,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/D.md first. New stored room field solutionShownProblemId (top level, default null, no schema bump). The bindings need the user's own role from the own user:joined to send the notice to the candidate only. Update docs/architecture.md where it describes the reveal's version (line 76) and the join's problem load (line 95). If the room broadcast of solution:revealed is lost, the candidate sees the text after a reload; no resend (see Out of scope)."
+    },
+    {
+      "id": "a03-arrival-notice",
+      "title": "user:joined carries isArrival, and the others get a polite '<name> joined the room' notice for a new seat only",
+      "dependsOn": [
+        "a01-retry-minutes",
+        "d02-solution-reveal-state"
+      ],
+      "criteria": [
+        "AC-L26a",
+        "AC-L26b"
+      ],
+      "rules": [
+        "R-1",
+        "R-2",
+        "R-8",
+        "R-11",
+        "R-13"
+      ],
+      "files": [
+        "packages/shared/src/validation.ts",
+        "packages/shared/src/types.ts",
+        "apps/server/src/handlers/roomJoinPayload.ts",
+        "apps/server/src/handlers/roomHandlerCore.ts",
+        "apps/client/src/providers/roomSocketBindings.ts",
+        "e2e/tests/00-room-lifecycle.spec.ts"
+      ],
+      "estimatedLines": 50,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/A.md first. isArrival is optional; a missing value counts as false, so an older instance's broadcast gives no notice. Rebuild packages/shared before server and client tests. UserJoinedPayload in types.ts is a separate interface, not inferred from the schema, so isArrival goes in both (R-2). The joined notice adds a second element with the partner's name: update the page-wide getByText lookups in e2e/tests/00-room-lifecycle.spec.ts:30-31 so they don't match the notice (R-12)."
+    },
+    {
+      "id": "c06-hint-status-line",
+      "title": "Keep 1 hint status line in the Problem panel so the description doesn't move during a run",
+      "dependsOn": [
+        "b01-ui-layer"
+      ],
+      "criteria": [
+        "AC-L39a",
+        "AC-L39b"
+      ],
+      "rules": [
+        "R-8",
+        "R-12",
+        "R-25"
+      ],
+      "files": [
+        "apps/client/src/components/ProblemHintStatus.tsx"
+      ],
+      "estimatedLines": 50,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/C.md first. Area D edits ProblemHintStatus.tsx too (M3 every hint, L37 countdown and live region, L38, L52). L37's text and live region go inside this status line. Don't edit ProblemPanel.tsx, which area E edits for L46."
+    },
+    {
+      "id": "d03-hint-history",
+      "title": "Hint texts in room state, numbered hints, clean AI streams, tab move and announcement for every delivered hint",
+      "dependsOn": [
+        "d02-solution-reveal-state",
+        "c06-hint-status-line",
+        "a03-arrival-notice"
+      ],
+      "criteria": [
+        "AC-M3a",
+        "AC-M3b",
+        "AC-M3c",
+        "AC-XD2",
+        "AC-XD3a",
+        "AC-XD3b",
+        "AC-M9a",
+        "AC-M9b",
+        "AC-M9c"
+      ],
+      "rules": [
+        "R-1",
+        "R-2",
+        "R-8",
+        "R-12",
+        "R-13",
+        "R-17",
+        "R-22",
+        "R-25"
+      ],
+      "files": [
+        "packages/shared/src/types.ts",
+        "packages/shared/src/validation.ts",
+        "apps/server/src/models/Room.ts",
+        "apps/server/src/handlers/llmHintStream.ts",
+        "apps/client/src/reducers/roomSyncFields.ts",
+        "apps/client/src/reducers/roomReducer.ts",
+        "apps/client/src/reducers/roomStateApply.ts",
+        "apps/client/src/providers/roomStateOrder.ts",
+        "apps/client/src/providers/roomSocketBindings.ts",
+        "apps/client/src/components/ProblemHintStatus.tsx",
+        "apps/client/src/pages/SolverPage.tsx",
+        "docs/architecture.md"
+      ],
+      "estimatedLines": 305,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/D.md first. Amends AC-D3. The text of the shown hints is already stored in room.hintHistory. Area C's L39 task also edits ProblemHintStatus.tsx. Update docs/architecture.md where it describes hints and an older delivered hint (line 77). AC-M9c is a browser test (R-25)."
+    },
+    {
+      "id": "b03-room-header",
+      "title": "Room header: no overlap at any width, menu header below 840 or 1280 px, avatars, timer text",
+      "dependsOn": [
+        "b02-mono-font",
+        "c01-fonts-privacy"
+      ],
+      "criteria": [
+        "AC-H3a",
+        "AC-H3b",
+        "AC-H3c",
+        "AC-H3d",
+        "AC-H3e",
+        "AC-H3f",
+        "AC-L48",
+        "AC-L23"
+      ],
+      "rules": [
+        "R-8",
+        "R-9",
+        "R-11",
+        "R-12",
+        "R-17",
+        "R-25"
+      ],
+      "files": [
+        "apps/client/src/components/Header.tsx",
+        "apps/client/src/components/HeaderMenu.tsx",
+        "apps/client/src/components/PersonAvatar.tsx",
+        "apps/client/src/components/InterviewTimer.tsx",
+        "e2e/support/app.ts",
+        "e2e/tests/75-keyboard-and-phone.spec.ts"
+      ],
+      "estimatedLines": 260,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/B.md first. Needs the area C task that hosts the fonts on the site (L1) first, and b01 and b02 here: the owner wants the header widths measured again with the hosted fonts. Put the browser checks in e2e/tests/81-room-header.spec.ts and write the AC-H3f checks as a helper that takes the room and the state. If any AC-H3f check fails at any width with the widths and hidden texts the spec sets, stop: write the measured width of each header item at that width to docs/longrun/live-test-fixes/blocked/b03-room-header.md for the owner, and don't move the widths, change the gaps or font sizes from the values the spec sets, or hide more text. Add the disconnected state to the AC-H3f helper (page.routeWebSocket, refusing the reconnect while the checks run; the client uses only the WebSocket transport, SocketProvider.tsx:40). Below 640 px the header hides \"Reconnecting...\" (AC-H3a). Measure the header without the theme toggle: area G's task adds it later and runs the AC-H3f checks again. Area F's f02 runs after this task, adds the 'Ended' label and runs the AC-H3f checks in the ended state with the helper. Area F also edits Header.tsx (M16 End title, L53 focus) and InterviewTimer.tsx (L49, L50, L51). The avatar is role=img with an aria-label, so update e2e/support/app.ts createRoom and joinRoom (lines 60 and 70), which look for the name in the header text, and the phone header assertions in e2e/tests/75-keyboard-and-phone.spec.ts:177-230, under R-12. Area A's a11 also edits both e2e files (app.ts:17, the 75 spec at 68 and 80)."
+    },
+    {
+      "id": "f02-header-timer-notices",
+      "title": "Client: honest header End, Ended label and focus, end and target notices, digit-only target, target reached notice, no header End while the next AI session starts",
+      "dependsOn": [
+        "f01-server-interview-end",
+        "b03-room-header",
+        "d03-hint-history"
+      ],
+      "criteria": [
+        "AC-M16a",
+        "AC-M16b",
+        "AC-M16d",
+        "AC-L49",
+        "AC-L50b",
+        "AC-L51a",
+        "AC-L51b",
+        "AC-L53a",
+        "AC-XF1a",
+        "AC-XF1b",
+        "AC-M16e"
+      ],
+      "rules": [
+        "R-1",
+        "R-3",
+        "R-8",
+        "R-11",
+        "R-12",
+        "R-13",
+        "R-17",
+        "R-24",
+        "R-25"
+      ],
+      "files": [
+        "apps/client/src/components/Header.tsx",
+        "apps/client/src/components/InterviewTimer.tsx",
+        "apps/client/src/hooks/useInterviewTimer.ts",
+        "apps/client/src/hooks/useTargetReachedNotice.ts",
+        "apps/client/src/pages/RoomSessionPage.tsx",
+        "apps/client/src/providers/roomSocketBindings.ts",
+        "apps/client/src/reducers/roomReducer.ts",
+        "apps/client/src/reducers/roomStateApply.ts"
+      ],
+      "estimatedLines": 210,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/F.md first. Area B owns the header layout and the timer's position at each width (H3, L25, L48 also edit Header.tsx and InterviewTimer.tsx). AC-M16e: extend b03's AC-H3f Playwright spec with the ended state (Ended label shown, target text visually hidden below 640 px) at every AC-H3f width, as the candidate and as the interviewer. If a width fails, stop and report the measured widths, as b03's note says; don't move the widths. AC-XF1b derives from 1 client field kept from the last applied sync (default false) and the phase, so it holds whether the sync or area D's interviewer:history comes first. Mount the target reached hook once in RoomSessionLayout, not in InterviewTimer. AC-XF1a's no-scorecard half is existing server behavior: add a server integration test for it."
+    },
+    {
+      "id": "a04-presence-client",
+      "title": "Client removes a departed user, shows the waiting banner only with no partner seated, and handles the leave ack",
+      "dependsOn": [
+        "a02-leave-frees-seat",
+        "a03-arrival-notice",
+        "f02-header-timer-notices"
+      ],
+      "criteria": [
+        "AC-H2i",
+        "AC-H2k",
+        "AC-M13a",
+        "AC-M13b",
+        "AC-M13c",
+        "AC-L27",
+        "AC-XA7"
+      ],
+      "rules": [
+        "R-3",
+        "R-8",
+        "R-12",
+        "R-13",
+        "R-14"
+      ],
+      "files": [
+        "apps/client/src/providers/roomSocketBindings.ts",
+        "apps/client/src/reducers/roomReducer.ts",
+        "apps/client/src/pages/RoomSessionPage.tsx",
+        "apps/client/src/hooks/useLeaveRoom.ts"
+      ],
+      "estimatedLines": 155,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/A.md first. The banner condition (AC-L27) must ship in the same pull request as the user removal (AC-M13a), never alone. The XA7 alert text 'Couldn't leave the room. Try again.' and AC-H2k are spec writer defaults listed in SPEC.md. Area B changes how 'offline' shows (H3-b), so test offline presence through the full header's dot name '<name> offline' or the menu header's avatar name (AC-H3c), such as '<name>, offline'. After { ok: false }, a page whose own join hadn't completed sends the join again (AC-XA7); test it with a join that the leave mark drops."
+    },
+    {
+      "id": "d04-interviewer-rejoin",
+      "title": "Send the AI chat, phase and last scorecard to a joining socket; keep the last scorecard",
+      "dependsOn": [
+        "d03-hint-history",
+        "f02-header-timer-notices",
+        "a04-presence-client"
+      ],
+      "criteria": [
+        "AC-M5a",
+        "AC-M5b",
+        "AC-M5c",
+        "AC-M5d",
+        "AC-M5e",
+        "AC-M5f",
+        "AC-M5g",
+        "AC-XD8"
+      ],
+      "rules": [
+        "R-1",
+        "R-2",
+        "R-5",
+        "R-13",
+        "R-22"
+      ],
+      "files": [
+        "packages/shared/src/events.ts",
+        "packages/shared/src/types.ts",
+        "packages/shared/src/validation.ts",
+        "apps/server/src/handlers/roomJoinPayload.ts",
+        "apps/server/src/handlers/roomHandlerCore.ts",
+        "apps/server/src/handlers/roomHandler.ts",
+        "apps/server/src/ws/socketio.ts",
+        "apps/server/src/services/interviewer/createInterviewers.ts",
+        "apps/server/src/services/interviewer/interviewerState.ts",
+        "apps/server/src/services/interviewer/agentSession.ts",
+        "apps/server/src/services/interviewer/agentScorecard.ts",
+        "apps/client/src/providers/roomSocketBindings.ts",
+        "apps/client/src/reducers/roomReducer.ts",
+        "apps/server/src/lib/stateVersion.ts",
+        "apps/server/src/models/roomLifecycle.ts",
+        "docs/architecture.md"
+      ],
+      "estimatedLines": 310,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/D.md first. Needs area F's f02 first (cross-area): f02's AC-XF1b rule derives from the last applied sync and the phase, so it must also hold after INTERVIEWER_HISTORY; test a reload in the switch window (AC-XD8). Send the history only when the stored state belongs to the room (the sessionToRun rule, with the 2 server-only JoinView fields), so a join after Turn off, also after a later Start, never gets the old chat or scorecard. The history is versioned (emitVersioned) and doesn't depend on the problem load. Save lastScorecard with step \"generated\", and parse it with scorecardSchema.nullable().catch(null). Area F edits the same interviewer files for M17, M18 and M20, and the scorecard schema: a new scorecard field must stay optional so a stored lastScorecard still loads. Area F's f04 announces only interviewer:message; interviewer:history must stay unannounced and uncounted. Update docs/architecture.md (lines 77 and 118, and the interviewer:{code} key row). Clear interviewerTranscript, latestScorecard and scorecard on the own user:joined (AC-M5g). Test: a page with an old chat and an open scorecard in state reconnects without a reload after Turn off and Start, before and after the new runner's first save: no old message, no open dialog and no 'View scorecard'. After an ordinary reconnect, the history brings 'View scorecard' back."
+    },
+    {
+      "id": "c04-runner-state-status",
+      "title": "Share the runner's access state through the state store, add the startup key check, fix /api/status and keep Judge0 out of /api/ready",
+      "dependsOn": [
+        "c02-runner-errors-breakers",
+        "c03-run-limits-refusals",
+        "d04-interviewer-rejoin"
+      ],
+      "criteria": [
+        "AC-H1b",
+        "AC-M2c",
+        "AC-M2d",
+        "AC-M2e",
+        "AC-XC8"
+      ],
+      "rules": [
+        "R-1",
+        "R-2",
+        "R-6",
+        "R-20"
+      ],
+      "files": [
+        "apps/server/src/lib/reliabilityStore.ts",
+        "apps/server/src/lib/runnerAccess.ts",
+        "apps/server/src/clients/Judge0Client.ts",
+        "apps/server/src/server.ts",
+        "apps/server/src/index.ts",
+        "apps/server/src/routes/status.ts",
+        "apps/server/src/routes/health.ts",
+        "packages/shared/src/types.ts",
+        "e2e/support/stub-server.mjs",
+        "scripts/multi-instance.mjs",
+        "scripts/lib/multi-instance-scenario.mjs",
+        "docs/architecture.md"
+      ],
+      "estimatedLines": 305,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/C.md first. It depends on c02 for Judge0Client.ts and server.ts, and on c03 only for docs/architecture.md. The StatusResponse shape and its Zod schema don't change: don't widen the circuitState enum. Only index.ts may call the key check, so integration tests send no real request. The key check never rejects and is skipped with NODE_ENV=development. Don't edit .github/workflows/ (locked, R-25): the orchestrator points the container smoke step's JUDGE0_API_URL at a local address before the first task starts. Run the Redis store test with TEST_REDIS_URL, as CI does. Rebuild packages/shared after the doc comment change."
+    },
+    {
+      "id": "c05-status-page",
+      "title": "Status page headline follows the worst badge, Outage when unavailable, tile renamed Runs today",
+      "dependsOn": [],
+      "criteria": [
+        "AC-M2a",
+        "AC-M2b",
+        "AC-M2f"
+      ],
+      "rules": [
+        "R-8",
+        "R-12"
+      ],
+      "files": [
+        "apps/client/src/pages/StatusPage.tsx",
+        "apps/client/src/components/status/DependencyBadge.tsx"
+      ],
+      "estimatedLines": 55,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/C.md first. It works with the current server, so it doesn't wait for c04. Areas A (a11, the page heading) and B (L16 commit hash, L20 control sizes) also edit StatusPage.tsx, so the orchestrator orders the tasks. Fix the half open test data in statusServiceNames.test.tsx (XC7). The chart and latency texts of AC-M2f are in the same file."
+    },
+    {
+      "id": "e03-test-case-draft",
+      "title": "Test case form: draft kept in the Solver, no shortcuts inside the form, error linked to its field",
+      "dependsOn": [
+        "e01-solver-panels",
+        "b02-mono-font",
+        "d03-hint-history"
+      ],
+      "criteria": [
+        "AC-M7a",
+        "AC-M7b",
+        "AC-XE5a",
+        "AC-XE5b",
+        "AC-L42",
+        "AC-L44d"
+      ],
+      "rules": [
+        "R-8",
+        "R-12",
+        "R-17",
+        "R-24",
+        "R-25"
+      ],
+      "files": [
+        "apps/client/src/pages/SolverPage.tsx",
+        "apps/client/src/components/TestCasePanel.tsx"
+      ],
+      "estimatedLines": 140,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/E.md first. Clear the draft on a change of state.problemId, never on a new parameterNames array. Put the browser check for the modified Enter in e2e/tests/92-test-case-form.spec.ts. Area B's B-x2 task edits the monospace classes in TestCasePanel.tsx, and area A's L7 wording task may rename its headings. Don't change the error texts."
+    },
+    {
+      "id": "a05-room-tokens",
+      "title": "Store the reconnect and Yjs tokens per room, and remove them on Leave room",
+      "dependsOn": [
+        "a04-presence-client",
+        "d04-interviewer-rejoin"
+      ],
+      "criteria": [
+        "AC-XA5"
+      ],
+      "rules": [
+        "R-12"
+      ],
+      "files": [
+        "apps/client/src/providers/roomSocketBindings.ts",
+        "apps/client/src/providers/YjsProvider.tsx",
+        "apps/client/src/hooks/useLeaveRoom.ts",
+        "e2e/support/app.ts",
+        "e2e/tests/00-room-lifecycle.spec.ts"
+      ],
+      "estimatedLines": 50,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/A.md first. Remove the tokens only on { ok: true }; a timeout, { ok: false } and a leave while disconnected keep them. No fallback to the old global keys (the owner's rule: no backward compatibility unless asked). Update e2e/support/app.ts:153 and e2e/tests/00-room-lifecycle.spec.ts:89-93, which read the global 'yjsToken' key, and the client tests that read 'reconnectToken' or 'yjsToken'."
+    },
+    {
+      "id": "a06-refusal-codes",
+      "title": "Server sends a code with every join refusal and handshake refusal, and answers 503 when it can't check access",
+      "dependsOn": [
+        "a02-leave-frees-seat",
+        "a03-arrival-notice",
+        "d04-interviewer-rejoin",
+        "c04-runner-state-status"
+      ],
+      "criteria": [
+        "AC-M11e",
+        "AC-XA2a",
+        "AC-M12d",
+        "AC-M12e"
+      ],
+      "rules": [
+        "R-1",
+        "R-2",
+        "R-5",
+        "R-6",
+        "R-12"
+      ],
+      "files": [
+        "packages/shared/src/constants.ts",
+        "packages/shared/src/validation.ts",
+        "packages/shared/src/types.ts",
+        "apps/server/src/handlers/roomHandlerCore.ts",
+        "apps/server/src/ws/socketio.ts",
+        "apps/server/src/middleware/authMiddleware.ts",
+        "apps/server/src/plugins/privateAccess.ts",
+        "apps/server/src/routes/access.ts",
+        "docs/architecture.md"
+      ],
+      "estimatedLines": 155,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/A.md first. session_active keeps its meaning. An invalid or missing invite cookie keeps 401 'Access required.'; only a thrown access check becomes 503 or 'unavailable'. The access event middleware runs before the auth middleware, so on an access store failure it refuses the event itself: event:rejected with the room-unavailable text, code join_unavailable for user:join, and { ok: false } through room:leave's ack with no event:rejected. Before the access check, and again when it returns, drop an event other than room:leave from a socket whose socket.data.leaveState is set (a02's leave mark) with no reply, so AC-H2d holds during an access store outage. It depends on a02 for authMiddleware.ts (export ROOM_UNAVAILABLE_MESSAGE) and the leave mark. Rebuild packages/shared before server tests."
+    },
+    {
+      "id": "f04-chat-announcements-unread",
+      "title": "Client: announce live AI interviewer chat messages from the room shell, and name the unread badge",
+      "dependsOn": [
+        "f02-header-timer-notices",
+        "f03-ai-panel-controls",
+        "a04-presence-client",
+        "e03-test-case-draft",
+        "d04-interviewer-rejoin"
+      ],
+      "criteria": [
+        "AC-M19a",
+        "AC-M19b",
+        "AC-L55a",
+        "AC-L55b"
+      ],
+      "rules": [
+        "R-8",
+        "R-11",
+        "R-12",
+        "R-13"
+      ],
+      "files": [
+        "apps/client/src/reducers/roomReducer.ts",
+        "apps/client/src/components/InterviewerAnnouncer.tsx",
+        "apps/client/src/pages/RoomSessionPage.tsx",
+        "apps/client/src/pages/SolverPage.tsx",
+        "apps/client/src/components/SolverResultsTabs.tsx"
+      ],
+      "estimatedLines": 100,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/F.md first. Area D's chat replay on join comes as INTERVIEWER_HISTORY (interviewer:history). Test that it's never announced and never raises the unread count. Area E's L44 also edits RoomSessionPage.tsx."
+    },
+    {
+      "id": "d05-hint-denial-errors",
+      "title": "Hint denial reason and info notices, Results shows only run errors, sync keeps errors, consent seconds from the server",
+      "dependsOn": [
+        "d04-interviewer-rejoin",
+        "f04-chat-announcements-unread",
+        "a05-room-tokens",
+        "a06-refusal-codes"
+      ],
+      "criteria": [
+        "AC-M8a",
+        "AC-M8b",
+        "AC-M8c",
+        "AC-XD5",
+        "AC-ND2",
+        "AC-XD4",
+        "AC-XD9"
+      ],
+      "rules": [
+        "R-1",
+        "R-2",
+        "R-5",
+        "R-8",
+        "R-12",
+        "R-13",
+        "R-25"
+      ],
+      "files": [
+        "packages/shared/src/types.ts",
+        "packages/shared/src/validation.ts",
+        "apps/server/src/handlers/hintConsentExpiry.ts",
+        "apps/server/src/handlers/hintHandler.ts",
+        "apps/server/src/handlers/roomJoinPayload.ts",
+        "apps/server/src/handlers/roomHandlerCore.ts",
+        "apps/server/src/ws/socketio.ts",
+        "apps/client/src/providers/roomSocketBindings.ts",
+        "apps/client/src/reducers/roomReducer.ts",
+        "apps/client/src/reducers/roomStateApply.ts",
+        "apps/client/src/components/ResultsPanel.tsx",
+        "apps/client/src/pages/SolverPage.tsx",
+        "docs/architecture.md"
+      ],
+      "estimatedLines": 185,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/D.md first. Updates e2e/tests/50-hints.spec.ts:78 and :94 (R-12, R-25). hintConsentSeconds is optional in the schema and only the joining user's own user:joined carries it; the client defaults it to 30. Update docs/architecture.md where it describes an older denial (line 77) and the consent window (Hints section). Area C's L43 task also changes run errors in roomSocketBindings.ts and roomReducer.ts. Area A's L26 task also adds a field to the user:joined payload."
+    },
+    {
+      "id": "b04-controls-dialogs",
+      "title": "Tap targets of 24 by 24 px, Cancel padding, Share dialog margin, target form position, scorecard summary",
+      "dependsOn": [
+        "b03-room-header",
+        "f03-ai-panel-controls",
+        "f02-header-timer-notices",
+        "d02-solution-reveal-state"
+      ],
+      "criteria": [
+        "AC-L22a",
+        "AC-L22b",
+        "AC-XB4",
+        "AC-L21",
+        "AC-XB5",
+        "AC-L24",
+        "AC-L25",
+        "AC-L58",
+        "AC-NB1"
+      ],
+      "rules": [
+        "R-7",
+        "R-8",
+        "R-9",
+        "R-12",
+        "R-17",
+        "R-18",
+        "R-25"
+      ],
+      "files": [
+        "apps/client/src/lib/iconButton.ts",
+        "apps/client/src/components/HeaderMenu.tsx",
+        "apps/client/src/components/Header.tsx",
+        "apps/client/src/components/RoomCodeModal.tsx",
+        "apps/client/src/components/SolverToolbar.tsx",
+        "apps/client/src/components/NoticeStack.tsx",
+        "apps/client/src/components/ScorecardModal.tsx",
+        "apps/client/src/components/InterviewTimer.tsx",
+        "apps/client/src/components/ConfirmDialog.tsx",
+        "apps/client/src/components/ImportDialog.tsx",
+        "e2e/tests/75-keyboard-and-phone.spec.ts"
+      ],
+      "estimatedLines": 110,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/B.md first. Needs area F's f03 first: AC-L58 and the 'Close scorecard' part of AC-XB4 are browser checks that use the AI stub f03 adds to the e2e setup (it returns a scorecard and lets a test choose a long summary). The orchestrator orders them. Put the browser checks in e2e/tests/82-controls-dialogs.spec.ts; AC-NB1 only renames the test at e2e/tests/75-keyboard-and-phone.spec.ts:55. The Cancel padding (AC-L21, AC-XB5) relies on b01: after it, padding utilities next to ui-ghost-button apply. The target form position (AC-L25) follows the menu header widths from b03. Other areas also edit these files: RoomCodeModal.tsx (A, L7 sentence case), ScorecardModal.tsx (F: M18, L56, L53), NoticeStack.tsx and SolverToolbar.tsx (D, E), ConfirmDialog.tsx (A), InterviewTimer.tsx and Header.tsx (F)."
+    },
+    {
+      "id": "b05-problems-list",
+      "title": "Problems page: 2-line titles at phone width, title tooltips, inset focus outline, sticky open filters",
+      "dependsOn": [
+        "b01-ui-layer"
+      ],
+      "criteria": [
+        "AC-L8a",
+        "AC-L8b",
+        "AC-L13",
+        "AC-L14"
+      ],
+      "rules": [
+        "R-9",
+        "R-12",
+        "R-17",
+        "R-25"
+      ],
+      "files": [
+        "apps/client/src/pages/ProblemsPage.tsx"
+      ],
+      "estimatedLines": 60,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/B.md first. Put the browser checks in e2e/tests/83-problems-list-layout.spec.ts. Area E also edits ProblemsPage.tsx (L9, L10, L12, L15), and areas A and D may too. The list is ProblemsPage.tsx; components/ProblemSelector.tsx is only used by its own test."
+    },
+    {
+      "id": "e05-problems-page",
+      "title": "Problems page: All difficulties, search by number and category, filters kept per room, late candidate line, dimmed rows",
+      "dependsOn": [
+        "e01-solver-panels",
+        "b02-mono-font",
+        "b05-problems-list"
+      ],
+      "criteria": [
+        "AC-L9",
+        "AC-L10",
+        "AC-L12",
+        "AC-L15",
+        "AC-L33",
+        "AC-XE8"
+      ],
+      "rules": [
+        "R-10",
+        "R-11",
+        "R-12",
+        "R-17",
+        "R-25"
+      ],
+      "files": [
+        "apps/client/src/pages/ProblemsPage.tsx",
+        "apps/client/src/hooks/useProblemFilters.ts",
+        "apps/client/src/index.css"
+      ],
+      "estimatedLines": 160,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/E.md first. useProblemFilters.ts is a new file. Put the browser checks in e2e/tests/94-problems-page.spec.ts. Run the 'All difficulties' width check after area B's .ui-* layer task (B-x1), which changes control widths. Other areas edit ProblemsPage.tsx: area B (L8, L13, L14) and area D (L57 switch dialog text)."
+    },
+    {
+      "id": "a07-join-failure-page",
+      "title": "A refused join or connection shows a full failure page in place of the room shell, and the header and invite link use the route's room code",
+      "dependsOn": [
+        "a05-room-tokens",
+        "a06-refusal-codes",
+        "f04-chat-announcements-unread",
+        "d05-hint-denial-errors"
+      ],
+      "criteria": [
+        "AC-M11a",
+        "AC-M11b",
+        "AC-M11c",
+        "AC-M11d",
+        "AC-XA1",
+        "AC-XA2b",
+        "AC-XA2c",
+        "AC-XA9",
+        "AC-NA2"
+      ],
+      "rules": [
+        "R-2",
+        "R-5",
+        "R-8",
+        "R-9",
+        "R-12",
+        "R-15",
+        "R-16",
+        "R-25"
+      ],
+      "files": [
+        "apps/client/src/providers/roomSocketBindings.ts",
+        "apps/client/src/reducers/roomReducer.ts",
+        "apps/client/src/providers/RoomProvider.tsx",
+        "apps/client/src/providers/SocketProvider.tsx",
+        "apps/client/src/pages/RoomSessionPage.tsx",
+        "apps/client/src/components/JoinFailurePage.tsx"
+      ],
+      "estimatedLines": 300,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/A.md first. Only a connect_error with socket.active false is final; a network failure keeps the reconnecting banner. Prove the active flag and err.data.code with a server integration test that uses the real socket.io client, not only the mock socket. The access_required refusal is wired to the invite code page in a08. Header.tsx doesn't change: RoomSessionPage passes the route code while state.roomCode is empty. Add Playwright checks that an unknown room's session link shows 'Room not found' and a full room's session link shows 'This room is full'."
+    },
+    {
+      "id": "f05-scorecard",
+      "title": "Scorecard: whole-interview duration and last-of-N label, Copied announcement, dialog focus fallback, validated scorecard event, summary toggle only when cut off",
+      "dependsOn": [
+        "f01-server-interview-end",
+        "f02-header-timer-notices",
+        "f03-ai-panel-controls",
+        "f04-chat-announcements-unread",
+        "b04-controls-dialogs",
+        "d05-hint-denial-errors",
+        "a07-join-failure-page"
+      ],
+      "criteria": [
+        "AC-M18a",
+        "AC-M18b",
+        "AC-M18c",
+        "AC-L53b",
+        "AC-L56",
+        "AC-XF6",
+        "AC-NF3"
+      ],
+      "rules": [
+        "R-1",
+        "R-2",
+        "R-7",
+        "R-8",
+        "R-12",
+        "R-17",
+        "R-24",
+        "R-25"
+      ],
+      "files": [
+        "apps/server/src/services/interviewer/agentScorecard.ts",
+        "apps/server/src/services/interviewer/ScorecardService.ts",
+        "packages/shared/src/validation.ts",
+        "packages/shared/src/types.ts",
+        "apps/client/src/components/ScorecardModal.tsx",
+        "apps/client/src/components/Dialog.tsx",
+        "apps/client/src/pages/SolverPage.tsx",
+        "apps/client/src/components/InterviewerPanel.tsx",
+        "apps/client/src/providers/roomSocketBindings.ts"
+      ],
+      "estimatedLines": 180,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/F.md first. problemCount must be optional: interviewerState.ts and area D's stored scorecard parse with scorecardSchema. Area B's L58 moves 'Show full summary' under the summary in ScorecardModal.tsx; keep that place. AC-NF3's Playwright check uses the e2e AI stub from f03 and picks the short or long summary through /__scenario, so the stub needs no change here. The off state has no 'View scorecard', so the fallback focus ref goes only to the on state's button. Rebuild packages/shared before server and client tests."
+    },
+    {
+      "id": "d06-hint-request-wait",
+      "title": "Server-measured countdown for a pending hint request, status region, request notice with Review",
+      "dependsOn": [
+        "d05-hint-denial-errors",
+        "e01-solver-panels",
+        "a07-join-failure-page",
+        "f05-scorecard"
+      ],
+      "criteria": [
+        "AC-L37a",
+        "AC-L37b",
+        "AC-L37c",
+        "AC-L38a",
+        "AC-L38b"
+      ],
+      "rules": [
+        "R-1",
+        "R-2",
+        "R-3",
+        "R-8",
+        "R-11",
+        "R-12",
+        "R-13"
+      ],
+      "files": [
+        "packages/shared/src/types.ts",
+        "packages/shared/src/validation.ts",
+        "apps/server/src/models/Room.ts",
+        "apps/server/src/models/hintRequests.ts",
+        "apps/server/src/handlers/hintHandler.ts",
+        "apps/client/src/reducers/roomSyncFields.ts",
+        "apps/client/src/providers/roomStateOrder.ts",
+        "apps/client/src/reducers/roomReducer.ts",
+        "apps/client/src/reducers/roomStateApply.ts",
+        "apps/client/src/providers/roomSocketBindings.ts",
+        "apps/client/src/components/ProblemHintStatus.tsx",
+        "apps/client/src/pages/RoomSessionPage.tsx",
+        "apps/client/src/pages/SolverPage.tsx",
+        "apps/client/src/hooks/useLayoutState.ts"
+      ],
+      "estimatedLines": 280,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/D.md first. Needs the area E task for M6 first if possible: AC-L38b opens a collapsed Problem panel through the toggle path that M6 fixes. The waiting text and the seconds left go on area C's AC-L39a status line (task c06), so AC-L39b still holds. A reload or disconnect of either person cancels the request, as today; don't change that rule."
+    },
+    {
+      "id": "b06-solver-layout",
+      "title": "Solver: problem title as the h1, inset tab focus outline, AI chat column of at least 240 px, buttons not shorter than their content",
+      "dependsOn": [
+        "b02-mono-font",
+        "f05-scorecard",
+        "d01-solution-privacy",
+        "d05-hint-denial-errors",
+        "e03-test-case-draft",
+        "d06-hint-request-wait"
+      ],
+      "criteria": [
+        "AC-L28",
+        "AC-L41",
+        "AC-L47",
+        "AC-XB3"
+      ],
+      "rules": [
+        "R-9",
+        "R-12",
+        "R-17",
+        "R-19",
+        "R-25"
+      ],
+      "files": [
+        "apps/client/src/components/ProblemPanel.tsx",
+        "apps/client/src/pages/SolverPage.tsx",
+        "apps/client/src/components/TestCasePanel.tsx",
+        "apps/client/src/components/ResultsPanel.tsx",
+        "apps/client/src/components/SolverPanelTabs.tsx",
+        "apps/client/src/components/InterviewerPanel.tsx"
+      ],
+      "estimatedLines": 70,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/B.md first. AC-L28: every section heading in the panels becomes an h2, because each one shows only in some states; test a problem with no constraints and no visible test cases on each Results tab. Put the browser checks in e2e/tests/84-solver-layout.spec.ts. AC-XB3: the known short button is Start AI interview. If the check finds a short button in a file not listed here, report it before editing that file. Area E's fix for the react-resizable-panels 4 sizes (M6, M10, L35) changes the panel widths in SolverPage.tsx; if it's merged first, measure the chat column after it. Other areas also edit these files: InterviewerPanel.tsx (F: M16, M17, M19, M20, L54, L55; D), SolverPanelTabs.tsx (E, L40), ProblemPanel.tsx (C, E for L46 examples), SolverPage.tsx, TestCasePanel.tsx and ResultsPanel.tsx (C, D, E, F)."
+    },
+    {
+      "id": "b07-status-legal",
+      "title": "Status, Privacy and Terms: short commit hash, chart labels and time axis, controls of at least 24 px",
+      "dependsOn": [
+        "b02-mono-font",
+        "e05-problems-page",
+        "c05-status-page"
+      ],
+      "criteria": [
+        "AC-L16a",
+        "AC-L16b",
+        "AC-XB7",
+        "AC-L17a",
+        "AC-L17b",
+        "AC-XB6",
+        "AC-L20"
+      ],
+      "rules": [
+        "R-9",
+        "R-12",
+        "R-17",
+        "R-25"
+      ],
+      "files": [
+        "apps/client/src/pages/StatusPage.tsx",
+        "apps/client/src/components/status/TimeSeriesChart.tsx",
+        "apps/client/src/components/Footer.tsx",
+        "apps/client/src/components/legal/LegalPage.tsx",
+        "apps/client/src/index.css"
+      ],
+      "estimatedLines": 130,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/B.md first. Put the new browser checks in e2e/tests/85-status-legal.spec.ts, and add /status to the 320 px loop in e2e/tests/70-a11y.spec.ts (AC-XB7). Other areas also edit these files: StatusPage.tsx (C: M2 headline and 'Runs today'; A: L7 wording), Footer.tsx (G: section line; area A's L3 footer is written in AccessGate.tsx, not here), index.css (C: fonts; E: L33, M10; G: light mode). In the browser tests, route /api/status to a fixture with a 40-character version and history across midnight."
+    },
+    {
+      "id": "a08-access-expired",
+      "title": "A 401 from any protected request or an access_required refusal opens the invite code page; Problems and Home show plain errors",
+      "dependsOn": [
+        "a07-join-failure-page",
+        "b02-mono-font",
+        "e05-problems-page"
+      ],
+      "criteria": [
+        "AC-M12a",
+        "AC-M12b",
+        "AC-M12c",
+        "AC-XA3",
+        "AC-XA10"
+      ],
+      "rules": [
+        "R-6",
+        "R-8",
+        "R-12",
+        "R-15"
+      ],
+      "files": [
+        "apps/client/src/lib/api.ts",
+        "apps/client/src/lib/accessEvents.ts",
+        "apps/client/src/components/AccessGate.tsx",
+        "apps/client/src/providers/SocketProvider.tsx",
+        "apps/client/src/pages/HomePage.tsx",
+        "apps/client/src/hooks/useProblems.ts",
+        "apps/client/src/pages/ProblemsPage.tsx"
+      ],
+      "estimatedLines": 160,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/A.md first. A 401 under /api/access/ never sends the event. ProblemsPage.tsx is also edited by area E. ProblemSelector.tsx still imports useProblems until a11 deletes it, so keep the hook's existing return fields. Throw RateLimitedError from parseJsonResponse here; a10 uses it for the Join page's 429 screen (AC-XA13)."
+    },
+    {
+      "id": "a09-invite-gate",
+      "title": "Invite code page: announced errors, a visible label, plain unavailable and rate limit text, the CodeShare wordmark and a footer",
+      "dependsOn": [
+        "a08-access-expired"
+      ],
+      "criteria": [
+        "AC-M15a",
+        "AC-M15b",
+        "AC-L2b",
+        "AC-L3",
+        "AC-XA11"
+      ],
+      "rules": [
+        "R-8",
+        "R-9",
+        "R-12",
+        "R-15",
+        "R-16"
+      ],
+      "files": [
+        "apps/client/src/components/AccessGate.tsx",
+        "apps/client/src/lib/api.ts"
+      ],
+      "estimatedLines": 120,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/A.md first. The footer has Privacy, Terms and Status, and no Home link. Write the footer in AccessGate.tsx. Don't edit or reuse the shared Footer.tsx: it has a Home link, and area B (b07) edits it. 'Invite session limit reached.' stays as it is."
+    },
+    {
+      "id": "a10-home-join-forms",
+      "title": "Room code field accepts a pasted invite link, both Home tab panels exist, and Home and Join page wording is fixed",
+      "dependsOn": [
+        "a08-access-expired",
+        "d06-hint-request-wait"
+      ],
+      "criteria": [
+        "AC-M14a",
+        "AC-M14b",
+        "AC-M14c",
+        "AC-M14d",
+        "AC-L5",
+        "AC-L7a",
+        "AC-L7b",
+        "AC-L7d",
+        "AC-L7g",
+        "AC-XA13"
+      ],
+      "rules": [
+        "R-8",
+        "R-12",
+        "R-16",
+        "R-25"
+      ],
+      "files": [
+        "apps/client/src/pages/HomePage.tsx",
+        "apps/client/src/lib/roomCodeUtils.ts",
+        "apps/client/src/lib/formStyles.ts",
+        "apps/client/src/pages/JoinPage.tsx",
+        "apps/client/src/pages/RoomSessionPage.tsx"
+      ],
+      "estimatedLines": 145,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/A.md first. Use a neutral host such as codeshare.example.com in tests, never the production host. Test pastes with user.paste, and add a Playwright check that pastes a full link. RoomSessionPage only changes the room-closed banner link to 'Go to Home'. AC-XA13 catches a08's RateLimitedError in the Join page's room check."
+    },
+    {
+      "id": "d07-help-copy",
+      "title": "Help guide lines, Run tooltip, Collaboration AI panel text, switch dialog text per room",
+      "dependsOn": [
+        "d06-hint-request-wait",
+        "b04-controls-dialogs",
+        "b06-solver-layout",
+        "a08-access-expired",
+        "a10-home-join-forms"
+      ],
+      "criteria": [
+        "AC-L29a",
+        "AC-L29b",
+        "AC-L29c",
+        "AC-L30a",
+        "AC-L30b",
+        "AC-L57"
+      ],
+      "rules": [
+        "R-8",
+        "R-12"
+      ],
+      "files": [
+        "apps/client/src/components/HelpDialog.tsx",
+        "apps/client/src/components/Header.tsx",
+        "apps/client/src/pages/RoomSessionPage.tsx",
+        "apps/client/src/components/SolverToolbar.tsx",
+        "apps/client/src/components/InterviewerPanel.tsx",
+        "apps/client/src/pages/SolverPage.tsx",
+        "apps/client/src/pages/ProblemsPage.tsx"
+      ],
+      "estimatedLines": 85,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/D.md first. Area A's a11 adds the Browser Back line (AC-L6) to HelpDialog.tsx, and area A's L7 task renames 'Mock Interview' there. Area F also edits InterviewerPanel.tsx and the interview room off-state text."
+    },
+    {
+      "id": "e07-roadmap-order",
+      "title": "Problem order inside each category follows the public NeetCode 150 roadmap",
+      "dependsOn": [
+        "e06-problem-text",
+        "d05-hint-denial-errors"
+      ],
+      "criteria": [
+        "AC-L11a",
+        "AC-L11b",
+        "AC-L11c"
+      ],
+      "rules": [
+        "R-12",
+        "R-23",
+        "R-25"
+      ],
+      "files": [
+        "packages/db/src/migrations/009_add_problem_roadmap_order.sql",
+        "packages/db/src/seeds/roadmapOrder.ts",
+        "packages/db/src/seeds/seed.ts",
+        "packages/db/src/repositories/problemRepository.ts",
+        "packages/db/src/types.ts",
+        "docs/architecture.md"
+      ],
+      "estimatedLines": 350,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/E.md first. Use docs/longrun/live-test-fixes/roadmap-order.json for the order inside each category (the public NeetCode 150 list; source and date are in the file). Make no web request and don't write the order from memory. Cite the file's source and date in the migration comment and the pull request. All 150 seed slugs are in the file under the same categories, so match by slug. Don't change seed titles or difficulty from the file: 9 titles and Edit Distance's difficulty differ, and the seed keeps its own. Keep the order in 1 ordered slug list (packages/db/src/seeds/roadmapOrder.ts) that seed.ts and the migration test read; don't move fixture entries in the seed data files. About 300 of the lines are the 150-slug list and the migration's 150-row VALUES list. The migration updates WHERE slug = ... AND source = 'curated'. Use the migration number after e06's (009 at main). Update the Problems and Data model sections of docs/architecture.md (where the order comes from, the roadmap_order column). Put the browser check in e2e/tests/95-roadmap-order.spec.ts. Rebuild @codeshare/db before server tests."
+    },
+    {
+      "id": "a11-wording-sweep",
+      "title": "Sentence case for titles, buttons and labels, 'Interview' as the mode name, 'Status', the Back line in Help, and removal of ProblemSelector",
+      "dependsOn": [
+        "a09-invite-gate",
+        "a10-home-join-forms",
+        "d07-help-copy",
+        "b07-status-legal"
+      ],
+      "criteria": [
+        "AC-L6",
+        "AC-L7c",
+        "AC-L7e",
+        "AC-L7f",
+        "AC-XA8",
+        "AC-NA1"
+      ],
+      "rules": [
+        "R-12",
+        "R-16"
+      ],
+      "files": [
+        "apps/client/src/pages/HomePage.tsx",
+        "apps/client/src/pages/JoinPage.tsx",
+        "apps/client/src/components/HelpDialog.tsx",
+        "apps/client/src/pages/StatusPage.tsx",
+        "apps/client/src/components/RoomCodeModal.tsx",
+        "apps/client/src/components/ImportDialog.tsx",
+        "apps/client/src/components/TestCasePanel.tsx",
+        "apps/client/src/components/SolverResultsTabs.tsx",
+        "apps/client/src/components/ResultsPanel.tsx",
+        "apps/client/src/components/ProblemHintStatus.tsx",
+        "apps/client/src/components/ScorecardModal.tsx",
+        "apps/client/src/components/ProblemSelector.tsx",
+        "e2e/support/app.ts",
+        "e2e/tests/75-keyboard-and-phone.spec.ts"
+      ],
+      "estimatedLines": 170,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/A.md first. Touches the Help guide file (HelpDialog.tsx), which area D also edits for L29, and files owned by areas C, D, E and F (1 to 3 lines each). About 130 of the lines are the deleted ProblemSelector.tsx; also delete its test. AC-NA1 is test-only (inviteShare.test.tsx:247). Update e2e/support/app.ts:17 and e2e/tests/75-keyboard-and-phone.spec.ts:68 and :80. It depends on a09 so the invite code page's footer exists when AC-L7c is checked. The Help line is the AC-L6 text exactly; area D removes its own Back line (AC-L29d)."
+    },
+    {
+      "id": "a12-focus-reset",
+      "title": "Move focus to the top of the page when a page change removes the focused control, and name a focus target on the failure, Problems and invite code pages",
+      "dependsOn": [
+        "a09-invite-gate",
+        "a11-wording-sweep"
+      ],
+      "criteria": [
+        "AC-L4",
+        "AC-M11f",
+        "AC-M15c",
+        "AC-XA12"
+      ],
+      "rules": [
+        "R-12",
+        "R-24",
+        "R-25"
+      ],
+      "files": [
+        "apps/client/src/App.tsx",
+        "apps/client/src/hooks/useFocusReset.ts",
+        "apps/client/src/components/AccessGate.tsx",
+        "apps/client/src/pages/JoinPage.tsx",
+        "apps/client/src/components/JoinFailurePage.tsx",
+        "apps/client/src/pages/ProblemsPage.tsx",
+        "apps/client/src/pages/RoomSessionPage.tsx"
+      ],
+      "estimatedLines": 120,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/A.md first. Move focus only when it is on body or null. e04 depends on this task for AC-L44a and adds no focus rule of its own. jsdom doesn't reproduce the bug, so the Tab order needs a Playwright test. ProblemsPage.tsx and RoomSessionPage.tsx are also edited by areas B, D, E and F; change only the focus code there."
+    },
+    {
+      "id": "e04-solver-keyboard-focus",
+      "title": "Solver tabs: Home and End, tab panels for Results; focus after Retry, Dismiss notice and a problem pick",
+      "dependsOn": [
+        "e03-test-case-draft",
+        "a12-focus-reset"
+      ],
+      "criteria": [
+        "AC-L40a",
+        "AC-L40b",
+        "AC-L44a",
+        "AC-L44b",
+        "AC-L44c"
+      ],
+      "rules": [
+        "R-8",
+        "R-12",
+        "R-24",
+        "R-25"
+      ],
+      "files": [
+        "apps/client/src/components/SolverResultsTabs.tsx",
+        "apps/client/src/components/SolverPanelTabs.tsx",
+        "apps/client/src/pages/SolverPage.tsx",
+        "apps/client/src/components/ResultsPanel.tsx",
+        "apps/client/src/components/NoticeStack.tsx"
+      ],
+      "estimatedLines": 150,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/E.md first. AC-L44a needs area A's a12 (the focus reset after a page change, AC-L4) first; the orchestrator orders a12 before this task. Enter on a problem row unmounts the row and changes the route to the Solver, so a12's reset covers it. This task adds only the AC-L44a browser test, in e2e/tests/93-solver-focus.spec.ts. If the AC-L44a test fails, write docs/longrun/live-test-fixes/blocked/e04-solver-keyboard-focus.md with the cause and stop. App.tsx and useFocusReset.ts belong to a12; don't edit them, and don't add a focus rule in the Solver. Other areas edit the same files: area F (L55 unread badge name in SolverResultsTabs.tsx), area B (L41 tab outline in SolverPanelTabs.tsx, L22 dismiss button width in NoticeStack.tsx), area D (M8 Results text in ResultsPanel.tsx)."
+    },
+    {
+      "id": "e08-problem-examples",
+      "title": "Problem panel shows the visible test cases as examples",
+      "dependsOn": [
+        "e04-solver-keyboard-focus"
+      ],
+      "criteria": [
+        "AC-L46b"
+      ],
+      "rules": [
+        "R-9",
+        "R-11",
+        "R-12"
+      ],
+      "files": [
+        "apps/client/src/components/ProblemPanel.tsx",
+        "apps/client/src/pages/SolverPage.tsx"
+      ],
+      "estimatedLines": 70,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/E.md first. Area B's L28 task makes the problem title the h1 and every panel section heading an h2; the 'Example N' headings are h2 too (R-19). Area D's M4 task may change how the solution reaches the client; the examples use only state.visibleTestCases."
+    },
+    {
+      "id": "d09-chat-keepalive",
+      "title": "Keep the stored AI chat and scorecard alive as long as the room",
+      "dependsOn": [
+        "d04-interviewer-rejoin",
+        "e07-roadmap-order"
+      ],
+      "criteria": [
+        "AC-M5h"
+      ],
+      "rules": [
+        "R-5"
+      ],
+      "files": [
+        "apps/server/src/lib/roomTouch.ts",
+        "apps/server/src/services/interviewer/interviewerStore.ts",
+        "apps/server/src/services/interviewer/redisInterviewerStore.ts",
+        "apps/server/src/lib/roomUpkeep.ts",
+        "docs/architecture.md"
+      ],
+      "estimatedLines": 60,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/D.md first. The refresh must never create a missing key and never extend a key for a room the store reports as gone. startRoomTouch is wired in apps/server/src/lib/roomUpkeep.ts: add \"interviewerBackend\" to the RoomUpkeepOptions.rooms Pick and pass rooms.interviewerBackend.store; index.ts already passes the whole room runtime. touchMany becomes a required InterviewerStore method that only the memory and Redis stores implement (the test doubles wrap a real store); RoomTouchOptions takes it as a narrow Pick<InterviewerStore, \"touchMany\">."
+    },
+    {
+      "id": "g01-theme-tokens",
+      "title": "Light mode foundation: light token block, theme attribute set before first paint, device following, stored choice, no hard-coded colors",
+      "dependsOn": [
+        "c01-fonts-privacy",
+        "b07-status-legal",
+        "a11-wording-sweep"
+      ],
+      "criteria": [
+        "AC-G1",
+        "AC-G6",
+        "AC-G7",
+        "AC-G8",
+        "AC-G9",
+        "AC-G10",
+        "AC-G11",
+        "AC-G12",
+        "AC-G13",
+        "AC-G14"
+      ],
+      "rules": [
+        "R-9",
+        "R-12",
+        "R-17",
+        "R-25",
+        "R-26",
+        "R-28"
+      ],
+      "files": [
+        "apps/client/index.html",
+        "apps/client/public/theme-init-v1.js",
+        "apps/client/src/index.css",
+        "apps/client/src/lib/theme.ts",
+        "apps/client/src/hooks/useTheme.ts",
+        "apps/client/src/main.tsx",
+        "apps/client/src/pages/HomePage.tsx",
+        "e2e/playwright.config.ts",
+        "e2e/support/app.ts"
+      ],
+      "estimatedLines": 220,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/G.md first. Runs after every other area's task that shares its files: c01 (index.html, and the exported buildContentSecurityPolicy that the AC-G9 check reads), b01, b02, e01, e05 and b07 (index.css), a08, a10 and a11 (HomePage.tsx), f03 (e2e/playwright.config.ts) and b03 (e2e/support/app.ts). Find the index.css rules by selector, not by line number. Mark the token block @theme static so Tailwind emits every token. e01 already draws the handle line with color-mix of --color-accent; don't convert it again. If the AC-G13 scan finds a color literal in a file this task doesn't list, report it before editing that file. Add colorScheme 'dark' to the Playwright project first, confirm that pages opened with browser.newPage() get it too, then run the whole browser suite to confirm existing tests still pass unchanged. Put the browser checks in e2e/tests/140-theme.spec.ts, including the dark computed color check of AC-G13; the local dark screenshot comparison (Test notes) stays as a reviewer's aid, and only the dialog background may change. Add 1 shared helper to e2e/support/app.ts that opens a page in a given theme; g02 to g04 use it and don't edit app.ts. Add a unit test that stores theme-init-v1.js's name and content hash and fails when the content changes under the same name. This task adds --color-border-section with the rest of the token set; g02 applies it. No server change: the script loads from the site's own origin under script-src 'self'."
+    },
+    {
+      "id": "g02-section-lines",
+      "title": "Section lines: a visible 1 px line between the header, banners, problem panel, code area, results and chat column, and on the other pages",
+      "dependsOn": [
+        "g01-theme-tokens",
+        "a12-focus-reset",
+        "b07-status-legal",
+        "d07-help-copy",
+        "e04-solver-keyboard-focus",
+        "e08-problem-examples"
+      ],
+      "criteria": [
+        "AC-G2",
+        "AC-G3",
+        "AC-G4",
+        "AC-G5"
+      ],
+      "rules": [
+        "R-9",
+        "R-12",
+        "R-17",
+        "R-25",
+        "R-27"
+      ],
+      "files": [
+        "apps/client/src/index.css",
+        "apps/client/src/components/Header.tsx",
+        "apps/client/src/pages/RoomSessionPage.tsx",
+        "apps/client/src/pages/ProblemsPage.tsx",
+        "apps/client/src/pages/SolverPage.tsx",
+        "apps/client/src/components/SolverPanelTabs.tsx",
+        "apps/client/src/pages/HomePage.tsx",
+        "apps/client/src/components/AccessGate.tsx",
+        "apps/client/src/pages/JoinPage.tsx",
+        "apps/client/src/components/JoinFailurePage.tsx",
+        "apps/client/src/components/Footer.tsx"
+      ],
+      "estimatedLines": 40,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/G.md first. What e01 leaves to this task: e01 sizes the 2 resize handles (4 px), draws the 1 px ::before line, makes it stronger on :hover, :focus-visible and [data-separator=\"active\"], restores the focus outline, and draws every handle color as color-mix of --color-accent. It keeps the resting line of main (the accent at 18% at opacity 0.78, about 14% in effect). Here the resting line becomes var(--color-border-section) at opacity 1. Keep e01's sizes, selectors, states and AC-XE3 checks; in light mode AC-XE3's 'stronger' reads as darker (AC-G3). b05 and e05 change the Problems page's filter bar (L14 puts the open Filters panel in the sticky bar): the sticky bar gets the section line at every width (today its border-b is only at 640 px and wider), and the block under it keeps its subtle line. Put the browser checks in e2e/tests/141-section-lines.spec.ts and open themed pages with g01's helper; don't edit e2e/support/app.ts. JoinFailurePage.tsx is a07's new file: if it draws the Join page's rule above its message, give that rule the section token. The Design's line numbers are at 134e5f3; find each element by its class or test id. Every file here is also edited by other areas, so run after them."
+    },
+    {
+      "id": "g03-editor-theme",
+      "title": "Editor: a light Monaco theme that follows the site theme, also while the editor is open",
+      "dependsOn": [
+        "g01-theme-tokens",
+        "e02-editor"
+      ],
+      "criteria": [
+        "AC-G15",
+        "AC-G16",
+        "AC-G17"
+      ],
+      "rules": [
+        "R-9",
+        "R-12",
+        "R-17",
+        "R-25",
+        "R-26"
+      ],
+      "files": [
+        "apps/client/src/components/CodeEditor.tsx"
+      ],
+      "estimatedLines": 60,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/G.md first. Needs area E's e02 merged (hex theme colors, the exported colors map, the Tab mode action): keep its export, its 6 or 8 digit hex rule and its helper that derives the 3 translucent colors from editor.foreground, and add the light map with the same keys next to it. The light editor.foreground is #18181B, so the selection and input border are #18181B1F and the widget border is #18181B0F (AC-G15 and design/G.md agree). Put the browser checks in e2e/tests/142-editor-theme.spec.ts and open themed pages with g01's helper; don't edit e2e/support/app.ts. The theme comes from useTheme (g01) and drives the Editor's theme prop; @monaco-editor/react calls setTheme when it changes. The test mock apps/client/src/__tests__/utils/mockMonacoEditor.tsx needs to record the theme prop. The remote cursor colors come from the presence tokens that g01 sets; this task only checks them in the browser with 2 contexts in light mode."
+    },
+    {
+      "id": "g04-theme-toggle",
+      "title": "Theme toggle in the full header, in the room menu and on Home",
+      "dependsOn": [
+        "g01-theme-tokens",
+        "g02-section-lines"
+      ],
+      "criteria": [
+        "AC-G18",
+        "AC-G19",
+        "AC-G20",
+        "AC-G21",
+        "AC-G22"
+      ],
+      "rules": [
+        "R-8",
+        "R-12",
+        "R-17",
+        "R-18",
+        "R-24",
+        "R-25"
+      ],
+      "files": [
+        "apps/client/src/components/ThemeToggle.tsx",
+        "apps/client/src/components/Header.tsx",
+        "apps/client/src/components/HeaderMenu.tsx",
+        "apps/client/src/pages/HomePage.tsx"
+      ],
+      "estimatedLines": 120,
+      "status": "pending",
+      "note": "Read docs/longrun/live-test-fixes/design/G.md first. Needs the header work from other areas merged first: b03 (menu header widths, avatars, Home and End in HeaderMenu), b04 (ICON_BUTTON_CLASS in lib/iconButton.ts and the AC-L22a size checks), f02 (End title, Ended label) and d07 (Help changes in Header.tsx). Put the toggle right before the '?' Help button in the full header, and make it the last menu item at menu header widths, so b03's widths still hold. Run b03's AC-H3d, AC-H3e and AC-H3f browser checks with the toggle at every width and in every state they check, the disconnected state included, and run f02's ended-state checks (AC-M16e) with the toggle too. AC-H3d's item query includes the menuitemcheckbox. If any of these checks fails at any width with the toggle, stop: write the measured width of each header item at that width to docs/longrun/live-test-fixes/blocked/g04-theme-toggle.md for the owner, and don't move the widths, change the gaps or font sizes, hide more text, or move the toggle. Give the menuitemcheckbox the same classes as the other items, shrink-0 included. Put the new browser checks in e2e/tests/143-theme-toggle.spec.ts and open themed pages with g01's helper; don't edit e2e/support/app.ts. Add the toggle to b03's AC-H3f item list and to b04's AC-L22a size checks (R-12: AC-G21 and AC-G18 amend them). HomePage.tsx is also edited by a08, a10, a11, g01 and g02."
+    }
+  ]
 }
