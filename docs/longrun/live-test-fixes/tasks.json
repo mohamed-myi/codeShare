@@ -164,7 +164,7 @@
         "apps/client/src/components/ProblemHintStatus.tsx"
       ],
       "estimatedLines": 152,
-      "status": "review",
+      "status": "merged",
       "note": "Read docs/longrun/live-test-fixes/design/B.md first. Early task: b03 and b04 depend on it. Wrap only the .ui-* rules (index.css 198 to 343) in @layer components; the line count assumes the block is indented. The hint Deny button (ProblemHintStatus.tsx:89) is the only .ui-* button with a color utility: after the move it loses the .ui-ghost-button:hover color change, so give it a hover utility with a token color (design/B.md lists the expected changes). Put the browser checks in e2e/tests/80-css-foundations.spec.ts. Take screenshots before the change and after it at 375 and 1280 px (pages and dialogs listed in the Test notes) as a reviewer's aid, keep them out of the repository, and list each changed element with the utility that caused it in the pull request. Don't change other component classes in this task unless a control would drop below 24 px tall. index.css is also edited by area C (hosted fonts, L1), area E (L33 fade-up, M10 resize handles) and area G (light mode, section lines). ProblemHintStatus.tsx is also edited by areas A, C and D.",
       "round": 1,
       "queuedAt": "2026-12-13T09:30:25Z",
