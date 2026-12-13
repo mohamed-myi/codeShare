@@ -125,3 +125,4 @@
 {"at": "2026-12-13T14:54:26Z", "task": "-", "event": "note", "detail": "queued task: a03-arrival-notice"}
 {"at": "2026-12-13T15:27:53Z", "task": "a03-arrival-notice", "event": "ci", "detail": "passed, review r1 started"}
 {"at": "2026-12-13T15:37:04Z", "task": "a03-arrival-notice", "event": "review", "detail": "r1 pass, 0 blocking, 1 minor"}
+{"at": "2026-12-13T15:37:15Z", "task": "a03-arrival-notice", "event": "merge", "detail": "#97 squash-merged"}
