@@ -54,6 +54,8 @@ export const SocketEvents = {
 
   // Interview timer
   INTERVIEW_TARGET_SET: "interview:target:set", // C -> S, the interviewer sets the target
+  INTERVIEW_TARGET_CHANGED: "interview:target:changed", // S -> others, a new target was set
+  INTERVIEW_ENDED: "interview:ended", // S -> A, End stopped the timer
 
   // Test cases
   TESTCASE_ADD: "testcase:add", // C -> S
