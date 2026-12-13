@@ -131,6 +131,19 @@ describe("sticky phone Filters (AC-L14)", () => {
     expect(document.getElementById("problems-phone-filters")).toBeNull();
   });
 
+  it("keeps the panel's spacing inside the panel so the bar grows by the panel height", async () => {
+    stubPhone(true);
+    const user = userEvent.setup();
+    render(<ProblemsPage />);
+
+    await user.click(screen.getByRole("button", { name: /^Filters\b/ }));
+
+    const bar = screen.getByTestId("problems-filter-bar");
+    const panel = document.getElementById("problems-phone-filters");
+    expect(bar.className).not.toMatch(/(^|\s)gap-y-/);
+    expect(panel?.className).toMatch(/(^|\s)pt-4(\s|$)/);
+  });
+
   it("keeps the Import button out of the sticky bar", () => {
     stubPhone(true);
     render(<ProblemsPage />);
