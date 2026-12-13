@@ -1,6 +1,6 @@
 # live-test-fixes status
 
-Updated 2026-12-13T19:40:06Z.
+Updated 2026-12-13T19:40:15Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -61,4 +61,4 @@ Updated 2026-12-13T19:40:06Z.
 | m3-failure-pages-scorecard | pending |  |  |  |
 | m4-forms-hint-wait-wording | pending |  |  |  |
 | m5-focus-light-theme | pending |  |  |  |
-| s01-stable-browser-tests | review | #99 | 1 |  |
+| s01-stable-browser-tests | merged | #99 | 1 |  |
