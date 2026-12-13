@@ -56,7 +56,7 @@
         "apps/client/src/__tests__/cleanupC2FocusOutline.test.ts"
       ],
       "estimatedLines": 0,
-      "status": "review",
+      "status": "merged",
       "note": "Read docs/longrun/live-test-fixes/design/D.md first. Test-only change. The test file is listed because area E's e01 also edits it (AC-XE9); d08 runs first, and the orchestrator orders e01 after it. A search at main found no use of the wider forms, so no product file should change. If the wider guard finds one anyway, fix it in this task and add the file to files.",
       "round": 1,
       "queuedAt": "2026-12-13T08:32:55Z",

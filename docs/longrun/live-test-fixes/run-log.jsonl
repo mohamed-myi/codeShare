@@ -11,3 +11,4 @@
 {"at": "2026-12-13T08:49:20Z", "task": "-", "event": "note", "detail": "queued task: c05-status-page"}
 {"at": "2026-12-13T08:49:46Z", "task": "e06-problem-text", "event": "ci", "detail": "passed, review r1 started"}
 {"at": "2026-12-13T08:53:58Z", "task": "d08-focus-guard-regex", "event": "review", "detail": "r1 pass, 0 blocking, 1 minor"}
+{"at": "2026-12-13T08:54:06Z", "task": "d08-focus-guard-regex", "event": "merge", "detail": "#75 squash-merged"}
