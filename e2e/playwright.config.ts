@@ -21,6 +21,9 @@ const baseEnv = {
   GROQ_API_KEY: "e2e-stub",
   GROQ_MODEL: "llama-3.3-70b-versatile",
   GROQ_API_URL: `${stubUrl}/openai/v1/chat/completions`,
+  // The AI interviewer runs against the same stub, which tells its calls apart by JSON schema.
+  OPENAI_API_KEY: "e2e-stub",
+  OPENAI_API_URL: `${stubUrl}/openai/v1/chat/completions`,
   LEETCODE_GRAPHQL_URL: `${stubUrl}/graphql`,
   PORT: serverPort,
   NODE_ENV: "test",
