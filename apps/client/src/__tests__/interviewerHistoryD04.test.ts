@@ -115,7 +115,11 @@ describe("AC-M5a, AC-M5f: the join's history", () => {
 
     const phaseBefore = state().interviewerPhase;
 
-    handlers.onInterviewerHistory({ phase: "paused", transcript: [message("m1")], lastScorecard: null });
+    handlers.onInterviewerHistory({
+      phase: "paused",
+      transcript: [message("m1")],
+      lastScorecard: null,
+    });
 
     expect(state().interviewerTranscript).toEqual([]);
     expect(state().interviewerPhase).toBe(phaseBefore);
