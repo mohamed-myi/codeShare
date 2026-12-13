@@ -204,6 +204,13 @@ export interface UserJoinedPayload extends StateVersioned {
   yjsToken: string;
   // Whether problem import is on for this server. The client hides Import controls when off.
   isImportEnabled: boolean;
+  /**
+   * True when the person took a new seat, false when a seated person came back with their
+   * token. Only the copy sent to the others carries it. A missing value counts as false.
+   * The server sends a boolean (userJoinedPayloadSchema). Typed unknown because a received
+   * copy is untrusted and may come from an older instance, so readers parse it before use.
+   */
+  isArrival?: unknown;
 }
 
 export interface UserLeftPayload extends StateVersioned {

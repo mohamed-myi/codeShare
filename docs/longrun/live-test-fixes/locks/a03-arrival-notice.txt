@@ -1,0 +1,4 @@
+packages/shared/src/__tests__/userJoinedArrival.test.ts
+apps/server/src/__tests__/integration/roomJoinArrival.test.ts
+apps/client/src/__tests__/roomArrivalNoticeBindings.test.ts
+apps/client/src/__tests__/roomArrivalNotice.test.tsx
