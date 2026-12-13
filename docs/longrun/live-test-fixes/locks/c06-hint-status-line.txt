@@ -1,0 +1,2 @@
+apps/client/src/__tests__/hintStatusLine.test.tsx
+e2e/tests/51-hint-status-line.spec.ts
