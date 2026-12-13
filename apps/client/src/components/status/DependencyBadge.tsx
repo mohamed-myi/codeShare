@@ -3,17 +3,17 @@ import { AlertTriangle, CheckCircle2, MinusCircle, XCircle } from "lucide-react"
 import { Fragment } from "react";
 
 const STATE_PRESENTATION = {
-  closed: {
+  operational: {
     label: "Operational",
     Icon: CheckCircle2,
     className: "text-[var(--color-success-text)] bg-[var(--color-success-subtle)]",
   },
-  half_open: {
+  recovering: {
     label: "Recovering",
     Icon: AlertTriangle,
     className: "text-[var(--color-warning-text)] bg-[var(--color-warning-subtle)]",
   },
-  open: {
+  outage: {
     label: "Outage",
     Icon: XCircle,
     className: "text-[var(--color-error-text)] bg-[var(--color-error-subtle)]",
@@ -66,9 +66,26 @@ export function withKnownServices(dependencies: StatusDependency[]): ServiceDepe
   return [...known, ...unknown];
 }
 
+export type BadgeState = keyof typeof STATE_PRESENTATION;
+
+/**
+ * The badge state of a service. Availability wins over the circuit state: the
+ * server can mark a dependency unavailable while its own breaker is closed or
+ * half open (for example, when the runner rejected the API key).
+ */
+export function badgeStateFor(dependency: ServiceDependency): BadgeState {
+  if (dependency.circuitState === "not_configured") {
+    return "not_configured";
+  }
+  if (!dependency.available || dependency.circuitState === "open") {
+    return "outage";
+  }
+  return dependency.circuitState === "half_open" ? "recovering" : "operational";
+}
+
 /** Status is never color alone: every badge carries an icon and a label. */
 export function DependencyBadge({ dependency }: { dependency: ServiceDependency }) {
-  const presentation = STATE_PRESENTATION[dependency.circuitState];
+  const presentation = STATE_PRESENTATION[badgeStateFor(dependency)];
   const { Icon } = presentation;
 
   return (

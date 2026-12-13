@@ -332,7 +332,7 @@ describe("Status page punctuation (AC-F78)", () => {
     await renderReadyStatusPage(emptyStatus);
 
     expect(
-      screen.getByText(/No executions recorded yet\.\s+Run some code to see latency here\./),
+      screen.getByText(/No runs recorded yet\.\s+Run some code to see latency here\./),
     ).toBeInTheDocument();
   });
 
