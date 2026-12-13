@@ -153,3 +153,5 @@
 {"at": "2026-12-13T18:58:59Z", "task": "d03-hint-history", "event": "merge", "detail": "#98 squash-merged"}
 {"at": "2026-12-13T19:33:58Z", "task": "m1-presence-header-rejoin", "event": "dispatch", "detail": "q035 build combined task with no lock list; follow the note in the task entry. Before you open the pull request, merge origin/longrun/live-test-fixes/main into the task branch, because the unstable browser test fixes (s01) land there while you work"}
 {"at": "2026-12-13T19:33:58Z", "task": "-", "event": "note", "detail": "queued build: m1-presence-header-rejoin"}
+{"at": "2026-12-13T19:34:44Z", "task": "s01-stable-browser-tests", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-13T19:40:06Z", "task": "s01-stable-browser-tests", "event": "review", "detail": "r1 pass, 0 blocking, 1 minor"}
