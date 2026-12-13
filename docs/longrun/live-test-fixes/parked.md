@@ -15,3 +15,5 @@ Decision needed from the owner, 1 of:
 - Accept the failed scan and let the review and merge go on as it is.
 
 Waiting on it: c03-run-limits-refusals, c04-runner-state-status.
+
+Resolved on 2026-12-13: the owner allowed the edit. The value is now `test-judge0-key`, changed in 1 commit that the orchestrator made and recorded as the new lock baseline. The task is back in the run.

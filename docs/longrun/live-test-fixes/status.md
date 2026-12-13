@@ -1,6 +1,6 @@
 # live-test-fixes status
 
-Updated 2026-12-13T08:58:11Z.
+Updated 2026-12-13T08:58:51Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -12,7 +12,7 @@ Updated 2026-12-13T08:58:11Z.
 | e01-solver-panels | pending |  |  |  |
 | e06-problem-text | fixing | #78 | 2 |  |
 | f01-server-interview-end | pending |  |  |  |
-| c02-runner-errors-breakers | parked | #77 | 1 | owner decision: fake key in locked test |
+| c02-runner-errors-breakers | building | #77 | 1 |  |
 | c03-run-limits-refusals | pending |  |  |  |
 | e02-editor | pending |  |  |  |
 | f03-ai-panel-controls | pending |  |  |  |
