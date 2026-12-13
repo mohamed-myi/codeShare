@@ -162,3 +162,4 @@
 {"at": "2026-12-13T21:24:21Z", "task": "m1-presence-header-rejoin", "event": "review", "detail": "r1 blocking: 4 blocking, 1 minor"}
 {"at": "2026-12-13T21:24:21Z", "task": "m1-presence-header-rejoin", "event": "dispatch", "detail": "q036 fix fix the blocking findings in docs/longrun/live-test-fixes/reviews/m1-presence-header-rejoin-r1.json; pull request 100 exists"}
 {"at": "2026-12-13T21:24:21Z", "task": "-", "event": "note", "detail": "queued fix: m1-presence-header-rejoin"}
+{"at": "2026-12-13T21:31:54Z", "task": "-", "event": "stop", "detail": "paused by the owner; 25 merged, m1 (#100) in fix round 1 with its fix worker still active in the cloud, m2 to m5 pending"}
