@@ -29,6 +29,7 @@ interface OrderedApply {
 export type RoomAction =
   | { type: "USER_JOINED"; payload: UserJoinedPayload }
   | { type: "USER_LEFT"; payload: { userId: string } }
+  | { type: "USER_REMOVED"; payload: { userId: string } }
   | ({ type: "ROOM_SYNC"; payload: RoomState } & OrderedApply)
   // The test cases added after the load. A switch shows only these.
   | ({
@@ -236,6 +237,9 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
           u.id === action.payload.userId ? { ...u, connected: false } : u,
         ),
       };
+
+    case "USER_REMOVED":
+      return { ...state, users: state.users.filter((u) => u.id !== action.payload.userId) };
 
     case "PROBLEM_LOADED": {
       const loaded = withLoadedProblem(state, action);

@@ -161,7 +161,6 @@ function RoomBanners() {
   const { state, dispatch } = useRoom();
   const { roomCode } = useParams<{ roomCode: string }>();
   const { connected, connectionError } = useSocket();
-  const connectedCount = state.users.filter((u) => u.connected).length;
   const bannerError = connectionError ?? state.lastError;
 
   // A closed room never reconnects, so only this banner applies.
@@ -207,7 +206,8 @@ function RoomBanners() {
           }
         />
       )}
-      {connectedCount < 2 && <WaitingBanner roomCode={roomCode ?? state.roomCode} />}
+      {/* A partner who is seated but offline (a reload or a short drop) still counts (AC-L27). */}
+      {state.users.length < 2 && <WaitingBanner roomCode={roomCode ?? state.roomCode} />}
     </>
   );
 }

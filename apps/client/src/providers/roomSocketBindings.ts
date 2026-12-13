@@ -52,6 +52,8 @@ import { parseServerPayload } from "./parseServerPayload.ts";
 import { createRoomStateOrder, stateVersionOf } from "./roomStateOrder.ts";
 
 const JOIN_MARKER = "__codeshareJoinedSocketId";
+// The socket id on which this user's own `user:joined` last arrived.
+const SEATED_MARKER = "__codeshareSeatedSocketId";
 
 // The sync fields each kind of event sets.
 const HINT_REQUEST_FIELDS: readonly SyncField[] = ["pendingHintRequest", "hintStreamActive"];
@@ -72,6 +74,7 @@ type JoinSent = "with_token" | "without_token";
 
 type MarkedSocket = Socket & {
   [JOIN_MARKER]?: string;
+  [SEATED_MARKER]?: string;
 };
 
 interface RoomLogger {
@@ -216,6 +219,12 @@ export function clearJoinMarker(socket: Socket) {
   delete (socket as MarkedSocket)[JOIN_MARKER];
 }
 
+/** True when this user's own `user:joined` arrived since the socket last connected. */
+export function isOwnJoinComplete(socket: Socket): boolean {
+  const seatedOn = (socket as MarkedSocket)[SEATED_MARKER];
+  return seatedOn !== undefined && seatedOn === socket.id;
+}
+
 function storeSessionValue(
   payloadValue: string | undefined,
   storageKey: string,
@@ -284,6 +293,14 @@ export function createRoomSocketHandlers({
   let lastAnnouncedHintRequestId: string | null = null;
   // Checked before dispatch, so a dropped sync can't change the run lock timer.
   const order = createRoomStateOrder();
+  // The version of the last event that listed each user, so an older departure can't remove a
+  // user who came back (AC-M13b).
+  const addedAt = new Map<string, number>();
+  const recordAdded = (userId: string, payload: unknown) => {
+    const version = stateVersionOf(payload);
+    if (version === undefined) return;
+    addedAt.set(userId, Math.max(addedAt.get(userId) ?? version, version));
+  };
   const sendJoin = () => {
     lastJoin = emitJoin({ socket, roomCode, logger, logSessionPersistFailure }) ?? lastJoin;
   };
@@ -311,13 +328,16 @@ export function createRoomSocketHandlers({
     onConnect: sendJoin,
     onDisconnect: () => {
       clearJoinMarker(socket);
+      delete (socket as MarkedSocket)[SEATED_MARKER];
     },
     onUserJoined: (payload) => {
       joinRetry.stop();
       // Only this user's own join carries a token. It always applies, and keeps the order.
       const isStale = order.recordChange(payload, ["users"]);
       if (isStale && !payload.reconnectToken) return;
+      recordAdded(payload.userId, payload);
       if (payload.reconnectToken) {
+        if (socket.id) (socket as MarkedSocket)[SEATED_MARKER] = socket.id;
         ownUserId = payload.userId;
         ownRole = userJoinedPayloadSchema.shape.role.safeParse(payload.role).data ?? null;
       }
@@ -359,6 +379,14 @@ export function createRoomSocketHandlers({
       );
       if (!departed) return;
       notify({ kind: "info", text: `${departed.displayName} left the room` });
+      // An older sync must not bring the person back; it skips the users list after this.
+      order.recordChange(departed, ["users"]);
+      const version = stateVersionOf(departed);
+      const lastAdded = addedAt.get(departed.userId);
+      // A newer event listed this user again, so the departure is out of date (AC-M13b).
+      if (version !== undefined && lastAdded !== undefined && lastAdded > version) return;
+      addedAt.delete(departed.userId);
+      dispatch({ type: "USER_REMOVED", payload: { userId: departed.userId } });
     },
     onRoomSync: (payload) => {
       const { skipped, customTestCases } = order.acceptSync(payload);
@@ -371,6 +399,9 @@ export function createRoomSocketHandlers({
         });
       }
       if (skipped.length === SYNC_FIELDS.length) return;
+      if (!skipped.includes("users")) {
+        for (const user of payload.users) recordAdded(user.id, payload);
+      }
       // Names from another client are checked before they're shown.
       const executionStartedBy = executionStartedBySchema.safeParse(
         payload.executionStartedBy ?? null,
