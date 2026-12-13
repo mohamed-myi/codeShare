@@ -430,11 +430,13 @@
         "apps/client/src/reducers/roomStateApply.ts"
       ],
       "estimatedLines": 195,
-      "status": "building",
+      "status": "review",
       "note": "Read docs/longrun/live-test-fixes/design/F.md first. The e2e files are test setup, not counted in estimatedLines. AC-M20e needs the AI interviewer on in e2e: set OPENAI_API_KEY and point OPENAI_API_URL at the stub (the greeting makes no model call). The stub tells the calls apart by response_format.json_schema.name: 'scorecard' returns a scorecard, 'intervention' returns action 'none', and a request with no JSON schema is a Groq hint call. A test chooses a short or a long summary through /__scenario. f05's AC-NF3 and area B's AC-L58 and 'Close scorecard' (AC-XB4) checks use this stub, so 1 task owns it. Read docs/benchmark.md first. Turn off clears the chat and the scorecard for both people: the off state has no 'View scorecard', and the reducer drops latestScorecard and an open scorecard whenever an applied versioned state has the AI off. Area B (L47) and area D (L30) also edit InterviewerPanel.tsx; areas B, D and E edit SolverPage.tsx.",
       "round": 1,
       "queuedAt": "2026-12-13T10:47:11Z",
-      "pr": 89
+      "pr": 89,
+      "lockSha": "439d2c184d6ae8fd214fe4200827ad4c0b7479bb",
+      "reviewedSha": "47cfd64759a6813a6b778097a35cf7d61130af49"
     },
     {
       "id": "b02-mono-font",
@@ -524,10 +526,13 @@
         "docs/architecture.md"
       ],
       "estimatedLines": 240,
-      "status": "building",
+      "status": "review",
       "note": "Read docs/longrun/live-test-fixes/design/A.md first. Keep the hasLeft field, its serialization and the grace path for rooms an older release wrote (rolling deploy). No ROOM_SCHEMA_VERSION bump. The leave sets lastActivityAt so an empty room gets the full idle time. hintHandler.ts is also edited by area D (hints). room:leave bypasses the auth middleware's seat check, as user:join does. Mark the socket as leaving before the commit and clear the mark on failure. The leave-mark check is the middleware's first check, before BYPASS_EVENTS: a marked socket gets only room:leave through, and every other event (user:join included) is dropped silently, with no error reply. Ack { ok: false } when no user is seated on the socket, and { ok: true } for a repeat after a recorded leave. Ack right after the commit, then send the events and run the hint cancel. AC-H2l only checks that the run's result reaches the stayer and that room state keeps the starter; the refusal text is area C's (c03).",
       "round": 1,
-      "queuedAt": "2026-12-13T11:17:20Z"
+      "queuedAt": "2026-12-13T11:17:20Z",
+      "pr": 90,
+      "lockSha": "b70de825a9248ff8bc10a8ab45fba1b54682d333",
+      "reviewedSha": "968edb34b7bb2665a2856631403811363030ace2"
     },
     {
       "id": "d02-solution-reveal-state",

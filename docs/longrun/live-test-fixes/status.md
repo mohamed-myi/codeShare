@@ -1,6 +1,6 @@
 # live-test-fixes status
 
-Updated 2026-12-13T11:18:04Z.
+Updated 2026-12-13T13:07:08Z.
 
 | Task | State | Pull request | Round | Note |
 |---|---|---|---|---|
@@ -15,10 +15,10 @@ Updated 2026-12-13T11:18:04Z.
 | c02-runner-errors-breakers | merged | #77 | 1 |  |
 | c03-run-limits-refusals | merged | #88 | 1 |  |
 | e02-editor | merged | #81 | 1 |  |
-| f03-ai-panel-controls | building | #89 | 1 |  |
+| f03-ai-panel-controls | review | #89 | 1 |  |
 | b02-mono-font | pending |  |  |  |
 | f06-inline-code-spaces | pending |  |  |  |
-| a02-leave-frees-seat | building |  | 1 |  |
+| a02-leave-frees-seat | review | #90 | 1 |  |
 | d02-solution-reveal-state | pending |  |  |  |
 | a03-arrival-notice | pending |  |  |  |
 | c06-hint-status-line | merged | #85 | 1 |  |

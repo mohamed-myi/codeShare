@@ -1,0 +1,37 @@
+{
+  "verdict": "pass",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "apps/server/src/models/__tests__/roomLeaveAndStarter.test.ts",
+      "line": 90,
+      "summary": "The rewrite of the old markLeft case dropped the assertion that hasLeft never appears in room state, and no other test checks the stripping at Room.ts:486.",
+      "failure": "If toSyncPayload stops removing hasLeft from users (for example after a refactor of Room.ts:486), the flag reaches every client in room:sync and no test fails.",
+      "fix": "Add expect(room.toSyncPayload().users[0]).not.toHaveProperty(\"hasLeft\") after markLeftByOlderRelease in the stored-form case at line 153."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/server/src/handlers/roomDisconnectHandler.ts",
+      "line": 81,
+      "summary": "With 2 room:leave events in flight on 1 socket, a failed first leave clears the mark while the second leave is still being recorded.",
+      "failure": "The first leave's store update rejects while the second is pending: leaveState goes back to undefined, so a code:run or user:join sent in that window passes the auth middleware and is handled before the second leave commits, against AC-H2d; the socket also gets ok false and then ok true.",
+      "fix": "Count in-flight leaves on socket.data and clear the mark only when the last one fails and no leave was recorded."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/server/src/middleware/authMiddleware.ts",
+      "line": 130,
+      "summary": "The second leave-mark check runs only after a successful room read, so a read failure during a leave still sends event:rejected to the leaver.",
+      "failure": "An event passes the first check, the leave sets the mark while readRoom waits, then the read fails: readRoom emits event:rejected with the room-unavailable text to the leaving socket, which AC-H2d says gets no reply, and the page can flash a notice before it goes Home.",
+      "fix": "Check isLeavingRoom in readRoom's catch (or pass the drop check into it) and drop silently before emitting event:rejected."
+    },
+    {
+      "severity": "minor",
+      "file": "apps/server/src/handlers/roomDisconnectHandler.ts",
+      "line": 93,
+      "summary": "The hint cancel runs as a second write after the ack and decides by counting connected users, so a join that lands in the freed seat first keeps the request alive.",
+      "failure": "Blair asks for a hint and then leaves; Casey's join commits between the removal and cancelHintOnParticipantExit, so cancelHintRequestOnDisconnect sees 2 connected users and returns null; the request from a user no longer in the room stays pending until its consent timeout, against AC-H2h.",
+      "fix": "In the leave path, cancel the pending request when its requester is the removed user or when the removed user was the only possible approver, without the connected-count test."
+    }
+  ]
+}

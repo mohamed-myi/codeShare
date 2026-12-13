@@ -86,3 +86,6 @@
 {"at": "2026-12-13T11:17:20Z", "task": "a02-leave-frees-seat", "event": "dispatch", "detail": "q021 task"}
 {"at": "2026-12-13T11:17:20Z", "task": "-", "event": "note", "detail": "queued task: a02-leave-frees-seat"}
 {"at": "2026-12-13T11:18:04Z", "task": "-", "event": "stop", "detail": "paused by the owner; 14 merged, a02 and f03 workers still active in the cloud"}
+{"at": "2026-12-13T12:57:03Z", "task": "f03-ai-panel-controls", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-13T12:57:06Z", "task": "a02-leave-frees-seat", "event": "ci", "detail": "passed, review r1 started"}
+{"at": "2026-12-13T13:07:08Z", "task": "a02-leave-frees-seat", "event": "review", "detail": "r1 pass, 0 blocking, 4 minor"}
