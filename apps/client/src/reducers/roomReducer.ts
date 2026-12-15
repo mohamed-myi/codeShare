@@ -27,7 +27,13 @@ interface OrderedApply {
   skipped?: readonly SyncField[];
 }
 
+export type JoinFailure =
+  | { kind: "full" | "unavailable" | "not_found" }
+  | { kind: "rate_limited"; retryAfterSeconds: number };
+
 export type RoomAction =
+  | { type: "JOIN_FAILED"; payload: JoinFailure }
+  | { type: "JOIN_RETRY" }
   | { type: "USER_JOINED"; payload: UserJoinedPayload }
   | { type: "USER_LEFT"; payload: { userId: string } }
   | { type: "USER_REMOVED"; payload: { userId: string } }
@@ -100,6 +106,7 @@ export interface ClientRoomState
   roomClosed: boolean;
   /** The seat is still held, so the join is retried. */
   isRejoining: boolean;
+  joinFailure: JoinFailure | null;
   /** The join retries ran out; only a reload tries again. */
   isReloadNeeded: boolean;
   executionResult: ExecutionResult | null;
@@ -181,6 +188,7 @@ export const initialRoomState: ClientRoomState = {
   isRunnerUnavailable: false,
   roomClosed: false,
   isRejoining: false,
+  joinFailure: null,
   isReloadNeeded: false,
   executionResult: null,
   importStatus: null,
@@ -231,6 +239,7 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
         ? {
             ...state,
             currentUserId,
+            joinFailure: null,
             isRejoining: false,
             isReloadNeeded: false,
             isImportEnabled: action.payload.isImportEnabled === true,
@@ -434,6 +443,10 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
     case "ROOM_CLOSED":
       return { ...state, roomClosed: true, isRejoining: false, lastError: action.payload.reason };
 
+    case "JOIN_FAILED":
+      return { ...state, joinFailure: action.payload, isRejoining: false, isReloadNeeded: false };
+    case "JOIN_RETRY":
+      return { ...state, joinFailure: null, isRejoining: true, lastError: null };
     case "JOIN_RETRYING":
       return { ...state, isRejoining: true, lastError: null };
 

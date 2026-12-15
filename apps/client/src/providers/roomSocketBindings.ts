@@ -19,6 +19,7 @@ import type {
 import {
   CLIENT_LOG_EVENTS,
   displayNameSchema,
+  eventRejectedPayloadSchema,
   executionRenewedPayloadSchema,
   executionStartedBySchema,
   executionStartedPayloadSchema,
@@ -43,8 +44,9 @@ import {
 import type { Dispatch } from "react";
 import type { Socket } from "socket.io-client";
 import type { BrowserLogInput } from "../lib/logger.ts";
+import { roomTokenKey } from "../lib/roomTokens.ts";
 import { getJoinAckDelayMs } from "../lib/testControls.ts";
-import type { RoomAction } from "../reducers/roomReducer.ts";
+import type { JoinFailure, RoomAction } from "../reducers/roomReducer.ts";
 import { SYNC_FIELDS, type SyncField } from "../reducers/roomSyncFields.ts";
 import { createExecutionLockTimer } from "./executionLockTimer.ts";
 import { createJoinRetry } from "./joinRetry.ts";
@@ -114,6 +116,7 @@ interface RoomSocketHandlerOptions extends SessionPersistFailureLoggerOptions {
 
 interface RoomSocketHandlers {
   onConnect: () => void;
+  onRoomFull: () => void;
   onDisconnect: () => void;
   onUserJoined: (payload: UserJoinedPayload) => void;
   onUserLeft: (payload: UserLeftPayload) => void;
@@ -199,7 +202,7 @@ export function emitJoin({
   markedSocket[JOIN_MARKER] = socket.id;
 
   try {
-    const reconnectToken = sessionStorage.getItem("reconnectToken");
+    const reconnectToken = sessionStorage.getItem(roomTokenKey("reconnectToken", roomCode));
     socket.emit(
       SocketEvents.USER_JOIN,
       reconnectToken ? { displayName, reconnectToken } : { displayName },
@@ -311,13 +314,24 @@ export function createRoomSocketHandlers({
     clearJoinMarker(socket);
     sendJoin();
   });
+  const failJoin = (payload: JoinFailure) => {
+    joinRetry.stop();
+    socket.io.reconnection(false);
+    dispatch({ type: "JOIN_FAILED", payload });
+  };
   // A crashed instance holds the seat until its heartbeat key expires, so retry until then.
   const onJoinRejected = (payload: EventRejectedPayload) => {
+    const parsed = eventRejectedPayloadSchema.safeParse(payload).data;
     const isSeatHeld =
-      payload.code === JOIN_REJECTION_CODES.SESSION_ACTIVE && lastJoin === "with_token";
+      parsed?.code === JOIN_REJECTION_CODES.SESSION_ACTIVE && lastJoin === "with_token";
     if (!isSeatHeld) {
-      joinRetry.stop();
-      dispatch({ type: "EVENT_REJECTED", payload });
+      if (parsed?.code === JOIN_REJECTION_CODES.ROOM_NOT_FOUND) failJoin({ kind: "not_found" });
+      else if (
+        parsed?.code === JOIN_REJECTION_CODES.RATE_LIMITED &&
+        parsed.retryAfterSeconds !== undefined
+      )
+        failJoin({ kind: "rate_limited", retryAfterSeconds: parsed.retryAfterSeconds });
+      else failJoin({ kind: "unavailable" });
       return;
     }
     if (joinRetry.schedule()) {
@@ -329,6 +343,7 @@ export function createRoomSocketHandlers({
 
   return {
     onConnect: sendJoin,
+    onRoomFull: () => failJoin({ kind: "full" }),
     onDisconnect: () => {
       clearJoinMarker(socket);
       delete (socket as MarkedSocket)[SEATED_MARKER];
@@ -347,8 +362,16 @@ export function createRoomSocketHandlers({
             .data ?? 30;
         ownRole = userJoinedPayloadSchema.shape.role.safeParse(payload.role).data ?? null;
       }
-      storeSessionValue(payload.reconnectToken, "reconnectToken", logSessionPersistFailure);
-      storeSessionValue(payload.yjsToken, "yjsToken", logSessionPersistFailure);
+      storeSessionValue(
+        payload.reconnectToken,
+        roomTokenKey("reconnectToken", roomCode),
+        logSessionPersistFailure,
+      );
+      storeSessionValue(
+        payload.yjsToken,
+        roomTokenKey("yjsToken", roomCode),
+        logSessionPersistFailure,
+      );
       // An invalid or missing import flag leaves import off.
       const isImportEnabled =
         userJoinedPayloadSchema.shape.isImportEnabled.safeParse(payload.isImportEnabled).data ===
@@ -601,7 +624,11 @@ export function createRoomSocketHandlers({
       dispatch({ type: "ROOM_CLOSED", payload: closed });
     },
     onYjsTokenRotated: (payload) => {
-      storeSessionValue(payload.yjsToken, "yjsToken", logSessionPersistFailure);
+      storeSessionValue(
+        payload.yjsToken,
+        roomTokenKey("yjsToken", roomCode),
+        logSessionPersistFailure,
+      );
       dispatch({ type: "YJS_TOKEN_ROTATED" });
     },
     onInterviewerState: (payload) => {
@@ -690,6 +717,7 @@ export function createRoomSocketHandlers({
 
 export function bindSocketHandlers(socket: Socket, handlers: RoomSocketHandlers) {
   socket.on("connect", handlers.onConnect);
+  socket.on(SocketEvents.ROOM_FULL, handlers.onRoomFull);
   socket.on("disconnect", handlers.onDisconnect);
   socket.on(SocketEvents.USER_JOINED, handlers.onUserJoined);
   socket.on(SocketEvents.USER_LEFT, handlers.onUserLeft);
@@ -724,6 +752,7 @@ export function bindSocketHandlers(socket: Socket, handlers: RoomSocketHandlers)
 
   return () => {
     socket.off("connect", handlers.onConnect);
+    socket.off(SocketEvents.ROOM_FULL, handlers.onRoomFull);
     socket.off("disconnect", handlers.onDisconnect);
     socket.off(SocketEvents.USER_JOINED, handlers.onUserJoined);
     socket.off(SocketEvents.USER_LEFT, handlers.onUserLeft);

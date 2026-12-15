@@ -98,6 +98,10 @@ beforeEach(() => {
   mocks.socket.socket.connected = true;
   vi.mocked(isOwnJoinComplete).mockReturnValue(true);
   sessionStorage.setItem("displayName", "Alice");
+  for (const code of ["abc-xyz", "def-ghi"]) {
+    sessionStorage.setItem(`reconnectToken:${code}`, "token");
+    sessionStorage.setItem(`yjsToken:${code}`, "yjs");
+  }
 });
 
 afterEach(() => {
@@ -118,6 +122,10 @@ describe("leave flow", () => {
     expect(screen.queryByTestId("home-page")).toBeNull();
 
     mocks.state.ackCallback?.(null, { ok: true });
+    expect(sessionStorage.getItem("reconnectToken:abc-xyz")).toBeNull();
+    expect(sessionStorage.getItem("yjsToken:abc-xyz")).toBeNull();
+    expect(sessionStorage.getItem("reconnectToken:def-ghi")).toBe("token");
+    expect(sessionStorage.getItem("yjsToken:def-ghi")).toBe("yjs");
     await waitFor(() => expect(screen.getByTestId("home-page")).toBeInTheDocument());
   });
 
@@ -129,6 +137,7 @@ describe("leave flow", () => {
     await user.click(screen.getByRole("button", { name: "Leave room" }));
     await user.click(confirmLeave());
     mocks.state.ackCallback?.(new Error("operation has timed out"));
+    expect(sessionStorage.getItem("reconnectToken:abc-xyz")).toBe("token");
 
     await waitFor(() => expect(screen.getByTestId("home-page")).toBeInTheDocument());
   });
@@ -144,6 +153,7 @@ describe("leave flow", () => {
 
     await waitFor(() => expect(screen.getByTestId("home-page")).toBeInTheDocument());
     expect(mocks.emitted).toEqual([]);
+    expect(sessionStorage.getItem("reconnectToken:abc-xyz")).toBe("token");
   });
 });
 
@@ -167,6 +177,7 @@ describe("leave ack (AC-H2i, AC-XA7)", () => {
     const user = await pressLeave();
 
     mocks.state.ackCallback?.(null, { ok: false });
+    expect(sessionStorage.getItem("reconnectToken:abc-xyz")).toBe("token");
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Couldn't leave the room. Try again.",
@@ -180,6 +191,10 @@ describe("leave ack (AC-H2i, AC-XA7)", () => {
     await user.click(confirmLeave());
     expect(mocks.emitted).toEqual([SocketEvents.ROOM_LEAVE, SocketEvents.ROOM_LEAVE]);
     mocks.state.ackCallback?.(null, { ok: true });
+    expect(sessionStorage.getItem("reconnectToken:abc-xyz")).toBeNull();
+    expect(sessionStorage.getItem("yjsToken:abc-xyz")).toBeNull();
+    expect(sessionStorage.getItem("reconnectToken:def-ghi")).toBe("token");
+    expect(sessionStorage.getItem("yjsToken:def-ghi")).toBe("yjs");
     await waitFor(() => expect(screen.getByTestId("home-page")).toBeInTheDocument());
   });
 
@@ -189,6 +204,7 @@ describe("leave ack (AC-H2i, AC-XA7)", () => {
     await pressLeave();
 
     mocks.state.ackCallback?.(null, { ok: false });
+    expect(sessionStorage.getItem("reconnectToken:abc-xyz")).toBe("token");
 
     await screen.findByRole("alert");
     expect(mocks.emitted).toEqual([SocketEvents.ROOM_LEAVE, SocketEvents.USER_JOIN]);
@@ -255,6 +271,7 @@ describe("phone menu", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.activeElement).toBe(menuButton);
     expect(mocks.emitted).toEqual([]);
+    expect(sessionStorage.getItem("reconnectToken:abc-xyz")).toBe("token");
   });
 
   it("closes on a click outside", async () => {

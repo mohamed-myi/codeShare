@@ -7,6 +7,7 @@ import { useRoom } from "../hooks/useRoom.ts";
 import { getBrowserLogger } from "../lib/logger.ts";
 import { parseDisplayName, presenceColor } from "../lib/presenceColor.ts";
 import { getRealtimeWsBase } from "../lib/realtimeUrl.ts";
+import { roomTokenKey } from "../lib/roomTokens.ts";
 
 interface YjsContextValue {
   doc: Y.Doc | null;
@@ -31,7 +32,7 @@ export function YjsProvider({ children }: { children: ReactNode }) {
   let yjsToken: string | null = null;
   if (state.currentUserId) {
     try {
-      yjsToken = sessionStorage.getItem("yjsToken");
+      yjsToken = sessionStorage.getItem(roomTokenKey("yjsToken", roomCode));
     } catch {
       // sessionStorage may throw in private browsing or when quota is exceeded
     }

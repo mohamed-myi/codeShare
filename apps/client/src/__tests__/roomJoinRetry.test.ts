@@ -52,7 +52,7 @@ describe("room socket bindings: join retry while the seat is held", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     sessionStorage.setItem("displayName", "Alice");
-    sessionStorage.setItem("reconnectToken", TOKEN);
+    sessionStorage.setItem("reconnectToken:abc-xyz", TOKEN);
   });
 
   afterEach(() => {
@@ -107,7 +107,9 @@ describe("room socket bindings: join retry while the seat is held", () => {
   });
 
   it("never retries a first join without a token", () => {
-    sessionStorage.removeItem("reconnectToken");
+    sessionStorage.removeItem("reconnectToken:abc-xyz");
+    sessionStorage.setItem("reconnectToken", TOKEN);
+    sessionStorage.setItem("reconnectToken:def-ghi", TOKEN);
     const { handlers, joins, dispatched } = setup();
     handlers.onConnect();
 
@@ -115,7 +117,7 @@ describe("room socket bindings: join retry while the seat is held", () => {
     vi.advanceTimersByTime(JOIN_RETRY_LIMIT_MS);
 
     expect(joins()).toEqual([{ displayName: "Alice" }]);
-    expect(dispatched("EVENT_REJECTED")).toHaveLength(1);
+    expect(dispatched("JOIN_FAILED")).toHaveLength(1);
     expect(dispatched("JOIN_RETRYING")).toHaveLength(0);
   });
 

@@ -133,7 +133,7 @@ afterEach(() => {
 
 describe("YjsProvider presence fields", () => {
   it("sets the awareness name and color from the current user's display name", async () => {
-    sessionStorage.setItem("yjsToken", "yjs-token-1");
+    sessionStorage.setItem("yjsToken:abc-xyz", "yjs-token-1");
     mockUseRoom.mockReturnValue(roomState("Alex"));
 
     render(
@@ -156,7 +156,7 @@ describe("YjsProvider presence fields", () => {
   });
 
   it("does not use another person's name for the local presence", async () => {
-    sessionStorage.setItem("yjsToken", "yjs-token-1");
+    sessionStorage.setItem("yjsToken:abc-xyz", "yjs-token-1");
     mockUseRoom.mockReturnValue(roomState("Casey"));
 
     render(routed(<YjsProvider>child</YjsProvider>));
@@ -170,7 +170,7 @@ describe("YjsProvider presence fields", () => {
   });
 
   it("sets the presence once the join brings the display name", async () => {
-    sessionStorage.setItem("yjsToken", "yjs-token-1");
+    sessionStorage.setItem("yjsToken:abc-xyz", "yjs-token-1");
     mockUseRoom.mockReturnValue(roomState(null));
 
     const { rerender } = render(routed(<YjsProvider>child</YjsProvider>));
@@ -187,7 +187,7 @@ describe("YjsProvider presence fields", () => {
   });
 
   it("gives the same color to the same name in separate sessions", async () => {
-    sessionStorage.setItem("yjsToken", "yjs-token-1");
+    sessionStorage.setItem("yjsToken:abc-xyz", "yjs-token-1");
     mockUseRoom.mockReturnValue(roomState("Alex"));
 
     const first = render(routed(<YjsProvider>child</YjsProvider>));

@@ -4,8 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from "react-router-dom";
 import { CopiedAnnouncement } from "../components/CopiedAnnouncement.tsx";
 import { Header } from "../components/Header.tsx";
+import { JoinFailurePage } from "../components/JoinFailurePage.tsx";
 import { RoomErrorBoundary } from "../components/RoomErrorBoundary.tsx";
 import { inviteUrlFor, useCopyText } from "../hooks/useCopyText.ts";
+import { focusPageStart } from "../hooks/useFocusReset.ts";
 import { useRoom } from "../hooks/useRoom.ts";
 import { useSocket } from "../hooks/useSocket.ts";
 import { useTargetReachedNotice } from "../hooks/useTargetReachedNotice.ts";
@@ -57,14 +59,38 @@ function useMoveToSolverOnPick(pickCount: number) {
 }
 
 function RoomSessionLayout() {
-  const { state } = useRoom();
-  const { socket, connected } = useSocket();
+  const { state, retryJoin } = useRoom();
+  const { roomCode } = useParams();
+  const { socket, connected, connectionRefusal } = useSocket();
+  const [afterRetry, setAfterRetry] = useState(false);
+  const failure =
+    connectionRefusal?.code === "rate_limited"
+      ? { kind: "rate_limited" as const, retryAfterSeconds: connectionRefusal.retryAfterSeconds }
+      : connectionRefusal?.code === "unavailable"
+        ? { kind: "unavailable" as const }
+        : state.joinFailure;
+  useEffect(() => {
+    if (!afterRetry || failure) return;
+    focusPageStart();
+    if (!state.isRejoining && connected) setAfterRetry(false);
+  }, [afterRetry, failure, state.isRejoining, connected]);
   const setInterviewTarget = useCallback(
     (minutes: number) => socket?.emit(SocketEvents.INTERVIEW_TARGET_SET, { minutes }),
     [socket],
   );
   const { endInterview, endError, dismissEndError } = useHeaderEndInterview();
   useMoveToSolverOnPick(state.problemPickCount);
+  if (failure)
+    return (
+      <JoinFailurePage
+        failure={failure}
+        afterRetry={afterRetry}
+        retry={() => {
+          setAfterRetry(true);
+          retryJoin();
+        }}
+      />
+    );
   // The AI panel hides its End once the AI session wraps, so the header offers it then too.
   // While the next AI session starts after a switch, room state already counts it as open, so
   // the header offers no End until the new session takes over (AC-XF1b).
@@ -76,7 +102,7 @@ function RoomSessionLayout() {
   return (
     <div className="app-screen flex h-screen flex-col bg-[var(--color-bg-primary)]">
       <Header
-        roomCode={state.roomCode}
+        roomCode={state.roomCode || roomCode?.toLowerCase() || ""}
         mode={state.mode}
         users={state.users}
         connected={connected}
@@ -214,7 +240,9 @@ function RoomBanners() {
         />
       )}
       {/* A partner who is seated but offline (a reload or a short drop) still counts (AC-L27). */}
-      {state.users.length < 2 && <WaitingBanner roomCode={roomCode ?? state.roomCode} />}
+      {state.users.length < 2 && (
+        <WaitingBanner roomCode={roomCode?.toLowerCase() ?? state.roomCode} />
+      )}
     </>
   );
 }

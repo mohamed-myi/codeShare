@@ -2,6 +2,7 @@ import { roomLeaveAckSchema, SocketEvents } from "@codeshare/shared";
 import { useCallback, useRef } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { getBrowserLogger } from "../lib/logger.ts";
+import { clearRoomTokens } from "../lib/roomTokens.ts";
 import { useNotify } from "../providers/NoticeProvider.tsx";
 import {
   clearJoinMarker,
@@ -48,6 +49,7 @@ export function useLeaveRoom(): () => void {
         const ack = err ? null : roomLeaveAckSchema.safeParse(reply).data;
         // A timeout or an unreadable answer moves Home as before; only a refusal stays.
         if (ack?.ok !== false) {
+          if (ack?.ok) clearRoomTokens(roomCode);
           goHome();
           return;
         }

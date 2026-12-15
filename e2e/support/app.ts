@@ -167,7 +167,10 @@ export async function setEditorCode(page: Page, code: string): Promise<void> {
   await page.evaluate((value) => {
     window.__codeshareEditor?.setValue(value);
   }, code);
-  const token = await page.evaluate(() => window.sessionStorage.getItem("yjsToken"));
+  const token = await page.evaluate(
+    (code) => window.sessionStorage.getItem(`yjsToken:${code}`),
+    extractRoomCode(page.url()),
+  );
   if (!token) throw new Error("Editor synchronization requires the room's Yjs token");
   await waitForSharedCode({
     url: `${serverUrl.replace(/^http/, "ws")}/ws/yjs`,

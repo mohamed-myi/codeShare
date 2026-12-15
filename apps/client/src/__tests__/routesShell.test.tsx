@@ -74,7 +74,7 @@ describe("AC-F11: not-found page", () => {
   it("moves lost focus to the page start on Home navigation", async () => {
     renderAppAt("/no-such-path");
     await userEvent.setup().click(await screen.findByRole("link", { name: "Go to Home" }));
-    expect(document.getElementById("page-start")).toHaveFocus();
+    await waitFor(() => expect(document.getElementById("page-start")).toHaveFocus());
   });
   it("does not show the not-found page on a known route", async () => {
     renderAppAt("/privacy");
