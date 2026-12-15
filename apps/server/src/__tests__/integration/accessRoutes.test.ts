@@ -138,6 +138,28 @@ async function buildRateLimitedAccessApp(options?: { trustedProxyIps?: string[] 
 }
 
 describe("private access routes", () => {
+  it("reports unavailable checks for both the invite gate and protected endpoints", async () => {
+    const store = new MemoryAccessStore();
+    const app = await buildApp({ store });
+    const login = await app.inject({
+      method: "POST",
+      url: "/api/access/login",
+      payload: { code: "demo-code" },
+    });
+    const cookie = login.headers["set-cookie"];
+    store.findSessionById = async () => {
+      throw new Error("unavailable");
+    };
+    for (const url of ["/api/access/session", "/api/protected"]) {
+      const result = await app.inject({
+        url,
+        headers: { cookie: Array.isArray(cookie) ? cookie[0] : cookie },
+      });
+      expect(result.statusCode).toBe(503);
+      expect(result.json()).toEqual({ error: "Unable to verify access." });
+    }
+  });
+
   it("blocks protected routes without a valid access session", async () => {
     const app = await buildApp();
 

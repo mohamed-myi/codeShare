@@ -72,6 +72,16 @@ describe("Socket.io server setup", () => {
 
     const error = await waitForEvent<Error>(client, "connect_error");
     expect(error.message).toContain("roomCode");
+    expect(error).toMatchObject({ data: { code: "unavailable" } });
+    expect(client.active).toBe(false);
+  });
+  it("keeps retrying a transport failure", async () => {
+    const server = await createTestServer();
+    await server.cleanup();
+    const client = createTestClient(server.port, "abc-xyz");
+    clients.push(client);
+    await waitForEvent(client, "connect_error");
+    expect(client.active).toBe(true);
   });
 
   it("attaches roomCode to socket.data", async () => {
@@ -131,6 +141,10 @@ describe("Socket.io server setup", () => {
 
     const error = await waitForEvent<Error>(client2, "connect_error");
     expect(error.message).toContain("Too many websocket connections");
+    expect(error).toMatchObject({
+      data: { code: "rate_limited", retryAfterSeconds: expect.any(Number) },
+    });
+    expect(client2.active).toBe(false);
   });
 
   it("rejects websocket connections from disallowed origins", async () => {
@@ -150,6 +164,8 @@ describe("Socket.io server setup", () => {
 
     const error = await waitForEvent<Error>(client, "connect_error");
     expect(error.message).toContain("Origin not allowed");
+    expect(error).toMatchObject({ data: { code: "unavailable" } });
+    expect(client.active).toBe(false);
   });
 
   it("accepts websocket connections from an allowed LAN origin", async () => {

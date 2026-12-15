@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { INTERVIEW_TIMER_LIMITS, INTERVIEWER_LIMITS, ROOM_CODE } from "./constants.js";
+import {
+  CONNECT_REFUSAL_CODES,
+  INTERVIEW_TIMER_LIMITS,
+  INTERVIEWER_LIMITS,
+  JOIN_REJECTION_CODES,
+  ROOM_CODE,
+} from "./constants.js";
 import { ExecutionErrorType, ExecutionType, RoomMode, UserRole } from "./enums.js";
 import { normalizeLeetCodeUrl } from "./leetcodeUrl.js";
 import type {
@@ -17,6 +23,20 @@ const roomCodePattern = new RegExp(
 
 /** A display name as the server accepts it on join. */
 export const displayNameSchema = z.string().trim().min(1).max(30);
+
+const retryAfterSeconds = z.number().nonnegative();
+export const eventRejectedPayloadSchema = z.object({
+  event: z.string(),
+  reason: z.string(),
+  retryAfterSeconds: retryAfterSeconds.optional(),
+  code: z.enum(JOIN_REJECTION_CODES).optional(),
+});
+export const connectRefusalDataSchema = z.discriminatedUnion("code", [
+  z.object({ code: z.literal(CONNECT_REFUSAL_CODES.RATE_LIMITED), retryAfterSeconds }),
+  z.object({ code: z.literal(CONNECT_REFUSAL_CODES.UNAVAILABLE) }),
+  z.object({ code: z.literal(CONNECT_REFUSAL_CODES.ACCESS_REQUIRED) }),
+]);
+export type ConnectRefusalData = z.infer<typeof connectRefusalDataSchema>;
 
 export const userJoinSchema = z.object({
   displayName: displayNameSchema,

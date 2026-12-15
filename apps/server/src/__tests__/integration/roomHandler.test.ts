@@ -191,6 +191,15 @@ describe("Room handler", () => {
       await expect(unexpectedBroadcast).rejects.toThrow(/Timed out/);
     });
 
+    it("identifies missing rooms without parsing the error text", async () => {
+      const { server } = await setup();
+      const client = connectClient(server.port, "abc-xyz");
+      await waitForEvent(client, "connect");
+      client.emit(SocketEvents.USER_JOIN, { displayName: "Alice" });
+      await expect(waitForEvent(client, SocketEvents.EVENT_REJECTED)).resolves.toMatchObject({
+        code: "room_not_found",
+      });
+    });
     it("rejects invalid join payloads without mutating the room", async () => {
       const { server, room } = await setup();
       const client = connectClient(server.port, room.roomCode);
@@ -205,6 +214,7 @@ describe("Room handler", () => {
       const rejected = await rejectedPromise;
 
       expect(rejected.event).toBe(SocketEvents.USER_JOIN);
+      expect(rejected).toMatchObject({ code: "join_unavailable" });
       expect(rejected.reason).toBe("Invalid join payload.");
       expect((await room.read()).users).toHaveLength(0);
     });
@@ -241,6 +251,7 @@ describe("Room handler", () => {
 
       expect(rejected.event).toBe(SocketEvents.USER_JOIN);
       expect(rejected.reason).toContain("Too many join attempts");
+      expect(rejected).toMatchObject({ code: "rate_limited" });
       expect(rejected.retryAfterSeconds).toBeGreaterThan(0);
     });
 
@@ -268,6 +279,7 @@ describe("Room handler", () => {
       const rejected = await rejectedPromise;
 
       expect(rejected.event).toBe(SocketEvents.USER_JOIN);
+      expect(rejected).toMatchObject({ code: "join_unavailable" });
       expect(rejected.reason).toBe("Joining is unavailable right now. Try again shortly.");
       expect((await room.read()).users).toHaveLength(0);
     });

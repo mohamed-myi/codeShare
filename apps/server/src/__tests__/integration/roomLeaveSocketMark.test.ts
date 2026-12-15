@@ -182,6 +182,41 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("leave mark and leave ack: $name", ({ ma
       expect((await store.get(roomCode))?.users.map((user) => user.displayName)).toEqual(["Alex"]);
     });
 
+    it("keeps the mark when another simultaneous leave fails", async () => {
+      const { blair } = await pair();
+      const hold = holdNextUpdate();
+      const first = leave(blair);
+      await hold.held;
+      vi.spyOn(store, "update").mockRejectedValueOnce(new Error("unavailable"));
+      expect(await leave(blair)).toEqual({ ok: false });
+      const seen = record(blair);
+      blair.emit(SocketEvents.TESTCASE_ADD, {});
+      await quiet();
+      hold.release();
+      expect(await first).toEqual({ ok: true });
+      expect(seen.received).toEqual([]);
+    });
+    it("drops errors from a room read overtaken by a leave", async () => {
+      const { blair } = await pair();
+      let rejectRead: () => void = () => {};
+      const started = new Promise<void>((resolve) => {
+        vi.spyOn(store, "get").mockImplementationOnce(
+          () =>
+            new Promise((_, reject) => {
+              rejectRead = () => reject(new Error("offline"));
+              resolve();
+            }),
+        );
+      });
+      const seen = record(blair);
+      blair.emit(SocketEvents.CODE_RUN);
+      await started;
+      expect(await leave(blair)).toEqual({ ok: true });
+      rejectRead();
+      await quiet();
+      expect(seen.received).toEqual([]);
+    });
+
     it("drops events while the leave is held, and makes them work again when the leave fails", async () => {
       const { roomCode, blair, blairJoined } = await pair();
       let failLeave!: () => void;

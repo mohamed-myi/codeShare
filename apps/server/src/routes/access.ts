@@ -7,7 +7,7 @@ export async function accessRoutes(
   app: FastifyInstance,
   opts: { config: Config; accessService?: AccessService },
 ): Promise<void> {
-  app.get("/access/session", async (request): Promise<AccessSessionResponse> => {
+  app.get("/access/session", async (request, reply): Promise<AccessSessionResponse> => {
     if (!opts.config.ENABLE_PRIVATE_ACCESS) {
       return { authenticated: true };
     }
@@ -15,7 +15,8 @@ export async function accessRoutes(
     const validation = await opts.accessService
       ?.validateCookie(request.headers.cookie)
       .catch(() => null);
-    if (!validation?.allowed) {
+    if (!validation) return reply.status(503).send({ error: "Unable to verify access." });
+    if (!validation.allowed) {
       return { authenticated: false };
     }
 

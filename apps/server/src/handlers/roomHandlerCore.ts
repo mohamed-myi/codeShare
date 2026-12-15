@@ -357,11 +357,13 @@ function rejectJoin(
   emitJoinRejected(context.socket, clientReason, { code: clientCodeFor(rejectionReason) });
 }
 
-/** The code a client acts on, for the refusals that have one. */
-function clientCodeFor(rejectionReason: string): JoinRejectionCode | undefined {
-  return rejectionReason === JOIN_REJECTION_CODES.SESSION_ACTIVE
-    ? JOIN_REJECTION_CODES.SESSION_ACTIVE
-    : undefined;
+function clientCodeFor(rejectionReason: string): JoinRejectionCode {
+  if (
+    rejectionReason === JOIN_REJECTION_CODES.SESSION_ACTIVE ||
+    rejectionReason === JOIN_REJECTION_CODES.ROOM_NOT_FOUND
+  )
+    return rejectionReason;
+  return JOIN_REJECTION_CODES.JOIN_UNAVAILABLE;
 }
 
 function emitJoinRejected(
@@ -372,6 +374,7 @@ function emitJoinRejected(
   const payload: EventRejectedPayload = {
     event: SocketEvents.USER_JOIN,
     reason: clientReason,
+    code: JOIN_REJECTION_CODES.JOIN_UNAVAILABLE,
     ...extra,
   };
   socket.emit(SocketEvents.EVENT_REJECTED, payload);
@@ -402,7 +405,7 @@ async function isJoinRateLimited(context: RoomHandlerContext, roomCode: string):
   emitJoinRejected(
     context.socket,
     `Too many join attempts. ${formatRetryAfter(joinCheck.retryAfterSeconds)}`,
-    { retryAfterSeconds: joinCheck.retryAfterSeconds },
+    { code: JOIN_REJECTION_CODES.RATE_LIMITED, retryAfterSeconds: joinCheck.retryAfterSeconds },
   );
   return true;
 }

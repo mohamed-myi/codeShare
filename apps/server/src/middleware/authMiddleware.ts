@@ -65,7 +65,7 @@ const REQUIRES_SWITCHABLE_PROBLEM = new Set<string>([
 
 const HINT_RESPONSE_EVENTS = new Set<string>([SocketEvents.HINT_APPROVE, SocketEvents.HINT_DENY]);
 
-const ROOM_UNAVAILABLE_MESSAGE = "The room is unavailable right now. Try again shortly.";
+export const ROOM_UNAVAILABLE_MESSAGE = "The room is unavailable right now. Try again shortly.";
 export const SEAT_RELEASED_MESSAGE = "Your connection to the room was reset. Reconnecting...";
 
 export interface AuthMiddlewareOptions {
@@ -186,10 +186,11 @@ async function readRoom(
       },
       "Auth middleware: room store unavailable",
     );
-    check.socket.emit(SocketEvents.EVENT_REJECTED, {
-      event: check.eventName,
-      reason: ROOM_UNAVAILABLE_MESSAGE,
-    });
+    if (!isLeavingRoom(check.socket))
+      check.socket.emit(SocketEvents.EVENT_REJECTED, {
+        event: check.eventName,
+        reason: ROOM_UNAVAILABLE_MESSAGE,
+      });
     return "unavailable";
   }
 }

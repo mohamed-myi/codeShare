@@ -7,6 +7,7 @@ import {
 import { handlerLogContext } from "../lib/handlerContext.js";
 import { type Committed, committed, emitVersioned } from "../lib/stateVersion.js";
 import type { LeaveState } from "../middleware/authMiddleware.js";
+import { cancelHintRequestOnDisconnect, type ResolvedHintRequest } from "../models/hintRequests.js";
 import {
   type LeavingUserRemoval,
   markDisconnected,
@@ -20,7 +21,7 @@ import {
   graceKey,
   scheduleGraceExpiry,
 } from "./graceExpiry.js";
-import { cancelHintOnParticipantExit } from "./hintHandler.js";
+import { announceHintCancellation } from "./hintHandler.js";
 import { scheduleReleaseRetry } from "./releaseRetries.js";
 import type { RoomHandlerContext } from "./roomHandlerCore.js";
 
@@ -70,7 +71,10 @@ export async function handleRoomLeave(
   }
   // Set before the store update, so events that arrive while it runs are dropped.
   setLeaveState(socket, "leaving");
+  const count = socket.data.pendingLeaves as number | undefined;
+  socket.data.pendingLeaves = (count ?? 0) + 1;
   const left = await commitLeave(context, roomCode);
+  socket.data.pendingLeaves--;
   const removal = left?.value;
   if (!left || !removal) {
     // A concurrent leave on this socket may have recorded it first.
@@ -78,7 +82,7 @@ export async function handleRoomLeave(
       ack?.({ ok: true });
       return;
     }
-    setLeaveState(socket, undefined);
+    if (socket.data.pendingLeaves === 0) setLeaveState(socket, undefined);
     ack?.({ ok: false });
     return;
   }
@@ -90,13 +94,7 @@ export async function handleRoomLeave(
     roomCode,
     deps: { store: context.store, deadlines: context.deps.deadlines },
   };
-  await cancelHintOnParticipantExit(exit).catch((err: unknown) => {
-    context.logger.error({
-      event: "hint_leave_cleanup_failed",
-      err,
-      ...handlerLogContext(roomCode, socket),
-    });
-  });
+  if (removal.cancelled) announceHintCancellation(exit, removal.cancelled);
 }
 
 function setLeaveState(socket: RoomHandlerContext["socket"], state: LeaveState | undefined): void {
@@ -111,12 +109,21 @@ function isLeft(socket: RoomHandlerContext["socket"]): boolean {
 async function commitLeave(
   context: RoomHandlerContext,
   roomCode: string,
-): Promise<Committed<LeavingUserRemoval | null> | undefined | null> {
+): Promise<
+  | Committed<(LeavingUserRemoval & { cancelled: ResolvedHintRequest | null }) | null>
+  | undefined
+  | null
+> {
   const request = { socketId: context.socket.id, nowMs: Date.now() };
   try {
     return await context.store.update(
       roomCode,
-      committed((room) => removeLeavingUser(room, request)),
+      committed((room) => {
+        const removal = removeLeavingUser(room, request);
+        if (!removal) return null;
+        // Cancel before anyone can claim the newly freed seat.
+        return { ...removal, cancelled: cancelHintRequestOnDisconnect(room, request) };
+      }),
     );
   } catch (err) {
     context.logger.error(

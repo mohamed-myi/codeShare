@@ -61,9 +61,10 @@ function leave(client: ClientSocket): Promise<unknown> {
 
 describe.each(HINT_STORE_VARIANTS)("Leave room clears a pending hint ($name)", ({ makeStore }) => {
   it("clears the request when the approver leaves, tells the requester, and lets them ask again", async () => {
+    const store = makeStore();
     const findStoredHint = vi.fn(async () => storedHint("Use a hash map"));
     const room = await openRoom({
-      store: makeStore(),
+      store,
       userNames: ["Alice", "Bob"],
       deps: { findStoredHint },
     });
@@ -71,9 +72,11 @@ describe.each(HINT_STORE_VARIANTS)("Leave room clears a pending hint ($name)", (
     const [aliceUi] = room.uis;
     await requestHint(alice, bob);
 
+    const writes = vi.spyOn(store, "update");
     expect(roomLeaveAckSchema.parse(await leave(bob))).toEqual({ ok: true });
     await vi.waitFor(() => expect(aliceUi.errors).toHaveLength(1));
 
+    expect(writes).toHaveBeenCalledTimes(1); // No window for a new join between removal and cancellation.
     expect(bob.connected).toBe(true);
     expect(aliceUi.errors).toEqual([LEFT_BEFORE_ANSWER]);
     expect(isLocked(aliceUi)).toBe(false);

@@ -33,6 +33,8 @@ export function registerPrivateAccessProtection(
       },
       "Private access request rejected",
     );
+    if (!validation || validation.reason === "service_unavailable")
+      return reply.status(503).send({ error: "Unable to verify access." });
     return reply.status(401).send({ error: "Access required." });
   });
 }

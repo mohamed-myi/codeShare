@@ -153,6 +153,7 @@ describe("leaving the room", () => {
   it("keeps the leave through the stored form, and loads older rooms as not left", () => {
     const room = roomWithAlex();
     markLeftByOlderRelease(room, "socket-1");
+    expect(room.toSyncPayload().users[0]).not.toHaveProperty("hasLeft");
 
     const reloaded = Room.fromJSON(JSON.parse(JSON.stringify(room.toJSON())));
     expect(reloaded.users[0]?.hasLeft).toBe(true);

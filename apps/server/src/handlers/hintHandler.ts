@@ -13,6 +13,7 @@ import {
   type HintRequestBlockReason,
   type OpenHintRequestResult,
   openHintRequest,
+  type ResolvedHintRequest,
   type UnresolvedHintResponse,
 } from "../models/hintRequests.js";
 import {
@@ -241,8 +242,13 @@ export async function cancelHintOnParticipantExit(exit: ParticipantExit): Promis
   const cancelled = await exit.deps.store.update(exit.roomCode, (room) =>
     cancelHintRequestOnDisconnect(room, { socketId: exit.socket.id }),
   );
-  if (!cancelled) return;
+  if (cancelled) announceHintCancellation(exit, cancelled);
+}
 
+export function announceHintCancellation(
+  exit: ParticipantExit,
+  cancelled: ResolvedHintRequest,
+): void {
   const logFields = handlerLogContext(exit.roomCode, exit.socket);
   void cancelConsentTimeout(
     {

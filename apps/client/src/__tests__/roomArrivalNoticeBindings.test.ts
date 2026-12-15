@@ -31,7 +31,7 @@ function setup() {
 /** The broadcast the others get when Blair joins. */
 function partnerJoined(
   stateVersion: number,
-  extra: Partial<UserJoinedPayload> & { isArrival?: unknown } = {},
+  extra: Partial<Omit<UserJoinedPayload, "isArrival">> & { isArrival?: unknown } = {},
 ): UserJoinedPayload {
   return {
     ...joinedAt(stateVersion, false),
