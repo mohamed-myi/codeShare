@@ -69,7 +69,13 @@ export function withSync(
     // Covers a HINT_DONE or HINT_ERROR missed while disconnected.
     ...(skipped.length === 0 ? { lastError: null } : {}),
     ...(applies("isInterviewerSessionEnded")
-      ? interviewerFromSync(isInterviewerSessionEnded ?? false, isScorecardPending)
+      ? {
+          ...interviewerFromSync(isInterviewerSessionEnded ?? false, isScorecardPending),
+          isAiSessionOpenInSync:
+            payload.interviewerEnabled &&
+            isInterviewerSessionEnded === false &&
+            isScorecardPending !== true,
+        }
       : {}),
     // AC-M20b: the client keeps no scorecard while the AI is off.
     ...(applies("interviewerEnabled") && !payload.interviewerEnabled
@@ -114,7 +120,17 @@ export function withLoadedProblem(
     ...(applies("executionInProgress")
       ? { executionInProgress: loaded.problem.id === state.problemId && state.executionInProgress }
       : {}),
+    // An ordinary switch sends no room state, so the switch itself opens the next AI session.
+    ...(action.isPick && applies("isInterviewerSessionEnded")
+      ? { isAiSessionOpenInSync: isNextAiSessionOpenAfterSwitch(state) }
+      : {}),
   };
+}
+
+/** The server starts the next AI session on a switch unless the interview is over (AC-XF1b). */
+function isNextAiSessionOpenAfterSwitch(state: ClientRoomState): boolean {
+  const isInterviewOver = state.mode === "interview" && Boolean(state.interviewEndedAt);
+  return state.interviewerEnabled && !isInterviewOver && !state.scorecardPending;
 }
 
 /**

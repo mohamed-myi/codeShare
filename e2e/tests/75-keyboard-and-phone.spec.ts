@@ -52,7 +52,9 @@ test.describe("Keyboard use of dialogs", () => {
     await resetTestState(request);
   });
 
-  test("every room dialog traps focus, closes on Escape and returns focus", async ({ page }) => {
+  test("the Import, Share, Help and Leave dialogs trap focus, close on Escape and return focus", async ({
+    page,
+  }) => {
     // Without a share sheet, Share opens the room code dialog on every platform.
     await page.addInitScript(() => {
       Object.defineProperty(Navigator.prototype, "share", { value: undefined, configurable: true });

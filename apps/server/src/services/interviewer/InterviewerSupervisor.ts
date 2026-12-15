@@ -77,6 +77,11 @@ export class InterviewerSupervisor {
     this.sweepTimer.unref();
   }
 
+  /** Reads a room's stored interviewer state, for the join's history. */
+  loadState(roomCode: string): ReturnType<InterviewerStore["load"]> {
+    return this.options.store.load(roomCode);
+  }
+
   isRunning(roomCode: string): boolean {
     return this.runners.has(roomCode);
   }

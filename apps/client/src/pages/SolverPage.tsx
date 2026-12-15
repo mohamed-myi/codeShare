@@ -22,7 +22,11 @@ import { ScorecardModal } from "../components/ScorecardModal.tsx";
 import { type SolverPanel, SolverPanelTabs } from "../components/SolverPanelTabs.tsx";
 import { SolverResultsTabs } from "../components/SolverResultsTabs.tsx";
 import { SolverRunButtons, SolverToolbar } from "../components/SolverToolbar.tsx";
-import { TestCasePanel } from "../components/TestCasePanel.tsx";
+import {
+  SHORTCUTS_OFF_ATTRIBUTE,
+  type TestCaseDraft,
+  TestCasePanel,
+} from "../components/TestCasePanel.tsx";
 import { useHints } from "../hooks/useHints.ts";
 import { useInterviewer } from "../hooks/useInterviewer.ts";
 import { useLayoutState } from "../hooks/useLayoutState.ts";
@@ -109,6 +113,16 @@ export function SolverPage() {
   const [confirmingTurnOff, setConfirmingTurnOff] = useState(false);
   // Lives here, so the chat keeps it when it remounts across the 768px line.
   const [chatDraft, setChatDraft] = useState("");
+  // AC-M7b, AC-XE5a, AC-XE5b: the Add Test Case values outlive the tab, the 768px line and a
+  // resent problem. They belong to 1 problem, so a different problem starts with an empty form.
+  const [testCaseDraft, setTestCaseDraft] = useState<{
+    problemId: string | null;
+    values: TestCaseDraft;
+  }>({ problemId: null, values: {} });
+  // Cleared, not only hidden, so loading the earlier problem again doesn't bring its values back.
+  if (testCaseDraft.problemId !== state.problemId) {
+    setTestCaseDraft({ problemId: state.problemId, values: {} });
+  }
   // What Retry repeats: this person's last action, or the run that someone else started.
   const [lastExecutionType, setLastExecutionType] = useState<"run" | "submit">("run");
   // Blocks a second shortcut send before the server locks the buttons.
@@ -323,6 +337,15 @@ export function SolverPage() {
       if (event.defaultPrevented) return;
       const action = matchShortcut(event);
       if (!action) return;
+      // AC-M7a: inside the Add Test Case form the shortcuts do nothing, and the browser doesn't
+      // submit the form either.
+      if (
+        event.target instanceof Element &&
+        event.target.closest(`[${SHORTCUTS_OFF_ATTRIBUTE}='off']`)
+      ) {
+        event.preventDefault();
+        return;
+      }
       // A dialog on top owns the keyboard, even when focus has fallen to the body.
       if (event.target instanceof Element && event.target.closest("[role='dialog']")) return;
       if (document.querySelector("[aria-modal='true']")) return;
@@ -340,6 +363,11 @@ export function SolverPage() {
   const handleResetEditor = useCallback(() => {
     socket?.emit(SocketEvents.EDITOR_RESET);
   }, [socket]);
+
+  const handleTestCaseDraftChange = useCallback(
+    (values: TestCaseDraft) => setTestCaseDraft({ problemId: state.problemId, values }),
+    [state.problemId],
+  );
 
   const handleAddTestCase = useCallback(
     (testCase: CustomTestCase) => {
@@ -506,6 +534,8 @@ export function SolverPage() {
                 parameterNames={state.parameterNames}
                 onAddTestCase={handleAddTestCase}
                 canAddMore={state.customTestCases.length < ROOM_LIMITS.MAX_CUSTOM_TEST_CASES}
+                draft={testCaseDraft.problemId === state.problemId ? testCaseDraft.values : {}}
+                onDraftChange={handleTestCaseDraftChange}
               />
             ) : activeTab === "results" ? (
               <ResultsPanel

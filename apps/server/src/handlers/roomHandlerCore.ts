@@ -29,6 +29,7 @@ import {
 } from "../models/roomLifecycle.js";
 import { cancelGraceExpiry } from "./roomDisconnectHandler.js";
 import { consumeJoinAttempt, isSeatRetryAllowed } from "./roomJoinLimit.js";
+import type { InterviewerStateReader } from "./roomJoinPayload.js";
 import { emitJoinedPayload, emitPresenceBroadcast, viewAfterRoomJoin } from "./roomJoinPayload.js";
 import { fetchLiveSocketIds, type SeatedJoin, undoDroppedJoin } from "./roomJoinRecovery.js";
 
@@ -43,6 +44,8 @@ export interface RoomHandlerDeps {
   disconnectWork?: PendingWork;
   // Problem import is on for this server. Sent in the join payload. Absent means off.
   isImportEnabled?: boolean;
+  // Reads the AI interviewer's stored state for the join's history. Absent when it can't run.
+  interviewerStore?: InterviewerStateReader;
 }
 
 export interface RoomHandlerContext {

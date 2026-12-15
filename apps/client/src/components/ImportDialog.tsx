@@ -2,6 +2,7 @@ import type { ImportStatusPayload } from "@codeshare/shared";
 import { normalizeLeetCodeUrl } from "@codeshare/shared";
 import { Info, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
+import { ICON_BUTTON_CLASS } from "../lib/iconButton.ts";
 import { Dialog, DialogTitle } from "./Dialog.tsx";
 
 interface ImportDialogProps {
@@ -85,7 +86,7 @@ export function ImportDialog({
           type="button"
           onClick={onClose}
           aria-label="Close import dialog"
-          className="text-[var(--color-text-tertiary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]"
+          className={`${ICON_BUTTON_CLASS} text-[var(--color-text-tertiary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]`}
         >
           <X size={18} />
         </button>
@@ -165,7 +166,7 @@ export function ImportDialog({
             type="button"
             onClick={onClose}
             data-testid="cancel-import-button"
-            className="ui-ghost-button text-sm"
+            className="ui-ghost-button px-4 py-2 text-sm"
           >
             Cancel
           </button>

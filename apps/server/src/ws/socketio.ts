@@ -471,6 +471,7 @@ function registerSocketHandlers(
     disconnectWork: config.disconnectWork,
     // Import is handled only where the problem handler runs, which needs the room docs.
     isImportEnabled: Boolean(deps?.roomDocs) && (deps?.enableProblemImport ?? true),
+    interviewerStore: config.interviewers,
   });
 
   if (deps?.roomDocs) {

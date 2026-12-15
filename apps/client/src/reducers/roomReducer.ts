@@ -6,6 +6,7 @@ import type {
   HintDonePayload,
   HintPendingPayload,
   ImportStatus,
+  InterviewerHistoryPayload,
   InterviewerMessage,
   InterviewerStatePayload,
   ProblemLoadedPayload,
@@ -29,6 +30,7 @@ interface OrderedApply {
 export type RoomAction =
   | { type: "USER_JOINED"; payload: UserJoinedPayload }
   | { type: "USER_LEFT"; payload: { userId: string } }
+  | { type: "USER_REMOVED"; payload: { userId: string } }
   | ({ type: "ROOM_SYNC"; payload: RoomState } & OrderedApply)
   // The test cases added after the load. A switch shows only these.
   | ({
@@ -62,6 +64,7 @@ export type RoomAction =
   | { type: "YJS_TOKEN_ROTATED" }
   // Unversioned: a runner's state, which can't turn the interviewer on or off.
   | { type: "INTERVIEWER_STATE"; payload: InterviewerStatePayload; isUnversioned?: boolean }
+  | { type: "INTERVIEWER_HISTORY"; payload: InterviewerHistoryPayload }
   | { type: "INTERVIEWER_MESSAGE"; payload: InterviewerMessage }
   | { type: "INTERVIEWER_ERROR"; payload: { message: string } }
   | { type: "INTERVIEWER_ERROR_CLEARED" }
@@ -123,7 +126,14 @@ export interface ClientRoomState
    * and one sent again after a server takeover isn't shown twice.
    */
   latestScorecard: Scorecard | null;
+  /** An `interviewer:state` arrived since this user's own join, so the join's history phase is old. */
+  hasInterviewerStateSinceJoin: boolean;
   scorecardPending: boolean;
+  /**
+   * The last applied room state said the AI is on, its session isn't ended and no scorecard is
+   * pending. With the phase still "wrapped", the next AI session is starting (AC-XF1b).
+   */
+  isAiSessionOpenInSync: boolean;
   /**
    * Counts hints shown live: a stream's first chunk, or a `hint:done` with no stream before it.
    * Never room state (AC-M9a, AC-M9b, R-13).
@@ -178,7 +188,9 @@ export const initialRoomState: ClientRoomState = {
   interviewerError: null,
   scorecard: null,
   latestScorecard: null,
+  hasInterviewerStateSinceJoin: false,
   scorecardPending: false,
+  isAiSessionOpenInSync: false,
   hintShownCount: 0,
   problemPickCount: 0,
   solution: null,
@@ -212,6 +224,12 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
             isRejoining: false,
             isReloadNeeded: false,
             isImportEnabled: action.payload.isImportEnabled === true,
+            // The join's history brings back what belongs to the room's current AI session; a
+            // chat or scorecard from before a Turn off must not stay on the page (AC-M5g).
+            interviewerTranscript: [],
+            latestScorecard: null,
+            scorecard: null,
+            hasInterviewerStateSinceJoin: false,
           }
         : { ...state, currentUserId };
       const existingIndex = state.users.findIndex((u) => u.id === action.payload.userId);
@@ -230,6 +248,9 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
           u.id === action.payload.userId ? { ...u, connected: false } : u,
         ),
       };
+
+    case "USER_REMOVED":
+      return { ...state, users: state.users.filter((u) => u.id !== action.payload.userId) };
 
     case "PROBLEM_LOADED": {
       const loaded = withLoadedProblem(state, action);
@@ -416,10 +437,26 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
         interviewerPhase: action.payload.phase,
         interviewerTranscript: action.payload.transcript,
         interviewerError: null,
+        hasInterviewerStateSinceJoin: true,
         // Only a wrapped session has a scorecard on the way.
         scorecardPending: action.payload.phase === "wrapped" && state.scorecardPending,
         // AC-M20b: the client keeps no scorecard while the AI is off.
         ...(enabled ? {} : { interviewerUnread: 0, scorecard: null, latestScorecard: null }),
+      };
+    }
+
+    case "INTERVIEWER_HISTORY": {
+      if (!state.interviewerEnabled) return state;
+      const { transcript, phase, lastScorecard } = action.payload;
+      const replayed = new Set(transcript.map((message) => message.id));
+      // A live message that came after this user's join and isn't in the replay stays.
+      const live = state.interviewerTranscript.filter((message) => !replayed.has(message.id));
+      return {
+        ...state,
+        interviewerTranscript: [...transcript, ...live],
+        ...(state.hasInterviewerStateSinceJoin ? {} : { interviewerPhase: phase }),
+        // Offered again through "View scorecard"; the dialog doesn't open by itself (AC-M5f).
+        latestScorecard: state.latestScorecard ?? lastScorecard,
       };
     }
 

@@ -25,8 +25,11 @@ import {
   executionStartedPayloadSchema,
   hasSolutionSchema,
   hintTextsSchema,
+  interviewEndedPayloadSchema,
+  interviewerHistoryPayloadSchema,
   interviewerMessageSchema,
   interviewerStatePayloadSchema,
+  interviewTargetChangedPayloadSchema,
   isSolutionShownSchema,
   JOIN_REJECTION_CODES,
   joinSolutionSchema,
@@ -50,6 +53,8 @@ import { parseServerPayload } from "./parseServerPayload.ts";
 import { createRoomStateOrder, stateVersionOf } from "./roomStateOrder.ts";
 
 const JOIN_MARKER = "__codeshareJoinedSocketId";
+// The socket id on which this user's own `user:joined` last arrived.
+const SEATED_MARKER = "__codeshareSeatedSocketId";
 
 // The sync fields each kind of event sets.
 const HINT_REQUEST_FIELDS: readonly SyncField[] = ["pendingHintRequest", "hintStreamActive"];
@@ -70,6 +75,7 @@ type JoinSent = "with_token" | "without_token";
 
 type MarkedSocket = Socket & {
   [JOIN_MARKER]?: string;
+  [SEATED_MARKER]?: string;
 };
 
 interface RoomLogger {
@@ -133,8 +139,11 @@ interface RoomSocketHandlers {
   onRoomClosed: (payload: unknown) => void;
   onYjsTokenRotated: (payload: YjsTokenRotatedPayload) => void;
   onInterviewerState: (payload: unknown) => void;
+  onInterviewerHistory: (payload: unknown) => void;
   onInterviewerMessage: (payload: InterviewerMessage) => void;
   onInterviewerError: (payload: { message: string }) => void;
+  onInterviewEnded: (payload: unknown) => void;
+  onInterviewTargetChanged: (payload: unknown) => void;
   onScorecardPending: () => void;
   onScorecardReady: (payload: Scorecard) => void;
   cleanup?: () => void;
@@ -212,6 +221,12 @@ export function clearJoinMarker(socket: Socket) {
   delete (socket as MarkedSocket)[JOIN_MARKER];
 }
 
+/** True when this user's own `user:joined` arrived since the socket last connected. */
+export function isOwnJoinComplete(socket: Socket): boolean {
+  const seatedOn = (socket as MarkedSocket)[SEATED_MARKER];
+  return seatedOn !== undefined && seatedOn === socket.id;
+}
+
 function storeSessionValue(
   payloadValue: string | undefined,
   storageKey: string,
@@ -280,6 +295,14 @@ export function createRoomSocketHandlers({
   let lastAnnouncedHintRequestId: string | null = null;
   // Checked before dispatch, so a dropped sync can't change the run lock timer.
   const order = createRoomStateOrder();
+  // The version of the last event that listed each user, so an older departure can't remove a
+  // user who came back (AC-M13b).
+  const addedAt = new Map<string, number>();
+  const recordAdded = (userId: string, payload: unknown) => {
+    const version = stateVersionOf(payload);
+    if (version === undefined) return;
+    addedAt.set(userId, Math.max(addedAt.get(userId) ?? version, version));
+  };
   const sendJoin = () => {
     lastJoin = emitJoin({ socket, roomCode, logger, logSessionPersistFailure }) ?? lastJoin;
   };
@@ -307,13 +330,16 @@ export function createRoomSocketHandlers({
     onConnect: sendJoin,
     onDisconnect: () => {
       clearJoinMarker(socket);
+      delete (socket as MarkedSocket)[SEATED_MARKER];
     },
     onUserJoined: (payload) => {
       joinRetry.stop();
       // Only this user's own join carries a token. It always applies, and keeps the order.
       const isStale = order.recordChange(payload, ["users"]);
       if (isStale && !payload.reconnectToken) return;
+      recordAdded(payload.userId, payload);
       if (payload.reconnectToken) {
+        if (socket.id) (socket as MarkedSocket)[SEATED_MARKER] = socket.id;
         ownUserId = payload.userId;
         ownRole = userJoinedPayloadSchema.shape.role.safeParse(payload.role).data ?? null;
       }
@@ -355,6 +381,14 @@ export function createRoomSocketHandlers({
       );
       if (!departed) return;
       notify({ kind: "info", text: `${departed.displayName} left the room` });
+      // An older sync must not bring the person back; it skips the users list after this.
+      order.recordChange(departed, ["users"]);
+      const version = stateVersionOf(departed);
+      const lastAdded = addedAt.get(departed.userId);
+      // A newer event listed this user again, so the departure is out of date (AC-M13b).
+      if (version !== undefined && lastAdded !== undefined && lastAdded > version) return;
+      addedAt.delete(departed.userId);
+      dispatch({ type: "USER_REMOVED", payload: { userId: departed.userId } });
     },
     onRoomSync: (payload) => {
       const { skipped, customTestCases } = order.acceptSync(payload);
@@ -367,6 +401,9 @@ export function createRoomSocketHandlers({
         });
       }
       if (skipped.length === SYNC_FIELDS.length) return;
+      if (!skipped.includes("users")) {
+        for (const user of payload.users) recordAdded(user.id, payload);
+      }
       // Names from another client are checked before they're shown.
       const executionStartedBy = executionStartedBySchema.safeParse(
         payload.executionStartedBy ?? null,
@@ -564,8 +601,20 @@ export function createRoomSocketHandlers({
       );
       if (!state) return;
       if (order.recordChange(state, INTERVIEWER_FIELDS)) return;
+      order.recordAiEnabled(state, state.enabled);
       const isUnversioned = stateVersionOf(state) === undefined;
       dispatch({ type: "INTERVIEWER_STATE", payload: state, isUnversioned });
+    },
+    onInterviewerHistory: (payload) => {
+      // The join's replay of the chat: no notice, no announcement and no unread count (R-22).
+      const history = parseServerPayload(
+        interviewerHistoryPayloadSchema,
+        payload,
+        checkFor(SocketEvents.INTERVIEWER_HISTORY),
+      );
+      // Older than the room state that last turned the AI on or off (AC-M5d).
+      if (!history || order.isBeforeAiToggle(history)) return;
+      dispatch({ type: "INTERVIEWER_HISTORY", payload: history });
     },
     onInterviewerMessage: (payload) => {
       // A message without its author or problem can't be shown.
@@ -588,6 +637,27 @@ export function createRoomSocketHandlers({
         },
       });
       dispatch({ type: "INTERVIEWER_ERROR", payload });
+    },
+    onInterviewEnded: (payload) => {
+      // Room state carries the end. The end is never undone and is sent once, so no version
+      // check (AC-M16d).
+      const ended = parseServerPayload(
+        interviewEndedPayloadSchema,
+        payload,
+        checkFor(SocketEvents.INTERVIEW_ENDED),
+      );
+      if (!ended) return;
+      notify({ kind: "info", text: `${ended.endedBy} ended the interview` });
+    },
+    onInterviewTargetChanged: (payload) => {
+      // Room state carries the target; an event older than it is old news (AC-L50b).
+      const changed = parseServerPayload(
+        interviewTargetChangedPayloadSchema,
+        payload,
+        checkFor(SocketEvents.INTERVIEW_TARGET_CHANGED),
+      );
+      if (!changed || order.isStale(changed, ["interviewTargetMinutes"])) return;
+      notify({ kind: "info", text: `${changed.setBy} set the target to ${changed.minutes} min` });
     },
     onScorecardPending: () => {
       dispatch({ type: "SCORECARD_PENDING" });
@@ -632,8 +702,11 @@ export function bindSocketHandlers(socket: Socket, handlers: RoomSocketHandlers)
   socket.on(SocketEvents.ROOM_CLOSED, handlers.onRoomClosed);
   socket.on(SocketEvents.YJS_TOKEN_ROTATED, handlers.onYjsTokenRotated);
   socket.on(SocketEvents.INTERVIEWER_STATE, handlers.onInterviewerState);
+  socket.on(SocketEvents.INTERVIEWER_HISTORY, handlers.onInterviewerHistory);
   socket.on(SocketEvents.INTERVIEWER_MESSAGE, handlers.onInterviewerMessage);
   socket.on(SocketEvents.INTERVIEWER_ERROR, handlers.onInterviewerError);
+  socket.on(SocketEvents.INTERVIEW_ENDED, handlers.onInterviewEnded);
+  socket.on(SocketEvents.INTERVIEW_TARGET_CHANGED, handlers.onInterviewTargetChanged);
   socket.on(SocketEvents.SCORECARD_PENDING, handlers.onScorecardPending);
   socket.on(SocketEvents.SCORECARD_READY, handlers.onScorecardReady);
 
@@ -663,8 +736,11 @@ export function bindSocketHandlers(socket: Socket, handlers: RoomSocketHandlers)
     socket.off(SocketEvents.ROOM_CLOSED, handlers.onRoomClosed);
     socket.off(SocketEvents.YJS_TOKEN_ROTATED, handlers.onYjsTokenRotated);
     socket.off(SocketEvents.INTERVIEWER_STATE, handlers.onInterviewerState);
+    socket.off(SocketEvents.INTERVIEWER_HISTORY, handlers.onInterviewerHistory);
     socket.off(SocketEvents.INTERVIEWER_MESSAGE, handlers.onInterviewerMessage);
     socket.off(SocketEvents.INTERVIEWER_ERROR, handlers.onInterviewerError);
+    socket.off(SocketEvents.INTERVIEW_ENDED, handlers.onInterviewEnded);
+    socket.off(SocketEvents.INTERVIEW_TARGET_CHANGED, handlers.onInterviewTargetChanged);
     socket.off(SocketEvents.SCORECARD_PENDING, handlers.onScorecardPending);
     socket.off(SocketEvents.SCORECARD_READY, handlers.onScorecardReady);
     handlers.cleanup?.();

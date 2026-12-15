@@ -16,6 +16,7 @@ import { presenceClass, presenceColor } from "../lib/presenceColor.ts";
 
 const mocks = vi.hoisted(() => {
   const socket = {
+    io: { reconnection: () => {} },
     timeout: (_ms: number) => ({ emit: () => {} }),
   };
   return { socket: { socket, connected: true, connectionError: null } };

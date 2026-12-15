@@ -45,6 +45,8 @@ export const SocketEvents = {
   // AI interviewer agent
   INTERVIEWER_TOGGLE: "interviewer:toggle", // C -> S
   INTERVIEWER_STATE: "interviewer:state", // S -> A
+  // The room's AI chat, phase and last scorecard, to the joining socket only
+  INTERVIEWER_HISTORY: "interviewer:history", // S -> C
   INTERVIEWER_USER_MESSAGE: "interviewer:user:message", // C -> S
   INTERVIEWER_MESSAGE: "interviewer:message", // S -> A
   INTERVIEWER_END: "interviewer:end", // C -> S

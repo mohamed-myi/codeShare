@@ -8,7 +8,12 @@ import {
   resetTestState,
   selectProblem,
 } from "../support/app";
-import { expectHeaderFits, type HeaderRoom, installRoomSocketCutter } from "../support/roomHeader";
+import {
+  expectHeaderFits,
+  HEADER_WIDTHS,
+  type HeaderRoom,
+  installRoomSocketCutter,
+} from "../support/roomHeader";
 
 // Room header (longrun live-test-fixes, task b03-room-header): AC-H3a (through AC-H3f),
 // AC-H3b, AC-H3c, AC-H3d, AC-H3e and AC-H3f (the helper also checks AC-H3b's room code text at
@@ -438,6 +443,78 @@ test.describe("Room header in an interview room", () => {
         await person.cut();
         await expectHeaderFits(person.page, room, "disconnected");
       });
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+
+test.describe("Room header in an interview room after the end", () => {
+  // f02 (AC-M16e): the "Ended" label counts as a header item at every AC-H3f width.
+  test.describe.configure({ timeout: 240_000 });
+
+  let interviewer: Person;
+  let candidate: Person;
+  let room: HeaderRoom;
+
+  test.beforeAll(async ({ browser, playwright }) => {
+    const request = await playwright.request.newContext();
+    await resetTestState(request);
+    await request.dispose();
+
+    interviewer = await newPerson(browser, INTERVIEWER);
+    candidate = await newPerson(browser, CANDIDATE);
+    const roomCode = await createRoom(interviewer.page, {
+      displayName: INTERVIEWER,
+      mode: "interview",
+    });
+    await joinRoom(candidate.page, roomCode, CANDIDATE);
+    room = { mode: "interview" satisfies RoomMode, roomCode };
+
+    await goToProblems(interviewer.page);
+    await selectProblem(interviewer.page, "two-sum");
+
+    const bar = header(interviewer.page);
+    await bar.getByRole("button", { name: "Add interview target" }).click();
+    await interviewer.page.getByLabel("Target minutes").fill("10");
+    await interviewer.page.getByRole("button", { name: "Set", exact: true }).click();
+    for (const person of [interviewer, candidate]) {
+      await expect(header(person.page).getByTestId("interview-target")).toContainText("10 min");
+    }
+
+    // The AI interviewer is off, so the header's End stops the timer (AC-M16a).
+    await bar.getByRole("button", { name: "End interview" }).click();
+    const confirm = interviewer.page.getByRole("dialog", { name: "End the interview?" });
+    await confirm.getByRole("button", { name: "End interview" }).click();
+    for (const person of [interviewer, candidate]) {
+      await expect(header(person.page).getByTestId("interview-ended")).toHaveText("Ended");
+    }
+  });
+
+  test.afterAll(async () => {
+    await interviewer?.page.context().close();
+    await candidate?.page.context().close();
+  });
+
+  test("AC-M16e: the ended header fits at every width with 'Ended' shown, as the candidate and the interviewer, on the Solver and on Problems", async () => {
+    for (const person of [candidate, interviewer]) {
+      for (const view of ["solver", "problems"] as const) {
+        await test.step(`${person === interviewer ? "interviewer" : "candidate"} on ${view}`, async () => {
+          await showView(person.page, view);
+          const bar = header(person.page);
+          const ended = bar.getByTestId("interview-ended");
+          const target = bar.getByTestId("interview-target");
+          for (const width of HEADER_WIDTHS) {
+            await expectHeaderFits(person.page, room, "ended", [width]);
+            await expect(ended, `"Ended" at ${width} px`).toBeVisible();
+            await expect(target, `target text at ${width} px`).toContainText("10 min");
+            expect(
+              await isVisuallyHiddenButRead(target),
+              `target text at ${width} px is visually hidden only below 640 px`,
+            ).toBe(width < 640);
+          }
+        });
+      }
     }
   });
 });

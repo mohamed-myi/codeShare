@@ -1,6 +1,7 @@
 import type { Scorecard, ScorecardDimension } from "@codeshare/shared";
 import { Check, Copy, X } from "lucide-react";
 import { useState } from "react";
+import { ICON_BUTTON_CLASS } from "../lib/iconButton.ts";
 import { Dialog, DialogTitle } from "./Dialog.tsx";
 
 /** Who reads the scorecard: the candidate is addressed as "you", the interviewer reads "the candidate". */
@@ -152,7 +153,7 @@ export function ScorecardModal({ scorecard, viewer = "candidate", onClose }: Sco
           type="button"
           onClick={onClose}
           aria-label="Close scorecard"
-          className="ui-ghost-button px-1 py-1"
+          className={`ui-ghost-button ${ICON_BUTTON_CLASS} px-1 py-1`}
         >
           <X size={16} aria-hidden="true" />
         </button>
@@ -160,11 +161,11 @@ export function ScorecardModal({ scorecard, viewer = "candidate", onClose }: Sco
 
       <div className="flex-1 overflow-y-auto px-5 py-2">
         {/* The AI writes 2 to 3 sentences. The top shows 1 line, and the full text stays in place for screen readers and when expanded. */}
-        <div className="flex items-start gap-2 border-b border-[var(--color-border-subtle)] py-3">
+        <div className="flex flex-col items-start gap-1 border-b border-[var(--color-border-subtle)] py-3">
           <p
             id="scorecard-summary"
             data-testid="scorecard-summary"
-            className={`min-w-0 flex-1 text-sm text-[var(--color-text-primary)] ${
+            className={`w-full min-w-0 text-sm text-[var(--color-text-primary)] ${
               summaryExpanded ? "" : "line-clamp-1"
             }`}
           >
@@ -175,7 +176,7 @@ export function ScorecardModal({ scorecard, viewer = "candidate", onClose }: Sco
             aria-expanded={summaryExpanded}
             aria-controls="scorecard-summary"
             onClick={() => setSummaryExpanded((expanded) => !expanded)}
-            className="ui-ghost-button shrink-0 px-1 py-0.5 text-xs"
+            className="ui-ghost-button px-1 py-0.5 text-xs"
           >
             {summaryExpanded ? "Show less" : "Show full summary"}
           </button>

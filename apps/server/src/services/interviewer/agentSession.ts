@@ -44,6 +44,7 @@ export function idleSession(): AgentSnapshot {
     lastEditAt: null,
     charsSinceLastAnalysis: 0,
     scorecard: { step: "none" },
+    lastScorecard: null,
   };
 }
 
@@ -59,7 +60,9 @@ export function sessionToRun(
   if (stored.sessionId === next.sessionId) return stored;
   const hasEnded =
     stored.scorecard.step === "announced" && stored.armedProblemId === next.endedProblemId;
-  return hasEnded ? { ...idleSession(), transcript: stored.transcript } : null;
+  return hasEnded
+    ? { ...idleSession(), transcript: stored.transcript, lastScorecard: stored.lastScorecard }
+    : null;
 }
 
 /** A fresh session for a newly armed problem; the transcript carries over, as before. */
@@ -71,6 +74,7 @@ export function armedSession(
   return {
     ...idleSession(),
     transcript: previous.transcript,
+    lastScorecard: previous.lastScorecard,
     armedProblemId: problemId,
     sessionStartedAt: now,
     codingStartedAt: now,
