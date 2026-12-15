@@ -2,6 +2,7 @@ import type { ExecutionError, ExecutionStartedPayload, RunResult } from "@codesh
 import { ExecutionErrorType, executionErrorSchema, SocketEvents } from "@codeshare/shared";
 import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createLogger } from "../../lib/logger.js";
 import { globalCounters } from "../../lib/rateLimitCounters.js";
 import { MemoryRoomStore } from "../../models/MemoryRoomStore.js";
 import type { RoomStore } from "../../models/RoomStore.js";
@@ -53,9 +54,12 @@ function refusalText(displayName: string, executionType: "run" | "submit"): stri
 
 describe.each(STORES)("a refused second run names the starter: %s", (_name, makeStore) => {
   let fixture: StoreFixture | undefined;
+  const logger = createLogger("silent");
+  const info = vi.spyOn(logger, "info");
 
   beforeEach(async () => {
     await globalCounters.reset();
+    info.mockClear();
     for (const mock of [mockGetById, mockFindBoilerplate, mockFindProblem, mockFindVisible]) {
       mock.mockReset();
     }
@@ -74,7 +78,7 @@ describe.each(STORES)("a refused second run names the starter: %s", (_name, make
     names: string[],
     deps: Parameters<typeof createStoreFixture>[0]["deps"] = {},
   ) {
-    const f = await createStoreFixture({ store: makeStore(), deps });
+    const f = await createStoreFixture({ store: makeStore(), deps, logger });
     fixture = f;
     const clients: ClientSocket[] = [];
     for (const name of names) clients.push(await f.join(name));
@@ -217,6 +221,10 @@ describe.each(STORES)("a refused second run names the starter: %s", (_name, make
       run.judge0.releaseAll();
       await result;
       expect(run.judge0.submit).toHaveBeenCalledTimes(1);
+      expect(info).toHaveBeenCalledWith(
+        expect.objectContaining({ event: "execution_rejected", reason: "run_active" }),
+      );
+      expect(JSON.stringify(info.mock.calls)).not.toContain(winner.name);
     });
 
     it("sends the refusal only to the refused person", async () => {

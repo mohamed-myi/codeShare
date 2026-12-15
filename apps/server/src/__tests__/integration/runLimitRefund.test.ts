@@ -601,11 +601,11 @@ describe("room runs and runner failures (AC-M1a, AC-M1b)", () => {
         );
       }
 
-      function realClient() {
+      function realClient(resetMs: number) {
         return createJudge0Client(
           createTestConfig({
             JUDGE0_CB_FAILURE_THRESHOLD: 1,
-            JUDGE0_CB_RESET_TIMEOUT_MS: RESET_MS,
+            JUDGE0_CB_RESET_TIMEOUT_MS: resetMs,
           }),
         );
       }
@@ -613,7 +613,7 @@ describe("room runs and runner failures (AC-M1a, AC-M1b)", () => {
       it("skips the call and the daily run while the breaker is open", async () => {
         const fetchMock = vi.fn<FetchStub>(async () => new Response("down", { status: 503 }));
         vi.stubGlobal("fetch", fetchMock);
-        const client = realClient();
+        const client = realClient(60_000);
         await client.submit("print(1)", 1000).catch(() => undefined);
         expect(client.getCircuitState()).toBe("open");
         fetchMock.mockClear();
@@ -632,7 +632,7 @@ describe("room runs and runner failures (AC-M1a, AC-M1b)", () => {
       it("skips the call and the daily run while a half open trial runs", async () => {
         const fetchMock = vi.fn<FetchStub>(async () => new Response("down", { status: 503 }));
         vi.stubGlobal("fetch", fetchMock);
-        const client = realClient();
+        const client = realClient(RESET_MS);
         await client.submit("print(1)", 1000).catch(() => undefined);
         await sleep(RESET_MS * 2);
         expect(client.getCircuitState()).toBe("half_open");

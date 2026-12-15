@@ -267,7 +267,7 @@ async function takeClaim(
       event: "execution_rejected",
       ...handlerLogContext(session.roomCode, session.socket),
       execution_type: session.executionType,
-      reason: attempt.reason,
+      reason: attempt.isRunActive ? "run_active" : attempt.reason,
     });
     if (attempt.isRunActive) {
       // The refusal changes no run state, so it has no version and keeps the requester locked

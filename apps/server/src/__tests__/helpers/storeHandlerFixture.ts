@@ -135,6 +135,7 @@ export function createHeldJudge0() {
 }
 
 export interface StoreFixtureOptions {
+  logger?: ReturnType<typeof createLogger>;
   store: RoomStore;
   // Creates the room. Defaults to the fixture store.
   createWith?: RoomStore;
@@ -163,7 +164,7 @@ export async function createStoreFixture(options: StoreFixtureOptions): Promise<
   const doc = new Y.Doc();
   const server = await createTestServer();
   const clients: ClientSocket[] = [];
-  setupSocketIO(server.io, createLogger("silent"), {
+  setupSocketIO(server.io, options.logger ?? createLogger("silent"), {
     ...options.deps,
     roomStore: options.store,
     roomDocs: roomDocsFrom((code) => (code === roomCode ? doc : undefined)),
