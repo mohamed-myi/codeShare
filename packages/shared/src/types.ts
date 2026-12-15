@@ -102,6 +102,8 @@ export interface RoomState extends StateVersioned {
    */
   hintTexts?: string[];
   pendingHintRequest: PendingHintRequest | null;
+  /** Relative to the server snapshot, absent with no request. */
+  hintRequestExpiresInMs?: number;
   hintStreamActive: boolean;
   customTestCases: CustomTestCase[];
   submissionsUsed: number;
@@ -235,6 +237,7 @@ export interface ProblemLoadedPayload extends StateVersioned, ProblemLoadedPick 
 }
 
 export interface HintPendingPayload extends StateVersioned {
+  expiresInMs: number;
   requestId: string;
   requestedBy: string;
   displayName: string;

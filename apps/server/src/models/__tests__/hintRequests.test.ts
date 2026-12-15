@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   approveHintRequest,
   cancelHintRequestOnDisconnect,
@@ -84,6 +84,28 @@ describe("hint request mutators", () => {
       });
     });
 
+    it("sends time left on the sync and live prompt, and omits it once resolved", () => {
+      vi.useFakeTimers({ now: NOW });
+      try {
+        const opened = openHintRequest(room, openOptions());
+        expect(opened).toMatchObject({
+          notice: { expiresInMs: CONSENT_MS },
+          sync: { hintRequestExpiresInMs: CONSENT_MS },
+        });
+        vi.advanceTimersByTime(4000);
+        expect(room.toSyncPayload().hintRequestExpiresInMs).toBe(CONSENT_MS - 4000);
+        expect(openHintRequest(room, openOptions({ now: NOW + 4000 }))).toMatchObject({
+          pendingNotice: { expiresInMs: CONSENT_MS - 4000 },
+        });
+        vi.advanceTimersByTime(CONSENT_MS);
+        expect(room.toSyncPayload().hintRequestExpiresInMs).toBe(0);
+        expireHintRequest(room, { requestId: "request-1", now: Date.now() });
+        expect(room.toSyncPayload()).not.toHaveProperty("hintRequestExpiresInMs");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("sends the request id but not the expiry in the sync payload", () => {
       const opened = openHintRequest(room, openOptions());
       if (opened.kind !== "pending") throw new Error("expected pending");
@@ -160,6 +182,7 @@ describe("hint request mutators", () => {
         hintsUsed: 0,
         hintLimit: 2,
         pendingNotice: {
+          expiresInMs: CONSENT_MS,
           requestId: "request-1",
           requestedBy: aliceId,
           displayName: "Alice",

@@ -20,7 +20,7 @@ interface InterviewerPanelProps {
   /** The current problem; null shows every message. */
   problemId?: string | null;
   /** Who is looking: the empty state speaks to that role, and the interviewer can't chat. */
-  viewerRole?: "interviewer" | "candidate";
+  viewerRole?: "interviewer" | "candidate" | "peer";
   error: string | null;
   scorecardPending: boolean;
   /** A scorecard arrived on this page, so it can be opened again after its dialog closes. */
@@ -174,9 +174,11 @@ export function InterviewerPanel({
           >
             {isInterviewEnded
               ? "The interview has ended."
-              : viewerRole === "interviewer"
-                ? "The AI interviewer watches the candidate's code as they type, asks them the questions a real interviewer would, and scores the candidate when the interview ends."
-                : "The AI interviewer watches your code as you type, asks the questions a real interviewer would, and scores your interview when you finish."}
+              : viewerRole === "peer"
+                ? "The AI interviewer watches your code as you type, asks the questions a real interviewer would, and scores the session when you end it."
+                : viewerRole === "interviewer"
+                  ? "The AI interviewer watches the candidate's code as they type, asks them the questions a real interviewer would, and scores the candidate when the interview ends."
+                  : "The AI interviewer watches your code as you type, asks the questions a real interviewer would, and scores your interview when you finish."}
           </p>
           {isInterviewEnded ? null : canToggle ? (
             <button

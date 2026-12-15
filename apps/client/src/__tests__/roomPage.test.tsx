@@ -282,7 +282,7 @@ describe("SolverPage", () => {
 
     render(<SolverPage />);
 
-    expect(screen.getByText("Waiting for partner's approval...")).toBeDefined();
+    expect(screen.getByText("Waiting for partner's approval.")).toBeDefined();
   });
 
   it("shows Reveal button for interviewer in interview mode", () => {

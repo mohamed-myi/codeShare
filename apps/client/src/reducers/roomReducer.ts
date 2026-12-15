@@ -52,7 +52,9 @@ export type RoomAction =
   | { type: "EXECUTION_RESULT"; payload: ExecutionResult; isStale?: boolean }
   | { type: "EXECUTION_ERROR"; payload: ExecutionError; isStale?: boolean }
   | { type: "EXECUTION_LOCK_EXPIRED" }
-  | { type: "HINT_PENDING"; payload: HintPendingPayload }
+  | { type: "HINT_PENDING"; payload: HintPendingPayload; announce?: boolean }
+  | { type: "REVIEW_HINT"; requestId: string }
+  | { type: "HINT_REVIEW_FOCUSED" }
   | { type: "HINT_CHUNK"; payload: { text: string } }
   | { type: "HINT_DONE"; payload: HintDonePayload; isStale?: boolean }
   | { type: "HINT_DENIED"; isStale?: boolean }
@@ -85,6 +87,7 @@ export interface ClientRoomState
   extends Omit<
     RoomState,
     | "executionStaleInMs"
+    | "hintRequestExpiresInMs"
     | "isInterviewerSessionEnded"
     | "isScorecardPending"
     | "isSolutionShown"
@@ -100,6 +103,10 @@ export interface ClientRoomState
   lastError: string | null;
   runError: string | null;
   hintConsentSeconds: number;
+  hintDeadline: number | null;
+  /** Only a live request creates a notice. A sync can update the card without announcing it. */
+  hintRequestNotice: { requestId: string; name: string } | null;
+  reviewHintId: string | null;
   /** The last run failed for a reason outside the user's code; Results shows the fixed text. */
   isRunnerUnavailable: boolean;
   /** The server destroyed the room, so nothing reconnects to it. */
@@ -185,6 +192,9 @@ export const initialRoomState: ClientRoomState = {
   lastError: null,
   runError: null,
   hintConsentSeconds: 30,
+  hintDeadline: null,
+  hintRequestNotice: null,
+  reviewHintId: null,
   isRunnerUnavailable: false,
   roomClosed: false,
   isRejoining: false,
@@ -245,6 +255,8 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
             isImportEnabled: action.payload.isImportEnabled === true,
             lastError: null,
             hintConsentSeconds: action.payload.hintConsentSeconds ?? 30,
+            hintRequestNotice: null,
+            reviewHintId: null,
             // The join's history brings back what belongs to the room's current AI session; a
             // chat or scorecard from before a Turn off must not stay on the page (AC-M5g).
             interviewerTranscript: [],
@@ -287,9 +299,24 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
     case "IMPORT_STATUS":
       return { ...state, importStatus: action.payload };
 
+    case "REVIEW_HINT":
+      return state.pendingHintRequest?.requestId === action.requestId
+        ? { ...state, reviewHintId: action.requestId }
+        : state;
+    case "HINT_REVIEW_FOCUSED":
+      return { ...state, reviewHintId: null };
     case "HINT_PENDING":
       return {
         ...state,
+        hintDeadline: Date.now() + action.payload.expiresInMs,
+        ...(action.announce
+          ? {
+              hintRequestNotice: {
+                requestId: action.payload.requestId,
+                name: action.payload.displayName,
+              },
+            }
+          : {}),
         pendingHintRequest: {
           requestedBy: action.payload.requestedBy,
           requestedAt: new Date().toISOString(),
@@ -309,6 +336,8 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
         hasStreamChunks: false,
         isHintStreaming: false,
         pendingHintRequest: null,
+        hintDeadline: null,
+        reviewHintId: null,
       };
 
     case "EXECUTION_STARTED":
@@ -387,6 +416,8 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
         hintsUsed: state.hintsUsed + 1,
         isHintStreaming: false,
         pendingHintRequest: null,
+        hintDeadline: null,
+        reviewHintId: null,
       };
     }
 
@@ -395,6 +426,8 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       return {
         ...state,
         pendingHintRequest: null,
+        hintDeadline: null,
+        reviewHintId: null,
         isHintStreaming: false,
       };
 
@@ -412,6 +445,7 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       // A reveal can arrive after a switch. Older servers send no problemId.
       const { problemId } = action.payload;
       if (problemId !== undefined && problemId !== state.problemId) return state;
+      if (action.isStale && !state.isSolutionShown) return state;
       return {
         ...state,
         solution: action.payload.solution,

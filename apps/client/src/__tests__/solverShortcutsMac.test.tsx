@@ -132,6 +132,7 @@ describe("AC-F38 on a Mac", () => {
     const run = await tooltipText(user, screen.getByTestId("run-code-button"));
     const submit = await tooltipText(user, screen.getByTestId("submit-code-button"));
 
+    expect(run).toContain("Run the visible tests and your test cases (");
     expect(run).toMatch(new RegExp(`${CMD}\\s*\\+?\\s*(enter|↵|⏎)`, "i"));
     expect(run).not.toMatch(/shift|⇧/i);
     expect(submit).toMatch(new RegExp(`${CMD}\\s*\\+?\\s*(shift|⇧)\\s*\\+?\\s*(enter|↵|⏎)`, "i"));

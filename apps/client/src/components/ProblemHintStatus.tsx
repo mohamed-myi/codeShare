@@ -1,11 +1,13 @@
 import type { PendingHintRequest, RoomMode } from "@codeshare/shared";
-import type { ReactNode } from "react";
+import { type ReactNode, type Ref, useEffect, useState } from "react";
 import { renderInlineCode } from "./InlineCode.tsx";
 
 export interface ProblemHintStatusProps {
   hintsUsed: number;
   hintLimit: number;
   pendingHintRequest: PendingHintRequest | null;
+  hintDeadline?: number | null;
+  approveButton?: Ref<HTMLButtonElement>;
   isHintStreaming: boolean;
   executionInProgress: boolean;
   /** The delivered hints, in delivery order. */
@@ -23,6 +25,8 @@ export function ProblemHintStatus({
   hintsUsed,
   hintLimit,
   pendingHintRequest,
+  hintDeadline,
+  approveButton,
   isHintStreaming,
   executionInProgress,
   hintTexts,
@@ -33,6 +37,7 @@ export function ProblemHintStatus({
   onApproveHint,
   onDenyHint,
 }: ProblemHintStatusProps) {
+  const seconds = useSecondsLeft(pendingHintRequest ? hintDeadline : null);
   const isRequester = pendingHintRequest?.requestedBy === currentUserId;
   const hintsRemaining = remainingHints(hintsUsed, hintLimit);
   const canRequestHint =
@@ -80,26 +85,35 @@ export function ProblemHintStatus({
         </div>
         {/* R-8: always mounted, so each new status text is announced. */}
         <p
-          aria-live="polite"
+          title={status ? STATUS_TEXT[status] : undefined}
           data-testid="hint-status-line"
-          className={`mt-2 min-h-5 text-sm ${
+          className={`mt-2 min-h-5 flex text-sm ${
             status === "waiting"
               ? "text-[var(--color-warning-text)]"
               : "text-[var(--color-text-tertiary)]"
           }`}
         >
-          {status ? STATUS_TEXT[status] : null}
+          <span role="status" className="truncate">
+            {status ? STATUS_TEXT[status] : null}
+          </span>
+          {status === "waiting" && seconds !== null && (
+            <span className="shrink-0 whitespace-pre"> {seconds} s left.</span>
+          )}
         </p>
       </div>
 
       {pendingHintRequest && !isRequester && (
         <div className="border-l border-[var(--color-info)] pl-4">
           <div data-testid="hint-consent-card">
-            <p className="text-sm text-[var(--color-info-text)]">Your partner wants a hint.</p>
+            <p className="text-sm text-[var(--color-info-text)]">
+              <span>Your partner wants a hint.</span>
+              {seconds !== null && ` ${seconds} s left.`}
+            </p>
             <div className="mt-3 flex gap-4">
               <button
                 type="button"
                 data-testid="approve-hint-button"
+                ref={approveButton}
                 className="ui-flat-button px-3 py-1.5 text-xs"
                 onClick={() => onApproveHint(pendingHintRequest.requestId)}
               >
@@ -146,6 +160,18 @@ export function ProblemHintStatus({
   );
 }
 
+/** Tick on second boundaries, using the actual deadline even after a background tab wakes up. */
+function useSecondsLeft(deadline: number | null | undefined) {
+  const [, tick] = useState(0);
+  const remaining = deadline == null ? null : Math.max(0, deadline - Date.now());
+  useEffect(() => {
+    if (!remaining) return;
+    const timer = window.setTimeout(() => tick((n) => n + 1), remaining % 1000 || 1000);
+    return () => window.clearTimeout(timer);
+  }, [remaining]);
+  return remaining === null ? null : Math.ceil(remaining / 1000);
+}
+
 function HintBlock({ number, children }: { number: number; children: ReactNode }) {
   return (
     <div className="border-l border-[var(--color-border-subtle)] pl-4">
@@ -165,7 +191,7 @@ function HintBlock({ number, children }: { number: number; children: ReactNode }
 type HintStatus = "waiting" | "allUsed" | "executing";
 
 const STATUS_TEXT: Record<HintStatus, string> = {
-  waiting: "Waiting for partner's approval...",
+  waiting: "Waiting for partner's approval.",
   allUsed: "All hints used",
   executing: "Finish the current execution before requesting a hint.",
 };

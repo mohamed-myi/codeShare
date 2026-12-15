@@ -58,6 +58,7 @@ test.describe("shown solution state (AC-M4b, AC-M4c, AC-L52a, AC-XD6)", () => {
     await page.getByTestId("confirm-dialog").getByRole("button", { name: "Show solution" }).click();
 
     await expect(page.getByTestId("solution-panel")).toContainText(SOLUTION_LINE);
+    await expect(page.getByRole("heading", { name: "Solution", exact: true })).toBeFocused();
     await expect(candidate.getByTestId("solution-panel")).toContainText(SOLUTION_LINE);
     // AC-XD6: the candidate gets the notice, the interviewer doesn't.
     await expect(candidate.getByText(NOTICE_TEXT)).toBeVisible();

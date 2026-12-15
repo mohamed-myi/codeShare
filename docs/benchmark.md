@@ -33,7 +33,7 @@ Python is missing; required tests must not be skipped.
 `test:stability` reruns every Vitest workspace without Turbo result caching using
 shuffle seeds **101–105**. The load-test workspace's Vitest tooling tests are
 required. Actual load/performance runs and the opt-in `@live` provider smoke are
-outside this baseline; local browser tests use HTTP stubs for Judge0, Groq, and
+outside this baseline; local browser tests use HTTP stubs for Judge0, Groq, OpenAI and
 LeetCode. Passing the baseline does not establish real-provider correctness or
 performance under load. The legacy `e2e:live` command selects the `@live` smoke
 inside the same stubbed harness; its name does not imply real provider calls.
@@ -49,7 +49,7 @@ that database directly through the database workspace scripts. No developer
 The application uses an in-memory reliability store and local provider stubs.
 The runner retains only host tooling environment settings, strips application
 credentials and settings, and prevents Vite from reading developer env files.
-Vite's cache and browser artifacts are unique to each invocation. Browser
+Vite builds the client in the run’s temporary directory and serves it with preview. Each invocation has its own cache and browser artifacts. Browser
 workers are fixed to **1**, retries to **0**, and failures retain traces and
 screenshots under `test-results/codeshare-e2e-*/`.
 

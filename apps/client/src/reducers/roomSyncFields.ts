@@ -15,6 +15,7 @@ const SYNC_FIELD_SET: Record<SyncField, true> = {
   hintLimit: true,
   hintTexts: true,
   pendingHintRequest: true,
+  hintRequestExpiresInMs: true,
   hintStreamActive: true,
   customTestCases: true,
   submissionsUsed: true,

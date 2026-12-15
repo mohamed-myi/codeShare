@@ -36,6 +36,7 @@ interface HeaderProps {
   currentUserId?: string | null;
   /** Back to Solver only shows once a problem is picked. */
   isProblemPicked?: boolean;
+  hintConsentSeconds?: number;
   /** The interview timer from room state. Only interview rooms show it. */
   interviewTimer?: Omit<InterviewTimerProps, "canSetTarget" | "onSetTarget">;
   onSetInterviewTarget?: (minutes: number) => void;
@@ -54,6 +55,7 @@ export function Header({
   isRoomClosed = false,
   currentUserId,
   isProblemPicked = false,
+  hintConsentSeconds,
   interviewTimer,
   onSetInterviewTarget,
   onEndInterview,
@@ -327,7 +329,11 @@ export function Header({
         roomCode={roomCode}
       />
 
-      <HelpDialog isOpen={isHelpOpen} onClose={() => setIsHelpOpen(false)} />
+      <HelpDialog
+        hintConsentSeconds={hintConsentSeconds}
+        isOpen={isHelpOpen}
+        onClose={() => setIsHelpOpen(false)}
+      />
 
       <ConfirmDialog
         isOpen={isEndOpen && canEndInterview}

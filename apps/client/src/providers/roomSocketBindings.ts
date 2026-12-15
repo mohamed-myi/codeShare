@@ -25,6 +25,8 @@ import {
   executionStartedPayloadSchema,
   hasSolutionSchema,
   hintDeniedPayloadSchema,
+  hintPendingPayloadSchema,
+  hintRequestExpiresInMsSchema,
   hintTextsSchema,
   interviewEndedPayloadSchema,
   interviewerHistoryPayloadSchema,
@@ -60,7 +62,11 @@ const JOIN_MARKER = "__codeshareJoinedSocketId";
 const SEATED_MARKER = "__codeshareSeatedSocketId";
 
 // The sync fields each kind of event sets.
-const HINT_REQUEST_FIELDS: readonly SyncField[] = ["pendingHintRequest", "hintStreamActive"];
+const HINT_REQUEST_FIELDS: readonly SyncField[] = [
+  "pendingHintRequest",
+  "hintRequestExpiresInMs",
+  "hintStreamActive",
+];
 const HINT_DONE_FIELDS: readonly SyncField[] = [...HINT_REQUEST_FIELDS, "hintsUsed", "hintTexts"];
 const RUN_FIELDS: readonly SyncField[] = [
   "executionInProgress",
@@ -449,6 +455,9 @@ export function createRoomSocketHandlers({
           executionStartedBy: executionStartedBy ?? null,
           isSolutionShown,
           hintTexts,
+          hintRequestExpiresInMs: hintRequestExpiresInMsSchema.safeParse(
+            payload.hintRequestExpiresInMs,
+          ).data,
         },
         skipped,
       });
@@ -491,15 +500,17 @@ export function createRoomSocketHandlers({
       dispatch({ type: "EXECUTION_ERROR", payload, isStale });
     },
     onHintPending: (payload) => {
-      if (order.recordChange(payload, ["pendingHintRequest"])) return;
-      dispatch({ type: "HINT_PENDING", payload });
-      const isOwnRequest = ownUserId !== null && payload.requestedBy === ownUserId;
-      const isAnnounced = payload.requestId === lastAnnouncedHintRequestId;
-      if (isOwnRequest || isAnnounced) return;
-      const requester = displayNameSchema.safeParse(payload.displayName).data;
-      if (!requester) return;
-      lastAnnouncedHintRequestId = payload.requestId;
-      notify({ kind: "info", text: `${requester} requested a hint` });
+      // Older instances send no duration. They still need an answer.
+      const pending = hintPendingPayloadSchema.safeParse({
+        ...payload,
+        expiresInMs: payload?.expiresInMs ?? 0,
+      }).data;
+      if (!pending || order.recordChange(pending, ["pendingHintRequest", "hintRequestExpiresInMs"]))
+        return;
+      const announce =
+        pending.requestedBy !== ownUserId && pending.requestId !== lastAnnouncedHintRequestId;
+      if (announce) lastAnnouncedHintRequestId = pending.requestId;
+      dispatch({ type: "HINT_PENDING", payload: pending, announce });
     },
     onHintChunk: (payload) => {
       dispatch({ type: "HINT_CHUNK", payload });

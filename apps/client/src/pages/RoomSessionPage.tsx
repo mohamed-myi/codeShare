@@ -109,6 +109,7 @@ function RoomSessionLayout() {
         isRoomClosed={state.roomClosed}
         currentUserId={state.currentUserId}
         isProblemPicked={state.problemId !== null}
+        hintConsentSeconds={state.hintConsentSeconds}
         interviewTimer={{
           interviewStartedAt: state.interviewStartedAt,
           interviewEndedAt: state.interviewEndedAt,
@@ -195,6 +196,8 @@ function RoomBanners() {
   const { roomCode } = useParams<{ roomCode: string }>();
   const { connected, connectionError } = useSocket();
   const bannerError = connectionError ?? state.lastError;
+  const navigate = useNavigate();
+  const notice = state.hintRequestNotice;
 
   // A closed room never reconnects, so only this banner applies.
   if (state.roomClosed) {
@@ -224,6 +227,20 @@ function RoomBanners() {
           <WifiOff size={12} />
           Reconnecting to the room...
         </div>
+      )}
+      {notice && notice.requestId === state.pendingHintRequest?.requestId && (
+        <Notice
+          key={notice.requestId}
+          kind="info"
+          text={`${notice.name} requested a hint`}
+          action={{
+            label: "Review",
+            onClick: () => {
+              dispatch({ type: "REVIEW_HINT", requestId: notice.requestId });
+              navigate(`/room/${roomCode}/session/solve`, { replace: true });
+            },
+          }}
+        />
       )}
       {bannerError && (
         <Notice

@@ -94,7 +94,7 @@ function useCollapsiblePanel(defaultSize: string) {
 }
 
 export function SolverPage() {
-  const { state } = useRoom();
+  const { state, dispatch } = useRoom();
   const { roomCode } = useParams<{ roomCode: string }>();
   usePageTitle(state.currentProblem?.title ?? "Solver", roomCode);
   const { socket, connected } = useSocket();
@@ -237,6 +237,55 @@ export function SolverPage() {
     hintShownCount.current = state.hintShownCount;
     setPhonePanel("problem");
   }, [state.hintShownCount]);
+
+  const approveButton = useRef<HTMLButtonElement>(null);
+  const { open: openProblem, collapsed: problemCollapsed } = problemPanel;
+  useLayoutEffect(() => {
+    if (!state.reviewHintId || state.reviewHintId !== state.pendingHintRequest?.requestId) return;
+    if (isPhone && phonePanel !== "problem") {
+      setPhonePanel("problem");
+      return;
+    }
+    if (!isPhone && problemCollapsed) {
+      openProblem();
+      return;
+    }
+    if (!state.currentProblem || !approveButton.current) return;
+    approveButton.current.focus();
+    dispatch({ type: "HINT_REVIEW_FOCUSED" });
+  }, [
+    state.reviewHintId,
+    state.pendingHintRequest,
+    state.currentProblem,
+    isPhone,
+    phonePanel,
+    problemCollapsed,
+    openProblem,
+    dispatch,
+  ]);
+
+  // The reveal button becomes disabled after a live reveal. Only move focus if that
+  // control was in use. Hydration of an already shown solution must not take focus.
+  const revealButton = useRef<HTMLButtonElement>(null);
+  const solutionHeading = useRef<HTMLHeadingElement>(null);
+  const revealRequested = useRef(false);
+  useLayoutEffect(() => {
+    if (!canRevealSolution || !state.solution) return;
+    const active = document.activeElement;
+    if (active !== revealButton.current && !(active === document.body && revealRequested.current))
+      return;
+    revealRequested.current = true;
+    if (isPhone && phonePanel !== "problem") {
+      setPhonePanel("problem");
+      return;
+    }
+    if (!isPhone && problemCollapsed) {
+      openProblem();
+      return;
+    }
+    solutionHeading.current?.focus();
+    revealRequested.current = false;
+  }, [canRevealSolution, state.solution, isPhone, phonePanel, problemCollapsed, openProblem]);
 
   // AC-M9c: outside the tab panels and mounted in every layout, so a live hint is announced once
   // whichever tab shows. Only a live hint:done fills it, never room state (R-13, R-22).
@@ -424,7 +473,9 @@ export function SolverPage() {
       phase={interviewer.phase}
       transcript={interviewer.transcript}
       problemId={state.problemId}
-      viewerRole={isInterviewerRole ? "interviewer" : "candidate"}
+      viewerRole={
+        state.mode === "collaboration" ? "peer" : isInterviewerRole ? "interviewer" : "candidate"
+      }
       error={interviewer.error}
       scorecardPending={interviewer.scorecardPending}
       hasScorecard={interviewer.hasScorecard}
@@ -457,6 +508,8 @@ export function SolverPage() {
                   hintsUsed: state.hintsUsed,
                   hintLimit: state.hintLimit,
                   pendingHintRequest: state.pendingHintRequest,
+                  hintDeadline: state.hintDeadline,
+                  approveButton,
                   isHintStreaming: state.isHintStreaming,
                   executionInProgress: state.executionInProgress,
                   hintTexts: state.hintTexts,
@@ -475,9 +528,13 @@ export function SolverPage() {
             className="border-t border-[var(--color-border-subtle)] px-6 py-5"
             data-testid="solution-panel"
           >
-            <h3 className="text-xs uppercase tracking-[0.08em] text-[var(--color-text-tertiary)]">
+            <h2
+              ref={solutionHeading}
+              tabIndex={-1}
+              className="text-xs uppercase tracking-[0.08em] text-[var(--color-text-tertiary)]"
+            >
               Solution
-            </h3>
+            </h2>
             <div className="mt-3 whitespace-pre-wrap border-l border-[var(--color-border-subtle)] pl-4 font-mono text-sm leading-6 text-[var(--color-text-secondary)]">
               {state.solution}
             </div>
@@ -492,6 +549,7 @@ export function SolverPage() {
       onRun={handleRun}
       onSubmit={handleSubmit}
       onRequestReveal={() => setConfirmingReveal(true)}
+      revealButton={revealButton}
       onOpenImport={() => setShowImportDialog(true)}
       onToggleProblemPanel={problemPanel.toggle}
       onToggleResultsPanel={resultsPanel.toggle}
@@ -606,6 +664,7 @@ export function SolverPage() {
         confirmLabel="Show solution"
         onConfirm={() => {
           setConfirmingReveal(false);
+          revealRequested.current = true;
           handleRevealSolution();
         }}
         onCancel={() => setConfirmingReveal(false)}

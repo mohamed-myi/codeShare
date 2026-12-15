@@ -189,6 +189,7 @@ describe("roomReducer", () => {
       type: "HINT_PENDING",
       payload: {
         requestId: "r1",
+        expiresInMs: 30000,
         requestedBy: "user1",
         displayName: "Alice",
         hintsUsed: 0,

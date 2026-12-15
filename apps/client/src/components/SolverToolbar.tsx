@@ -8,6 +8,7 @@ import {
   PanelLeftOpen,
   Play,
 } from "lucide-react";
+import type { Ref } from "react";
 import { ICON_BUTTON_CLASS } from "../lib/iconButton.ts";
 import { getAriaKeyShortcuts, getShortcutLabels } from "../lib/shortcuts.ts";
 
@@ -16,6 +17,7 @@ interface SolverToolbarProps {
   onSubmit: () => void;
   /** Opens the Show solution confirm, which the page owns so a hidden toolbar can't trap it. */
   onRequestReveal: () => void;
+  revealButton?: Ref<HTMLButtonElement>;
   onOpenImport: () => void;
   onToggleProblemPanel: () => void;
   onToggleResultsPanel: () => void;
@@ -41,6 +43,7 @@ export function SolverToolbar({
   onRun,
   onSubmit,
   onRequestReveal,
+  revealButton,
   onOpenImport,
   onToggleProblemPanel,
   onToggleResultsPanel,
@@ -72,6 +75,7 @@ export function SolverToolbar({
         <button
           type="button"
           data-testid="reveal-solution-button"
+          ref={revealButton}
           className="ui-ghost-button px-0 py-1.5 text-xs"
           onClick={onRequestReveal}
           disabled={actionsDisabled || !solutionAvailable || isSolutionShown}
@@ -155,7 +159,7 @@ export function SolverRunButtons({ onRun, onSubmit, disabled }: SolverRunButtons
         className="ui-ghost-button px-0 py-1.5 text-xs"
         onClick={onRun}
         disabled={disabled}
-        title={`Run the visible tests (${shortcuts.run})`}
+        title={`Run the visible tests and your test cases (${shortcuts.run})`}
         aria-keyshortcuts={ariaShortcuts.run}
       >
         <Play size={12} aria-hidden="true" />

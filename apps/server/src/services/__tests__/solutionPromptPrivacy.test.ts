@@ -55,6 +55,8 @@ describe("AI prompts never include the stored solution (R-21)", () => {
       "idle_stall",
       "execution_failed",
       "user_message",
+      "churn",
+      "premature_coding",
       "solved",
     ] as const) {
       const messages = buildInterventionMessages({

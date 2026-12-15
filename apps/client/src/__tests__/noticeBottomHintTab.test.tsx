@@ -342,6 +342,50 @@ describe("AC-D3: a streaming hint brings the Problem tab forward below 768px", (
     expect(selectedPanel()).toBe("Problem");
   });
 
+  it("opens the peer AI panel from the phone bar in Collaboration", async () => {
+    const user = userEvent.setup();
+    setViewportWidth(PHONE_WIDTH);
+    renderSolver();
+    joinRoom();
+    await user.click(
+      within(screen.getByTestId("solver-action-bar")).getByRole("button", {
+        name: "AI interviewer",
+      }),
+    );
+    expect(
+      screen.getByText(
+        "The AI interviewer watches your code as you type, asks the questions a real interviewer would, and scores the session when you end it.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("starts the pending countdown on a reconnect without a live notice", () => {
+    vi.useFakeTimers();
+    try {
+      setViewportWidth(PHONE_WIDTH);
+      renderSolver();
+      const version = joinRoom();
+      act(() => {
+        mocks.socket.trigger(
+          SocketEvents.ROOM_SYNC,
+          syncAt(version, {
+            users: USERS,
+            pendingHintRequest: PENDING_HINT,
+            hintRequestExpiresInMs: 4300,
+          }),
+        );
+      });
+      expect(screen.getByTestId("hint-consent-card")).toHaveTextContent("5 s left.");
+      expect(screen.queryByRole("button", { name: "Review" })).toBeNull();
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(screen.getByTestId("hint-consent-card")).toHaveTextContent("4 s left.");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("does not move the person for a hint request that hasn't started streaming", async () => {
     const user = userEvent.setup();
     setViewportWidth(PHONE_WIDTH);

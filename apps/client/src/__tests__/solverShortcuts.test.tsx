@@ -208,6 +208,7 @@ describe("AC-F38 and AC-F47: Run and Submit tooltips", () => {
 
     const text = await tooltipText(user, screen.getByTestId("run-code-button"));
 
+    expect(text).toContain("Run the visible tests and your test cases (");
     expect(text).toMatch(/ctrl\s*\+\s*enter/i);
     expect(text).not.toMatch(/shift/i);
   });

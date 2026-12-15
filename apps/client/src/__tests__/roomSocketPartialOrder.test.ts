@@ -70,6 +70,7 @@ describe("room socket bindings: single-field event order", () => {
 
     handlers.onHintPending({
       ...PENDING_HINT,
+      expiresInMs: 30000,
       displayName: "Bob",
       hintsUsed: 0,
       hintLimit: 2,
@@ -242,6 +243,7 @@ describe("room socket bindings: single-field event order", () => {
     handlers.onRoomSync(syncAt(1, { createdAt: "2026-01-02T00:00:00.000Z", problemId: "p2" }));
     handlers.onHintPending({
       ...PENDING_HINT,
+      expiresInMs: 30000,
       displayName: "Bob",
       hintsUsed: 0,
       hintLimit: 2,

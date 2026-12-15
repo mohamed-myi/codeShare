@@ -490,6 +490,13 @@ export class Room {
     return this.users.length;
   }
 
+  /** A duration keeps clock skew between the server and the browser out of the countdown. */
+  hintRequestExpiresInMs(now: number): number {
+    return this.pendingHintRequest
+      ? Math.max(0, Date.parse(this.pendingHintRequest.expiresAt) - now)
+      : 0;
+  }
+
   toSyncPayload(): VersionedRoomState {
     return {
       roomCode: this.roomCode,
@@ -512,6 +519,9 @@ export class Room {
       hintsUsed: this.hintsUsed,
       hintLimit: this.hintLimit,
       hintTexts: [...this.hintHistory],
+      ...(this.pendingHintRequest
+        ? { hintRequestExpiresInMs: this.hintRequestExpiresInMs(Date.now()) }
+        : {}),
       pendingHintRequest: this.pendingHintRequest && {
         requestedBy: this.pendingHintRequest.requestedBy,
         requestedAt: this.pendingHintRequest.requestedAt,

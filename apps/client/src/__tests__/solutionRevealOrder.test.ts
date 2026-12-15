@@ -38,6 +38,13 @@ describe("shown solution ordering", () => {
     expect(room.state().solution).toBe(SOLUTION);
   });
 
+  it("ignores earlier solution text when a newer sync hides it on the same problem", () => {
+    const room = setupOrderedRoom();
+    room.handlers.onRoomSync(syncAt(1));
+    room.handlers.onRoomSync(syncAt(4, { isSolutionShown: false }));
+    room.handlers.onSolutionRevealed(revealedAt(3));
+    expect(room.state().solution).toBeNull();
+  });
   it("drops a reveal for a problem a switch replaced", () => {
     const room = setupOrderedRoom();
     room.handlers.onRoomSync(syncAt(1, { problemId: "p1" }));

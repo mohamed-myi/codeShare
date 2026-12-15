@@ -235,9 +235,11 @@ describe('AC-L52a: the interviewer\'s button reads "Solution shown"', () => {
     renderSolver();
     joinBeforeReveal("interviewer");
     expect(showSolutionButton()).toBeEnabled();
+    showSolutionButton()?.focus();
 
     liveReveal(4);
 
+    expect(screen.getByRole("heading", { name: "Solution" })).toHaveFocus();
     expect(solutionShownButton()).toBeDisabled();
     expect(showSolutionButton()).not.toBeInTheDocument();
 

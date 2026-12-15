@@ -45,9 +45,10 @@ describe("room notices from socket events", () => {
   });
 
   it("shows no hint notice for a stale request or an invalid name", () => {
-    const { handlers, notify } = setup();
+    const { handlers, notify, state } = setup();
     const request = {
       requestId: "r",
+      expiresInMs: 30000,
       requestedBy: "user-2",
       displayName: "",
       hintsUsed: 0,
@@ -58,6 +59,7 @@ describe("room notices from socket events", () => {
     handlers.onHintPending({ ...request, stateVersion: 6 });
 
     expect(notify).not.toHaveBeenCalled();
+    expect(state().hintRequestNotice).toBeNull();
   });
 
   it("doesn't tell the requester about their own hint request, but tells the partner", () => {
@@ -65,6 +67,7 @@ describe("room notices from socket events", () => {
     const partner = setup();
     const request = {
       requestId: "r",
+      expiresInMs: 30000,
       requestedBy: "user-1",
       displayName: "Alice",
       hintsUsed: 0,
@@ -77,18 +80,26 @@ describe("room notices from socket events", () => {
     partner.handlers.onHintPending(request);
 
     expect(own.notify).not.toHaveBeenCalled();
-    expect(partner.notify).toHaveBeenCalledTimes(1);
+    expect(own.state().hintRequestNotice).toBeNull();
+    expect(partner.state().hintRequestNotice).toEqual({ requestId: "r", name: "Alice" });
   });
 
   it("announces a request whose first copy had an invalid name once a valid copy arrives", () => {
-    const { handlers, notify } = setup();
-    const request = { requestId: "r", requestedBy: "user-2", hintsUsed: 0, hintLimit: 2 };
+    const { handlers, notify, state } = setup();
+    const request = {
+      requestId: "r",
+      expiresInMs: 30000,
+      requestedBy: "user-2",
+      hintsUsed: 0,
+      hintLimit: 2,
+    };
     handlers.onHintPending({ ...request, displayName: "", stateVersion: 3 });
     handlers.onHintPending({ ...request, displayName: "Bob", stateVersion: 4 });
+    const notice = state().hintRequestNotice;
     handlers.onHintPending({ ...request, displayName: "Bob", stateVersion: 5 });
-
-    expect(notify).toHaveBeenCalledTimes(1);
-    expect(notify).toHaveBeenCalledWith({ kind: "info", text: "Bob requested a hint" });
+    expect(notify).not.toHaveBeenCalled();
+    expect(state().hintRequestNotice).toBe(notice);
+    expect(notice).toEqual({ requestId: "r", name: "Bob" });
   });
 
   it("drops a synced run starter that breaks the display name rules", () => {

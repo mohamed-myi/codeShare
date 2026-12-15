@@ -51,6 +51,7 @@ export function withSync(
   const applies = (field: SyncField) => !skipped.includes(field);
   const {
     executionStaleInMs: _staleInMs,
+    hintRequestExpiresInMs,
     isInterviewerSessionEnded,
     isScorecardPending,
     isSolutionShown,
@@ -72,6 +73,16 @@ export function withSync(
           !state.interviewerEnabled &&
           payload.interviewerEnabled,
       ),
+    ...(applies("hintRequestExpiresInMs")
+      ? {
+          hintDeadline:
+            fields.pendingHintRequest && hintRequestExpiresInMs !== undefined
+              ? Date.now() + hintRequestExpiresInMs
+              : null,
+          reviewHintId:
+            fields.pendingHintRequest?.requestId === state.reviewHintId ? state.reviewHintId : null,
+        }
+      : {}),
     ...(isNewProblem ? PROBLEM_SCOPED_RESET : {}),
     // Absent from older servers (or invalid): the list the client has stays (AC-M3a).
     ...(applies("hintTexts") && hintTexts !== undefined ? { hintTexts } : {}),
@@ -131,7 +142,9 @@ export function withLoadedProblem(
       ? { hintTexts: [], streamingHintText: "", hasStreamChunks: false, announcedHint: null }
       : {}),
     ...(applies("isSolutionShown") ? { isSolutionShown: loaded.solution !== undefined } : {}),
-    ...(applies("pendingHintRequest") ? { pendingHintRequest: null } : {}),
+    ...(applies("pendingHintRequest")
+      ? { pendingHintRequest: null, hintDeadline: null, reviewHintId: null }
+      : {}),
     ...(applies("hintStreamActive") ? { isHintStreaming: false } : {}),
     ...(applies("customTestCases") ? { customTestCases: action.customTestCases ?? [] } : {}),
     // A switch ends any run. The join sends the current problem again after the sync.

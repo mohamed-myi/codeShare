@@ -100,6 +100,18 @@ export const hintResponseSchema = z.object({
 /** Store version of the room commit an event came from. See StateVersioned. */
 export const stateVersionSchema = z.number().int().nonnegative();
 
+export const hintRequestExpiresInMsSchema = z.number().int().nonnegative();
+
+export const hintPendingPayloadSchema = z.object({
+  expiresInMs: hintRequestExpiresInMsSchema,
+  requestId: z.string().min(1),
+  requestedBy: z.string().min(1),
+  displayName: displayNameSchema,
+  hintsUsed: z.number().int().nonnegative(),
+  hintLimit: z.number().int().nonnegative(),
+  stateVersion: stateVersionSchema.optional(),
+});
+
 export const hintDeniedPayloadSchema = z.object({
   reason: z.enum(["declined", "expired"]),
   stateVersion: stateVersionSchema.optional(),

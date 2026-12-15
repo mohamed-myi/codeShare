@@ -1,4 +1,4 @@
-import type { ProblemListItem } from "@codeshare/shared";
+import type { ProblemListItem, RoomState } from "@codeshare/shared";
 import { SocketEvents } from "@codeshare/shared";
 import { Download, SlidersHorizontal } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -37,6 +37,22 @@ function matchesQuery(problem: ProblemListItem, number: number | null, query: st
   if (problem.title.toLowerCase().includes(needle)) return true;
   if (problem.category.toLowerCase().includes(needle)) return true;
   return /^\d+$/.test(query) && Number(query) === number;
+}
+
+function switchMessage(
+  room: Pick<RoomState, "mode" | "interviewStartedAt" | "interviewEndedAt" | "interviewerEnabled">,
+): string {
+  const interview = room.mode === "interview";
+  const lines = [
+    interview
+      ? "This resets the shared code and test cases for both of you."
+      : "This resets the shared code, test cases and hints for both of you.",
+  ];
+  if (interview && room.interviewStartedAt && !room.interviewEndedAt)
+    lines.push("The timer keeps running.");
+  if (room.interviewerEnabled && (!interview || !room.interviewEndedAt))
+    lines.push("The AI interviewer starts again on the new problem.");
+  return lines.join(" ");
 }
 
 export function ProblemsPage() {
@@ -461,7 +477,7 @@ export function ProblemsPage() {
       <ConfirmDialog
         isOpen={pendingSelection !== null}
         title={`Switch to ${pendingSelection?.title ?? "this problem"}?`}
-        message="This resets the shared code and hints for both of you."
+        message={switchMessage(state)}
         confirmLabel="Switch problem"
         onCancel={() => setPendingSelection(null)}
         onConfirm={() => {

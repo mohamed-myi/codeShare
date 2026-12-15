@@ -171,6 +171,43 @@ test.describe("delivered hints at phone width (AC-M9a, AC-M9c, AC-M3b)", () => {
     await resetTestState(request);
   });
 
+  for (const viewport of [PHONE, DESKTOP])
+    test(`Review opens the hidden problem and focuses Approve at ${viewport.width}px`, async ({
+      browser,
+      page,
+    }) => {
+      const code = await createRoom(page, { displayName: "Alice" });
+      const bob = await browser.newPage({ viewport });
+      await joinRoom(bob, code, "Bob");
+      await goToProblems(page);
+      await selectProblem(page, "group-anagrams");
+      await goToSolver(bob);
+      // Mount both editors before the 1.5 second consent window starts.
+      await Promise.all(
+        [page, bob].map((p) => p.waitForFunction(() => Boolean(window.__codeshareEditor))),
+      );
+      if (viewport === PHONE) await panelTab(bob, "Code").click();
+      else await bob.getByRole("button", { name: "Hide problem panel" }).click();
+      const review = bob.getByRole("button", { name: "Review" });
+      await Promise.all([review.press("Enter"), page.getByTestId("request-hint-button").click()]);
+      const approve = bob.getByTestId("approve-hint-button");
+      await Promise.all([expect(approve).toBeFocused(), expect(approve).toBeInViewport()]);
+      if (viewport === PHONE) {
+        // Leave the Problem tab in the same turn as Approve, before the server can answer.
+        await approve.evaluate((button) => {
+          (button as HTMLButtonElement).click();
+          const codeTab = Array.from(document.querySelectorAll<HTMLElement>('[role="tab"]')).find(
+            (tab) => tab.textContent === "Code",
+          );
+          codeTab?.click();
+          if (!codeTab) throw new Error("Code tab missing");
+        });
+        await expect(panelTab(bob, "Problem")).toHaveAttribute("aria-selected", "true");
+      } else await approve.click();
+      await expect(review).toBeHidden();
+      await expectNumberedHints(bob, [HINT_1_PART]);
+      await bob.close();
+    });
   test("a stored hint moves the requester to the Problem tab and is announced from a visible region", async ({
     browser,
     page,

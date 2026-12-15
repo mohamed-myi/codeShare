@@ -172,7 +172,7 @@ describe("ProblemPanel - Hint integration", () => {
         }}
       />,
     );
-    expect(screen.getByText("Waiting for partner's approval...")).toBeDefined();
+    expect(screen.getByText("Waiting for partner's approval.")).toBeDefined();
   });
 
   it("shows approve/deny for partner", () => {

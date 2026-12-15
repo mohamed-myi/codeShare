@@ -1,5 +1,4 @@
 import { expect, test } from "@playwright/test";
-import { presenceColor } from "../../apps/client/src/lib/presenceColor";
 import {
   createRoom,
   goToSolver,
@@ -10,6 +9,7 @@ import {
   selectProblem,
 } from "../support/app";
 import { checkColor, expectColor } from "../support/colors";
+import { palette } from "../support/themeTokens";
 
 test("Monaco follows device changes and retains the document, selection and partner cursor", async ({
   page,
@@ -45,19 +45,13 @@ test("Monaco follows device changes and retains the document, selection and part
     }
     const cursor = page.locator(".remote-cursor").first();
     const label = page.locator(".remote-cursor-label").filter({ hasText: "Bob" });
-    const color = await page.evaluate(
-      (token) => getComputedStyle(document.documentElement).getPropertyValue(token),
-      presenceColor("Bob"),
-    );
+    // The name Bob hashes to slot five in the fixed presence palette.
+    const color = palette["presence-5"].light;
     await expectColor(label, "background-color", color);
     await expectColor(label, "color", "#ffffff");
     await expect(cursor).toBeAttached();
     checkColor(await cursor.evaluate((el) => getComputedStyle(el).borderLeftColor), color);
-    await expectColor(
-      page.locator(".remote-selection").first(),
-      "background-color",
-      `${color.trim()}47`,
-    );
+    await expectColor(page.locator(".remote-selection").first(), "background-color", `${color}47`);
     await page.emulateMedia({ colorScheme: "dark" });
     await expectColor(background, "background-color", "#09090b");
     expect(await readEditorCode(page)).toBe("return 12345");

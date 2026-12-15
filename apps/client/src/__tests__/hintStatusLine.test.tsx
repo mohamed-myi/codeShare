@@ -1,5 +1,5 @@
 import type { PendingHintRequest, PublicProblem } from "@codeshare/shared";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
   ProblemHintStatus,
@@ -70,6 +70,39 @@ function lineText(): string {
 }
 
 describe("AC-L39a: 1 hint status line that stays in the page", () => {
+  it("counts down from the server deadline outside the live region for both roles", () => {
+    vi.useFakeTimers();
+    try {
+      const { rerender } = render(<ProblemHintStatus {...props()} />);
+      const status = screen.getByRole("status");
+      const hintDeadline = Date.now() + 2100;
+      rerender(<ProblemHintStatus {...props({ pendingHintRequest: OWN_REQUEST, hintDeadline })} />);
+      expect(status).toHaveTextContent(/^Waiting for partner's approval\.$/);
+      expect(lineText()).toBe("Waiting for partner's approval. 3 s left.");
+      expect(screen.getByText("3 s left.").closest('[aria-live], [role="status"]')).toBeNull();
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(lineText()).toBe("Waiting for partner's approval. 2 s left.");
+      rerender(
+        <ProblemHintStatus {...props({ pendingHintRequest: PARTNER_REQUEST, hintDeadline })} />,
+      );
+      expect(screen.getByTestId("hint-consent-card")).toHaveTextContent(
+        "Your partner wants a hint. 2 s left.",
+      );
+      act(() => {
+        vi.advanceTimersByTime(1100);
+      });
+      expect(screen.getByTestId("hint-consent-card")).toHaveTextContent("0 s left.");
+      act(() => {
+        vi.advanceTimersByTime(5000);
+      });
+      expect(screen.getByTestId("hint-consent-card")).toHaveTextContent("0 s left.");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("is the same node before, during and after a run, and only its text changes", () => {
     const { rerender } = render(<ProblemHintStatus {...props()} />);
     const before = statusLine();
