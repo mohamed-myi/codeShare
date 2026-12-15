@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockSocket } from "./utils/mock-socket.ts";
 import { joinedAt, problemLoadedAt, syncAt } from "./utils/roomOrderFixtures.ts";
 
-// Acceptance tests for longrun live-test-fixes task e01-solver-panels (unit and component part).
+// Acceptance tests for solver panels (unit and component part).
 // The real library, sizes, outlines and colors are checked in e2e/tests/90-solver-panels.spec.ts
 // (R-17). These tests mock react-resizable-panels 4 with its real handle shape: sizes are
 // percent strings (a number is pixels), `resize` takes a size, and `onResize` reports every

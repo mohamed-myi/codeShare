@@ -9,7 +9,7 @@ import {
   setStubScenario,
 } from "../support/app";
 
-// AC-L39b (longrun live-test-fixes, task c06-hint-status-line): at 1280 by 800 the
+// AC-L39b: at 1280 by 800 the
 // top of the problem description stays at the same position when a run starts and
 // when it ends. The Judge0 stub answers after a delay so the running state is seen.
 

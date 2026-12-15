@@ -1,5 +1,5 @@
 /// <reference types="node" />
-// Acceptance tests for longrun live-test-fixes task e01-solver-panels (CSS text part).
+// Acceptance tests for solver panels (CSS text part).
 // AC-XE9: the focus outline guard also scans index.css and fails on any rule that sets
 // `outline: none` or `outline: 0` for a :focus or :focus-visible state.
 // AC-XE3 and R-9: the resize handle line colors are `color-mix` of the `--color-accent` token,

@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockSocket } from "./utils/mock-socket.ts";
 import { joinedAt, PENDING_HINT, problemLoadedAt, syncAt } from "./utils/roomOrderFixtures.ts";
 
-// Acceptance tests for longrun ux-fixes task d1-notice-bottom.
+// Acceptance tests for notice bottom.
 // AC-D1: the notice overlay sits at the bottom of the viewport. It never covers the header,
 // the Solver toolbar row, or Run and Submit. Below 768px in the Solver it sits above the
 // bottom action bar.

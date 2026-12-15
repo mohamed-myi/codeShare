@@ -1,7 +1,7 @@
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { createRoom, goToProblems, resetTestState, serverUrl } from "../support/app";
 
-// Problems page layout (longrun live-test-fixes, task b05-problems-list): AC-L8a, AC-L13 and
+// Problems page layout: AC-L8a, AC-L13 and
 // AC-L14, checked against real boxes and computed styles in a browser (R-17).
 
 const PHONE = { width: 375, height: 740 };

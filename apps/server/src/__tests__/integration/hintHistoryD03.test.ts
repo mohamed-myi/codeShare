@@ -15,7 +15,7 @@ import {
 } from "../helpers/hintTestHelper.js";
 import { createTestClient, waitForEvent } from "../helpers/socketTestHelper.js";
 
-// Acceptance tests for longrun live-test-fixes task d03-hint-history.
+// Acceptance tests for hint history.
 // AC-M3a: every room state carries `hintTexts`, the text of each hint delivered for the
 // current problem, in delivery order. A switch or a new pick empties it.
 // AC-M3b (server side): a reload, a reconnect or a late join gets the delivered hint texts.

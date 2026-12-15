@@ -80,3 +80,12 @@ describe("Privacy page: where rooms are kept (AC-XC10)", () => {
     expect(text).not.toMatch(/restart ends (every|all) rooms?/i);
   });
 });
+
+it("explains which room details and preferences the browser saves", () => {
+  renderPrivacy();
+  const text = sectionText("Browser storage");
+  expect(text).toContain("for each room");
+  expect(text).toContain("search and filters");
+  expect(text).toContain("theme and selected results tab");
+  expect(text).not.toContain("panel layout");
+});

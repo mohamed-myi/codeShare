@@ -13,7 +13,7 @@ import {
   uniqueImportSlug,
 } from "../support/app";
 
-// AC-XB1 (longrun live-test-fixes, task b01-ui-layer): a Tailwind utility on an
+// AC-XB1: a Tailwind utility on an
 // element that also has a `.ui-*` class sets its property. Checked against
 // computed styles in a real browser (R-17).
 
@@ -116,7 +116,7 @@ test.describe("CSS foundations: utilities win over .ui-* rules", () => {
   });
 });
 
-// AC-XB2 (longrun live-test-fixes, task b02-mono-font): monospace text uses the app's
+// AC-XB2: monospace text uses the app's
 // monospace font. Tailwind compiles `font-[var(--font-family-mono)]` to a font-weight, and
 // `font-mono` uses Tailwind's default stack, so these checks read the computed font-family
 // in a real browser (R-17).

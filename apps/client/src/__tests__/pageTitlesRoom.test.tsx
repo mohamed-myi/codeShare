@@ -1,4 +1,4 @@
-// Acceptance tests for longrun ux-fixes task t27-titles-labels.
+// Acceptance tests for titles labels.
 // AC-F70: "Problems | <code> | CodeShare" on the Problems page and
 // "<problem> | <code> | CodeShare" in the Solver.
 // R-11: text from the server (the problem title) reaches the title as text, never as HTML.

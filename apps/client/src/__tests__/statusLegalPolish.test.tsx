@@ -1,6 +1,6 @@
 /// <reference types="node" />
 
-// Acceptance tests for longrun ux-fixes task t26-status-legal:
+// Acceptance tests for status legal:
 // AC-F65 (Status half), AC-F66, AC-F67, AC-F78, AC-F85, AC-F86 and rule R-9.
 // Client tests run without CSS, so sizes and colors are checked through the
 // classes and tokens the elements use, resolved against index.css.

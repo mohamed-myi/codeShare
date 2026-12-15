@@ -2,7 +2,7 @@ import { fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TimeSeriesChart } from "../components/status/TimeSeriesChart.tsx";
 
-// Status chart time axis (longrun live-test-fixes, task b07-status-legal): AC-L17b and AC-XB6.
+// Status chart time axis: AC-L17b and AC-XB6.
 // Timestamps are built from local dates, so the expected labels hold in any time zone.
 
 function localIso(month: number, day: number, hours: number, minutes: number): string {

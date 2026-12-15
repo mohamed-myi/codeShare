@@ -14,7 +14,7 @@ import { createMockSocket } from "./utils/mock-socket.ts";
 import { resetMockResizablePanels } from "./utils/mockResizablePanels.tsx";
 import { joinedAt, problemLoadedAt, syncAt } from "./utils/roomOrderFixtures.ts";
 
-// Acceptance tests for longrun live-test-fixes task f03-ai-panel-controls, at the Solver page
+// Acceptance tests for ai panel controls, at the Solver page
 // with the mock socket and a matchMedia mock on both sides of 768 px.
 // AC-M17c: no "Start AI interview" after the interview ends, for any role.
 // AC-XF2: with the AI off after the end, the AI tab reads "The interview has ended." for both.

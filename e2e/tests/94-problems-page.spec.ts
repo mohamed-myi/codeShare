@@ -10,7 +10,7 @@ import {
   setStubScenario,
 } from "../support/app";
 
-// Acceptance tests for longrun live-test-fixes task e05-problems-page, checked against real
+// Acceptance tests for problems page, checked against real
 // boxes and computed styles in a browser (R-17).
 // AC-L9: the Difficulty control reads "All difficulties", not cut, at 1280 by 800 and 800 by 800.
 // AC-L33: a candidate's disabled rows have computed opacity 0.4 after their entry animation,

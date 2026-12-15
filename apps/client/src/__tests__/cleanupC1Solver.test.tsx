@@ -14,7 +14,7 @@ import { createMockSocket } from "./utils/mock-socket.ts";
 import { mockPanelsState, resetMockResizablePanels } from "./utils/mockResizablePanels.tsx";
 import { joinedAt, problemLoadedAt, syncAt } from "./utils/roomOrderFixtures.ts";
 
-// Cleanup group c1 (docs/longrun/ux-fixes/cleanup/c1.md), at the Solver page:
+// Solver page regression checks
 // entries 1-3 (Retry and opening Results), 4 and 14 (page shortcut guards), 6-9 (both
 // confirms live in SolverPage, keep the chat draft, and keep their buttons' guards),
 // 10 (AI on doesn't move off Test cases), 11 (Import doesn't reopen), 15 (scorecard

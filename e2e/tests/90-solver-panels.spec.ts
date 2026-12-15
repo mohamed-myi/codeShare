@@ -7,7 +7,7 @@ import {
   selectProblem,
 } from "../support/app";
 
-// Acceptance tests for longrun live-test-fixes task e01-solver-panels, with the real
+// Acceptance tests for solver panels, with the real
 // react-resizable-panels library and the real CSS (R-17), at 1280 by 800.
 // AC-M6a: the panel toggles' labels follow the panels, whatever collapsed or opened them.
 // AC-M6b: opening a collapsed panel gives it at least its minimum size.

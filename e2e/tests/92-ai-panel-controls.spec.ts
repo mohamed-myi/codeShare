@@ -8,7 +8,7 @@ import {
   selectProblem,
 } from "../support/app";
 
-// Acceptance test for longrun live-test-fixes task f03-ai-panel-controls, in a real browser with
+// Acceptance test for ai panel controls, in a real browser with
 // the real CSS (R-17, R-25).
 // AC-M20e: at 768 px and 375 px wide, the AI panel header's phase label and buttons stay inside
 // the panel and don't overlap. They wrap to a second row when they don't fit.

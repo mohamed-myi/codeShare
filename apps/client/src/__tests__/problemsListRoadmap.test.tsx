@@ -1,6 +1,6 @@
 /// <reference types="node" />
 
-// Acceptance tests for longrun ux-fixes task t19-problem-list.
+// Acceptance tests for problem list.
 // Covers AC-F24, AC-F51, AC-F23, AC-F22, AC-F49, AC-F3 and R-9.
 //
 // The list comes through the real useProblems hook with fetchProblems mocked,

@@ -1,6 +1,6 @@
 /// <reference types="node" />
 
-// Acceptance tests for longrun live-test-fixes task b01-ui-layer (AC-XB1, R-9, R-18).
+// Acceptance tests for ui layer (AC-XB1, R-9, R-18).
 // The browser check in e2e/tests/80-css-foundations.spec.ts is the real test of
 // AC-XB1 (R-17). These checks add to it: they read the text of index.css and the
 // rendered class names, since client unit tests run without CSS.

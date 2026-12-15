@@ -1,6 +1,6 @@
 /// <reference types="node" />
 
-// Acceptance tests for longrun ux-fixes task t24-solver-controls.
+// Acceptance tests for solver controls.
 // Covers AC-F69: each difficulty has its own color token, clearly different from
 // the other 2 and passing the contrast test, and a 3-step bar next to its text.
 // Also R-9 (colors come from the index.css tokens) for the difficulty tag.

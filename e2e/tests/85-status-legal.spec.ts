@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 
-// Status, Privacy and Terms (longrun live-test-fixes, task b07-status-legal): AC-L16b, AC-XB7,
+// Status, Privacy and Terms: AC-L16b, AC-XB7,
 // AC-L17a and AC-L20, checked against real boxes in a browser (R-17). /api/status is routed to
 // a fixture with a 40-character version and history across midnight.
 

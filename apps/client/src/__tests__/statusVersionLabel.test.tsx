@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { StatusPage } from "../pages/StatusPage.js";
 import { server } from "./mocks/server.js";
 
-// Status page version label (longrun live-test-fixes, task b07-status-legal): AC-L16a.
+// Status page version label: AC-L16a.
 
 const FULL_HASH = "0123456789abcdef0123456789abcdef01234567";
 

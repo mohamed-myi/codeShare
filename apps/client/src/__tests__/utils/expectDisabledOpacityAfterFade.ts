@@ -1,6 +1,6 @@
 /// <reference types="node" />
 
-// Acceptance tests for longrun live-test-fixes task e05-problems-page: AC-L33 and AC-XE8,
+// Acceptance tests for problems page: AC-L33 and AC-XE8,
 // the CSS text half. The fade-up entry animation must leave no opacity behind, so a
 // disabled row's `disabled:opacity-40` (0.4) applies after the animation ends. Rows still
 // fade in, and the animation stays under the reduced-motion rule (R-10).

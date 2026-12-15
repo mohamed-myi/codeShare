@@ -8,7 +8,7 @@ import {
   selectProblem,
 } from "../support/app";
 
-// Acceptance tests for longrun live-test-fixes task e02-editor, with the real Monaco editor.
+// Acceptance tests for editor, with the real Monaco editor.
 // AC-L31: your own selection is a translucent highlight in the theme's text color, not red.
 // AC-L32: Ctrl+M (this browser runs on Linux) switches what Tab does, the key wins over
 // Monaco's own Tab focus binding, and the hint follows the mode.

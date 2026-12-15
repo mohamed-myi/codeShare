@@ -1,6 +1,6 @@
 /// <reference types="node" />
 
-// Acceptance tests for longrun ux-fixes task t27-titles-labels, finishing AC-F84:
+// Acceptance tests for titles labels, finishing AC-F84:
 // full-height layouts use dvh units in place of 100vh. index.css redefines h-screen and
 // min-h-screen with dvh (checked in baseStyles.test.ts), but an arbitrary value such as
 // min-h-[calc(100vh-4rem)] in a component bypasses that, so the client source must not

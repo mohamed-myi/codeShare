@@ -1,7 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// Acceptance tests for longrun live-test-fixes task e02-editor.
+// Acceptance tests for editor.
 // AC-L31 and AC-XE4: every color in the editor themes is a 6 or 8 digit hex value, and the
 // selection and border colors are the theme's text color (`editor.foreground`) plus an alpha:
 // `1F` for the selection and the input border, `0F` for the widget borders.

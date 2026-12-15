@@ -1,6 +1,6 @@
 /// <reference types="node" />
 
-// Acceptance tests for longrun ux-fixes task t24-solver-controls.
+// Acceptance tests for solver controls.
 // Covers AC-F34 (bottom tab roles and arrow keys), AC-F45 (outline Request hint,
 // Submit as the only filled button), AC-F54 (inline code in hint text), and the
 // parts of R-8 and R-9 these controls touch.

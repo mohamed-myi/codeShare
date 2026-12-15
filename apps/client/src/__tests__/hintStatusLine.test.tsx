@@ -7,7 +7,7 @@ import {
 } from "../components/ProblemHintStatus.tsx";
 import { ProblemPanel } from "../components/ProblemPanel.tsx";
 
-// AC-L39a (longrun live-test-fixes, task c06-hint-status-line): in a Collaboration
+// AC-L39a: in a Collaboration
 // room the hint area keeps 1 status line in the page before, during and after a run
 // and in every hint state. Only its text changes. R-8: its dynamic text is announced.
 

@@ -1,6 +1,6 @@
 /// <reference types="node" />
 
-// Acceptance tests for longrun ux-fixes task t20-problem-filters.
+// Acceptance tests for problem filters.
 // Covers AC-F52, AC-F25, AC-F53, AC-F26, AC-F28, R-7 and R-12.
 //
 // Client tests run without CSS, so the menu width (AC-F25) is asserted on the

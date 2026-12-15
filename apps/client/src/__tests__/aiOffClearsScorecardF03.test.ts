@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { type ClientRoomState, initialRoomState, roomReducer } from "../reducers/roomReducer.ts";
 import { syncAt } from "./utils/roomOrderFixtures.ts";
 
-// Acceptance tests for longrun live-test-fixes task f03-ai-panel-controls, AC-M20b at the room
+// Acceptance tests for ai panel controls, AC-M20b at the room
 // reducer: an applied versioned state with the AI off, from interviewer:state or from room
 // state, drops the stored scorecard and an open scorecard. A runner's unversioned state can't
 // turn the AI off, so it keeps them.

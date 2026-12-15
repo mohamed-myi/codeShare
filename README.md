@@ -8,7 +8,7 @@ CodeShare is a shared coding room for pair programming and interview practice. T
 - Sandboxed Python execution: Run uses visible and custom cases, and Submit uses all supplied cases including hidden ones
 - 150 preloaded problems in NeetCode roadmap order, with custom test cases per room
 - Two room modes: Collaboration (two peers) and Interview (interviewer and candidate)
-- Hints that both people must agree to, stored per problem with an optional LLM fallback
+- Hints with partner consent in shared Collaboration rooms and immediate access when alone, with an optional LLM fallback
 - Optional AI interviewer that watches the code, asks questions, and gives a scorecard at the end
 - Public status page at `/status` with live metrics and 24 hours of history
 - Optional invite-code gate for private demos

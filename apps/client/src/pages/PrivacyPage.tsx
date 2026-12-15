@@ -61,9 +61,10 @@ export function PrivacyPage() {
 
       <LegalSection title="Browser storage">
         <p>
-          Session storage, cleared when you close the tab, holds your display name and 2 room
-          tokens: 1 to rejoin after a disconnect and 1 to sync the editor. Local storage keeps your
-          panel layout. CodeShare uses no analytics or advertising trackers.
+          Session storage holds your display name. It also keeps your problem search and filters for
+          each room, along with one token to rejoin and one to sync the editor. Closing the tab
+          clears this data. Local storage keeps your theme and selected results tab. CodeShare uses
+          no analytics or advertising trackers.
         </p>
         <p>
           When the site is invite only, a cookie keeps your invite session for 30 days by default.

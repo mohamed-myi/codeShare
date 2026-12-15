@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockSocket } from "./utils/mock-socket.ts";
 import { joinedAt, problemLoadedAt, syncAt } from "./utils/roomOrderFixtures.ts";
 
-// Acceptance tests for longrun ux-fixes task t25-solver-phone.
+// Acceptance tests for solver phone.
 // AC-F5: below 768px the Solver shows 1 panel at a time with tabs for Problem, Code and
 // Results, and Run and Submit sit in a bar at the bottom.
 // AC-F48: the toolbar wraps (no fixed height, nothing clipped) and the results panel

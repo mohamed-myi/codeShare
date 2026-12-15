@@ -8,7 +8,7 @@ import {
 } from "../components/ProblemHintStatus.tsx";
 import { ProblemPanel } from "../components/ProblemPanel.tsx";
 
-// AC-NF5 (longrun live-test-fixes, task f06-inline-code-spaces): in a problem
+// AC-NF5: in a problem
 // description or hint, the `code` element of a code span holds exactly the text
 // between its backticks, spaces included.
 

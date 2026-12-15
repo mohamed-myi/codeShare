@@ -3,7 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// Problems page (longrun live-test-fixes, task b05-problems-list): AC-L8b (each title has a
+// Problems page: AC-L8b (each title has a
 // tooltip with the full title at every width) and the structure behind AC-L14 (the open
 // phone Filters panel sits in the sticky bar). The layout itself is checked in
 // e2e/tests/83-problems-list-layout.spec.ts (R-17).

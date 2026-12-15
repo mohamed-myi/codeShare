@@ -10,7 +10,7 @@ import {
   setStubScenario,
 } from "../support/app";
 
-// Controls and dialogs (longrun live-test-fixes, task b04-controls-dialogs), checked against real
+// Controls and dialogs, checked against real
 // boxes in a browser (R-17): AC-L22a, AC-L22b, AC-XB4, AC-L21, AC-XB5, AC-L24, AC-L25 and AC-L58.
 // The scorecard comes from the e2e AI stub (f03), which lets a test pick a long summary.
 

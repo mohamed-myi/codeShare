@@ -1,4 +1,4 @@
-// Acceptance tests for longrun live-test-fixes task e05-problems-page.
+// Acceptance tests for problems page.
 // Covers AC-L9 (option and button text), AC-L10 (search by title, category and number),
 // AC-L12 (filters kept per room for the tab's session) and AC-L15 (the candidate's line
 // when a problem is already picked), with R-11 (titles rendered as text).

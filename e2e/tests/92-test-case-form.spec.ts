@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { createRoom, goToProblems, resetTestState, selectProblem } from "../support/app";
 
-// Browser checks for longrun live-test-fixes task e03-test-case-draft.
+// Browser checks for test case draft.
 // AC-M7a: Ctrl+Enter or Ctrl+Shift+Enter (this browser runs on Linux) in a field of the Add Test
 // Case form does nothing: no run, submit or add is sent, the values stay and the Test cases tab
 // stays selected. Only a real browser shows whether a modified Enter submits the form.

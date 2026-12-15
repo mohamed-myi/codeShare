@@ -289,6 +289,25 @@ describe("useRoom", () => {
     });
   });
 
+  it.each(["running", "submitting"])("keeps the %s participant's name out of logs", (action) => {
+    renderWithRoomProvider(<TestHarness />);
+
+    act(() => {
+      mockSocket.trigger(SocketEvents.EVENT_REJECTED, {
+        event: SocketEvents.CODE_RUN,
+        reason: `Alice is already ${action} the code.`,
+      });
+    });
+
+    expect(mockBrowserLogger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: "client_socket_event_rejected",
+        context: expect.objectContaining({ reason: "run_active" }),
+      }),
+    );
+    expect(JSON.stringify(mockBrowserLogger.warn.mock.calls)).not.toContain("Alice");
+  });
+
   it("logs rejected socket events with the rejected event name and reason", () => {
     renderWithRoomProvider(<TestHarness />);
 

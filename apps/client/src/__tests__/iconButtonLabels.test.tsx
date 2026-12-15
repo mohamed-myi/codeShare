@@ -1,4 +1,4 @@
-// Acceptance tests for longrun ux-fixes task t27-titles-labels.
+// Acceptance tests for titles labels.
 // AC-F35 and R-8: every icon-only button has a screen reader label. Every button, link,
 // tab and menu item on every page has an accessible name.
 // The pages are swept in their main states: the App routes, and the room shell with the

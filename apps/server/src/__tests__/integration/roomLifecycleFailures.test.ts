@@ -1,5 +1,5 @@
 import type { EventRejectedPayload, UserJoinedPayload } from "@codeshare/shared";
-import { SocketEvents } from "@codeshare/shared";
+import { JOIN_REJECTION_CODES, SocketEvents } from "@codeshare/shared";
 import type { Socket as ClientSocket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DeadlineScheduler } from "../../lib/deadlines/deadline.js";
@@ -182,7 +182,11 @@ describe("room lifecycle when the room store fails", () => {
     const rejected = waitForEvent<EventRejectedPayload>(client, SocketEvents.EVENT_REJECTED);
     client.emit(SocketEvents.USER_JOIN, { displayName: "Alice" });
 
-    expect(await rejected).toEqual({ event: SocketEvents.USER_JOIN, reason: JOIN_UNAVAILABLE });
+    expect(await rejected).toEqual({
+      event: SocketEvents.USER_JOIN,
+      reason: JOIN_UNAVAILABLE,
+      code: JOIN_REJECTION_CODES.JOIN_UNAVAILABLE,
+    });
     expect(loggedEvents()).toContain("room_join_failed");
   });
 

@@ -1,5 +1,5 @@
 /// <reference types="node" />
-// AC-XB2 (longrun live-test-fixes, task b02-mono-font): monospace text uses the app's
+// AC-XB2: monospace text uses the app's
 // monospace font. Tailwind 4 compiles `font-[var(--font-family-mono)]` to a font-weight, so
 // no source may use the `font-[var(...)]` form (R-18), and `font-mono` must resolve to the
 // app's token. The computed font-family check runs in the browser (80-css-foundations.spec.ts).

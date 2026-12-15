@@ -15,7 +15,7 @@ import {
   installRoomSocketCutter,
 } from "../support/roomHeader";
 
-// Room header (longrun live-test-fixes, task b03-room-header): AC-H3a (through AC-H3f),
+// Room header: AC-H3a (through AC-H3f),
 // AC-H3b, AC-H3c, AC-H3d, AC-H3e and AC-H3f (the helper also checks AC-H3b's room code text at
 // every width, which covers Collaboration rooms), checked against real boxes and computed styles in a
 // browser (R-17). Each describe creates 1 room with 30-character names and resizes it through

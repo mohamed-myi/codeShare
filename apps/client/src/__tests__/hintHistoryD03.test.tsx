@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockSocket } from "./utils/mock-socket.ts";
 import { joinedAt, PENDING_HINT, problemLoadedAt, syncAt } from "./utils/roomOrderFixtures.ts";
 
-// Acceptance tests for longrun live-test-fixes task d03-hint-history.
+// Acceptance tests for hint history.
 // AC-M3b: after a reload, a reconnect or a late join, the Problem panel shows every delivered
 //   hint and the same "Hints remaining: N/M". Request hint stays disabled when no hints are
 //   left. Nothing is announced, no notice shows and the tab doesn't move (R-13).

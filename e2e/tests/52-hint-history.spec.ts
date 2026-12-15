@@ -9,7 +9,7 @@ import {
   selectProblem,
 } from "../support/app";
 
-// d03-hint-history (longrun live-test-fixes): AC-M9a, AC-M9c and AC-M3b (R-13, R-17, R-22,
+// d03-hint-history: AC-M9a, AC-M9c and AC-M3b (R-13, R-17, R-22,
 // R-25). At 375 px a stored hint brings the requester from the Code tab to the Problem tab.
 // The hint is announced once, with its label, from a polite live region that was mounted
 // before the text arrived and has no hidden ancestor while the Code tab shows. A reload of

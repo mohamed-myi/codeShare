@@ -1,4 +1,4 @@
-// Acceptance tests for longrun ux-fixes task t09-cursors (AC-F1).
+// Acceptance tests for cursors (AC-F1).
 // YjsProvider sets the awareness fields `name` and `color` from the current
 // user's display name when they join, using the fixed presence palette.
 

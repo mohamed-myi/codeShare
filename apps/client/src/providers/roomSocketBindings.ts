@@ -539,7 +539,10 @@ export function createRoomSocketHandlers({
         socketId: socket.id,
         context: {
           rejected_event: payload.event,
-          reason: payload.reason,
+          // An active run refusal includes the other participant's display name.
+          reason: / is already (?:running|submitting) the code\.$/.test(payload.reason)
+            ? "run_active"
+            : payload.reason,
         },
       });
       if (payload.event === SocketEvents.USER_JOIN) {
