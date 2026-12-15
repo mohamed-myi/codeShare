@@ -2,7 +2,6 @@ import { expect, test } from "@playwright/test";
 import {
   createRoom,
   goToProblems,
-  goToSolver,
   resetTestState,
   selectProblem,
   setStubScenario,
@@ -19,7 +18,7 @@ for (const summary of ["short", "long"] as const) {
     await createRoom(page, { displayName: "Ivy", mode: "interview" });
     await goToProblems(page);
     await selectProblem(page, "two-sum");
-    await goToSolver(page);
+    await expect(page.getByTestId("solver-page")).toBeVisible();
     await page.getByTestId("interviewer-enable-button").click();
     await page.getByRole("dialog").getByRole("button", { name: "Start" }).click();
     const panel = page.getByTestId("interviewer-panel");

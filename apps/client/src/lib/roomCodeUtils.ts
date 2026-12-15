@@ -15,7 +15,7 @@ export function stripRoomCodeInput(raw: string): string {
 export function extractRoomCode(raw: string): string {
   const trimmed = raw.trim();
   if (!/[/:.?#]/.test(trimmed)) return stripRoomCodeInput(trimmed);
-  const path = trimmed.split(/[?#]/, 1)[0] ?? "";
+  const path = URL.parse(trimmed, "https://example.invalid")?.pathname ?? "";
   const match = /\/room\/([a-z2-7]{3}-?[a-z2-7]{3})(?=\/|$)/i.exec(path);
   return stripRoomCodeInput(match?.[1] ?? "");
 }

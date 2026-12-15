@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { palette } from "../../apps/client/src/__tests__/fixtures/themeTokens";
 import { createRoom, openThemedPage, resetTestState, selectProblem } from "../support/app";
 import { checkColor, expectColor } from "../support/colors";
-import { palette } from "../support/themeTokens";
 
 for (const theme of ["light", "dark"] as const) {
   const section = palette["border-section"][theme];

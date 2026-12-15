@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { palette } from "../../apps/client/src/__tests__/fixtures/themeTokens";
 import {
   createRoom,
   joinRoom,
@@ -8,7 +9,6 @@ import {
   type Theme,
 } from "../support/app";
 import { checkColor, expectColor } from "../support/colors";
-import { palette } from "../support/themeTokens";
 
 async function checkRoot(page: Page, theme: Theme) {
   await expect(page.locator("html")).toHaveAttribute("data-theme", theme);

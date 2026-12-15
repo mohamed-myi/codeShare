@@ -1,5 +1,5 @@
 import type { PendingHintRequest, RoomMode } from "@codeshare/shared";
-import { type ReactNode, type Ref, useEffect, useState } from "react";
+import { type ReactNode, type Ref, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { renderInlineCode } from "./InlineCode.tsx";
 
 export interface ProblemHintStatusProps {
@@ -43,6 +43,26 @@ export function ProblemHintStatus({
   const canRequestHint =
     !pendingHintRequest && !isHintStreaming && !executionInProgress && hintsRemaining > 0;
 
+  const requestButton = useRef<HTMLButtonElement>(null);
+  const hintCount = useRef<HTMLParagraphElement>(null);
+  const consentHadFocus = useRef(false);
+  const consentFocusHandlers = {
+    onFocus: () => {
+      consentHadFocus.current = true;
+    },
+    onBlur: () => {
+      consentHadFocus.current = false;
+    },
+  };
+  useLayoutEffect(() => {
+    if (pendingHintRequest || !consentHadFocus.current) return;
+    consentHadFocus.current = false;
+    if (document.activeElement !== document.body) return;
+    // Approval can immediately consume the final hint or start a stream.
+    const target = canRequestHint ? requestButton.current : hintCount.current;
+    target?.focus();
+  }, [pendingHintRequest, canRequestHint]);
+
   if (mode !== "collaboration") {
     return (
       <div
@@ -70,11 +90,12 @@ export function ProblemHintStatus({
           in the page with the height of 1 text line, so the description below never moves. */}
       <div>
         <div className="flex items-center justify-between gap-3 border-y border-[var(--color-border-subtle)] py-4">
-          <p className="text-sm text-[var(--color-text-secondary)]">
+          <p ref={hintCount} tabIndex={-1} className="text-sm text-[var(--color-text-secondary)]">
             Hints remaining: {hintsRemaining}/{hintLimit}
           </p>
           <button
             type="button"
+            ref={requestButton}
             data-testid="request-hint-button"
             className="ui-outline-button px-3 py-1.5 text-xs"
             disabled={!canRequestHint}
@@ -112,6 +133,7 @@ export function ProblemHintStatus({
             <div className="mt-3 flex gap-4">
               <button
                 type="button"
+                {...consentFocusHandlers}
                 data-testid="approve-hint-button"
                 ref={approveButton}
                 className="ui-flat-button px-3 py-1.5 text-xs"
@@ -124,6 +146,7 @@ export function ProblemHintStatus({
                   reports no hover support, as `.ui-ghost-button:hover` does. */}
               <button
                 type="button"
+                {...consentFocusHandlers}
                 data-testid="deny-hint-button"
                 className="ui-ghost-button px-0 py-1.5 text-xs text-[var(--color-info-text)] hover:text-[var(--color-text-primary)] [&:hover]:text-[var(--color-text-primary)] motion-reduce:transition-none"
                 onClick={() => onDenyHint(pendingHintRequest.requestId)}

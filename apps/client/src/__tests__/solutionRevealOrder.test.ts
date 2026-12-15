@@ -45,6 +45,16 @@ describe("shown solution ordering", () => {
     room.handlers.onSolutionRevealed(revealedAt(3));
     expect(room.state().solution).toBeNull();
   });
+
+  it("removes existing text when the same problem was picked again during a disconnect", () => {
+    const room = setupOrderedRoom();
+    room.handlers.onRoomSync(syncAt(1));
+    room.handlers.onSolutionRevealed(revealedAt(2));
+    expect(room.state().solution).toBe(SOLUTION);
+    room.handlers.onRoomSync(syncAt(5, { isSolutionShown: false }));
+    expect(room.state().solution).toBeNull();
+  });
+
   it("drops a reveal for a problem a switch replaced", () => {
     const room = setupOrderedRoom();
     room.handlers.onRoomSync(syncAt(1, { problemId: "p1" }));

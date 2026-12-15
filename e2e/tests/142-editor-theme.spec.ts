@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { palette } from "../../apps/client/src/__tests__/fixtures/themeTokens";
 import {
   createRoom,
   goToSolver,
@@ -9,7 +10,6 @@ import {
   selectProblem,
 } from "../support/app";
 import { checkColor, expectColor } from "../support/colors";
-import { palette } from "../support/themeTokens";
 
 test("Monaco follows device changes and retains the document, selection and partner cursor", async ({
   page,

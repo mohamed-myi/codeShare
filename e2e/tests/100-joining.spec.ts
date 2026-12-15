@@ -4,7 +4,7 @@ import { createRoom, joinRoom, openSessionPage, resetTestState } from "../suppor
 test.beforeEach(async ({ request }) => resetTestState(request));
 
 test("a session URL for a missing room replaces the shell", async ({ browser }) => {
-  const page = await openSessionPage(browser, "abc-xyz");
+  const page = await openSessionPage(browser, "abc-xyz", { displayName: "Guest" });
   await expect(page.getByRole("heading", { name: "Room not found" })).toBeVisible();
   await expect(page.getByRole("alert")).toContainText("This room doesn't exist or has closed.");
   await expect(page.getByTestId("room-header")).toBeHidden();
@@ -14,7 +14,7 @@ test("a session link cannot join a full room", async ({ browser, page }) => {
   const code = await createRoom(page, { displayName: "Alice" });
   const bob = await browser.newPage();
   await joinRoom(bob, code, "Bob");
-  const guest = await openSessionPage(browser, code);
+  const guest = await openSessionPage(browser, code, { displayName: "Guest" });
   await expect(guest.getByRole("heading", { name: "This room is full" })).toBeVisible();
   await expect(guest.getByRole("alert")).toContainText(
     "Ask your partner for a new invite, or create a room.",
@@ -47,8 +47,10 @@ test("the next Tab reaches Skip after leaving Not found", async ({ page }) => {
   await expectSkipNext(page);
 });
 test("the next Tab reaches Skip after a Join page retry", async ({ page }) => {
-  await page.route("**/api/rooms/abc-xyz", (route) => route.fulfill({ status: 503 }), { times: 1 });
+  await page.route("**/api/rooms/abc-xyz", (route) => route.fulfill({ status: 503 }));
   await page.goto("/room/abc-xyz");
+  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+  await page.unroute("**/api/rooms/abc-xyz");
   await page.getByRole("button", { name: "Retry" }).click();
   await expect(page.getByRole("heading", { name: "Room not found" })).toBeVisible();
   await expectSkipNext(page);

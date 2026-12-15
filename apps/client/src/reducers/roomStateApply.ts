@@ -89,8 +89,12 @@ export function withSync(
     ...(applies("hintStreamActive") ? { isHintStreaming: payload.hintStreamActive } : {}),
     // A stream that ended while this client missed its last event leaves no text behind.
     ...(applies("hintStreamActive") && !payload.hintStreamActive ? { streamingHintText: "" } : {}),
-    // Absent from older servers means not shown. The text stays until the problem changes.
-    ...(applies("isSolutionShown") ? { isSolutionShown: isSolutionShown === true } : {}),
+    // A switch away and back during a disconnect can hide a solution without changing the id.
+    ...(applies("isSolutionShown")
+      ? isSolutionShown === true
+        ? { isSolutionShown: true }
+        : { isSolutionShown: false, solution: null }
+      : {}),
     ...(applies("isInterviewerSessionEnded")
       ? {
           ...interviewerFromSync(isInterviewerSessionEnded ?? false, isScorecardPending),

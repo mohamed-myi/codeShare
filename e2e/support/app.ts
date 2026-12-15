@@ -134,17 +134,16 @@ export async function goToProblems(page: Page): Promise<void> {
 }
 
 export async function goToSolver(page: Page): Promise<void> {
-  // A partner's pick can move this page to the Solver on its own, which relabels the toggle
-  // to "Problems". Click only the button named "Back to Solver". The move can still relabel
-  // that button as the click lands and send the page back, so try again until the Solver shows.
-  const solverPage = page.getByTestId("solver-page");
-  const backToSolver = page.getByRole("button", { name: "Back to Solver" });
-  await expect(solverPage.or(backToSolver).first()).toBeVisible();
-  await expect(async () => {
-    if (await solverPage.isVisible()) return;
-    await backToSolver.click({ timeout: 2_000 });
-    await expect(solverPage).toBeVisible({ timeout: 2_000 });
-  }).toPass({ timeout: 15_000 });
+  // React can keep the Problems tree mounted while the lazy Solver route loads.
+  // Once the URL changes, clicking its old toggle would navigate back to Problems.
+  const solver = page.getByTestId("solver-page");
+  const back = page.getByRole("button", { name: "Back to Solver" });
+  await expect(solver.or(back).first()).toBeVisible();
+  if (!page.url().endsWith("/solve") && !(await solver.isVisible())) {
+    await back.click();
+  }
+  await expect(page).toHaveURL(/\/solve$/);
+  await expect(solver).toBeVisible();
 }
 
 export async function selectProblem(
@@ -160,6 +159,7 @@ export async function selectProblem(
     await page.getByRole("button", { name: "Switch problem" }).click();
   }
   await expect(page).toHaveURL(/\/solve$/);
+  await expect(page.getByTestId("solver-page")).toBeVisible();
 }
 
 export async function setEditorCode(page: Page, code: string): Promise<void> {

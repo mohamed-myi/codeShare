@@ -103,6 +103,15 @@ describe("AC-L39a: 1 hint status line that stays in the page", () => {
     }
   });
 
+  it("returns focus to the hint area when the consent card is removed", () => {
+    const { rerender } = render(
+      <ProblemHintStatus {...props({ pendingHintRequest: PARTNER_REQUEST })} />,
+    );
+    screen.getByTestId("approve-hint-button").focus();
+    rerender(<ProblemHintStatus {...props()} />);
+    expect(screen.getByTestId("request-hint-button")).toHaveFocus();
+  });
+
   it("is the same node before, during and after a run, and only its text changes", () => {
     const { rerender } = render(<ProblemHintStatus {...props()} />);
     const before = statusLine();

@@ -77,6 +77,7 @@ export type RoomAction =
   | { type: "INTERVIEWER_ERROR"; payload: { message: string } }
   | { type: "INTERVIEWER_ERROR_CLEARED" }
   | { type: "INTERVIEWER_MARK_READ" }
+  | { type: "INTERVIEWER_ANNOUNCED"; lastId: string }
   | { type: "SCORECARD_PENDING" }
   | { type: "SCORECARD_READY"; payload: Scorecard }
   | { type: "SCORECARD_DISMISS" }
@@ -134,7 +135,8 @@ export interface ClientRoomState
   interviewerTranscript: InterviewerMessage[];
   interviewerPhase: InterviewerStatePayload["phase"];
   interviewerUnread: number;
-  announcedChat: InterviewerMessage | null;
+  /** Messages from the latest render, including events React batched together. */
+  announcedChat: { messages: InterviewerMessage[]; pending: boolean } | null;
   hasSyncSinceJoin: boolean;
   interviewerStartCount: number;
   interviewerError: string | null;
@@ -546,7 +548,14 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
           : viewer && viewer.displayName !== action.payload.authorName);
       return {
         ...state,
-        announcedChat: announce ? action.payload : state.announcedChat,
+        announcedChat: announce
+          ? {
+              messages: state.announcedChat?.pending
+                ? [...state.announcedChat.messages, action.payload]
+                : [action.payload],
+              pending: true,
+            }
+          : state.announcedChat,
         interviewerTranscript: [...state.interviewerTranscript, action.payload],
         interviewerUnread:
           action.payload.role === "interviewer"
@@ -561,6 +570,12 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
 
     case "INTERVIEWER_ERROR_CLEARED":
       return state.interviewerError === null ? state : { ...state, interviewerError: null };
+
+    case "INTERVIEWER_ANNOUNCED": {
+      const batch = state.announcedChat;
+      if (!batch?.pending || batch.messages.at(-1)?.id !== action.lastId) return state;
+      return { ...state, announcedChat: { messages: batch.messages, pending: false } };
+    }
 
     case "INTERVIEWER_MARK_READ":
       return state.interviewerUnread === 0 ? state : { ...state, interviewerUnread: 0 };

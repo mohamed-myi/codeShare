@@ -271,6 +271,23 @@ describe("live interviewer announcements", () => {
     authorName: "AI interviewer",
     problemId: "p1",
   };
+  it("includes both messages if a user reply and a response arrive together", () => {
+    renderRoom();
+    joinAsAlice();
+    act(() => {
+      mocks.socket.trigger(SocketEvents.INTERVIEWER_MESSAGE, {
+        ...message,
+        id: "partner",
+        role: "user",
+        authorName: "Bob",
+        text: "Can you help?",
+      });
+      mocks.socket.trigger(SocketEvents.INTERVIEWER_MESSAGE, message);
+    });
+    expect(politeMatches("Bob: Can you help?")).toHaveLength(1);
+    expect(politeMatches("AI interviewer: How fast?")).toHaveLength(1);
+  });
+
   it.each([
     ROOM_PATH,
     SOLVER_PATH,

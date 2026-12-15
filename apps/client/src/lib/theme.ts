@@ -37,7 +37,8 @@ export function subscribe(listener: () => void) {
 export function setTheme(next: Theme) {
   try {
     localStorage.setItem(THEME_STORAGE_KEY, next);
-    transientChoice = undefined;
+    // A privacy policy can allow the write but prevent subsequent reads.
+    transientChoice = localStorage.getItem(THEME_STORAGE_KEY) === next ? undefined : next;
   } catch {
     transientChoice = next;
   }

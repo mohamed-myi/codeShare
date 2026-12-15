@@ -3,9 +3,8 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-
-import { palette } from "../../../../e2e/support/themeTokens.ts";
 import { THEME_COLORS } from "../lib/theme.ts";
+import { palette } from "./fixtures/themeTokens.ts";
 
 function extractThemeToken(css: string, name: string): string {
   const match = css.match(new RegExp(`${name}:\\s*([^;]+);`));

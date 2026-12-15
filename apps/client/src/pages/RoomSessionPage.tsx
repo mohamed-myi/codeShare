@@ -120,13 +120,7 @@ function RoomSessionLayout() {
         onEndInterview={isHeaderEndShown ? endInterview : undefined}
       />
       {state.mode === "interview" && <TargetReachedNotice />}
-      <div role="status" aria-live="polite" className="sr-only">
-        {state.announcedChat && (
-          <span key={state.announcedChat.id}>
-            {state.announcedChat.authorName}: {state.announcedChat.text}
-          </span>
-        )}
-      </div>
+      <InterviewerAnnouncer />
       <main className="flex min-h-0 flex-1 flex-col">
         <RoomBanners />
         {endError && (
@@ -139,6 +133,30 @@ function RoomSessionLayout() {
         )}
         <Outlet />
       </main>
+    </div>
+  );
+}
+
+function InterviewerAnnouncer() {
+  const { state, dispatch } = useRoom();
+  const batch = state.announcedChat;
+  useEffect(() => {
+    const last = batch?.messages.at(-1);
+    if (last && batch?.pending) dispatch({ type: "INTERVIEWER_ANNOUNCED", lastId: last.id });
+  }, [batch, dispatch]);
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-atomic="false"
+      aria-relevant="additions"
+      className="sr-only"
+    >
+      {batch?.messages.map((message) => (
+        <div key={message.id}>
+          {message.authorName}: {message.text}
+        </div>
+      ))}
     </div>
   );
 }

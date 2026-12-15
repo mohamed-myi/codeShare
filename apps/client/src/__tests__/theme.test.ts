@@ -153,3 +153,25 @@ it("avoids hardcoded colors outside the token blocks and editor", () => {
     expect(content.match(palette), file).toBeNull();
   }
 });
+
+it("keeps the user's choice when storage writes succeed but reads are denied", async () => {
+  const change = media(false);
+  const store = await import("../lib/theme.ts");
+  store.startTheme();
+  vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+    throw Error("denied");
+  });
+  store.setTheme("light");
+  change(false);
+  check("light");
+});
+
+it("subscribes to legacy media queries", async () => {
+  const addListener = vi.fn();
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addListener }));
+  const store = await import("../lib/theme.ts");
+  store.startTheme();
+  check("light");
+  addListener.mock.calls[0][0]({ matches: false });
+  check("dark");
+});

@@ -111,7 +111,9 @@ test.describe("Keyboard use of dialogs", () => {
         await page.keyboard.press("Enter");
         const help = page.getByRole("menuitem", { name: "Help" });
         await expect(page.getByRole("menuitem").first()).toBeFocused();
-        // ArrowUp from the first item wraps to the last, which is Help.
+        // ArrowUp wraps to the theme checkbox, immediately after Help.
+        await page.keyboard.press("ArrowUp");
+        await expect(page.getByRole("menuitemcheckbox", { name: "Dark mode" })).toBeFocused();
         await page.keyboard.press("ArrowUp");
         await expect(help).toBeFocused();
         await page.keyboard.press("Enter");

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source not "./__tests__";
 
 /* Self-hosted fonts (AC-L1a), SIL OFL 1.1: license texts in public/fonts. */
 @font-face {
