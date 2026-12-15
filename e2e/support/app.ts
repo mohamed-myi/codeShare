@@ -244,3 +244,11 @@ export function extractRoomCode(url: string): string {
   }
   return match[1];
 }
+
+export type Theme = "dark" | "light";
+
+export async function openThemedPage(browser: Browser, theme: Theme) {
+  const page = await browser.newPage();
+  await page.addInitScript((choice) => localStorage.setItem("codeshare:theme", choice), theme);
+  return page;
+}

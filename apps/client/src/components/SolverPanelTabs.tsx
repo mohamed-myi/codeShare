@@ -36,7 +36,7 @@ export function SolverPanelTabs({ activePanel, onPanelChange, idPrefix }: Solver
     <div
       role="tablist"
       aria-label="Solver panels"
-      className="flex min-h-11 shrink-0 items-center border-b border-[var(--color-border-subtle)] px-2"
+      className="flex min-h-11 shrink-0 items-center border-b border-[var(--color-border-section)] px-2"
     >
       {SOLVER_PANELS.map((panel, index) => {
         const selected = activePanel === panel.key;

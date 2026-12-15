@@ -173,7 +173,7 @@ export function Header({
 
   return (
     <header
-      className="flex h-14 shrink-0 items-center border-b border-[var(--color-border-subtle)] px-4 text-sm sm:px-6 md:px-8"
+      className="flex h-14 shrink-0 items-center border-b border-[var(--color-border-section)] px-4 text-sm sm:px-6 md:px-8"
       data-testid="room-header"
     >
       {/* Only the people shrink, so a squeeze clips people and never covers a control. */}

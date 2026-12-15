@@ -127,7 +127,7 @@ export function JoinPage() {
       <main className="app-screen flex min-h-screen items-center px-6 py-8 md:px-10">
         <div
           role="alert"
-          className="mx-auto w-full max-w-3xl border-t border-[var(--color-border-subtle)] pt-8"
+          className="mx-auto w-full max-w-3xl border-t border-[var(--color-border-section)] pt-8"
         >
           <p className="ui-copy-kicker">Join Session</p>
           <h1 className="mt-4 text-4xl font-medium tracking-[-0.04em] text-[var(--color-text-primary)]">
@@ -156,7 +156,7 @@ export function JoinPage() {
   if (!roomInfo?.exists) {
     return (
       <main className="app-screen flex min-h-screen items-center px-6 py-8 md:px-10">
-        <div className="mx-auto w-full max-w-3xl border-t border-[var(--color-border-subtle)] pt-8">
+        <div className="mx-auto w-full max-w-3xl border-t border-[var(--color-border-section)] pt-8">
           <p className="ui-copy-kicker">Join Session</p>
           <h1 className="mt-4 text-4xl font-medium tracking-[-0.04em] text-[var(--color-text-primary)]">
             Room not found
@@ -179,7 +179,7 @@ export function JoinPage() {
   ) {
     return (
       <main className="app-screen flex min-h-screen items-center px-6 py-8 md:px-10">
-        <div className="mx-auto w-full max-w-3xl border-t border-[var(--color-border-subtle)] pt-8">
+        <div className="mx-auto w-full max-w-3xl border-t border-[var(--color-border-section)] pt-8">
           <p className="ui-copy-kicker">Join Session</p>
           <h1 className="mt-4 text-4xl font-medium tracking-[-0.04em] text-[var(--color-text-primary)]">
             This room is full
@@ -220,7 +220,7 @@ export function JoinPage() {
           {roleHint && <p className="text-sm text-[var(--color-text-tertiary)]">{roleHint}</p>}
         </section>
 
-        <section className="border-t border-[var(--color-border-subtle)] pt-6 lg:border-t-0 lg:border-l lg:pl-10 lg:pt-0">
+        <section className="border-t border-[var(--color-border-section)] pt-6 lg:border-t-0 lg:border-l lg:pl-10 lg:pt-0">
           <form noValidate onSubmit={handleJoin} aria-label="Join room">
             <label htmlFor={nameInputId} className={FIELD_LABEL_CLASS}>
               Display name

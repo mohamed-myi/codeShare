@@ -175,7 +175,7 @@ function RoomBanners() {
     return (
       <div
         data-testid="room-closed-banner"
-        className="flex items-center justify-center gap-3 border-b border-[var(--color-border-subtle)] px-6 py-2 text-center text-xs text-[var(--color-text-secondary)]"
+        className="flex items-center justify-center gap-3 border-b border-[var(--color-border-section)] px-6 py-2 text-center text-xs text-[var(--color-text-secondary)]"
         role="status"
       >
         <DoorClosed size={12} />
@@ -192,7 +192,7 @@ function RoomBanners() {
       {(!connected || state.isRejoining) && (
         <div
           data-testid="reconnecting-banner"
-          className="flex items-center justify-center gap-2 border-b border-[var(--color-border-subtle)] px-6 py-2 text-center text-xs text-[var(--color-warning-text)]"
+          className="flex items-center justify-center gap-2 border-b border-[var(--color-border-section)] px-6 py-2 text-center text-xs text-[var(--color-warning-text)]"
           role="status"
         >
           <WifiOff size={12} />
@@ -227,7 +227,7 @@ function WaitingBanner({ roomCode }: { roomCode: string }) {
   return (
     <div
       data-testid="waiting-banner"
-      className="flex items-center justify-center gap-2 border-b border-[var(--color-border-subtle)] px-6 py-2 text-center text-xs text-[var(--color-text-tertiary)]"
+      className="flex items-center justify-center gap-2 border-b border-[var(--color-border-section)] px-6 py-2 text-center text-xs text-[var(--color-text-tertiary)]"
     >
       <Clock size={12} aria-hidden="true" />
       Waiting for partner...

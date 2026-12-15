@@ -33,7 +33,7 @@
   src: url("./assets/fonts/jetbrains-mono-latin-500-normal.woff2") format("woff2");
 }
 
-@theme {
+@theme static {
   --color-bg-primary: #09090b;
   --color-bg-secondary: #0d0d10;
   --color-bg-tertiary: #111114;
@@ -74,6 +74,9 @@
   --color-presence-6: #9cc4f5;
   --color-presence-7: #c3a8f2;
   --color-presence-8: #f0a8d8;
+  --color-border-section: rgba(255, 255, 255, 0.18);
+  --color-overlay: rgba(6, 6, 7, 0.8);
+  --color-shadow: rgba(0, 0, 0, 0.4);
   --font-family-primary: "Space Grotesk", system-ui, sans-serif;
   --font-family-mono: "JetBrains Mono", ui-monospace, monospace;
   --font-mono: var(--font-family-mono);
@@ -84,7 +87,53 @@
   --transition-base: 150ms ease-in-out;
 }
 
+:root[data-theme="light"] {
+  color-scheme: light;
+  --color-bg-primary: #ffffff;
+  --color-bg-secondary: #fafafa;
+  --color-bg-tertiary: #f4f4f5;
+  --color-bg-elevated: rgba(9, 9, 11, 0.03);
+  --color-border-subtle: rgba(9, 9, 11, 0.06);
+  --color-border-strong: rgba(9, 9, 11, 0.12);
+  --color-border-section: rgba(9, 9, 11, 0.18);
+  --color-text-primary: #18181b;
+  --color-text-secondary: rgba(9, 9, 11, 0.72);
+  --color-text-tertiary: rgba(9, 9, 11, 0.6);
+  --color-accent: #09090b;
+  --color-accent-hover: rgba(9, 9, 11, 0.92);
+  --color-accent-subtle: rgba(9, 9, 11, 0.04);
+  --color-accent-text: #18181b;
+  --color-success: #18703f;
+  --color-success-subtle: rgba(24, 112, 63, 0.08);
+  --color-success-text: #18703f;
+  --color-warning: #8a5a00;
+  --color-warning-subtle: rgba(138, 90, 0, 0.08);
+  --color-warning-text: #8a5a00;
+  --color-error: #b42318;
+  --color-error-subtle: rgba(180, 35, 24, 0.08);
+  --color-error-text: #b42318;
+  --color-info: #1d5fa8;
+  --color-info-subtle: rgba(29, 95, 168, 0.08);
+  --color-info-text: #1d5fa8;
+  --color-difficulty-easy: rgba(22, 112, 60, 1);
+  --color-difficulty-medium: rgba(135, 88, 8, 1);
+  --color-difficulty-hard: rgba(185, 40, 40, 1);
+  --color-hover-overlay: rgba(9, 9, 11, 0.04);
+  --color-focus-ring: rgba(9, 9, 11, 0.64);
+  --color-presence-1: #c03a3a;
+  --color-presence-2: #a84b0c;
+  --color-presence-3: #806b00;
+  --color-presence-4: #2a7330;
+  --color-presence-5: #0f766e;
+  --color-presence-6: #2563b8;
+  --color-presence-7: #7044c4;
+  --color-presence-8: #b0307f;
+  --color-overlay: rgba(9, 9, 11, 0.32);
+  --color-shadow: rgba(9, 9, 11, 0.12);
+}
+
 html {
+  color-scheme: dark;
   background-color: var(--color-bg-primary);
 }
 
@@ -156,12 +205,12 @@ body::before {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.1);
+  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.18);
+  background: color-mix(in srgb, var(--color-accent) 18%, transparent);
 }
 
 /* Solver resize handles (react-resizable-panels 4 separators). Each handle is sized by its own
@@ -179,9 +228,9 @@ body::before {
   content: "";
   position: absolute;
   border-radius: 1px;
-  background: color-mix(in srgb, var(--color-accent) 18%, transparent);
+  background: var(--color-border-section);
   box-shadow: 0 0 0 transparent;
-  opacity: 0.78;
+  opacity: 1;
   will-change: opacity, box-shadow;
   /* No background-color transition: Chrome serializes an in-flight color as oklab(). */
   transition:
@@ -259,11 +308,11 @@ body::before {
   }
 
   .ui-line-control:hover {
-    border-color: rgba(255, 255, 255, 0.18);
+    border-color: color-mix(in srgb, var(--color-accent) 18%, transparent);
   }
 
   .ui-line-control:focus {
-    border-color: rgba(255, 255, 255, 0.32);
+    border-color: color-mix(in srgb, var(--color-accent) 32%, transparent);
   }
 
   .ui-select-control {
@@ -278,7 +327,7 @@ body::before {
     border: 0;
     border-radius: var(--radius-sm);
     background: var(--color-accent);
-    color: #09090b;
+    color: var(--color-bg-primary);
     padding: 10px 16px;
     font-size: 0.875rem;
     font-weight: 500;
@@ -346,7 +395,7 @@ body::before {
     display: flex;
     align-items: center;
     justify-content: center;
-    background: rgba(6, 6, 7, 0.8);
+    background: var(--color-overlay);
     backdrop-filter: blur(10px);
   }
 
@@ -354,8 +403,8 @@ body::before {
     width: min(100%, 40rem);
     border: 1px solid var(--color-border-subtle);
     background:
-      linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent),
-      rgba(10, 10, 12, 0.96);
+      linear-gradient(180deg, var(--color-bg-elevated), transparent),
+      color-mix(in srgb, var(--color-bg-primary) 96%, transparent);
   }
 
   .ui-rule {
@@ -368,7 +417,7 @@ body::before {
     border: 1px solid var(--color-border-subtle);
     border-radius: var(--radius-md);
     background: var(--color-bg-secondary);
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+    box-shadow: 0 4px 16px var(--color-shadow);
     animation: select-menu-in 140ms ease-in-out;
   }
 }
@@ -395,7 +444,7 @@ body::before {
 
 
 .interviewer-line-highlight {
-  background: rgba(184, 216, 248, 0.12);
+  background: color-mix(in srgb, var(--color-info) 12%, transparent);
   transition: background 600ms ease-out;
 }
 

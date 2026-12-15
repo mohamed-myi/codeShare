@@ -246,6 +246,15 @@ describe("client entry files and the server Content Security Policy (AC-XC11)", 
     expect(violations(policy, loads)).toEqual([]);
   });
 
+  it("allows only self-hosted scripts with no inline code", () => {
+    expect(policy.get("script-src")).toEqual(["'self'"]);
+    for (const [tag] of readFileSync(INDEX_HTML, "utf8").matchAll(/<script\b[^>]*>/gi)) {
+      const src = attribute(tag, "src");
+      expect(src).toBeTruthy();
+      expect(new URL(src ?? "", PAGE_ORIGIN).origin).toBe(PAGE_ORIGIN);
+    }
+  });
+
   describe("guard sensitivity", () => {
     it("flags a stylesheet link to Google Fonts in index.html", () => {
       const loads = htmlResourceLoads(

@@ -209,7 +209,7 @@ export function HomePage() {
       data-testid="home-page"
     >
       <div className="mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-7xl flex-1 flex-col">
-        <div className="flex h-14 shrink-0 items-center border-b border-[var(--color-border-subtle)] text-sm text-[var(--color-text-secondary)]">
+        <div className="flex h-14 shrink-0 items-center border-b border-[var(--color-border-section)] text-sm text-[var(--color-text-secondary)]">
           <span className="font-medium tracking-[-0.02em] text-[var(--color-text-primary)]">
             CodeShare
           </span>
@@ -241,8 +241,8 @@ export function HomePage() {
                 onKeyDown={handleTabKeyDown}
                 className={`flex-1 border-b pb-3 text-left text-sm transition-all duration-[140ms] ease-in-out ${
                   activeTab === "create"
-                    ? "border-white/80 text-[var(--color-text-primary)]"
-                    : "border-white/10 text-[var(--color-text-tertiary)] hover:text-[var(--color-text-secondary)]"
+                    ? "border-[var(--color-accent)]/80 text-[var(--color-text-primary)]"
+                    : "border-[var(--color-accent)]/10 text-[var(--color-text-tertiary)] hover:text-[var(--color-text-secondary)]"
                 }`}
               >
                 Create Room
@@ -262,8 +262,8 @@ export function HomePage() {
                 onKeyDown={handleTabKeyDown}
                 className={`flex-1 border-b pb-3 text-left text-sm transition-all duration-[140ms] ease-in-out ${
                   activeTab === "join"
-                    ? "border-white/80 text-[var(--color-text-primary)]"
-                    : "border-white/10 text-[var(--color-text-tertiary)] hover:text-[var(--color-text-secondary)]"
+                    ? "border-[var(--color-accent)]/80 text-[var(--color-text-primary)]"
+                    : "border-[var(--color-accent)]/10 text-[var(--color-text-tertiary)] hover:text-[var(--color-text-secondary)]"
                 }`}
               >
                 Join Room

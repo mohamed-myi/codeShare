@@ -579,7 +579,7 @@ export function SolverPage() {
         <section
           aria-label="AI interviewer"
           data-testid="interviewer-column"
-          className="flex w-2/5 min-w-0 flex-col border-l border-[var(--color-border-subtle)]"
+          className="flex w-2/5 min-w-0 flex-col border-l border-[var(--color-border-section)]"
         >
           <PanelErrorBoundary name="AI interviewer">{interviewerPanel}</PanelErrorBoundary>
         </section>
@@ -685,7 +685,7 @@ export function SolverPage() {
         <div {...tabPanelProps("results")}>{resultsContent}</div>
         <div
           ref={actionBarRef}
-          className="flex shrink-0 flex-wrap items-center justify-end gap-4 border-t border-[var(--color-border-subtle)] px-4 py-2"
+          className="flex shrink-0 flex-wrap items-center justify-end gap-4 border-t border-[var(--color-border-section)] px-4 py-2"
           data-testid="solver-action-bar"
         >
           {/* The chat lives in a Results tab here, so it stays 1 tap away from every panel. */}

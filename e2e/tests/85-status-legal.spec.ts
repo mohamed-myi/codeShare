@@ -269,6 +269,29 @@ test.describe("Chart value labels (AC-L17a)", () => {
         ).toBeGreaterThanOrEqual(2);
       }
       expect(touches).toEqual([]);
+
+      await page.evaluate(() => document.fonts.ready);
+      const axes = await page.locator('figure svg[role="img"]').evaluateAll((plots) =>
+        plots.map((plot) => {
+          const range = plot.getBoundingClientRect();
+          const labels = [...(plot.closest("figure")?.querySelectorAll("span") ?? [])]
+            .filter((item) => /^Dec \d+, \d\d:\d\d$/.test(item.textContent ?? ""))
+            .map((item) => item.getBoundingClientRect());
+          return {
+            chart: plot.getAttribute("aria-label"),
+            first: labels[0]?.left - range.left,
+            last: labels[1]?.right - range.right,
+          };
+        }),
+      );
+      expect(axes).toHaveLength(charts.length);
+      for (const axis of axes) {
+        expect(axis.first, `${axis.chart} first time label aligns with first point`).toBeCloseTo(
+          0,
+          1,
+        );
+        expect(axis.last, `${axis.chart} last time label aligns with last point`).toBeCloseTo(0, 1);
+      }
     });
   }
 });

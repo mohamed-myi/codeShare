@@ -76,6 +76,7 @@ export default defineConfig({
   ],
   timeout: 60_000,
   use: {
+    colorScheme: "dark",
     baseURL: clientUrl,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",

@@ -137,7 +137,7 @@ function AccessShell({ children }: { children: ReactNode }) {
   return (
     <main className="app-screen flex min-h-screen flex-col px-6 py-8 md:px-10 md:py-10">
       <div className="mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-7xl flex-1 flex-col">
-        <div className="flex h-14 shrink-0 items-center border-b border-[var(--color-border-subtle)] text-sm text-[var(--color-text-secondary)]">
+        <div className="flex h-14 shrink-0 items-center border-b border-[var(--color-border-section)] text-sm text-[var(--color-text-secondary)]">
           <span>CS</span>
         </div>
         <section className="grid flex-1 items-start gap-16 pt-24 lg:grid-cols-[minmax(0,1fr)_400px] lg:pt-20">

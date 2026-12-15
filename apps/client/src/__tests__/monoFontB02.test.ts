@@ -22,7 +22,7 @@ function sourceFiles(dir: string): string[] {
 /** The body of the top-level `@theme { ... }` block, without comments. */
 function themeBlock(css: string): string {
   const source = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  const start = source.search(/@theme\s*\{/);
+  const start = source.search(/@theme(?:\s+static)?\s*\{/);
   expect(start, "index.css has an @theme block").toBeGreaterThanOrEqual(0);
   const open = source.indexOf("{", start);
   let depth = 0;

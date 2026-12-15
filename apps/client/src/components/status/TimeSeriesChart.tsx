@@ -150,6 +150,13 @@ export function TimeSeriesChart({
   const gridValues = [yMax, (yMax * 2) / 3, yMax / 3];
   const hoverLeftPct = hoverIndex !== null ? (ratios[hoverIndex] ?? 0) * 100 : 0;
 
+  const timeLabels = (
+    <div className="col-start-2 flex items-center justify-between text-xs text-[var(--color-text-tertiary)]">
+      <span>{timestamps[0] ? formatTime(timestamps[0], showDates) : ""}</span>
+      <span>{timestamps.at(-1) ? formatTime(timestamps.at(-1) as string, showDates) : ""}</span>
+    </div>
+  );
+
   return (
     <figure className="flex flex-col gap-2 rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-bg-tertiary)] p-4">
       <figcaption className="flex items-center justify-between">
@@ -176,12 +183,12 @@ export function TimeSeriesChart({
       {hasData ? (
         // The value labels sit in a gutter left of the plot, so no gridline or
         // baseline runs through them (AC-L17a).
-        <div className="flex gap-2">
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2">
           <div className="flex h-40 shrink-0 flex-col justify-between text-right text-xs text-[var(--color-text-tertiary)]">
             <span>{formatValue(yMax, unit)}</span>
             <span>0</span>
           </div>
-          <div ref={plotRef} className="relative min-w-0 flex-1">
+          <div ref={plotRef} className="relative min-w-0">
             <svg
               viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
               preserveAspectRatio="none"
@@ -260,17 +267,16 @@ export function TimeSeriesChart({
               </div>
             ) : null}
           </div>
+          {timeLabels}
         </div>
       ) : (
-        <div className="flex h-40 items-center justify-center text-xs text-[var(--color-text-tertiary)]">
-          {emptyMessage}
-        </div>
+        <>
+          <div className="flex h-40 items-center justify-center text-xs text-[var(--color-text-tertiary)]">
+            {emptyMessage}
+          </div>
+          {timeLabels}
+        </>
       )}
-
-      <div className="flex items-center justify-between text-xs text-[var(--color-text-tertiary)]">
-        <span>{timestamps[0] ? formatTime(timestamps[0], showDates) : ""}</span>
-        <span>{timestamps.at(-1) ? formatTime(timestamps.at(-1) as string, showDates) : ""}</span>
-      </div>
 
       <details className="text-xs text-[var(--color-text-secondary)]">
         <summary className="cursor-pointer select-none">View as table</summary>

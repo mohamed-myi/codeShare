@@ -299,12 +299,12 @@ export function ProblemsPage() {
       </div>
 
       <div
-        className={`sticky top-0 z-10 grid gap-x-8 bg-[var(--color-bg-primary)] px-6 py-6 md:grid-cols-[minmax(0,1fr)_132px_176px_auto] md:items-end md:px-12 ${
+        className={`sticky top-0 z-10 grid border-b border-[var(--color-border-section)] gap-x-8 bg-[var(--color-bg-primary)] px-6 py-6 md:grid-cols-[minmax(0,1fr)_132px_176px_auto] md:items-end md:px-12 ${
           isPhone
             ? // No row gap here: the open panel carries its own top padding, so the bar
               // grows by exactly the panel's height.
               "grid-cols-[minmax(0,1fr)_auto] items-end"
-            : "gap-y-4 border-b border-[var(--color-border-subtle)]"
+            : "gap-y-4"
         }`}
         data-testid="problems-filter-bar"
       >
