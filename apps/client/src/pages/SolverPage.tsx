@@ -100,6 +100,7 @@ export function SolverPage() {
   const { socket, connected } = useSocket();
   const { requestHint, approveHint, denyHint } = useHints();
   const interviewer = useInterviewer();
+  const viewScorecardRef = useRef<HTMLButtonElement>(null);
   const layout = useLayoutState();
   const [showImportDialog, setShowImportDialog] = useState(false);
   const isWide = useMediaQuery(CHAT_COLUMN_QUERY);
@@ -427,6 +428,7 @@ export function SolverPage() {
       error={interviewer.error}
       scorecardPending={interviewer.scorecardPending}
       hasScorecard={interviewer.hasScorecard}
+      viewScorecardRef={isPhone || !resultsPanel.collapsed ? viewScorecardRef : undefined}
       onViewScorecard={interviewer.viewScorecard}
       connected={connected}
       canToggle={canControlInterviewer}
@@ -541,9 +543,8 @@ export function SolverPage() {
           onTabChange={handleResultsTabChange}
           interviewerUnread={interviewer.unread}
           showInterviewerTab={!hasChatColumn}
-        />
-        <PanelErrorBoundary name="Results">
-          <div className="flex-1 overflow-hidden">
+        >
+          <PanelErrorBoundary name="Results">
             {activeTab === "testcases" ? (
               <TestCasePanel
                 testCases={state.visibleTestCases}
@@ -572,14 +573,14 @@ export function SolverPage() {
             ) : resultsVisible ? (
               interviewerPanel
             ) : null}
-          </div>
-        </PanelErrorBoundary>
+          </PanelErrorBoundary>
+        </SolverResultsTabs>
       </div>
       {hasChatColumn ? (
         <section
           aria-label="AI interviewer"
           data-testid="interviewer-column"
-          className="flex w-2/5 min-w-0 flex-col border-l border-[var(--color-border-section)]"
+          className="flex w-2/5 min-w-60 flex-col border-l border-[var(--color-border-section)]"
         >
           <PanelErrorBoundary name="AI interviewer">{interviewerPanel}</PanelErrorBoundary>
         </section>
@@ -652,6 +653,7 @@ export function SolverPage() {
 
       {interviewer.scorecard ? (
         <ScorecardModal
+          returnFocusRef={viewScorecardRef}
           scorecard={interviewer.scorecard}
           viewer={isInterviewerRole ? "interviewer" : "candidate"}
           onClose={interviewer.dismissScorecard}

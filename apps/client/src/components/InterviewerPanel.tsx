@@ -1,6 +1,13 @@
 import type { InterviewerMessage } from "@codeshare/shared";
 import { Bot, CircleStop, ClipboardList, Loader2, Power, Send } from "lucide-react";
-import { type FocusEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type FocusEvent,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { requestLineHighlight } from "../lib/editorHighlight.ts";
 import { selectVisibleTranscript } from "../reducers/roomReducer.ts";
 
@@ -19,6 +26,7 @@ interface InterviewerPanelProps {
   /** A scorecard arrived on this page, so it can be opened again after its dialog closes. */
   hasScorecard?: boolean;
   onViewScorecard?: () => void;
+  viewScorecardRef?: RefObject<HTMLButtonElement | null>;
   connected: boolean;
   canToggle: boolean;
   /** The interview room's timer stopped: the AI can't start again (AC-M17c, AC-XF2). */
@@ -85,6 +93,7 @@ export function InterviewerPanel({
   scorecardPending,
   hasScorecard = false,
   onViewScorecard,
+  viewScorecardRef,
   connected,
   canToggle,
   isInterviewEnded = false,
@@ -155,41 +164,43 @@ export function InterviewerPanel({
 
   if (!enabled) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-        <Bot size={24} className="text-[var(--color-text-tertiary)]" aria-hidden="true" />
-        <p
-          ref={offTextRef}
-          tabIndex={-1}
-          className="max-w-sm text-sm text-[var(--color-text-secondary)]"
-        >
-          {isInterviewEnded
-            ? "The interview has ended."
-            : viewerRole === "interviewer"
-              ? "The AI interviewer watches the candidate's code as they type, asks them the questions a real interviewer would, and scores the candidate when the interview ends."
-              : "The AI interviewer watches your code as you type, asks the questions a real interviewer would, and scores your interview when you finish."}
-        </p>
-        {isInterviewEnded ? null : canToggle ? (
-          <button
-            ref={startRef}
-            type="button"
-            data-testid="interviewer-enable-button"
-            onClick={onRequestStart}
-            disabled={!connected}
-            className="ui-flat-button px-3 py-1.5 text-xs"
-            {...trackFocus}
+      <div className="flex h-full flex-col overflow-y-auto p-6 text-center">
+        <div className="my-auto flex shrink-0 flex-col items-center gap-3">
+          <Bot size={24} className="text-[var(--color-text-tertiary)]" aria-hidden="true" />
+          <p
+            ref={offTextRef}
+            tabIndex={-1}
+            className="max-w-sm text-sm text-[var(--color-text-secondary)]"
           >
-            Start AI interview
-          </button>
-        ) : (
-          <p className="text-xs text-[var(--color-text-tertiary)]">
-            Only the interviewer can enable the AI interviewer in this room.
+            {isInterviewEnded
+              ? "The interview has ended."
+              : viewerRole === "interviewer"
+                ? "The AI interviewer watches the candidate's code as they type, asks them the questions a real interviewer would, and scores the candidate when the interview ends."
+                : "The AI interviewer watches your code as you type, asks the questions a real interviewer would, and scores your interview when you finish."}
           </p>
-        )}
-        {error ? (
-          <p role="alert" className="text-xs text-[var(--color-error-text)]">
-            {error}
-          </p>
-        ) : null}
+          {isInterviewEnded ? null : canToggle ? (
+            <button
+              ref={startRef}
+              type="button"
+              data-testid="interviewer-enable-button"
+              onClick={onRequestStart}
+              disabled={!connected}
+              className="ui-flat-button shrink-0 px-3 py-1.5 text-xs"
+              {...trackFocus}
+            >
+              Start AI interview
+            </button>
+          ) : (
+            <p className="text-xs text-[var(--color-text-tertiary)]">
+              Only the interviewer can enable the AI interviewer in this room.
+            </p>
+          )}
+          {error ? (
+            <p role="alert" className="text-xs text-[var(--color-error-text)]">
+              {error}
+            </p>
+          ) : null}
+        </div>
       </div>
     );
   }
@@ -209,6 +220,7 @@ export function InterviewerPanel({
           <button
             type="button"
             data-testid="interviewer-view-scorecard-button"
+            ref={viewScorecardRef}
             onClick={onViewScorecard}
             className="ui-ghost-button px-0 py-1 text-xs"
           >

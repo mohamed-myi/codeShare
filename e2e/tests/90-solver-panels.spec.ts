@@ -484,10 +484,35 @@ test.describe("Solver panels", () => {
       const cy = start.y + start.height / 2;
       await page.mouse.move(cx, cy);
       await page.mouse.down();
-      await page.mouse.move(axis === "width" ? cx + 12 : cx, axis === "width" ? cy : cy - 12, {
-        steps: 4,
-      });
+      await page.mouse.move(
+        axis === "width" ? DESKTOP.width - 10 : cx,
+        axis === "width" ? cy : 10,
+        {
+          steps: 4,
+        },
+      );
       await expect(handle).toHaveAttribute("data-separator", "active");
+      // Chromium keeps :hover on the captured pointer target even past the clamp.
+      // Also measure the same active state without pointer capture or focus.
+      const active = await handle.evaluate((element) => {
+        const copy = element.cloneNode(false) as HTMLElement;
+        copy.removeAttribute("id");
+        copy.style.position = "fixed";
+        copy.style.left = "-100vw";
+        element.after(copy);
+        try {
+          const line = getComputedStyle(copy, "::before");
+          return {
+            hoveredOrFocused: copy.matches(":hover, :focus-visible"),
+            background: line.backgroundColor,
+            opacity: line.opacity,
+          };
+        } finally {
+          copy.remove();
+        }
+      });
+      expect(active.hoveredOrFocused).toBe(false);
+      expect(lineContrast({ ...rest, ...active })).toBeGreaterThan(restContrast);
       await expect
         .poll(async () => lineContrast(await lineStyle(handle)))
         .toBeGreaterThan(restContrast);

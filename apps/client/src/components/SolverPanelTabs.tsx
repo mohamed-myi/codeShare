@@ -1,4 +1,5 @@
 import { type KeyboardEvent, useRef } from "react";
+import { nextTabIndex } from "../lib/tabNavigation.ts";
 
 export type SolverPanel = "problem" | "code" | "results";
 
@@ -19,14 +20,11 @@ interface SolverPanelTabsProps {
 export function SolverPanelTabs({ activePanel, onPanelChange, idPrefix }: SolverPanelTabsProps) {
   const tabRefs = useRef(new Map<SolverPanel, HTMLButtonElement>());
 
-  // ArrowLeft/ArrowRight move focus and selection, wrapping at both ends.
   function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    let step = 0;
-    if (event.key === "ArrowRight") step = 1;
-    else if (event.key === "ArrowLeft") step = -1;
-    else return;
+    const nextIndex = nextTabIndex(event.key, index, SOLVER_PANELS.length);
+    if (nextIndex === undefined) return;
     event.preventDefault();
-    const next = SOLVER_PANELS[(index + step + SOLVER_PANELS.length) % SOLVER_PANELS.length];
+    const next = SOLVER_PANELS[nextIndex];
     if (!next) return;
     tabRefs.current.get(next.key)?.focus();
     onPanelChange(next.key);
@@ -56,7 +54,7 @@ export function SolverPanelTabs({ activePanel, onPanelChange, idPrefix }: Solver
             data-testid={`solver-panel-tab-${panel.key}`}
             onClick={() => onPanelChange(panel.key)}
             onKeyDown={(event) => handleKeyDown(event, index)}
-            className={`flex-1 px-3 py-3 text-xs transition-colors duration-[140ms] ease-in-out ${
+            className={`flex-1 px-3 py-3 focus-visible:outline-offset-[-3px] text-xs transition-colors duration-[140ms] ease-in-out ${
               selected
                 ? "border-b border-b-[var(--color-text-secondary)] text-[var(--color-text-primary)]"
                 : "text-[var(--color-text-tertiary)] hover:text-[var(--color-text-secondary)]"

@@ -637,3 +637,110 @@ describe("entry 16: the resize handles have names", () => {
     expect(screen.getByRole("separator", { name: "Resize results panel" })).toBeInTheDocument();
   });
 });
+
+describe("Solver headings and keyboard navigation", () => {
+  it.each([
+    true,
+    false,
+  ])("keeps a single problem h1 on each tab with optional sections: %s", async (withSections) => {
+    const user = userEvent.setup();
+    renderSolver();
+    joinCollaboration();
+    const loaded = problemLoadedAt(nextVersion(), "p1");
+    trigger(SocketEvents.PROBLEM_LOADED, {
+      ...loaded,
+      problem: { ...loaded.problem, constraints: withSections ? ["n > 0"] : [] },
+      visibleTestCases: withSections ? loaded.visibleTestCases : [],
+    });
+    if (withSections) {
+      trigger(SocketEvents.TESTCASE_ADDED, {
+        testCase: { input: { n: 2 }, expectedOutput: 2 },
+        stateVersion: nextVersion(),
+      });
+    }
+    trigger(SocketEvents.EXECUTION_RESULT, {
+      type: "run",
+      passed: 1,
+      total: 1,
+      cases: [],
+      userStdout: "Hello",
+      stateVersion: nextVersion(),
+    });
+
+    for (const tab of ["testcases", "results", "interviewer"]) {
+      await user.click(screen.getByTestId(`results-tab-${tab}`));
+      const headings = screen.getAllByRole("heading");
+      expect(headings[0]?.tagName).toBe("H1");
+      expect(headings[0]).toHaveTextContent("Problem p1");
+      for (const heading of headings.slice(1)) expect(heading.tagName).toBe("H2");
+      if (tab === "results")
+        expect(screen.getByRole("heading", { name: /console output/i })).toBeVisible();
+      if (tab === "testcases") {
+        expect(screen.getByRole("heading", { name: /add test case/i })).toBeVisible();
+        expect(Boolean(screen.queryByRole("heading", { name: /constraints/i }))).toBe(withSections);
+        expect(Boolean(screen.queryByRole("heading", { name: /^test cases$/i }))).toBe(
+          withSections,
+        );
+        expect(Boolean(screen.queryByRole("heading", { name: /^custom test cases$/i }))).toBe(
+          withSections,
+        );
+      }
+    }
+  });
+
+  it.each([
+    PHONE_WIDTH,
+    DESKTOP_WIDTH,
+  ])("links each tab and moves focus and selection with Home and End at %i", async (width) => {
+    const user = userEvent.setup();
+    setWidth(width);
+    renderSolver();
+    joinInterview("interviewer");
+    for (const name of width === PHONE_WIDTH
+      ? ["Solver panels", "Results panel"]
+      : ["Results panel"]) {
+      const tabs = within(screen.getByRole("tablist", { name })).getAllByRole("tab");
+      const first = tabs[0];
+      const last = tabs.at(-1);
+      if (!first || !last) throw new Error("Missing tabs");
+      first.focus();
+      for (const [key, selected] of [
+        ["End", last],
+        ["Home", first],
+        ["End", last],
+      ] as const) {
+        await user.keyboard(`{${key}}`);
+        expect(selected).toHaveFocus();
+        for (const tab of tabs) {
+          expect(tab).toHaveAttribute("aria-selected", String(tab === selected));
+          const panel = document.getElementById(tab.getAttribute("aria-controls") ?? "");
+          expect(tab.id).not.toBe("");
+          expect(panel).toHaveAttribute("role", "tabpanel");
+          expect(panel).toHaveAttribute("aria-labelledby", tab.id);
+          expect(panel?.hidden).toBe(tab !== selected);
+        }
+      }
+    }
+  });
+
+  it("keeps keyboard focus through a failed retry and respects subsequent focus changes", async () => {
+    const user = userEvent.setup();
+    renderSolver();
+    joinCollaboration();
+    runnerUnavailable();
+    const retry = screen.getByRole("button", { name: "Retry" });
+    retry.focus();
+    await user.keyboard("{Enter}");
+    startExecution("run", "Alice");
+    expect(screen.getByRole("tabpanel", { name: "Results" })).toHaveFocus();
+    runnerUnavailable();
+    const next = screen.getByRole("button", { name: "Retry" });
+    expect(next).toHaveFocus();
+    await user.keyboard("{Enter}");
+    startExecution("run", "Alice");
+    const tab = screen.getByTestId("results-tab-results");
+    tab.focus();
+    runnerUnavailable();
+    expect(tab).toHaveFocus();
+  });
+});

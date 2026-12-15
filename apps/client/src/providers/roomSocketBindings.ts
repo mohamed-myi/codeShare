@@ -37,6 +37,7 @@ import {
   problemLoadedPickSchema,
   roomClosedPayloadSchema,
   SocketEvents,
+  scorecardSchema,
   solutionRevealedPayloadSchema,
   userDepartedPayloadSchema,
   userJoinedPayloadSchema,
@@ -702,7 +703,19 @@ export function createRoomSocketHandlers({
       dispatch({ type: "SCORECARD_PENDING" });
     },
     onScorecardReady: (payload) => {
-      dispatch({ type: "SCORECARD_READY", payload });
+      const card = parseServerPayload(
+        scorecardSchema,
+        payload,
+        checkFor(SocketEvents.SCORECARD_READY),
+      );
+      if (!card) {
+        dispatch({
+          type: "INTERVIEWER_ERROR",
+          payload: { message: "The scorecard couldn't be shown." },
+        });
+        return;
+      }
+      dispatch({ type: "SCORECARD_READY", payload: card });
     },
     cleanup: () => {
       joinRetry.stop();

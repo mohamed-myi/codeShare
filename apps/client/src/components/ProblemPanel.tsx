@@ -30,12 +30,12 @@ export function ProblemPanel({
     <div className="space-y-8 px-6 py-8" data-testid="problem-panel">
       <div>
         <div className="flex items-center gap-3">
-          <h2
+          <h1
             className="text-2xl leading-tight tracking-[-0.04em] text-[var(--color-text-primary)]"
             data-testid="problem-title"
           >
             {problem.title}
-          </h2>
+          </h1>
           <DifficultyTag difficulty={problem.difficulty} />
         </div>
         <span className="mt-2 inline-block text-sm text-[var(--color-text-tertiary)]">
@@ -71,9 +71,9 @@ export function ProblemPanel({
 
       {problem.constraints.length > 0 && (
         <div className="border-t border-[var(--color-border-subtle)] pt-6">
-          <h3 className="mb-3 text-xs uppercase tracking-[0.08em] text-[var(--color-text-tertiary)]">
+          <h2 className="mb-3 text-xs uppercase tracking-[0.08em] text-[var(--color-text-tertiary)]">
             Constraints:
-          </h3>
+          </h2>
           <ul className="list-inside list-disc space-y-1.5 text-sm leading-7 text-[var(--color-text-secondary)]">
             {problem.constraints.map((c) => (
               <li key={c}>{c}</li>

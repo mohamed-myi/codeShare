@@ -83,7 +83,7 @@ function buildScorecard(overrides: Partial<Scorecard> = {}): Scorecard {
     complexity: { score: 3, evidence: [AI_EVIDENCE.complexity] },
     codeQuality: { score: 2, evidence: [AI_EVIDENCE.codeQuality] },
     edgeCases: { score: 1, evidence: [AI_EVIDENCE.edgeCases] },
-    communication: { score: 0, evidence: [AI_EVIDENCE.communication] },
+    communication: { score: 1, evidence: [AI_EVIDENCE.communication] },
     summary: AI_SUMMARY,
     strengths: [AI_STRENGTH],
     improvements: [AI_IMPROVEMENT],
@@ -215,7 +215,7 @@ const DIMENSIONS = [
   { label: "Complexity analysis", score: 3 },
   { label: "Code quality", score: 2 },
   { label: "Edge cases", score: 1 },
-  { label: "Communication", score: 0 },
+  { label: "Communication", score: 1 },
 ] as const;
 
 const SCORE_NUMBER = /\b([0-4])\/4\b/;
@@ -335,7 +335,7 @@ describe("AC-F43: Correctness when no test ran", () => {
       "interviewer",
       buildScorecard({
         correctness: {
-          score: 0,
+          score: 1,
           passed: 0,
           total: 0,
           runAttempts: 0,
@@ -356,7 +356,7 @@ describe("AC-F43: Correctness when no test ran", () => {
       "interviewer",
       buildScorecard({
         correctness: {
-          score: 0,
+          score: 1,
           passed: 0,
           total: 5,
           runAttempts: 2,
@@ -367,7 +367,7 @@ describe("AC-F43: Correctness when no test ran", () => {
     );
 
     expect(within(dialog).queryByText(/Not scored/i)).not.toBeInTheDocument();
-    expect(scoreNumberFor(dialog, "Correctness")).toBe("0/4");
+    expect(scoreNumberFor(dialog, "Correctness")).toBe("1/4");
   });
 });
 
@@ -546,7 +546,7 @@ describe("AC-F65 and R-9: the scorecard uses the app's tokens", () => {
       role,
       buildScorecard({
         correctness: {
-          score: 0,
+          score: 1,
           passed: 0,
           total: 0,
           runAttempts: 0,
@@ -560,4 +560,34 @@ describe("AC-F65 and R-9: the scorecard uses the app's tokens", () => {
     expect(findColorViolations(dialog)).toEqual([]);
     expect(findFontSizeViolations(dialog)).toEqual([]);
   });
+});
+
+it.each([
+  { problemCount: 0 },
+  { communication: { score: 0, evidence: [] } },
+])("rejects malformed scorecard events and ends the pending state: %j", (invalid) => {
+  renderSolver();
+  joinInterviewWithAi("candidate");
+  wrapInterview();
+  expect(screen.getByText(/Compiling .*scorecard/i)).toBeVisible();
+  sendScorecard(buildScorecard(invalid));
+  expect(queryScorecardDialog()).toBeNull();
+  expect(screen.queryByText(/Compiling .*scorecard/i)).toBeNull();
+  expect(screen.getByRole("alert")).toHaveTextContent("The scorecard couldn't be shown.");
+  expect(mocks.logger.warn).toHaveBeenCalledWith(
+    expect.objectContaining({
+      context: { socket_event: SocketEvents.SCORECARD_READY },
+    }),
+  );
+});
+
+it("returns focus to View scorecard after automatic and manual opens", async () => {
+  const user = userEvent.setup();
+  openScorecard("candidate");
+  await user.click(within(scorecardDialog()).getByRole("button", { name: "Done" }));
+  const view = screen.getByRole("button", { name: "View scorecard" });
+  expect(view).toHaveFocus();
+  await user.click(view);
+  await user.keyboard("{Escape}");
+  expect(view).toHaveFocus();
 });

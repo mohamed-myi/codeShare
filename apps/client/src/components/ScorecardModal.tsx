@@ -1,7 +1,9 @@
 import type { Scorecard, ScorecardDimension } from "@codeshare/shared";
 import { Check, Copy, X } from "lucide-react";
-import { useState } from "react";
+import { type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { useCopyText } from "../hooks/useCopyText.ts";
 import { ICON_BUTTON_CLASS } from "../lib/iconButton.ts";
+import { CopiedAnnouncement } from "./CopiedAnnouncement.tsx";
 import { Dialog, DialogTitle } from "./Dialog.tsx";
 
 /** Who reads the scorecard: the candidate is addressed as "you", the interviewer reads "the candidate". */
@@ -12,6 +14,7 @@ interface ScorecardModalProps {
   /** Defaults to "candidate", which addresses the reader as "you". */
   viewer?: ScorecardViewer;
   onClose: () => void;
+  returnFocusRef?: RefObject<HTMLElement | null>;
 }
 
 // The scorecard's own labels. Text written by the AI is shown as it arrives.
@@ -93,20 +96,31 @@ function DimensionRow({ label, dimension }: { label: string; dimension: Scorecar
   );
 }
 
+function scorecardScope({ problemTitle, problemCount = 1 }: Scorecard) {
+  const multiple = problemCount > 1;
+  return {
+    scoredOn: `Scored on ${problemTitle}${multiple ? ` (last of ${problemCount} problems)` : ""}`,
+    correctnessLabel: multiple ? "Correctness (last problem)" : "Correctness",
+    multiple,
+  };
+}
+
 function toMarkdown(scorecard: Scorecard, viewer: ScorecardViewer): string {
   const labels = LABELS[viewer];
+  const { scoredOn, correctnessLabel, multiple } = scorecardScope(scorecard);
   const dimension = (label: string, d: ScorecardDimension) =>
     `- **${label}**: ${d.score}/4${d.evidence.length > 0 ? ` -- ${d.evidence.join("; ")}` : ""}`;
   return [
     `# Interview Scorecard: ${scorecard.problemTitle}`,
+    ...(multiple ? [scoredOn] : []),
     "",
     `Duration: ${formatDuration(scorecard.durationMs)}`,
     "",
     `**Summary**: ${scorecard.summary}`,
     "",
     isCorrectnessScored(scorecard)
-      ? `- **Correctness**: ${scorecard.correctness.score}/4 (${scorecard.correctness.passed}/${scorecard.correctness.total} tests, ${scorecard.correctness.submitAttempts} submissions)`
-      : `- **Correctness**: ${NOT_SCORED}`,
+      ? `- **${correctnessLabel}**: ${scorecard.correctness.score}/4 (${scorecard.correctness.passed}/${scorecard.correctness.total} tests, ${scorecard.correctness.submitAttempts} submissions)`
+      : `- **${correctnessLabel}**: ${NOT_SCORED}`,
     dimension("Complexity analysis", scorecard.complexity),
     dimension("Code quality", scorecard.codeQuality),
     dimension("Edge cases", scorecard.edgeCases),
@@ -117,25 +131,46 @@ function toMarkdown(scorecard: Scorecard, viewer: ScorecardViewer): string {
   ].join("\n");
 }
 
-export function ScorecardModal({ scorecard, viewer = "candidate", onClose }: ScorecardModalProps) {
-  const [copied, setCopied] = useState(false);
+export function ScorecardModal({
+  scorecard,
+  viewer = "candidate",
+  onClose,
+  returnFocusRef,
+}: ScorecardModalProps) {
+  const { copiedField, copyCount, copy } = useCopyText<"scorecard">();
+  const copied = copiedField === "scorecard";
   const [summaryExpanded, setSummaryExpanded] = useState(false);
+  const summaryRef = useRef<HTMLParagraphElement>(null);
+  const [clipped, setClipped] = useState(true);
   const labels = LABELS[viewer];
   const scored = isCorrectnessScored(scorecard);
+  const { scoredOn, correctnessLabel } = scorecardScope(scorecard);
 
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(toMarkdown(scorecard, viewer));
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2_000);
-    } catch {
-      // Clipboard unavailable (permissions/insecure context); ignore.
-    }
-  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: remeasure a new summary even if the box is unchanged
+  useLayoutEffect(() => {
+    const summary = summaryRef.current;
+    if (!summary || summaryExpanded) return;
+    const measure = () => {
+      setClipped(
+        summary.clientHeight === 0 ||
+          summary.scrollHeight > summary.clientHeight ||
+          summary.scrollWidth > summary.clientWidth,
+      );
+    };
+    measure();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(summary);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [summaryExpanded, scorecard.summary]);
 
   return (
     <Dialog
       isOpen
+      returnFocusRef={returnFocusRef}
       onClose={onClose}
       className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-secondary)]"
       testId="scorecard-modal"
@@ -146,7 +181,7 @@ export function ScorecardModal({ scorecard, viewer = "candidate", onClose }: Sco
             Interview Scorecard
           </DialogTitle>
           <p className="text-xs text-[var(--color-text-tertiary)]">
-            {scorecard.problemTitle} · {formatDuration(scorecard.durationMs)}
+            {scoredOn} · {formatDuration(scorecard.durationMs)}
           </p>
         </div>
         <button
@@ -163,6 +198,7 @@ export function ScorecardModal({ scorecard, viewer = "candidate", onClose }: Sco
         {/* The AI writes 2 to 3 sentences. The top shows 1 line, and the full text stays in place for screen readers and when expanded. */}
         <div className="flex flex-col items-start gap-1 border-b border-[var(--color-border-subtle)] py-3">
           <p
+            ref={summaryRef}
             id="scorecard-summary"
             data-testid="scorecard-summary"
             className={`w-full min-w-0 text-sm text-[var(--color-text-primary)] ${
@@ -171,20 +207,22 @@ export function ScorecardModal({ scorecard, viewer = "candidate", onClose }: Sco
           >
             {scorecard.summary}
           </p>
-          <button
-            type="button"
-            aria-expanded={summaryExpanded}
-            aria-controls="scorecard-summary"
-            onClick={() => setSummaryExpanded((expanded) => !expanded)}
-            className="ui-ghost-button px-1 py-0.5 text-xs"
-          >
-            {summaryExpanded ? "Show less" : "Show full summary"}
-          </button>
+          {summaryExpanded || clipped ? (
+            <button
+              type="button"
+              aria-expanded={summaryExpanded}
+              aria-controls="scorecard-summary"
+              onClick={() => setSummaryExpanded((expanded) => !expanded)}
+              className="ui-ghost-button px-1 py-0.5 text-xs"
+            >
+              {summaryExpanded ? "Show less" : "Show full summary"}
+            </button>
+          ) : null}
         </div>
         <p className="pt-3 text-xs text-[var(--color-text-tertiary)]">{labels.heading}</p>
         <div className="flex flex-col gap-1 border-b border-[var(--color-border-subtle)] py-3">
           <div className="flex items-center justify-between">
-            <span className="text-sm text-[var(--color-text-primary)]">Correctness</span>
+            <span className="text-sm text-[var(--color-text-primary)]">{correctnessLabel}</span>
             {scored ? (
               <ScoreDots score={scorecard.correctness.score} />
             ) : (
@@ -224,12 +262,13 @@ export function ScorecardModal({ scorecard, viewer = "candidate", onClose }: Sco
         <button
           type="button"
           data-testid="scorecard-copy-button"
-          onClick={handleCopy}
+          onClick={() => void copy(toMarkdown(scorecard, viewer), "scorecard")}
           className="ui-ghost-button px-2 py-1.5 text-xs"
         >
           {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
           {copied ? "Copied" : "Copy as Markdown"}
         </button>
+        <CopiedAnnouncement isCopied={copied} copyCount={copyCount} />
         <button type="button" onClick={onClose} className="ui-flat-button px-3 py-1.5 text-xs">
           Done
         </button>

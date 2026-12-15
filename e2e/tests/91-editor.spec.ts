@@ -111,6 +111,12 @@ test.describe("Editor theme and Tab mode", () => {
     await focusEditor(page);
     await expect.poll(() => hintText(page)).toBe(INDENT_TEXT);
 
+    const hint = await tabHint(page).boundingBox();
+    const editor = await page.getByTestId("code-editor").boundingBox();
+    if (!hint || !editor) throw new Error("Missing editor or hint");
+    expect(hint.y + hint.height / 2).toBeGreaterThan(editor.y + editor.height / 2);
+    expect(hint.x + hint.width).toBeGreaterThan(editor.x + editor.width / 2);
+
     // Tab moves focus after the key.
     await page.keyboard.press(TAB_KEY);
     await expect.poll(() => hintText(page)).toBe(FOCUS_TEXT);
@@ -131,6 +137,28 @@ test.describe("Editor theme and Tab mode", () => {
     expect(await focusIsInEditor(page)).toBe(true);
     await expect.poll(() => readEditorCode(page)).not.toBe(beforeIndent);
     await expect.poll(() => hintText(page)).toBe(INDENT_TEXT);
+  });
+
+  test("the command palette and the keyboard shortcut share one Tab mode", async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    await openSolver(page);
+    await expect.poll(async () => (await readEditorCode(page)).length).toBeGreaterThan(0);
+    await focusEditor(page);
+    await page.keyboard.press("F1");
+    const palette = page.locator(".quick-input-widget");
+    await expect(palette).toBeVisible();
+    await page.keyboard.insertText("toggle tab key moves focus");
+    await expect(palette.locator(".monaco-list-row")).toHaveCount(1);
+    await page.keyboard.press("Enter");
+    await expect.poll(() => hintText(page)).toBe(FOCUS_TEXT);
+    await page.keyboard.press("Tab");
+    await expect.poll(() => focusIsInEditor(page)).toBe(false);
+    await focusEditor(page);
+    await page.keyboard.press(TAB_KEY);
+    await expect.poll(() => hintText(page)).toBe(INDENT_TEXT);
+    const before = await readEditorCode(page);
+    await page.keyboard.press("Tab");
+    await expect.poll(() => readEditorCode(page)).not.toBe(before);
   });
 
   test("AC-L36: at 375 px the Tab hint is at the top right, clear of a notice", async ({

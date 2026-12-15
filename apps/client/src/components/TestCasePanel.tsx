@@ -36,9 +36,9 @@ export function TestCasePanel({
     <div className="overflow-y-auto px-4 py-5" data-testid="testcases-panel">
       {testCases.length > 0 && (
         <>
-          <h3 className="mb-3 text-xs uppercase tracking-[0.08em] text-[var(--color-text-tertiary)]">
+          <h2 className="mb-3 text-xs uppercase tracking-[0.08em] text-[var(--color-text-tertiary)]">
             Test Cases
-          </h3>
+          </h2>
           <div className="space-y-4">
             {testCases.map((tc, i) => (
               <div
@@ -70,9 +70,9 @@ export function TestCasePanel({
 
       {customTestCases.length > 0 && (
         <div className="mt-3">
-          <h3 className="mb-3 text-xs uppercase tracking-[0.08em] text-[var(--color-text-tertiary)]">
+          <h2 className="mb-3 text-xs uppercase tracking-[0.08em] text-[var(--color-text-tertiary)]">
             Custom Test Cases
-          </h3>
+          </h2>
           <div className="space-y-4">
             {keyedCustomTestCases.map(({ testCase: ct, key }, i) => (
               <div key={key} className="border-l border-[var(--color-border-subtle)] pl-4 text-xs">
@@ -203,9 +203,9 @@ function AddTestCaseForm({ parameterNames, onAdd, draft, onDraftChange }: AddTes
       {...{ [SHORTCUTS_OFF_ATTRIBUTE]: "off" }}
       className="mt-6 border-t border-dashed border-[var(--color-border-strong)] pt-4"
     >
-      <h4 className="mb-3 text-xs uppercase tracking-[0.08em] text-[var(--color-text-tertiary)]">
+      <h2 className="mb-3 text-xs uppercase tracking-[0.08em] text-[var(--color-text-tertiary)]">
         Add Test Case
-      </h4>
+      </h2>
       <div className="space-y-2">
         {parameterNames.map((name) => (
           <div key={name}>
