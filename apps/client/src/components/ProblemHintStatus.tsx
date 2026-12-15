@@ -80,7 +80,7 @@ export function ProblemHintStatus({
             disabled={!canRequestHint}
             onClick={onRequestHint}
           >
-            Request Hint
+            Request hint
           </button>
         </div>
         {/* R-8: always mounted, so each new status text is announced. */}

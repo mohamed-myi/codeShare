@@ -44,7 +44,7 @@ async function getModeOptions(): Promise<{ collaboration: HTMLElement; interview
   if (combo) await user.click(combo);
   return {
     collaboration: findModeOption(/^Collaboration/),
-    interview: findModeOption(/^Mock Interview/),
+    interview: findModeOption(/^Interview/),
   };
 }
 
@@ -76,10 +76,10 @@ describe("Home copy (AC-F13)", () => {
     expect(extra.split(" ").length).toBeGreaterThanOrEqual(2);
   });
 
-  it("shows a description line under the Mock Interview mode option", async () => {
+  it("shows a description line under the Interview mode option", async () => {
     renderHomePage();
     const { interview } = await getModeOptions();
-    const extra = extraWords(optionText(interview), "Mock Interview");
+    const extra = extraWords(optionText(interview), "Interview");
     expect(extra.split(" ").length).toBeGreaterThanOrEqual(2);
   });
 
@@ -87,7 +87,7 @@ describe("Home copy (AC-F13)", () => {
     renderHomePage();
     const { collaboration, interview } = await getModeOptions();
     const a = extraWords(optionText(collaboration), "Collaboration");
-    const b = extraWords(optionText(interview), "Mock Interview");
+    const b = extraWords(optionText(interview), "Interview");
     expect(a.length).toBeGreaterThan(0);
     expect(b.length).toBeGreaterThan(0);
     expect(a).not.toBe(b);
@@ -142,6 +142,10 @@ describe("Home tabs keyboard support (AC-F73)", () => {
     expect(tabs).toHaveLength(2);
     for (const tab of tabs) {
       expect(tab.getAttribute("aria-controls")).toBeTruthy();
+      const panel = document.getElementById(tab.getAttribute("aria-controls") ?? "");
+      expect(panel).toHaveAttribute("aria-labelledby", tab.id);
+      expect(panel).toHaveAttribute("role", "tabpanel");
+      expect(panel?.hidden).toBe(tab.getAttribute("aria-selected") === "false");
     }
     const ids = tabs.map((t) => t.getAttribute("aria-controls"));
     expect(ids[0]).not.toBe(ids[1]);
@@ -149,38 +153,38 @@ describe("Home tabs keyboard support (AC-F73)", () => {
 
   it("the selected tab controls a rendered tabpanel", async () => {
     renderHomePage();
-    const create = screen.getByRole("tab", { name: "Create Room" });
+    const create = screen.getByRole("tab", { name: "Create room" });
     const panel = document.getElementById(create.getAttribute("aria-controls") ?? "");
     expect(panel).not.toBeNull();
     expect(panel?.getAttribute("role")).toBe("tabpanel");
     expect(screen.getByRole("tabpanel")).toBe(panel);
 
     const user = userEvent.setup();
-    await user.click(screen.getByRole("tab", { name: "Join Room" }));
-    const join = screen.getByRole("tab", { name: "Join Room" });
+    await user.click(screen.getByRole("tab", { name: "Join room" }));
+    const join = screen.getByRole("tab", { name: "Join room" });
     const joinPanel = document.getElementById(join.getAttribute("aria-controls") ?? "");
     expect(joinPanel).not.toBeNull();
     expect(joinPanel?.getAttribute("role")).toBe("tabpanel");
     expect(within(joinPanel as HTMLElement).getByTestId("room-code-input")).toBeInTheDocument();
   });
 
-  it("ArrowRight moves focus from Create Room to Join Room", async () => {
+  it("ArrowRight moves focus from Create room to Join room", async () => {
     renderHomePage();
     const user = userEvent.setup();
-    const create = screen.getByRole("tab", { name: "Create Room" });
+    const create = screen.getByRole("tab", { name: "Create room" });
     create.focus();
     expect(create).toHaveFocus();
     await user.keyboard("{ArrowRight}");
-    expect(screen.getByRole("tab", { name: "Join Room" })).toHaveFocus();
+    expect(screen.getByRole("tab", { name: "Join room" })).toHaveFocus();
   });
 
-  it("ArrowLeft moves focus from Join Room back to Create Room", async () => {
+  it("ArrowLeft moves focus from Join room back to Create room", async () => {
     renderHomePage();
     const user = userEvent.setup();
-    await user.click(screen.getByRole("tab", { name: "Join Room" }));
-    const join = screen.getByRole("tab", { name: "Join Room" });
+    await user.click(screen.getByRole("tab", { name: "Join room" }));
+    const join = screen.getByRole("tab", { name: "Join room" });
     join.focus();
     await user.keyboard("{ArrowLeft}");
-    expect(screen.getByRole("tab", { name: "Create Room" })).toHaveFocus();
+    expect(screen.getByRole("tab", { name: "Create room" })).toHaveFocus();
   });
 });

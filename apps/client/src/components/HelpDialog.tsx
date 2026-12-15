@@ -33,9 +33,13 @@ export function HelpDialog({ isOpen, onClose, hintConsentSeconds = 30 }: HelpDia
         <section>
           <h3 className={SECTION_HEADING_CLASS}>Modes and roles</h3>
           <p className={BODY_CLASS}>
-            In Collaboration, 2 peers share the editor with equal rights. In Mock Interview, the
+            In Collaboration, 2 peers share the editor with equal rights. In Interview, the
             interviewer picks the problem, can show the solution and runs the AI interviewer, and
             the candidate solves.
+          </p>
+          <p className={BODY_CLASS}>
+            Browser Back counts as a short disconnect. Your seat is held for a few minutes, and
+            Forward in the same tab takes you back.
           </p>
         </section>
 

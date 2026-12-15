@@ -76,7 +76,7 @@ export function ImportDialog({
       <div className="flex items-start justify-between gap-4">
         <div>
           <DialogTitle className="text-lg tracking-[-0.03em] text-[var(--color-text-primary)]">
-            Import Problem
+            Import problem
           </DialogTitle>
           <p className="mt-2 text-sm leading-7 text-[var(--color-text-tertiary)]">
             Paste a LeetCode problem URL. Only `leetcode.com/problems/*` is supported.
@@ -176,7 +176,7 @@ export function ImportDialog({
             className="ui-flat-button text-sm"
             disabled={disabled}
           >
-            {isSubmitting ? "Importing..." : "Import Problem"}
+            {isSubmitting ? "Importing..." : "Import problem"}
           </button>
         </div>
       </form>

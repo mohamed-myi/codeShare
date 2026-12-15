@@ -69,7 +69,7 @@ describe("TestCasePanel - custom test cases", () => {
         canAddMore={true}
       />,
     );
-    expect(screen.getByText("Custom Test Cases")).toBeDefined();
+    expect(screen.getByText("Custom test cases")).toBeDefined();
   });
 
   it("renders duplicate custom test case inputs without duplicate key warnings", () => {
@@ -103,7 +103,7 @@ describe("TestCasePanel - custom test cases", () => {
         canAddMore={true}
       />,
     );
-    expect(screen.getByText("Add Test Case")).toBeDefined();
+    expect(screen.getByText("Add test case")).toBeDefined();
   });
 
   it("form hidden when limit reached (canAddMore: false)", () => {
@@ -115,7 +115,7 @@ describe("TestCasePanel - custom test cases", () => {
         canAddMore={false}
       />,
     );
-    expect(screen.queryByText("Add Test Case")).toBeNull();
+    expect(screen.queryByText("Add test case")).toBeNull();
   });
 
   it("form fields generated from parameterNames", () => {
@@ -129,7 +129,7 @@ describe("TestCasePanel - custom test cases", () => {
     );
     expect(screen.getByLabelText("nums")).toBeDefined();
     expect(screen.getByLabelText("target")).toBeDefined();
-    expect(screen.getByLabelText("Expected Output")).toBeDefined();
+    expect(screen.getByLabelText("Expected output")).toBeDefined();
   });
 
   it("submitting form calls onAddTestCase with correct CustomTestCase", () => {
@@ -149,7 +149,7 @@ describe("TestCasePanel - custom test cases", () => {
     fireEvent.change(screen.getByLabelText("target"), {
       target: { value: "5" },
     });
-    fireEvent.change(screen.getByLabelText("Expected Output"), {
+    fireEvent.change(screen.getByLabelText("Expected output"), {
       target: { value: "[0, 2]" },
     });
 
@@ -176,7 +176,7 @@ describe("TestCasePanel - custom test cases", () => {
     fireEvent.change(screen.getByLabelText("nums"), {
       target: { value: "[1, 2" },
     });
-    fireEvent.change(screen.getByLabelText("Expected Output"), {
+    fireEvent.change(screen.getByLabelText("Expected output"), {
       target: { value: "3" },
     });
 
@@ -211,7 +211,7 @@ describe("TestCasePanel - custom test cases", () => {
 
     expect(screen.queryByLabelText("nums")).toBeNull();
     expect(screen.getByLabelText("prices")).toHaveProperty("value", "");
-    expect(screen.getByLabelText("Expected Output")).toHaveProperty("value", "");
+    expect(screen.getByLabelText("Expected output")).toHaveProperty("value", "");
   });
 
   describe("AC-L42: a rejected value is linked to its field", () => {
@@ -243,14 +243,14 @@ describe("TestCasePanel - custom test cases", () => {
       expect(screen.getByLabelText("nums").getAttribute("aria-invalid")).toBeNull();
     });
 
-    it("links the Expected Output error to its field", () => {
+    it("links the Expected output error to its field", () => {
       renderForm();
       fireEvent.change(screen.getByLabelText("nums"), { target: { value: "[1]" } });
       fireEvent.change(screen.getByLabelText("target"), { target: { value: "1" } });
       fireEvent.click(screen.getByTestId("add-custom-testcase-button"));
 
-      const expected = screen.getByLabelText("Expected Output");
-      expect(screen.getByRole("alert").textContent).toBe("Expected Output must be valid JSON.");
+      const expected = screen.getByLabelText("Expected output");
+      expect(screen.getByRole("alert").textContent).toBe("Expected output must be valid JSON.");
       expect(expected.getAttribute("aria-invalid")).toBe("true");
       expect(document.activeElement).toBe(expected);
     });
@@ -273,11 +273,11 @@ describe("TestCasePanel - custom test cases", () => {
       fireEvent.click(screen.getByTestId("add-custom-testcase-button"));
       fireEvent.change(screen.getByLabelText("nums"), { target: { value: "[1]" } });
       fireEvent.change(screen.getByLabelText("target"), { target: { value: "1" } });
-      fireEvent.change(screen.getByLabelText("Expected Output"), { target: { value: "0" } });
+      fireEvent.change(screen.getByLabelText("Expected output"), { target: { value: "0" } });
       fireEvent.click(screen.getByTestId("add-custom-testcase-button"));
 
       expect(onAdd).toHaveBeenCalledTimes(1);
-      for (const label of ["nums", "target", "Expected Output"]) {
+      for (const label of ["nums", "target", "Expected output"]) {
         expect(screen.getByLabelText(label).getAttribute("aria-invalid")).toBeNull();
         expect(screen.getByLabelText(label).getAttribute("aria-describedby")).toBeNull();
       }

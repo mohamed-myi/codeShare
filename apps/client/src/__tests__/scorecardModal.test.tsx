@@ -28,7 +28,7 @@ describe("ScorecardModal", () => {
   it("renders all dimensions with evidence and correctness stats", () => {
     render(<ScorecardModal scorecard={scorecard} onClose={vi.fn()} />);
 
-    expect(screen.getByText("Interview Scorecard")).toBeDefined();
+    expect(screen.getByText("Interview scorecard")).toBeDefined();
     expect(screen.getByText(/Two Sum · 15 min/)).toBeDefined();
     expect(screen.getByText(/10\/10 tests passed/)).toBeDefined();
     expect(screen.getByText("Complexity analysis")).toBeDefined();
@@ -56,7 +56,7 @@ describe("ScorecardModal", () => {
       expect(writeText).toHaveBeenCalled();
     });
     const markdown = writeText.mock.calls[0][0] as string;
-    expect(markdown).toContain("# Interview Scorecard: Two Sum");
+    expect(markdown).toContain("# Interview scorecard: Two Sum");
     expect(markdown).toContain("**Correctness**: 4/4");
     expect(markdown).toContain("Communication");
     vi.unstubAllGlobals();
@@ -76,7 +76,7 @@ it("makes the final problem and scope of correctness explicit on screen and in M
     await act(async () => {
       fireEvent.click(screen.getByTestId("scorecard-copy-button"));
     });
-    expect(writeText.mock.calls[0][0]).toContain(`# Interview Scorecard: Two Sum\n${scope}`);
+    expect(writeText.mock.calls[0][0]).toContain(`# Interview scorecard: Two Sum\n${scope}`);
     expect(writeText.mock.calls[0][0]).toContain("**Correctness (last problem)**: 4/4");
   } finally {
     vi.unstubAllGlobals();

@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockSocket } from "./utils/mock-socket.ts";
 
-// The Add Test Case form (e03): the page's Run and Submit shortcuts do nothing inside it
+// The Add test case form (e03): the page's Run and Submit shortcuts do nothing inside it
 // (AC-M7a, AC-L44d), and its typed values outlive a tab switch, a partner's run and a resent
 // problem, and clear for a different problem (AC-M7b, AC-XE5a, AC-XE5b).
 // This file runs as a Windows browser, so the shortcut key is Ctrl.
@@ -73,7 +73,7 @@ function resultsTab(name: string): HTMLElement {
 }
 
 async function openTestCases(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(resultsTab("Test Cases"));
+  await user.click(resultsTab("Test cases"));
   return screen.getByLabelText("n") as HTMLInputElement;
 }
 
@@ -88,7 +88,7 @@ function partnerRun(stateVersion: number) {
   });
 }
 
-describe("AC-M7a, AC-L44d: the shortcuts do nothing inside the Add Test Case form", () => {
+describe("AC-M7a, AC-L44d: the shortcuts do nothing inside the Add test case form", () => {
   it.each([
     ["Ctrl+Enter", "{Control>}{Enter}{/Control}"],
     ["Ctrl+Shift+Enter", "{Control>}{Shift>}{Enter}{/Shift}{/Control}"],
@@ -98,7 +98,7 @@ describe("AC-M7a, AC-L44d: the shortcuts do nothing inside the Add Test Case for
     const user = userEvent.setup();
     const field = await openTestCases(user);
     await user.type(field, "5");
-    await user.type(screen.getByLabelText("Expected Output"), "5");
+    await user.type(screen.getByLabelText("Expected output"), "5");
     await user.click(field);
 
     await user.keyboard(keys);
@@ -107,8 +107,8 @@ describe("AC-M7a, AC-L44d: the shortcuts do nothing inside the Add Test Case for
     expect(emitCount(mocks.socket, SocketEvents.CODE_SUBMIT)).toBe(0);
     expect(emitCount(mocks.socket, SocketEvents.TESTCASE_ADD)).toBe(0);
     expect((screen.getByLabelText("n") as HTMLInputElement).value).toBe("5");
-    expect(screen.getByLabelText("Expected Output")).toHaveProperty("value", "5");
-    expect(resultsTab("Test Cases").getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByLabelText("Expected output")).toHaveProperty("value", "5");
+    expect(resultsTab("Test cases").getAttribute("aria-selected")).toBe("true");
     expect(document.activeElement).toBe(screen.getByLabelText("n"));
   });
 
@@ -118,7 +118,7 @@ describe("AC-M7a, AC-L44d: the shortcuts do nothing inside the Add Test Case for
     const user = userEvent.setup();
     const field = await openTestCases(user);
     await user.type(field, "5");
-    await user.type(screen.getByLabelText("Expected Output"), "5{Enter}");
+    await user.type(screen.getByLabelText("Expected output"), "5{Enter}");
 
     expect(emitCount(mocks.socket, SocketEvents.TESTCASE_ADD)).toBe(1);
   });
@@ -128,7 +128,7 @@ describe("AC-M7a, AC-L44d: the shortcuts do nothing inside the Add Test Case for
     joinRoom(mocks.socket, { withProblem: true });
     const user = userEvent.setup();
     await openTestCases(user);
-    act(() => resultsTab("Test Cases").focus());
+    act(() => resultsTab("Test cases").focus());
 
     await user.keyboard("{Control>}{Enter}{/Control}");
 

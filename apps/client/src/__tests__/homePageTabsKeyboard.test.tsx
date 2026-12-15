@@ -16,8 +16,8 @@ function renderHomePage() {
 describe("Home tabs keyboard edge cases", () => {
   it("only the selected tab is in the tab order", async () => {
     renderHomePage();
-    const create = screen.getByRole("tab", { name: "Create Room" });
-    const join = screen.getByRole("tab", { name: "Join Room" });
+    const create = screen.getByRole("tab", { name: "Create room" });
+    const join = screen.getByRole("tab", { name: "Join room" });
     expect(create.tabIndex).toBe(0);
     expect(join.tabIndex).toBe(-1);
     await userEvent.setup().click(join);
@@ -28,29 +28,29 @@ describe("Home tabs keyboard edge cases", () => {
   it("arrow keys select the tab they move to and wrap around", async () => {
     renderHomePage();
     const user = userEvent.setup();
-    const create = screen.getByRole("tab", { name: "Create Room" });
+    const create = screen.getByRole("tab", { name: "Create room" });
     create.focus();
     await user.keyboard("{ArrowLeft}");
-    const join = screen.getByRole("tab", { name: "Join Room" });
+    const join = screen.getByRole("tab", { name: "Join room" });
     expect(join).toHaveFocus();
     expect(join.getAttribute("aria-selected")).toBe("true");
     await user.keyboard("{ArrowRight}");
-    expect(screen.getByRole("tab", { name: "Create Room" })).toHaveFocus();
+    expect(screen.getByRole("tab", { name: "Create room" })).toHaveFocus();
   });
 
   it("Home and End move to the first and last tab", async () => {
     renderHomePage();
     const user = userEvent.setup();
-    screen.getByRole("tab", { name: "Create Room" }).focus();
+    screen.getByRole("tab", { name: "Create room" }).focus();
     await user.keyboard("{End}");
-    expect(screen.getByRole("tab", { name: "Join Room" })).toHaveFocus();
+    expect(screen.getByRole("tab", { name: "Join room" })).toHaveFocus();
     await user.keyboard("{Home}");
-    expect(screen.getByRole("tab", { name: "Create Room" })).toHaveFocus();
+    expect(screen.getByRole("tab", { name: "Create room" })).toHaveFocus();
   });
 
   it("the tabpanel is labelled by the selected tab", () => {
     renderHomePage();
-    expect(screen.getByRole("tabpanel", { name: "Create Room" })).toBeInTheDocument();
+    expect(screen.getByRole("tabpanel", { name: "Create room" })).toBeInTheDocument();
   });
 });
 

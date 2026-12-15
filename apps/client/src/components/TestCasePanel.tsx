@@ -37,7 +37,7 @@ export function TestCasePanel({
       {testCases.length > 0 && (
         <>
           <h2 className="mb-3 text-xs uppercase tracking-[0.08em] text-[var(--color-text-tertiary)]">
-            Test Cases
+            Test cases
           </h2>
           <div className="space-y-4">
             {testCases.map((tc, i) => (
@@ -71,7 +71,7 @@ export function TestCasePanel({
       {customTestCases.length > 0 && (
         <div className="mt-3">
           <h2 className="mb-3 text-xs uppercase tracking-[0.08em] text-[var(--color-text-tertiary)]">
-            Custom Test Cases
+            Custom test cases
           </h2>
           <div className="space-y-4">
             {keyedCustomTestCases.map(({ testCase: ct, key }, i) => (
@@ -111,7 +111,7 @@ export function TestCasePanel({
   );
 }
 
-/** What has been typed in the Add Test Case form: 1 string per parameter, plus `__expected`. */
+/** What has been typed in the Add test case form: 1 string per parameter, plus `__expected`. */
 export type TestCaseDraft = Record<string, string>;
 
 /** The form opts out of the page's Run and Submit shortcuts (AC-M7a). */
@@ -176,7 +176,7 @@ function AddTestCaseForm({ parameterNames, onAdd, draft, onDraftChange }: AddTes
     try {
       expectedOutput = JSON.parse(values[EXPECTED_KEY] ?? "");
     } catch {
-      setValidationError({ field: EXPECTED_KEY, message: "Expected Output must be valid JSON." });
+      setValidationError({ field: EXPECTED_KEY, message: "Expected output must be valid JSON." });
       return;
     }
     onAdd({ input, expectedOutput });
@@ -204,7 +204,7 @@ function AddTestCaseForm({ parameterNames, onAdd, draft, onDraftChange }: AddTes
       className="mt-6 border-t border-dashed border-[var(--color-border-strong)] pt-4"
     >
       <h2 className="mb-3 text-xs uppercase tracking-[0.08em] text-[var(--color-text-tertiary)]">
-        Add Test Case
+        Add test case
       </h2>
       <div className="space-y-2">
         {parameterNames.map((name) => (
@@ -232,7 +232,7 @@ function AddTestCaseForm({ parameterNames, onAdd, draft, onDraftChange }: AddTes
             htmlFor="expected-output"
             className="block text-xs font-medium text-[var(--color-text-tertiary)]"
           >
-            Expected Output
+            Expected output
           </label>
           <input
             id="expected-output"

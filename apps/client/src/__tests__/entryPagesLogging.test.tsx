@@ -91,7 +91,7 @@ describe("entry page logging", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByText("Join Room");
+    await screen.findByText("Join room");
     fireEvent.change(screen.getByLabelText("Display name"), {
       target: { value: "Alice" },
     });

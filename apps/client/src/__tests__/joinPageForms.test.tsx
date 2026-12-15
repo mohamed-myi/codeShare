@@ -61,7 +61,7 @@ describe("AC-F72: the Join button stays enabled and validates the name on submit
     const field = await renderReadyJoinPage();
     await user.click(screen.getByTestId("join-room-button"));
 
-    const error = await screen.findByText("Enter a display name");
+    const error = await screen.findByText("Enter a display name.");
     expect(error).toBeVisible();
     expect(field.compareDocumentPosition(error) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(mockNavigate).not.toHaveBeenCalled();
@@ -73,7 +73,7 @@ describe("AC-F72: the Join button stays enabled and validates the name on submit
     const field = await renderReadyJoinPage();
     await user.type(field, "   {Enter}");
 
-    expect(await screen.findByText("Enter a display name")).toBeVisible();
+    expect(await screen.findByText("Enter a display name.")).toBeVisible();
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 
@@ -82,7 +82,7 @@ describe("AC-F72: the Join button stays enabled and validates the name on submit
     await renderReadyJoinPage();
     await user.click(screen.getByTestId("join-room-button"));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Enter a display name");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Enter a display name.");
   });
 });
 

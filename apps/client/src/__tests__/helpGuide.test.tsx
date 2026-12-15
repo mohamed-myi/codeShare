@@ -147,7 +147,10 @@ describe("AC-F47: Help guide content", () => {
   it("covers the 2 modes", async () => {
     const dialog = await openGuide();
     expect(dialog).toHaveTextContent(/collaboration/i);
-    expect(dialog).toHaveTextContent(/mock interview|interview mode|interview room|interview/i);
+    expect(dialog).toHaveTextContent(/In Interview, the interviewer/);
+    expect(dialog).toHaveTextContent(
+      "Browser Back counts as a short disconnect. Your seat is held for a few minutes, and Forward in the same tab takes you back.",
+    );
   });
 
   it("covers the hint rule", async () => {

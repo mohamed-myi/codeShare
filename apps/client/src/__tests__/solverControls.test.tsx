@@ -1,7 +1,7 @@
 /// <reference types="node" />
 
 // Acceptance tests for longrun ux-fixes task t24-solver-controls.
-// Covers AC-F34 (bottom tab roles and arrow keys), AC-F45 (outline Request Hint,
+// Covers AC-F34 (bottom tab roles and arrow keys), AC-F45 (outline Request hint,
 // Submit as the only filled button), AC-F54 (inline code in hint text), and the
 // parts of R-8 and R-9 these controls touch.
 //
@@ -270,7 +270,7 @@ function TabsHarness({
   );
 }
 
-const TEST_CASES = /^Test Cases/;
+const TEST_CASES = /^Test cases/;
 const RESULTS = /^Results/;
 const AI = /^AI interviewer/;
 
@@ -386,18 +386,18 @@ describe("AC-F34: Solver bottom tabs", () => {
 // AC-F45
 // ---------------------------------------------------------------------------
 
-describe("AC-F45: outline Request Hint, Submit as the only filled button", () => {
-  it("draws Request Hint as an outline button: a visible border and no solid fill", () => {
+describe("AC-F45: outline Request hint, Submit as the only filled button", () => {
+  it("draws Request hint as an outline button: a visible border and no solid fill", () => {
     render(<ProblemHintStatus {...hintProps()} />);
-    const button = screen.getByRole("button", { name: "Request Hint" });
+    const button = screen.getByRole("button", { name: "Request hint" });
     expect(classesOf(button)).not.toContain("ui-flat-button");
-    expect(isFilled(button), "Request Hint must not be a filled button").toBe(false);
-    expect(hasBorder(button), "Request Hint must have a visible border").toBe(true);
+    expect(isFilled(button), "Request hint must not be a filled button").toBe(false);
+    expect(hasBorder(button), "Request hint must have a visible border").toBe(true);
   });
 
-  it("keeps Request Hint an outline button while it is disabled", () => {
+  it("keeps Request hint an outline button while it is disabled", () => {
     render(<ProblemHintStatus {...hintProps({ executionInProgress: true })} />);
-    const button = screen.getByRole("button", { name: "Request Hint" });
+    const button = screen.getByRole("button", { name: "Request hint" });
     expect(button).toBeDisabled();
     expect(isFilled(button)).toBe(false);
     expect(hasBorder(button)).toBe(true);
@@ -412,10 +412,10 @@ describe("AC-F45: outline Request Hint, Submit as the only filled button", () =>
     ]);
   });
 
-  it("R-9: draws the outline Request Hint with token colors only", () => {
+  it("R-9: draws the outline Request hint with token colors only", () => {
     render(<ProblemHintStatus {...hintProps()} />);
-    const button = screen.getByRole("button", { name: "Request Hint" });
-    expect(hasBorder(button), "Request Hint must have a visible border").toBe(true);
+    const button = screen.getByRole("button", { name: "Request hint" });
+    expect(hasBorder(button), "Request hint must have a visible border").toBe(true);
     expectNoHardCodedColor(button);
     for (const cls of classesOf(button)) {
       if (cls === "ui-flat-button") continue;

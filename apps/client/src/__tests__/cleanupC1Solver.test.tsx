@@ -17,7 +17,7 @@ import { joinedAt, problemLoadedAt, syncAt } from "./utils/roomOrderFixtures.ts"
 // Cleanup group c1 (docs/longrun/ux-fixes/cleanup/c1.md), at the Solver page:
 // entries 1-3 (Retry and opening Results), 4 and 14 (page shortcut guards), 6-9 (both
 // confirms live in SolverPage, keep the chat draft, and keep their buttons' guards),
-// 10 (AI on doesn't move off Test Cases), 11 (Import doesn't reopen), 15 (scorecard
+// 10 (AI on doesn't move off Test cases), 11 (Import doesn't reopen), 15 (scorecard
 // status region) and 16 (resize handle names).
 
 const mocks = vi.hoisted(() => ({
@@ -554,15 +554,15 @@ describe("entry 9: a confirm closes when its control is disabled", () => {
 });
 
 describe("entry 10: the AI coming on at desktop width", () => {
-  it("keeps Test Cases selected in an interview room at 1024px", async () => {
+  it("keeps Test cases selected in an interview room at 1024px", async () => {
     const user = userEvent.setup();
     renderSolver();
     joinInterview("candidate");
 
-    await user.click(screen.getByRole("tab", { name: "Test Cases" }));
+    await user.click(screen.getByRole("tab", { name: "Test cases" }));
     startAiInterviewer();
 
-    expect(screen.getByRole("tab", { name: "Test Cases" })).toHaveAttribute(
+    expect(screen.getByRole("tab", { name: "Test cases" })).toHaveAttribute(
       "aria-selected",
       "true",
     );

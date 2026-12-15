@@ -169,7 +169,7 @@ function RunResultView({ result }: { result: RunResult }) {
       {result.userStdout && (
         <div className="mt-3 border-t border-[var(--color-border-subtle)] pt-2">
           <h2 className="mb-2 text-xs uppercase tracking-[0.08em] text-[var(--color-text-tertiary)]">
-            Console Output
+            Console output
           </h2>
           <pre className="whitespace-pre-wrap border-l border-[var(--color-border-subtle)] pl-4 font-mono text-xs leading-6 text-[var(--color-text-secondary)]">
             {result.userStdout}

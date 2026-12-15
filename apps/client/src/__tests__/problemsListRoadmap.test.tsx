@@ -578,7 +578,7 @@ describe("Problems list (t19-problem-list)", () => {
     });
   });
 
-  describe("AC-F3: candidate view in Mock Interview", () => {
+  describe("AC-F3: candidate view in Interview", () => {
     it("dims the candidate's disabled rows and explains that the interviewer picks the problem", async () => {
       joinAs("candidate", "interview");
       await renderLoaded();

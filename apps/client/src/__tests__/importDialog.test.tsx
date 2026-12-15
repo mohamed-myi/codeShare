@@ -36,7 +36,7 @@ describe("ImportDialog", () => {
     fireEvent.change(screen.getByLabelText("LeetCode URL"), {
       target: { value: "https://leetcode.com/problems/two-sum/" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Import Problem" }));
+    fireEvent.click(screen.getByRole("button", { name: "Import problem" }));
 
     expect(onSubmit).toHaveBeenCalledWith("https://leetcode.com/problems/two-sum/");
   });
@@ -57,7 +57,7 @@ describe("ImportDialog", () => {
     fireEvent.change(screen.getByLabelText("LeetCode URL"), {
       target: { value: "https://example.com/problems/two-sum/" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Import Problem" }));
+    fireEvent.click(screen.getByRole("button", { name: "Import problem" }));
 
     expect(onSubmit).not.toHaveBeenCalled();
     expect(screen.getByText("Paste a valid LeetCode problem URL.")).toBeDefined();
@@ -111,7 +111,7 @@ describe("ImportDialog", () => {
     fireEvent.change(screen.getByLabelText("LeetCode URL"), {
       target: { value: "leetcode.com/problems/two-sum/description/" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Import Problem" }));
+    fireEvent.click(screen.getByRole("button", { name: "Import problem" }));
 
     expect(onSubmit).toHaveBeenCalledWith("https://leetcode.com/problems/two-sum/");
   });
@@ -170,7 +170,7 @@ describe("ImportDialog", () => {
     fireEvent.change(screen.getByLabelText("LeetCode URL"), {
       target: { value: "https://leetcode.com/problems/two-sum/" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Import Problem" }));
+    fireEvent.click(screen.getByRole("button", { name: "Import problem" }));
 
     expect(onSubmit).not.toHaveBeenCalled();
     expect(screen.getByText("Import is unavailable while code is running.")).toBeDefined();
@@ -195,7 +195,7 @@ describe("ImportDialog", () => {
     fireEvent.change(screen.getByLabelText("LeetCode URL"), {
       target: { value: "not a url" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Import Problem" }));
+    fireEvent.click(screen.getByRole("button", { name: "Import problem" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Paste a valid LeetCode problem URL.");
   });
 

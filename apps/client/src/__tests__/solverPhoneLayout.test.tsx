@@ -490,18 +490,18 @@ describe("AC-F5: the Solver shows 1 panel with tabs below 768px", () => {
   it.each([
     ["narrows below", DESKTOP_WIDTH, BELOW_BREAKPOINT],
     ["widens to", PHONE_WIDTH, BREAKPOINT],
-  ])("AC-M7b: keeps the Add Test Case values when the window %s 768px", async (_l, from, to) => {
+  ])("AC-M7b: keeps the Add test case values when the window %s 768px", async (_l, from, to) => {
     const user = userEvent.setup();
     setViewportWidth(from);
     renderSolver();
     joinRoom();
     if (queryPanelTablist()) await user.click(getPanelTab("Results"));
-    await user.click(screen.getByRole("tab", { name: /^Test Cases/ }));
+    await user.click(screen.getByRole("tab", { name: /^Test cases/ }));
     await user.type(screen.getByLabelText("n"), "42");
 
     resizeTo(to);
     if (queryPanelTablist()) await user.click(getPanelTab("Results"));
-    const tab = screen.getByRole("tab", { name: /^Test Cases/ });
+    const tab = screen.getByRole("tab", { name: /^Test cases/ });
     if (tab.getAttribute("aria-selected") !== "true") await user.click(tab);
 
     expect((screen.getByLabelText("n") as HTMLInputElement).value).toBe("42");

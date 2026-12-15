@@ -12,7 +12,7 @@ import { joinedAt, PENDING_HINT, problemLoadedAt, syncAt } from "./utils/roomOrd
 
 // Acceptance tests for longrun live-test-fixes task d03-hint-history.
 // AC-M3b: after a reload, a reconnect or a late join, the Problem panel shows every delivered
-//   hint and the same "Hints remaining: N/M". Request Hint stays disabled when no hints are
+//   hint and the same "Hints remaining: N/M". Request hint stays disabled when no hints are
 //   left. Nothing is announced, no notice shows and the tab doesn't move (R-13).
 // AC-M3c: every delivered hint shows in order under its label "Hint 1", "Hint 2"; a new hint is
 //   added under the earlier ones, which stay.
@@ -310,7 +310,7 @@ describe("AC-M3b: delivered hints come back after a reload, a reconnect or a lat
     expect(screen.getByTestId("request-hint-button")).toBeEnabled();
   });
 
-  it("keeps Request Hint disabled when the reload shows that no hints are left", () => {
+  it("keeps Request hint disabled when the reload shows that no hints are left", () => {
     renderSolver();
     joinRoom({ hintsUsed: 2, hintLimit: 2, hintTexts: [HINT_A, HINT_B] } as Partial<RoomState>);
 

@@ -7,7 +7,9 @@ import {
 import { Loader2 } from "lucide-react";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { focusPageStart } from "../hooks/useFocusReset.ts";
 import { usePageTitle } from "../hooks/usePageTitle.ts";
+import { AccessRequiredError, RateLimitedError } from "../lib/accessEvents.ts";
 import { checkRoom } from "../lib/api.js";
 import {
   EMPTY_DISPLAY_NAME_ERROR,
@@ -43,6 +45,10 @@ export function JoinPage() {
   const [loading, setLoading] = useState(true);
   const [connectionFailed, setConnectionFailed] = useState(false);
   const [checkAttempt, setCheckAttempt] = useState(0);
+  const [waitText, setWaitText] = useState<string | null>(null);
+  useEffect(() => {
+    if (!loading && checkAttempt > 0) focusPageStart();
+  }, [checkAttempt, loading]);
   const [nameError, setNameError] = useState<string | null>(null);
   // Keys the alert, so a repeated failed submit mounts a new one that is announced again.
   const [failedSubmits, setFailedSubmits] = useState(0);
@@ -57,6 +63,7 @@ export function JoinPage() {
     const abortController = new AbortController();
     setLoading(true);
     setConnectionFailed(false);
+    setWaitText(null);
     setRoomInfo(null);
 
     checkRoom(roomCode, abortController.signal)
@@ -73,6 +80,8 @@ export function JoinPage() {
         if (err instanceof DOMException && err.name === "AbortError") {
           return;
         }
+        if (err instanceof AccessRequiredError || abortController.signal.aborted) return;
+        if (err instanceof RateLimitedError) setWaitText(err.message);
         // Network failures and error statuses mean the server couldn't answer,
         // which is not the same as the server saying the room doesn't exist.
         setConnectionFailed(true);
@@ -129,12 +138,11 @@ export function JoinPage() {
           role="alert"
           className="mx-auto w-full max-w-3xl border-t border-[var(--color-border-section)] pt-8"
         >
-          <p className="ui-copy-kicker">Join Session</p>
           <h1 className="mt-4 text-4xl font-medium tracking-[-0.04em] text-[var(--color-text-primary)]">
-            Couldn't reach CodeShare
+            {waitText ? "Couldn't check the room" : "Couldn't reach CodeShare"}
           </h1>
           <p className="mt-4 max-w-xl text-base leading-7 text-[var(--color-text-secondary)]">
-            Check your connection and try again.
+            {waitText ?? "Check your connection and try again."}
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <button
@@ -145,7 +153,7 @@ export function JoinPage() {
               Retry
             </button>
             <Link to="/" className="ui-ghost-button text-sm">
-              Back to home
+              Go to Home
             </Link>
           </div>
         </div>
@@ -157,7 +165,6 @@ export function JoinPage() {
     return (
       <main className="app-screen flex min-h-screen items-center px-6 py-8 md:px-10">
         <div className="mx-auto w-full max-w-3xl border-t border-[var(--color-border-section)] pt-8">
-          <p className="ui-copy-kicker">Join Session</p>
           <h1 className="mt-4 text-4xl font-medium tracking-[-0.04em] text-[var(--color-text-primary)]">
             Room not found
           </h1>
@@ -165,7 +172,7 @@ export function JoinPage() {
             It may have expired or the link is invalid.
           </p>
           <Link to="/" className="ui-ghost-button mt-6 text-sm">
-            Back to home
+            Go to Home
           </Link>
         </div>
       </main>
@@ -180,22 +187,21 @@ export function JoinPage() {
     return (
       <main className="app-screen flex min-h-screen items-center px-6 py-8 md:px-10">
         <div className="mx-auto w-full max-w-3xl border-t border-[var(--color-border-section)] pt-8">
-          <p className="ui-copy-kicker">Join Session</p>
           <h1 className="mt-4 text-4xl font-medium tracking-[-0.04em] text-[var(--color-text-primary)]">
             This room is full
           </h1>
           <p className="mt-4 text-base leading-7 text-[var(--color-text-secondary)]">
-            {roomInfo.userCount}/{roomInfo.maxUsers} users
+            Ask your partner for a new invite, or create a room.
           </p>
           <Link to="/" className="ui-ghost-button mt-6 text-sm">
-            Back to home
+            Go to Home
           </Link>
         </div>
       </main>
     );
   }
 
-  const modeLabel = roomInfo.mode === "interview" ? "Mock Interview" : "Collaboration";
+  const modeLabel = roomInfo.mode === "interview" ? "Interview" : "Collaboration";
   const roleHint = roomInfo.mode === "interview" ? "You'll join as Candidate" : null;
   const { hostName } = roomInfo;
   // Rendered as a text node only (R-11): never as HTML.
@@ -207,9 +213,8 @@ export function JoinPage() {
     <main className="app-screen flex min-h-screen items-center px-6 py-8 md:px-10">
       <div className="mx-auto grid w-full max-w-5xl gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)] lg:gap-16">
         <section className="flex flex-col justify-center gap-4">
-          <p className="ui-copy-kicker">Join Session</p>
           <h1 className="text-5xl leading-[0.96] font-medium tracking-[-0.04em] text-[var(--color-text-primary)] sm:text-6xl">
-            Join Room
+            Join room
           </h1>
           <p className="max-w-xl text-lg leading-7 text-[var(--color-text-primary)]">
             {inviteLine}

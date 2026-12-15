@@ -44,7 +44,7 @@ describe("room session banners", () => {
     const closed = screen.getByTestId("room-closed-banner");
     expect(closed).toHaveClass("border-[var(--color-border-section)]");
     expect(closed).toHaveTextContent(CLOSED_REASON);
-    expect(screen.getByRole("link", { name: "Back to home" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "Go to Home" })).toHaveAttribute("href", "/");
     expect(screen.queryByText(/Reconnecting/)).not.toBeInTheDocument();
     expect(screen.queryByTestId("room-error-notice")).not.toBeInTheDocument();
     expect(screen.queryByTestId("waiting-banner")).not.toBeInTheDocument();

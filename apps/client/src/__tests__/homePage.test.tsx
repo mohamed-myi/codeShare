@@ -34,20 +34,20 @@ describe("HomePage", () => {
     expect(combo.textContent).toContain("Collaboration");
 
     fireEvent.click(combo);
-    expect(screen.getByRole("option", { name: "Mock Interview" })).toBeDefined();
+    expect(screen.getByRole("option", { name: "Interview" })).toBeDefined();
   });
 
-  it("Create Room button stays enabled when name is empty (AC-F72)", () => {
+  it("Create room button stays enabled when name is empty (AC-F72)", () => {
     renderHomePage();
-    const button = screen.getByRole("button", { name: "Create Room" });
+    const button = screen.getByRole("button", { name: "Create room" });
     expect(button).toHaveProperty("disabled", false);
   });
 
-  it("Create Room button is enabled when name is entered", () => {
+  it("Create room button is enabled when name is entered", () => {
     renderHomePage();
     const input = screen.getByPlaceholderText("Your display name");
     fireEvent.change(input, { target: { value: "Alice" } });
-    const button = screen.getByRole("button", { name: "Create Room" });
+    const button = screen.getByRole("button", { name: "Create room" });
     expect(button).toHaveProperty("disabled", false);
   });
 
@@ -57,7 +57,7 @@ describe("HomePage", () => {
     const input = screen.getByPlaceholderText("Your display name");
     fireEvent.change(input, { target: { value: "Alice" } });
 
-    const button = screen.getByRole("button", { name: "Create Room" });
+    const button = screen.getByRole("button", { name: "Create room" });
     fireEvent.click(button);
 
     await waitFor(() => {
@@ -78,20 +78,20 @@ describe("HomePage", () => {
     const input = screen.getByPlaceholderText("Your display name");
     fireEvent.change(input, { target: { value: "Alice" } });
 
-    const button = screen.getByRole("button", { name: "Create Room" });
+    const button = screen.getByRole("button", { name: "Create room" });
     fireEvent.click(button);
 
     await waitFor(() => {
       expect(screen.getByText("Failed to create room. Please try again.")).toBeDefined();
     });
 
-    expect(screen.getByRole("button", { name: "Create Room" })).toHaveProperty("disabled", false);
+    expect(screen.getByRole("button", { name: "Create room" })).toHaveProperty("disabled", false);
   });
 
   it("links to the status, privacy and terms pages in the footer", () => {
     renderHomePage();
 
-    expect(screen.getByRole("link", { name: "System status" })).toHaveAttribute("href", "/status");
+    expect(screen.getByRole("link", { name: "Status" })).toHaveAttribute("href", "/status");
     expect(screen.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");
     expect(screen.getByRole("link", { name: "Terms" })).toHaveAttribute("href", "/terms");
   });

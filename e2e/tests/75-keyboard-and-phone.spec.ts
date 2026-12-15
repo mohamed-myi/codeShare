@@ -67,7 +67,7 @@ test.describe("Keyboard use of dialogs", () => {
     const importButton = page.getByTestId("solver-import-button");
     await checkDialogKeyboard(page, {
       open: pressOn(page, importButton),
-      name: "Import Problem",
+      name: "Import problem",
       returnTo: importButton,
     });
     // The URL field is the Import dialog's chosen first focus.
@@ -79,7 +79,7 @@ test.describe("Keyboard use of dialogs", () => {
     const shareButton = page.getByTestId("room-code");
     await checkDialogKeyboard(page, {
       open: pressOn(page, shareButton),
-      name: "Share Room",
+      name: "Share room",
       returnTo: shareButton,
     });
 

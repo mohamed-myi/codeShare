@@ -210,7 +210,7 @@ function RoomBanners() {
         <DoorClosed size={12} />
         {state.lastError ?? ROOM_CLOSED_FALLBACK}
         <Link to="/" className="ui-ghost-button text-xs">
-          Back to home
+          Go to Home
         </Link>
       </div>
     );

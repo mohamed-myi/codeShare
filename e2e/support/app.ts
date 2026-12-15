@@ -14,7 +14,7 @@ export type RoomMode = "collaboration" | "interview";
 
 const ROOM_MODE_LABEL: Record<RoomMode, string> = {
   collaboration: "Collaboration",
-  interview: "Mock Interview",
+  interview: "Interview",
 };
 
 export async function resetTestState(request: APIRequestContext): Promise<void> {

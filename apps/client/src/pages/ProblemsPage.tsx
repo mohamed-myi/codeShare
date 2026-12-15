@@ -61,7 +61,7 @@ export function ProblemsPage() {
   const navigate = useNavigate();
   const { socket, connected } = useSocket();
   const { state } = useRoom();
-  const { problems, loading, error } = useProblems();
+  const { problems, loading, error, reload } = useProblems();
 
   // Kept per room for the tab's session, so the list is filtered on the first render (AC-L12).
   const {
@@ -89,6 +89,13 @@ export function ProblemsPage() {
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const retryButton = useRef<HTMLButtonElement>(null);
+  const retrying = useRef(false);
+  useEffect(() => {
+    if (loading || !retrying.current) return;
+    retrying.current = false;
+    (error ? retryButton : searchInputRef).current?.focus();
+  }, [loading, error]);
   const phoneFiltersRef = useRef<HTMLDivElement>(null);
   // Set by the Filters button, so only a click that opens the panel moves focus into it.
   const focusPhoneFiltersRef = useRef(false);
@@ -262,6 +269,17 @@ export function ProblemsPage() {
         <p className="text-sm text-[var(--color-error-text)]" role="alert">
           {error}
         </p>
+        <button
+          ref={retryButton}
+          type="button"
+          className="ui-ghost-button ml-3 text-sm"
+          onClick={() => {
+            retrying.current = true;
+            reload();
+          }}
+        >
+          Retry
+        </button>
       </div>
     );
   }

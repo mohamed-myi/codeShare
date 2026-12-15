@@ -42,12 +42,12 @@ export function RoomCodeModal({ isOpen, onClose, roomCode }: RoomCodeModalProps)
       </button>
 
       <DialogTitle className="mb-5 text-lg tracking-[-0.03em] text-[var(--color-text-primary)]">
-        Share Room
+        Share room
       </DialogTitle>
 
       <div className="flex flex-col gap-4">
         <div>
-          <p className="mb-1 text-xs text-[var(--color-text-tertiary)]">Room Code</p>
+          <p className="mb-1 text-xs text-[var(--color-text-tertiary)]">Room code</p>
           <div className="flex items-center gap-2">
             <span
               className="flex-1 border-b border-[var(--color-border-strong)] pb-3 font-mono text-lg tracking-[0.2em] text-[var(--color-text-primary)]"
@@ -75,7 +75,7 @@ export function RoomCodeModal({ isOpen, onClose, roomCode }: RoomCodeModalProps)
         </div>
 
         <div>
-          <p className="mb-1 text-xs text-[var(--color-text-tertiary)]">Shareable Link</p>
+          <p className="mb-1 text-xs text-[var(--color-text-tertiary)]">Shareable link</p>
           <div className="flex items-center gap-2">
             <span
               className="flex-1 truncate border-b border-[var(--color-border-strong)] pb-3 text-sm text-[var(--color-text-secondary)]"

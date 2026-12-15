@@ -334,10 +334,10 @@ describe("SolverPage", () => {
     expect(screen.getByText("Walk the array once and store complements.")).toBeDefined();
   });
 
-  it("shows tab bar with Test Cases and Results tabs", () => {
+  it("shows tab bar with Test cases and Results tabs", () => {
     render(<SolverPage />);
 
-    expect(screen.getByText("Test Cases")).toBeDefined();
+    expect(screen.getByText("Test cases")).toBeDefined();
     expect(screen.getByText("Results")).toBeDefined();
   });
 
@@ -375,7 +375,7 @@ describe("SolverPage", () => {
     fireEvent.change(screen.getByLabelText("LeetCode URL"), {
       target: { value: "https://leetcode.com/problems/two-sum/" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Import Problem" }));
+    fireEvent.click(screen.getByRole("button", { name: "Import problem" }));
 
     expect(mockSocket.emit).toHaveBeenCalledWith(SocketEvents.PROBLEM_IMPORT, {
       leetcodeUrl: "https://leetcode.com/problems/two-sum/",

@@ -11,6 +11,15 @@ export function stripRoomCodeInput(raw: string): string {
     .join("");
 }
 
+/** Match the room path, never substrings of a host, query or fragment. */
+export function extractRoomCode(raw: string): string {
+  const trimmed = raw.trim();
+  if (!/[/:.?#]/.test(trimmed)) return stripRoomCodeInput(trimmed);
+  const path = trimmed.split(/[?#]/, 1)[0] ?? "";
+  const match = /\/room\/([a-z2-7]{3}-?[a-z2-7]{3})(?=\/|$)/i.exec(path);
+  return stripRoomCodeInput(match?.[1] ?? "");
+}
+
 export function formatRoomCode(stripped: string): string {
   if (stripped.length <= ROOM_CODE.SEGMENT_LENGTH) return stripped;
   return `${stripped.slice(0, ROOM_CODE.SEGMENT_LENGTH)}-${stripped.slice(ROOM_CODE.SEGMENT_LENGTH)}`;

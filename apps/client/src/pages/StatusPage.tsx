@@ -66,7 +66,7 @@ export function StatusPage() {
               <ArrowLeft size={12} aria-hidden="true" />
               CodeShare
             </Link>
-            <h1 className="text-xl text-[var(--color-text-primary)]">System Status</h1>
+            <h1 className="text-xl text-[var(--color-text-primary)]">Status</h1>
             <p className="text-xs text-[var(--color-text-tertiary)]">
               Live metrics from the production server. Auto-refreshes every 15 seconds.
             </p>

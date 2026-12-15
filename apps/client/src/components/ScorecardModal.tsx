@@ -111,7 +111,7 @@ function toMarkdown(scorecard: Scorecard, viewer: ScorecardViewer): string {
   const dimension = (label: string, d: ScorecardDimension) =>
     `- **${label}**: ${d.score}/4${d.evidence.length > 0 ? ` -- ${d.evidence.join("; ")}` : ""}`;
   return [
-    `# Interview Scorecard: ${scorecard.problemTitle}`,
+    `# Interview scorecard: ${scorecard.problemTitle}`,
     ...(multiple ? [scoredOn] : []),
     "",
     `Duration: ${formatDuration(scorecard.durationMs)}`,
@@ -178,7 +178,7 @@ export function ScorecardModal({
       <div className="flex items-center justify-between border-b border-[var(--color-border-subtle)] px-5 py-4">
         <div>
           <DialogTitle className="text-base text-[var(--color-text-primary)]">
-            Interview Scorecard
+            Interview scorecard
           </DialogTitle>
           <p className="text-xs text-[var(--color-text-tertiary)]">
             {scoredOn} · {formatDuration(scorecard.durationMs)}

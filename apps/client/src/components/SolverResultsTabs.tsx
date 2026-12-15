@@ -14,7 +14,7 @@ interface SolverResultsTabsProps {
 }
 
 const TABS: Array<{ key: ResultsTab; label: string }> = [
-  { key: "testcases", label: "Test Cases" },
+  { key: "testcases", label: "Test cases" },
   { key: "results", label: "Results" },
   { key: "interviewer", label: "AI interviewer" },
 ];

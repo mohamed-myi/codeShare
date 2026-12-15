@@ -90,7 +90,9 @@ describe("AccessGate", () => {
     renderGate();
 
     await waitFor(() => {
-      expect(screen.getByText("Unable to verify access.")).toBeDefined();
+      expect(
+        screen.getByText("We couldn't check your access. Check your connection and press Retry."),
+      ).toBeDefined();
       expect(screen.getByRole("button", { name: "Retry" })).toBeDefined();
     });
     expect(screen.queryByLabelText("Invite code")).toBeNull();
@@ -120,4 +122,65 @@ describe("AccessGate", () => {
       expect(screen.getByText("Access expired. Enter your invite code again.")).toBeDefined();
     });
   });
+});
+
+it("announces repeated errors and clears field validity on edit", async () => {
+  server.use(
+    http.get("*/api/access/session", () => HttpResponse.json({ authenticated: false })),
+    http.post(
+      "*/api/access/login",
+      () => new HttpResponse(null, { status: 429, headers: { "retry-after": "61" } }),
+    ),
+  );
+  renderGate();
+  const input = await screen.findByLabelText("Invite code");
+  expect(screen.getByText("Invite code")).toBeVisible();
+  expect(
+    screen
+      .getAllByRole("link")
+      .map((a) => a.getAttribute("href"))
+      .sort(),
+  ).toEqual(["/privacy", "/status", "/terms"]);
+  fireEvent.change(input, { target: { value: "bad" } });
+  let previous = null;
+  for (let i = 0; i < 2; i++) {
+    fireEvent.click(screen.getByRole("button", { name: "Enter" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).not.toBe(previous);
+    expect(alert).toHaveTextContent("Too many attempts. Try again in 2 minutes.");
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveAttribute("aria-describedby", alert.id);
+    previous = alert;
+  }
+  fireEvent.change(input, { target: { value: "new" } });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(input).not.toHaveAttribute("aria-invalid");
+  expect(input).not.toHaveAttribute("aria-describedby");
+});
+it("restores focus when Retry fails again and when access is confirmed", async () => {
+  let available = false;
+  server.use(
+    http.get("*/api/access/session", () =>
+      available
+        ? HttpResponse.json({ authenticated: true })
+        : new HttpResponse(null, { status: 503 }),
+    ),
+  );
+  render(
+    <>
+      <span id="page-start" tabIndex={-1} />
+      <AccessGate>Ready</AccessGate>
+    </>,
+  );
+  const retry = await screen.findByRole("button", { name: "Retry" });
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "We couldn't check your access. Check your connection and press Retry.",
+  );
+  fireEvent.click(retry);
+  const again = await screen.findByRole("button", { name: "Retry" });
+  expect(again).toHaveFocus();
+  available = true;
+  fireEvent.click(again);
+  await screen.findByText("Ready");
+  expect(document.getElementById("page-start")).toHaveFocus();
 });

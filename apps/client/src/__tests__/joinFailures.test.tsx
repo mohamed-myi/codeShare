@@ -105,3 +105,23 @@ describe("final join failures", () => {
     expect(expired).toHaveBeenCalledOnce();
   });
 });
+
+it("uses the route code and link in the Share dialog even before joining", async () => {
+  await userEvent.setup().click(screen.getByTestId("room-code"));
+  expect(await screen.findByTestId("modal-room-code")).toHaveTextContent("abc-xyz");
+  expect(screen.getByTestId("modal-share-url")).toHaveTextContent(
+    `${window.location.origin}/room/abc-xyz`,
+  );
+});
+it("shares the lowercase route link before the join result arrives", async () => {
+  const share = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "share", { value: share, configurable: true });
+  try {
+    await userEvent.setup().click(screen.getByTestId("room-code"));
+    expect(share).toHaveBeenCalledWith(
+      expect.objectContaining({ url: `${window.location.origin}/room/abc-xyz` }),
+    );
+  } finally {
+    Reflect.deleteProperty(navigator, "share");
+  }
+});

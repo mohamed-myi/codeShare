@@ -3,7 +3,7 @@ import { createRoom, goToProblems, resetTestState, selectProblem } from "../supp
 
 // Browser checks for longrun live-test-fixes task e03-test-case-draft.
 // AC-M7a: Ctrl+Enter or Ctrl+Shift+Enter (this browser runs on Linux) in a field of the Add Test
-// Case form does nothing: no run, submit or add is sent, the values stay and the Test Cases tab
+// Case form does nothing: no run, submit or add is sent, the values stay and the Test cases tab
 // stays selected. Only a real browser shows whether a modified Enter submits the form.
 // AC-L44d: focus stays in that field. Plain Enter still adds the case.
 
@@ -34,7 +34,7 @@ async function openForm(page: Page): Promise<void> {
   await expect(page.getByTestId("custom-testcase-form")).toBeVisible();
 }
 
-test.describe("Add Test Case form keys (AC-M7a, AC-L44d)", () => {
+test.describe("Add test case form keys (AC-M7a, AC-L44d)", () => {
   test.beforeEach(async ({ request }) => {
     await resetTestState(request);
   });
@@ -67,7 +67,7 @@ test.describe("Add Test Case form keys (AC-M7a, AC-L44d)", () => {
       await expect(nums).toHaveValue("[1,2]");
       await expect(page.getByTestId("custom-input-target")).toHaveValue("3");
       await expect(page.getByTestId("custom-expected-output")).toHaveValue("[0,1]");
-      await expect(page.getByText("Custom Test Cases")).toHaveCount(0);
+      await expect(page.getByText("Custom test cases")).toHaveCount(0);
       await expect(nums).toBeFocused();
     });
   }
@@ -82,7 +82,7 @@ test.describe("Add Test Case form keys (AC-M7a, AC-L44d)", () => {
     await expected.fill("[0,1]");
     await expected.press("Enter");
 
-    await expect(page.getByText("Custom Test Cases")).toBeVisible();
+    await expect(page.getByText("Custom test cases")).toBeVisible();
     expect(countSent(sent, "testcase:add")).toBe(1);
     expect(countSent(sent, "code:run")).toBe(0);
   });
