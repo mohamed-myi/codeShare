@@ -16,6 +16,7 @@ import { presenceClass, presenceColor } from "../lib/presenceColor.ts";
 
 const mocks = vi.hoisted(() => {
   const socket = {
+    emit: vi.fn(),
     io: { reconnection: () => {} },
     timeout: (_ms: number) => ({ emit: () => {} }),
   };
@@ -464,7 +465,9 @@ describe("AC-H3d: the people lines in the open room menu", () => {
     const items = within(menu).getAllByRole("menuitem");
     expect(document.activeElement).toBe(items[0]);
     await user.keyboard("{ArrowUp}");
-    expect(document.activeElement).toBe(items[items.length - 1]);
+    expect(document.activeElement).toBe(
+      within(menu).getByRole("menuitemcheckbox", { name: "Dark mode" }),
+    );
     await user.keyboard("{ArrowDown}");
     expect(document.activeElement).toBe(items[0]);
   });
@@ -502,7 +505,9 @@ describe("AC-L23: Home and End in the open room menu", () => {
     expect(items.length).toBeGreaterThan(2);
 
     await user.keyboard("{End}");
-    expect(document.activeElement).toBe(within(menu).getByRole("menuitem", { name: "Help" }));
+    expect(document.activeElement).toBe(
+      within(menu).getByRole("menuitemcheckbox", { name: "Dark mode" }),
+    );
     await user.keyboard("{Home}");
     expect(document.activeElement).toBe(items[0]);
     // The menu stays open.
@@ -514,7 +519,9 @@ describe("AC-L23: Home and End in the open room menu", () => {
     const { user, menu } = await openMenu();
     await user.keyboard("{ArrowDown}");
     await user.keyboard("{End}");
-    expect(document.activeElement).toBe(within(menu).getByRole("menuitem", { name: "Help" }));
+    expect(document.activeElement).toBe(
+      within(menu).getByRole("menuitemcheckbox", { name: "Dark mode" }),
+    );
     await user.keyboard("{Home}");
     expect(document.activeElement).toBe(within(menu).getByRole("menuitem", { name: "Problems" }));
   });
@@ -633,5 +640,38 @@ describe("AC-L48: target text and the Target button", () => {
     });
     const button = within(header()).getByRole("button", { name: "Change interview target" });
     expect(button.textContent?.trim()).toBe("Change target");
+  });
+});
+
+describe("Theme controls", () => {
+  it("switches the full header theme without emitting or moving focus", async () => {
+    const user = userEvent.setup();
+    renderHeader({ width: 1280 });
+    const toggle = screen.getByRole("button", { name: "Dark mode", pressed: true });
+    expect(toggle).toHaveAttribute("title", "Dark mode");
+    expect(toggle.nextElementSibling).toBe(screen.getByRole("button", { name: "Help" }));
+    expect(toggle.querySelector("svg.lucide-moon")).toHaveAttribute("aria-hidden", "true");
+    await user.click(toggle);
+    expect(toggle).toHaveFocus();
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(toggle.querySelector("svg.lucide-sun")).toHaveAttribute("aria-hidden", "true");
+    await user.keyboard("{Enter}");
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(mocks.socket.socket.emit).not.toHaveBeenCalled();
+  });
+  it("keeps the checkbox focused when switching in the room menu", async () => {
+    renderHeader({ width: 375 });
+    const { menu, user } = await openMenu();
+    const item = within(menu).getByRole("menuitemcheckbox", { name: "Dark mode", checked: true });
+    expect(item.previousElementSibling).toBe(within(menu).getByRole("menuitem", { name: "Help" }));
+    expect(item.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    await user.keyboard("{End} ");
+    expect(item).toHaveFocus();
+    expect(item).toHaveAttribute("aria-checked", "false");
+    expect(item.querySelector("svg")).toBeNull();
+    await user.keyboard("{Enter}");
+    expect(item).toHaveFocus();
+    expect(item).toHaveAttribute("aria-checked", "true");
+    expect(mocks.socket.socket.emit).not.toHaveBeenCalled();
   });
 });

@@ -34,12 +34,16 @@ for (const device of ["light", "dark"] as const) {
       const ready = new Promise<void>((resolve) => {
         release = resolve;
       });
-      await page.route("**/src/main.tsx", async (route) => {
+      // Hold either Vite's development entry or its hashed preview build.
+      const entry = /(?:\/src\/main\.tsx|\/assets\/index-[^/]+\.js)$/;
+      const requested = page.waitForRequest(entry);
+      await page.route(entry, async (route) => {
         await ready;
         await route.continue();
       });
       await page.goto("/", { waitUntil: "commit" });
       try {
+        await requested;
         await checkRoot(page, theme);
         await expect(page.locator("#root")).toBeEmpty();
       } finally {

@@ -74,3 +74,12 @@ describe("Select option descriptions", () => {
     expect(beta.getAttribute("aria-describedby")).toBeNull();
   });
 });
+
+it("keeps focus on Home's theme toggle after a Space press", async () => {
+  renderHomePage();
+  const toggle = screen.getByRole("button", { name: "Dark mode", pressed: true });
+  toggle.focus();
+  await userEvent.setup().keyboard(" ");
+  expect(toggle).toHaveFocus();
+  expect(toggle).toHaveAttribute("aria-pressed", "false");
+});

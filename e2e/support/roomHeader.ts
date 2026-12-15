@@ -252,6 +252,9 @@ export async function expectHeaderFits(
     await page.setViewportSize({ width, height: VIEWPORT_HEIGHT });
     const isMenuHeader = width < menuHeaderBelow(room.mode);
     await expect(menuButton, `menu header at ${width} px`).toHaveCount(isMenuHeader ? 1 : 0);
+    await expect(header.getByRole("button", { name: "Dark mode" })).toHaveCount(
+      isMenuHeader ? 0 : 1,
+    );
     if (!isMenuHeader) {
       await expect(
         header.getByRole("button", { name: "Leave room" }),

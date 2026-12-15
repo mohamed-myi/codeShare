@@ -63,6 +63,7 @@ const CONTROL_SELECTOR = [
   '[role="link"]',
   '[role="tab"]',
   '[role="menuitem"]',
+  '[role="menuitemcheckbox"]',
   '[role="combobox"]',
 ].join(",");
 

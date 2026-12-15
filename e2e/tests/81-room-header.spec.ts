@@ -368,13 +368,14 @@ test.describe("Room header in an interview room", () => {
       ),
     );
 
-    const items = menu.getByRole("menuitem");
+    const items = menu.locator("[role=menuitem], [role=menuitemcheckbox]");
     await expect(items).toHaveText([
       "Problems",
       "Change target",
       "End interview",
       "Leave room",
       "Help",
+      "Dark mode",
     ]);
 
     const measured = await menu.evaluate(
@@ -383,13 +384,13 @@ test.describe("Room header in an interview room", () => {
         const outsideMenu = Array.from(popup.children).filter((child) => child !== element);
         const popupStyle = getComputedStyle(popup);
         return {
-          items: Array.from(element.querySelectorAll<HTMLElement>("[role='menuitem']")).map(
-            (item) => ({
-              label: (item.textContent ?? "").trim(),
-              height: item.getBoundingClientRect().height,
-              scrollHeight: item.scrollHeight,
-            }),
-          ),
+          items: Array.from(
+            element.querySelectorAll<HTMLElement>("[role='menuitem'], [role='menuitemcheckbox']"),
+          ).map((item) => ({
+            label: (item.textContent ?? "").trim(),
+            height: item.getBoundingClientRect().height,
+            scrollHeight: item.scrollHeight,
+          })),
           peopleAboveMenu: names.map((name) =>
             outsideMenu.some(
               (child) =>

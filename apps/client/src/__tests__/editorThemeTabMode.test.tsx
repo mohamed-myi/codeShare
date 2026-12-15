@@ -396,3 +396,38 @@ describe("AC-L36: Tab hint position classes", () => {
     expect(has(/^(max-md:|md:)?right-/)).toBe(true);
   });
 });
+
+import { setTheme } from "../lib/theme.ts";
+
+describe("light editor", () => {
+  it("starts in light mode and changes the existing editor in place", () => {
+    setTheme("light");
+    renderEditor();
+    const editor = screen.getByTestId("mock-editor");
+    expect(editor).toHaveAttribute("data-theme", "codeshare-light");
+    act(() => setTheme("dark"));
+    expect(editor).toHaveAttribute("data-theme", "codeshare-dark");
+  });
+
+  it("matches the dark map and keeps text legible against white", () => {
+    renderEditor();
+    const light = monacoMock.themes.get("codeshare-light");
+    const dark = monacoMock.themes.get("codeshare-dark");
+    if (!light || !dark) throw Error("Both themes must be defined");
+    expect(light.base).toBe("vs");
+    expect(Object.keys(light.colors).sort()).toEqual(Object.keys(dark.colors).sort());
+    expect(light.colors["editor.selectionBackground"]).toBe("#18181B1F");
+    const contrast = (hex: string) => {
+      const [r, g, b] = Array.from(hex.replace("#", "").match(/../g) ?? [], (value) => {
+        const s = Number.parseInt(value, 16) / 255;
+        return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      });
+      return 1.05 / (r * 0.2126 + g * 0.7152 + b * 0.0722 + 0.05);
+    };
+    expect(light.rules).toHaveLength(dark.rules?.length ?? 0);
+    for (const rule of light.rules ?? [])
+      expect(contrast(rule.foreground ?? ""), rule.token).toBeGreaterThanOrEqual(4.5);
+    for (const key of ["editorLineNumber.foreground", "editorLineNumber.activeForeground"])
+      expect(contrast(light.colors[key])).toBeGreaterThanOrEqual(3);
+  });
+});

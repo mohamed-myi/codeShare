@@ -1,6 +1,7 @@
 import Editor, { type BeforeMount, type OnMount } from "@monaco-editor/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MonacoBinding } from "y-monaco";
+import { useTheme } from "../hooks/useTheme.ts";
 import { subscribeLineHighlight } from "../lib/editorHighlight.ts";
 import "../lib/monacoEnvironment.ts";
 import { attachRemoteCursors, isPresenceAwareness } from "../lib/remoteCursors.ts";
@@ -62,6 +63,20 @@ export const CODESHARE_DARK_COLORS: Readonly<Record<string, string>> = withTrans
   "editorScrollbar.background": "#09090B00",
 });
 
+export const CODESHARE_LIGHT_COLORS: Readonly<Record<string, string>> = withTranslucentColors({
+  "editor.background": "#FFFFFF",
+  "editor.foreground": "#18181B",
+  "editorCursor.foreground": "#18181B",
+  "editor.lineHighlightBackground": "#FAFAFA",
+  "editorLineNumber.foreground": "#8A8A93",
+  "editorLineNumber.activeForeground": "#52525B",
+  "editorGutter.background": "#FFFFFF",
+  "editorWidget.background": "#FAFAFA",
+  "input.background": "#FAFAFA",
+  "scrollbar.shadow": "#00000000",
+  "editorScrollbar.background": "#FFFFFF00",
+});
+
 /** The editor font, as `document.fonts.load` takes it. */
 const EDITOR_FONT = "13px 'JetBrains Mono'";
 
@@ -74,6 +89,21 @@ function waitForEditorFont(): Promise<unknown> {
 }
 
 const handleBeforeMount: BeforeMount = (monaco) => {
+  monaco.editor.defineTheme("codeshare-light", {
+    base: "vs",
+    inherit: true,
+    rules: [
+      { token: "keyword", foreground: "7A4F0E" },
+      { token: "string", foreground: "2F6B4F" },
+      { token: "function", foreground: "1F5A96" },
+      { token: "comment", foreground: "6E6E78", fontStyle: "italic" },
+      { token: "number", foreground: "8A4B1F" },
+      { token: "operator", foreground: "52525B" },
+      { token: "type", foreground: "1F5A96" },
+      { token: "variable", foreground: "18181B" },
+    ],
+    colors: { ...CODESHARE_LIGHT_COLORS },
+  });
   monaco.editor.defineTheme("codeshare-dark", {
     base: "vs-dark",
     inherit: true,
@@ -97,6 +127,7 @@ export function CodeEditor({
   onRun,
   onSubmit,
 }: CodeEditorProps) {
+  const { theme } = useTheme();
   const { doc, provider } = useYjsContext();
   // Monaco commands are added once on mount, so they call the latest handlers through refs.
   const onRunRef = useRef(onRun);
@@ -273,7 +304,7 @@ export function CodeEditor({
       <Editor
         height="100%"
         language="python"
-        theme="codeshare-dark"
+        theme={theme === "light" ? "codeshare-light" : "codeshare-dark"}
         beforeMount={handleBeforeMount}
         onMount={handleMount}
         options={{

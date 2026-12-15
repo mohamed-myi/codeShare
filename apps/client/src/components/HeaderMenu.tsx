@@ -1,4 +1,4 @@
-import { Menu } from "lucide-react";
+import { Check, Menu } from "lucide-react";
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -10,8 +10,11 @@ import {
 } from "react";
 import { ICON_BUTTON_CLASS } from "../lib/iconButton.ts";
 
+const ITEM_SELECTOR = "[role='menuitem'], [role='menuitemcheckbox']";
+
 export interface HeaderMenuItem {
   label: string;
+  checked?: boolean;
   onSelect: () => void;
   testId?: string;
 }
@@ -44,7 +47,7 @@ export function HeaderMenu({ items, ref, className = "", label, people }: Header
 
   useEffect(() => {
     if (!isOpen) return;
-    listRef.current?.querySelector<HTMLElement>("[role='menuitem']")?.focus();
+    listRef.current?.querySelector<HTMLElement>(ITEM_SELECTOR)?.focus();
 
     function handlePointerDown(event: PointerEvent) {
       const target = event.target;
@@ -63,7 +66,7 @@ export function HeaderMenu({ items, ref, className = "", label, people }: Header
 
   function handleMenuKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const menuItems = Array.from(
-      listRef.current?.querySelectorAll<HTMLElement>("[role='menuitem']") ?? [],
+      listRef.current?.querySelectorAll<HTMLElement>(ITEM_SELECTOR) ?? [],
     );
     const index = menuItems.indexOf(document.activeElement as HTMLElement);
     if (event.key === "Escape") {
@@ -120,10 +123,16 @@ export function HeaderMenu({ items, ref, className = "", label, people }: Header
               <button
                 key={item.label}
                 type="button"
-                role="menuitem"
+                {...(item.checked === undefined
+                  ? { role: "menuitem" }
+                  : { role: "menuitemcheckbox", "aria-checked": item.checked })}
                 tabIndex={-1}
                 data-testid={item.testId}
                 onClick={() => {
+                  if (item.checked !== undefined) {
+                    item.onSelect();
+                    return;
+                  }
                   // The item unmounts with the menu, so focus goes back to the menu button first.
                   buttonRef.current?.focus();
                   setIsOpen(false);
@@ -132,6 +141,7 @@ export function HeaderMenu({ items, ref, className = "", label, people }: Header
                 className="shrink-0 px-3 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-tertiary)] hover:text-[var(--color-text-primary)] focus:bg-[var(--color-bg-tertiary)] focus:text-[var(--color-text-primary)]"
               >
                 {item.label}
+                {item.checked && <Check size={14} aria-hidden="true" className="ml-2 inline" />}
               </button>
             ))}
           </div>

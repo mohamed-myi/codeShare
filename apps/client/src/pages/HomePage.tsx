@@ -4,6 +4,7 @@ import { Loader2 } from "lucide-react";
 import { type FormEvent, type KeyboardEvent, useId, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Select } from "../components/Select.tsx";
+import { ThemeToggle } from "../components/ThemeToggle.tsx";
 import { usePageTitle } from "../hooks/usePageTitle.ts";
 import { checkRoom, createRoom } from "../lib/api.js";
 import {
@@ -213,6 +214,7 @@ export function HomePage() {
           <span className="font-medium tracking-[-0.02em] text-[var(--color-text-primary)]">
             CodeShare
           </span>
+          <ThemeToggle className="ml-auto" />
         </div>
         <div className="grid flex-1 items-start gap-16 pt-10 sm:pt-24 lg:grid-cols-[minmax(0,1fr)_400px] lg:pt-20">
           <section className="max-w-3xl" data-testid="home-hero">

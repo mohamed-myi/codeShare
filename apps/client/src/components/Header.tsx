@@ -5,6 +5,7 @@ import { inviteUrlFor } from "../hooks/useCopyText.ts";
 import { parseInterviewTimerState } from "../hooks/useInterviewTimer.ts";
 import { useLeaveRoom } from "../hooks/useLeaveRoom.ts";
 import { useMediaQuery } from "../hooks/useMediaQuery.ts";
+import { useTheme } from "../hooks/useTheme.ts";
 import { ICON_BUTTON_CLASS } from "../lib/iconButton.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { HeaderMenu, type HeaderMenuItem } from "./HeaderMenu.tsx";
@@ -12,6 +13,7 @@ import { HelpDialog } from "./HelpDialog.tsx";
 import { InterviewTimer, type InterviewTimerProps } from "./InterviewTimer.tsx";
 import { PersonAvatar } from "./PersonAvatar.tsx";
 import { RoomCodeModal } from "./RoomCodeModal.js";
+import { ThemeToggle } from "./ThemeToggle.tsx";
 
 /**
  * The full header needs more room in interview rooms (timer, target and End interview), so the
@@ -56,6 +58,7 @@ export function Header({
   onSetInterviewTarget,
   onEndInterview,
 }: HeaderProps) {
+  const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
   const { roomCode: routeRoomCode } = useParams<{ roomCode: string }>();
@@ -168,6 +171,12 @@ export function Header({
       label: "Help",
       testId: "help-button",
       onSelect: () => setIsHelpOpen(true),
+    },
+    {
+      label: "Dark mode",
+      checked: theme === "dark",
+      onSelect: toggleTheme,
+      testId: "theme-menu-item",
     },
   ];
 
@@ -290,6 +299,7 @@ export function Header({
               {viewToggleLabel}
             </button>
           )}
+          <ThemeToggle />
           <button
             type="button"
             onClick={() => setIsHelpOpen(true)}

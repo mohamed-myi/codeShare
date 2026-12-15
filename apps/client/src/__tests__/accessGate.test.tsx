@@ -41,6 +41,7 @@ describe("AccessGate", () => {
 
     await waitFor(() => {
       expect(screen.getByLabelText("Invite code")).toBeDefined();
+      expect(screen.queryByRole("button", { name: "Dark mode" })).toBeNull();
     });
 
     fireEvent.change(screen.getByLabelText("Invite code"), {

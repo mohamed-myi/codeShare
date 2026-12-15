@@ -124,6 +124,7 @@ test.describe("Controls and dialogs", () => {
     await expectAtLeast24By24(page.getByTestId("toggle-problem-panel"), "Problem panel toggle");
     await expectAtLeast24By24(page.getByTestId("toggle-results-panel"), "Results panel toggle");
     await expectAtLeast24By24(header(page).getByRole("button", { name: "Help" }), "Help");
+    await expectAtLeast24By24(header(page).getByRole("button", { name: "Dark mode" }), "Dark mode");
 
     for (const width of [1280, 375]) {
       await page.setViewportSize({ width, height: HEIGHT });
