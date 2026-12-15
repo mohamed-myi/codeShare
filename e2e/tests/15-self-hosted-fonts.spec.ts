@@ -89,3 +89,14 @@ test.describe("self-hosted fonts", () => {
     expect(requests.filter(isGoogleFontsRequest).map((request) => request.url())).toEqual([]);
   });
 });
+
+test("Home loads without downloading the Solver's editor bundle", async ({ page }) => {
+  const editorAssets: string[] = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (/\/assets\/monaco-.*\.(js|css)$/.test(pathname)) editorAssets.push(pathname);
+  });
+  await page.goto("/");
+  await expect(page.getByTestId("home-page")).toBeVisible();
+  expect(editorAssets).toEqual([]);
+});

@@ -24,6 +24,13 @@ export default defineConfig(({ mode }) => {
           codeSplitting: {
             groups: [
               {
+                // Vite's preload helper is used on every route. Letting the
+                // Monaco group claim it also loads the editor on Home.
+                name: "preload",
+                test: /vite\/preload-helper/,
+                priority: 30,
+              },
+              {
                 // No maxSize: size-based splitting breaks monaco's circular
                 // module graph (TDZ "not a constructor" in static initializers).
                 name: "monaco",

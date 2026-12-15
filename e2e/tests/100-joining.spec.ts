@@ -56,12 +56,13 @@ test("the next Tab reaches Skip after a Join page retry", async ({ page }) => {
   await expectSkipNext(page);
 });
 test("the next Tab reaches Skip after invite login", async ({ page }) => {
-  await page.route("**/api/access/session", (route) =>
-    route.fulfill({ json: { authenticated: false } }),
-  );
-  await page.route("**/api/access/login", (route) =>
-    route.fulfill({ json: { authenticated: true } }),
-  );
+  // A lazy route can remount the gate and recheck the new session.
+  let authenticated = false;
+  await page.route("**/api/access/session", (route) => route.fulfill({ json: { authenticated } }));
+  await page.route("**/api/access/login", (route) => {
+    authenticated = route.request().postDataJSON().code === "test";
+    return route.fulfill({ json: { authenticated } });
+  });
   await page.goto("/");
   await page.getByLabel("Invite code").fill("test");
   await page.getByRole("button", { name: "Enter" }).click();

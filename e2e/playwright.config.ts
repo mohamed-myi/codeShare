@@ -120,6 +120,8 @@ export default defineConfig({
       timeout: 120_000,
       env: {
         ...process.env,
+        // Exercise React's production bundle. Only the isolated e2e mode enables test controls.
+        NODE_ENV: "production",
         VITE_REALTIME_URL: serverUrl,
         E2E_SERVER_URL: serverUrl,
         E2E_STUB_URL: stubUrl,
