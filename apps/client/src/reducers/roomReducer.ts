@@ -120,6 +120,9 @@ export interface ClientRoomState
   interviewerTranscript: InterviewerMessage[];
   interviewerPhase: InterviewerStatePayload["phase"];
   interviewerUnread: number;
+  announcedChat: InterviewerMessage | null;
+  hasSyncSinceJoin: boolean;
+  interviewerStartCount: number;
   interviewerError: string | null;
   /** The scorecard shown in the dialog; null while the dialog is closed. */
   scorecard: Scorecard | null;
@@ -189,6 +192,9 @@ export const initialRoomState: ClientRoomState = {
   interviewerTranscript: [],
   interviewerPhase: "awaiting_approach",
   interviewerUnread: 0,
+  announcedChat: null,
+  hasSyncSinceJoin: false,
+  interviewerStartCount: 0,
   interviewerError: null,
   scorecard: null,
   latestScorecard: null,
@@ -233,6 +239,8 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
             // The join's history brings back what belongs to the room's current AI session; a
             // chat or scorecard from before a Turn off must not stay on the page (AC-M5g).
             interviewerTranscript: [],
+            announcedChat: null,
+            hasSyncSinceJoin: false,
             latestScorecard: null,
             scorecard: null,
             hasInterviewerStateSinceJoin: false,
@@ -448,6 +456,8 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       return {
         ...state,
         interviewerEnabled: enabled,
+        interviewerStartCount:
+          state.interviewerStartCount + Number(enabled && !state.interviewerEnabled),
         interviewerPhase: action.payload.phase,
         interviewerTranscript: action.payload.transcript,
         interviewerError: null,
@@ -455,7 +465,9 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
         // Only a wrapped session has a scorecard on the way.
         scorecardPending: action.payload.phase === "wrapped" && state.scorecardPending,
         // AC-M20b: the client keeps no scorecard while the AI is off.
-        ...(enabled ? {} : { interviewerUnread: 0, scorecard: null, latestScorecard: null }),
+        ...(enabled
+          ? {}
+          : { interviewerUnread: 0, announcedChat: null, scorecard: null, latestScorecard: null }),
       };
     }
 
@@ -478,8 +490,16 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       if (state.interviewerTranscript.some((message) => message.id === action.payload.id)) {
         return state;
       }
+      const viewer = state.users.find((user) => user.id === state.currentUserId);
+      // Only candidates send messages in interviews. Peers can share a display name.
+      const announce =
+        action.payload.role === "interviewer" ||
+        (state.mode === "interview"
+          ? viewer?.role === "interviewer"
+          : viewer && viewer.displayName !== action.payload.authorName);
       return {
         ...state,
+        announcedChat: announce ? action.payload : state.announcedChat,
         interviewerTranscript: [...state.interviewerTranscript, action.payload],
         interviewerUnread:
           action.payload.role === "interviewer"

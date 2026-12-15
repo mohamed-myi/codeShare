@@ -6,6 +6,7 @@ import { selectVisibleTranscript } from "../reducers/roomReducer.ts";
 
 interface InterviewerPanelProps {
   enabled: boolean;
+  focusAfterToggle?: boolean;
   phase: "awaiting_approach" | "coding" | "wrapped";
   /** The full transcript. Only the current problem's messages show. */
   transcript: InterviewerMessage[];
@@ -34,8 +35,6 @@ interface InterviewerPanelProps {
   draft?: string;
   onDraftChange?: (draft: string) => void;
 }
-
-type PanelControl = "start" | "turnOff" | "end";
 
 const PHASE_LABELS = {
   awaiting_approach: "Discussing approach",
@@ -77,6 +76,7 @@ function MessageBubble({ message }: { message: InterviewerMessage }) {
 /** Chat surface for the AI interviewer: transcript, replies, end-interview. */
 export function InterviewerPanel({
   enabled,
+  focusAfterToggle = false,
   phase,
   transcript,
   problemId = null,
@@ -102,33 +102,35 @@ export function InterviewerPanel({
   const scrollRef = useRef<HTMLDivElement>(null);
   const { messages, hiddenCount } = selectVisibleTranscript(transcript, problemId);
   // R-24: the control that last had focus. When a state change removes it, focus moves on.
-  const lastFocusedRef = useRef<PanelControl | null>(null);
+  const lastFocusedRef = useRef<HTMLElement | null>(null);
   const phaseLabelRef = useRef<HTMLSpanElement>(null);
   const startRef = useRef<HTMLButtonElement>(null);
   const offTextRef = useRef<HTMLParagraphElement>(null);
 
-  const trackFocus = (control: PanelControl) => ({
-    onFocus: () => {
-      lastFocusedRef.current = control;
+  const trackFocus = {
+    onFocus: (event: FocusEvent<HTMLElement>) => {
+      lastFocusedRef.current = event.currentTarget;
     },
     // Focus that moves to another element, such as a confirm, forgets the control. A removed
     // control reports no next element, so it's kept for the effect below.
     onBlur: (event: FocusEvent) => {
       if (event.relatedTarget !== null) lastFocusedRef.current = null;
     },
-  });
+  };
 
   // AC-M20d, AC-XF3: after the AI comes on, goes off or wraps up, focus that was on a removed
   // control goes to the phase label, or in the off state to Start or the AI tab's text.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs on the changes that remove controls
   useLayoutEffect(() => {
-    if (lastFocusedRef.current === null) return;
-    const active = document.activeElement;
-    if (active && active !== document.body && active.isConnected) return;
+    if (!focusAfterToggle) {
+      if (!lastFocusedRef.current || lastFocusedRef.current.isConnected) return;
+      const active = document.activeElement;
+      if (active && active !== document.body && active.isConnected) return;
+    }
     lastFocusedRef.current = null;
     const target = enabled ? phaseLabelRef.current : (startRef.current ?? offTextRef.current);
     target?.focus();
-  }, [enabled, phase, isInterviewEnded, canToggle]);
+  }, [enabled, phase, isInterviewEnded, canToggle, focusAfterToggle]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll on new messages
   useEffect(() => {
@@ -174,7 +176,7 @@ export function InterviewerPanel({
             onClick={onRequestStart}
             disabled={!connected}
             className="ui-flat-button px-3 py-1.5 text-xs"
-            {...trackFocus("start")}
+            {...trackFocus}
           >
             Start AI interview
           </button>
@@ -221,7 +223,7 @@ export function InterviewerPanel({
             onClick={onRequestTurnOff}
             disabled={!connected || scorecardPending}
             className="ui-ghost-button px-0 py-1 text-xs"
-            {...trackFocus("turnOff")}
+            {...trackFocus}
           >
             <Power size={12} aria-hidden="true" />
             Turn off AI interviewer
@@ -234,7 +236,7 @@ export function InterviewerPanel({
             onClick={onRequestEnd}
             disabled={!connected || scorecardPending}
             className="ui-ghost-button px-0 py-1 text-xs"
-            {...trackFocus("end")}
+            {...trackFocus}
           >
             <CircleStop size={12} aria-hidden="true" />
             End interview

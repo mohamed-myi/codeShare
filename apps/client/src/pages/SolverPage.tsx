@@ -34,6 +34,7 @@ import { useMediaQuery } from "../hooks/useMediaQuery.ts";
 import { usePageTitle } from "../hooks/usePageTitle.ts";
 import { useRoom } from "../hooks/useRoom.ts";
 import { useSocket } from "../hooks/useSocket.ts";
+import { unreadName } from "../lib/interviewerUnread.ts";
 import { matchShortcut } from "../lib/shortcuts.ts";
 
 /** At this width and wider, the AI chat of an interview room gets its own column. */
@@ -274,15 +275,15 @@ export function SolverPage() {
 
   // Surface the interviewer conversation only on the off->on transition;
   // remounting with an already-enabled agent must not steal the active tab.
-  const prevInterviewerEnabled = useRef(interviewer.enabled);
+  const handledStarts = useRef(state.interviewerStartCount);
   useEffect(() => {
-    const cameOnline = interviewer.enabled && !prevInterviewerEnabled.current;
-    prevInterviewerEnabled.current = interviewer.enabled;
+    const cameOnline = state.interviewerStartCount !== handledStarts.current;
+    handledStarts.current = state.interviewerStartCount;
     // With a chat column, the "interviewer" tab would show as Results and move off Test Cases.
     if (cameOnline && !hasChatColumn) {
       layout.setActiveResultsTab("interviewer");
     }
-  }, [interviewer.enabled, hasChatColumn, layout.setActiveResultsTab]);
+  }, [state.interviewerStartCount, hasChatColumn, layout.setActiveResultsTab]);
 
   const handleRun = useCallback(() => {
     revealResults();
@@ -402,9 +403,23 @@ export function SolverPage() {
     [layout.setActiveResultsTab],
   );
 
+  // The original trigger may unmount if a confirm stays open across a breakpoint.
+  const confirmedToggle = useRef<boolean | null>(null);
+  function confirmToggle(enabled: boolean) {
+    confirmedToggle.current = enabled;
+    if (!hasChatColumn) handleResultsTabChange("interviewer");
+    interviewer.toggleInterviewer(enabled);
+  }
+  useEffect(() => {
+    if (!connected || interviewer.error || confirmedToggle.current === interviewer.enabled) {
+      confirmedToggle.current = null;
+    }
+  }, [connected, interviewer.enabled, interviewer.error]);
+
   const interviewerPanel = (
     <InterviewerPanel
       enabled={interviewer.enabled}
+      focusAfterToggle={confirmedToggle.current === interviewer.enabled}
       phase={interviewer.phase}
       transcript={interviewer.transcript}
       problemId={state.problemId}
@@ -618,7 +633,7 @@ export function SolverPage() {
         confirmLabel="Start"
         onConfirm={() => {
           setConfirmingStart(false);
-          interviewer.toggleInterviewer(true);
+          confirmToggle(true);
         }}
         onCancel={() => setConfirmingStart(false)}
       />
@@ -630,7 +645,7 @@ export function SolverPage() {
         confirmLabel="Turn off"
         onConfirm={() => {
           setConfirmingTurnOff(false);
-          interviewer.toggleInterviewer(false);
+          confirmToggle(false);
         }}
         onCancel={() => setConfirmingTurnOff(false)}
       />
@@ -677,6 +692,11 @@ export function SolverPage() {
           <button
             type="button"
             data-testid="open-interviewer-button"
+            aria-label={
+              phonePanel === "results" && activeTab === "interviewer"
+                ? undefined
+                : unreadName(interviewer.unread)
+            }
             className="ui-ghost-button mr-auto px-0 py-1.5 text-xs"
             onClick={() => handleResultsTabChange("interviewer")}
           >
@@ -684,7 +704,10 @@ export function SolverPage() {
             AI interviewer
             {interviewer.unread > 0 &&
             !(phonePanel === "results" && activeTab === "interviewer") ? (
-              <span className="rounded-full bg-[var(--color-info-subtle)] px-1.5 text-xs text-[var(--color-info-text)]">
+              <span
+                aria-hidden="true"
+                className="rounded-full bg-[var(--color-info-subtle)] px-1.5 text-xs text-[var(--color-info-text)]"
+              >
                 {interviewer.unread}
               </span>
             ) : null}

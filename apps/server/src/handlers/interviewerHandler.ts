@@ -260,6 +260,7 @@ async function handleUserMessage(session: InterviewerSession, payload: unknown):
     type: "interviewer_user_message",
     text: parsed.data.text,
     authorName: user.displayName,
+    socketId: session.socket.id,
   });
 }
 

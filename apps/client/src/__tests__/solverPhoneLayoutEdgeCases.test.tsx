@@ -248,6 +248,12 @@ describe("phone toolbar and bottom bar", () => {
     });
     const button = screen.getByTestId("open-interviewer-button");
     expect(button).toHaveTextContent("AI interviewer1");
+    expect(button).toHaveAccessibleName("AI interviewer, 1 unread message");
+    await user.click(panelTab("Code"));
+    act(() => {
+      mocks.socket.trigger(SocketEvents.INTERVIEWER_MESSAGE, chatMessage("m2", "Next question."));
+    });
+    expect(button).toHaveAccessibleName("AI interviewer, 2 unread messages");
     // R-9: the badge takes its font size from a token, not a raw length.
     const rawSizes = [button, ...Array.from(button.querySelectorAll("*"))].flatMap((element) =>
       Array.from(element.classList).filter((name) =>

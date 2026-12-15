@@ -391,6 +391,7 @@ export const scorecardSchema = scorecardLLMSchema.extend({
     customTestsAdded: z.number().int().min(0),
   }),
   problemTitle: z.string(),
+  problemCount: z.number().int().positive().optional(),
   durationMs: z.number().min(0),
   generatedAt: z.string(),
 });

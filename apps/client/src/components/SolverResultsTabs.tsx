@@ -1,5 +1,7 @@
 import { type KeyboardEvent, useRef } from "react";
 
+import { unreadName } from "../lib/interviewerUnread.ts";
+
 type ResultsTab = "testcases" | "results" | "interviewer";
 
 interface SolverResultsTabsProps {
@@ -55,6 +57,9 @@ export function SolverResultsTabs({
             type="button"
             role="tab"
             aria-selected={selected}
+            aria-label={
+              tab.key === "interviewer" && !selected ? unreadName(interviewerUnread) : undefined
+            }
             tabIndex={selected ? 0 : -1}
             data-testid={`results-tab-${tab.key}`}
             onClick={() => onTabChange(tab.key)}
@@ -68,6 +73,7 @@ export function SolverResultsTabs({
             {tab.label}
             {tab.key === "interviewer" && interviewerUnread > 0 && !selected ? (
               <span
+                aria-hidden="true"
                 data-testid="interviewer-unread-badge"
                 className="rounded-full bg-[var(--color-info-subtle)] px-1.5 text-[10px] text-[var(--color-info-text)]"
               >

@@ -81,6 +81,22 @@ describe("room touch", () => {
     expect(gone).toEqual([removed.roomCode]);
   });
 
+  it("refreshes interviewer history only for surviving rooms and retries failure independently", async () => {
+    const kept = await store.create("interview");
+    const goneRoom = await store.create("interview");
+    editorRooms.add(kept.roomCode);
+    socketRooms.set(goneRoom.roomCode, new Set(["socket"]));
+    await store.destroy(goneRoom.roomCode);
+    const touch = vi.spyOn(store, "touchMany");
+    const touchMany = vi.fn().mockRejectedValueOnce(new Error("down")).mockResolvedValue(undefined);
+    const stop = startRoomTouch({ ...options(), interviewerStore: { touchMany } });
+    await vi.advanceTimersByTimeAsync(2 * INTERVAL_MS);
+    stop();
+    expect(touch).toHaveBeenCalledTimes(2);
+    expect(touchMany.mock.calls).toEqual([[[kept.roomCode]], [[kept.roomCode]]]);
+    expect(logs.entries().map((entry) => entry.event)).toContain("interviewer_touch_failed");
+  });
+
   it("skips the store when no room is held", async () => {
     const touch = vi.spyOn(store, "touchMany");
 

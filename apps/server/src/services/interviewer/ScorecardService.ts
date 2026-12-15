@@ -81,8 +81,12 @@ export async function generateScorecard(
 
   const llmPortion = scorecardLLMSchema.parse(JSON.parse(raw));
 
+  const problems = new Set(input.transcript.map((message) => message.problemId));
+  problems.delete("legacy");
+  problems.add(input.problem.id);
   return {
     ...llmPortion,
+    problemCount: problems.size,
     correctness: computeCorrectness(input.history),
     problemTitle: input.problem.title,
     durationMs: input.durationMs,

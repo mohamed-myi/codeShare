@@ -352,6 +352,7 @@ export interface Scorecard {
   strengths: string[];
   improvements: string[];
   problemTitle: string;
+  problemCount?: number;
   durationMs: number;
   generatedAt: string;
 }

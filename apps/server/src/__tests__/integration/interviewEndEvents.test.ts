@@ -261,6 +261,30 @@ describe("interview end and target events", () => {
     await waitForNamed(person.received, SocketEvents.INTERVIEWER_MESSAGE, () => true, from);
   }
 
+  it("scores the last problem over the whole stopped interview after a switch", async () => {
+    const { room, ivy } = await startedPair({
+      ...aiDeps(vi.fn().mockResolvedValue(scorecardResponse)),
+      interviewerEvaluationIntervalMs: 50,
+    });
+    await room.edit((stored) => {
+      stored.interviewStartedAt = new Date(Date.now() - 300_000);
+    });
+    await turnOnAi(ivy);
+    await pick(ivy.client, CONTAINS_DUPLICATE_ID);
+    await waitForNamed(
+      ivy.received,
+      SocketEvents.INTERVIEWER_MESSAGE,
+      (message) => message.problemId === CONTAINS_DUPLICATE_ID,
+    );
+    ivy.client.emit(SocketEvents.INTERVIEWER_END);
+    const ready = await waitForNamed(ivy.received, SocketEvents.SCORECARD_READY);
+    expect(ready).toMatchObject({
+      problemTitle: "Contains Duplicate",
+      problemCount: 2,
+      durationMs: (await room.read()).interviewElapsedMs(),
+    });
+  });
+
   describe("interview:ended (AC-M16c)", () => {
     it("is sent once to both people when End stops the timer with the AI off", async () => {
       const { ivy, cam } = await startedPair();
@@ -596,6 +620,11 @@ describe("interview end and target events", () => {
       await delay(400);
 
       expect(greetings(cam.received, pickFrom)).toHaveLength(0);
+      const camFrom = cam.received.length;
+      const ivyFrom = ivy.received.length;
+      cam.client.emit(SocketEvents.INTERVIEWER_USER_MESSAGE, { text: "Next problem?" });
+      const refusal = await waitForError(cam.received, camFrom);
+      expect((refusal.payload as Json).message).toBe(INTERVIEW_OVER);
       const retryFrom = ivy.received.length;
       ivy.client.emit(SocketEvents.INTERVIEWER_END);
       const ready = await waitForNamed(
@@ -606,6 +635,7 @@ describe("interview end and target events", () => {
         5000,
       );
       expect(ready.problemTitle).toBe("Two Sum");
+      expect(named(ivy.received, SocketEvents.INTERVIEWER_ERROR, ivyFrom)).toHaveLength(0);
       expect(greetings(cam.received, pickFrom)).toHaveLength(0);
     });
   });

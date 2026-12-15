@@ -261,3 +261,71 @@ describe("AC-L26b: partner joined notice", () => {
     }
   });
 });
+
+describe("live interviewer announcements", () => {
+  const message = {
+    id: "m1",
+    text: "How fast?",
+    timestamp: "2026-12-01T10:00:00.000Z",
+    role: "interviewer",
+    authorName: "AI interviewer",
+    problemId: "p1",
+  };
+  it.each([
+    ROOM_PATH,
+    SOLVER_PATH,
+  ])("announces each live message once and stays silent on replays at %s", (path) => {
+    renderRoom(path);
+    joinAsAlice();
+    act(() => {
+      mocks.socket.trigger(SocketEvents.ROOM_SYNC, syncAt(1, { interviewerEnabled: true }));
+      mocks.socket.trigger(SocketEvents.INTERVIEWER_HISTORY, {
+        stateVersion: 1,
+        phase: "coding",
+        transcript: [{ ...message, id: "old" }],
+        lastScorecard: null,
+      });
+      mocks.socket.trigger(SocketEvents.INTERVIEWER_STATE, {
+        enabled: true,
+        phase: "coding",
+        transcript: [{ ...message, id: "old" }],
+        interventionsUsed: 1,
+        interventionLimit: 4,
+      });
+    });
+    expect(allLiveText()).not.toContain(message.text);
+    act(() => mocks.socket.trigger(SocketEvents.INTERVIEWER_MESSAGE, message));
+    const [first] = politeMatches("AI interviewer: How fast?");
+    expect(first).toBeInTheDocument();
+    act(() => mocks.socket.trigger(SocketEvents.INTERVIEWER_MESSAGE, message));
+    expect(politeMatches("AI interviewer: How fast?")).toEqual([first]);
+    act(() => mocks.socket.trigger(SocketEvents.INTERVIEWER_MESSAGE, { ...message, id: "next" }));
+    expect(politeMatches("AI interviewer: How fast?")[0]).not.toBe(first);
+  });
+
+  it.each([
+    ["peer", "Alice", false],
+    ["peer", "Bob", true],
+    ["candidate", "Alice", false],
+    ["interviewer", "Alice", true],
+  ] as const)("filters the live user echo for %s hearing %s", (role, authorName, announces) => {
+    renderRoom();
+    joinAsAlice();
+    act(() => {
+      mocks.socket.trigger(
+        SocketEvents.ROOM_SYNC,
+        syncAt(2, {
+          mode: role === "peer" ? "collaboration" : "interview",
+          interviewerEnabled: true,
+          users: [{ id: "user-1", displayName: "Alice", role, connected: true }],
+        }),
+      );
+      mocks.socket.trigger(SocketEvents.INTERVIEWER_MESSAGE, {
+        ...message,
+        role: "user",
+        authorName,
+      });
+    });
+    expect(politeMatches(`${authorName}: How fast?`)).toHaveLength(announces ? 1 : 0);
+  });
+});

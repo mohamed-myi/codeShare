@@ -572,6 +572,8 @@ describe("AC-M20b: the Turn off confirm", () => {
     const dialog = confirmDialog(TURN_OFF_TITLE);
     await user.click(within(dialog).getByRole("button", { name: "Turn off" }));
     expect(emitted(SocketEvents.INTERVIEWER_TOGGLE)).toHaveLength(1);
+    serverTurnsAiOff("interviewer");
+    expect(startButton()).toHaveFocus();
   });
 
   it("closes by itself when the AI goes off, and doesn't come back", async () => {
@@ -762,6 +764,8 @@ describe("AC-M20c: the Start confirm", () => {
     const toggles = emitted(SocketEvents.INTERVIEWER_TOGGLE);
     expect(toggles).toHaveLength(1);
     expect(toggles[0]?.[1]).toEqual({ enabled: true });
+    interviewerState(true);
+    expect(screen.getByText("Coding")).toHaveFocus();
   });
 
   it("closes by itself when the AI comes on, and doesn't come back", async () => {
@@ -991,4 +995,22 @@ describe("AC-NF4: the AI panel's End confirm closes when the AI turns off", () =
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(emitted(SocketEvents.INTERVIEWER_END)).toHaveLength(0);
   });
+});
+
+it("does not steal focus when a blurred panel button stays mounted", () => {
+  renderSolver();
+  joinInterview("interviewer");
+  interviewerState(true, "awaiting_approach");
+  const button = turnOffButton();
+  button.focus();
+  button.blur();
+  interviewerState(true, "coding");
+  expect(screen.getByText("Coding")).not.toHaveFocus();
+});
+
+it("does not switch tabs on a join carrying an existing AI session", () => {
+  setWidth(NARROW_WIDTH);
+  renderSolver();
+  joinInterview("interviewer", { interviewerEnabled: true });
+  expect(screen.getByTestId("results-tab-interviewer")).toHaveAttribute("aria-selected", "false");
 });

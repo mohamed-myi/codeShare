@@ -155,7 +155,7 @@ describe("events after a pick in an ended interview (AC-M17b)", () => {
     const transcript = harness.agent.snapshot().transcript;
     harness.pickOther();
 
-    await harness.agent.handleUserMessage("Next one?", "Cam");
+    await harness.agent.handleUserMessage("Next one?", "Cam", "candidate-socket");
 
     expect(harness.agent.snapshot().transcript).toEqual(transcript);
     expect(harness.ofEvent(SocketEvents.INTERVIEWER_ERROR).at(-1)).toEqual({

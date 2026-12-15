@@ -1,7 +1,10 @@
 import type { Logger } from "pino";
 import type { RoomUpkeep } from "../models/RoomStore.js";
 
+import type { InterviewerStore } from "../services/interviewer/interviewerStore.js";
+
 export interface RoomTouchOptions {
+  interviewerStore?: Pick<InterviewerStore, "touchMany">;
   store: Pick<RoomUpkeep, "touchMany">;
   /** Rooms this instance holds Socket.io sockets or Yjs connections for. */
   heldRooms: () => readonly string[];
@@ -28,6 +31,17 @@ export async function touchHeldRooms(options: RoomTouchOptions): Promise<void> {
   codes.forEach((code, index) => {
     if (alive[index] === false) options.onRoomGone(code);
   });
+  if (!options.interviewerStore) return;
+  const surviving = codes.filter((_, index) => alive[index]);
+  if (surviving.length === 0) return;
+  try {
+    await options.interviewerStore.touchMany(surviving);
+  } catch (err) {
+    options.logger.warn(
+      { event: "interviewer_touch_failed", err, held_rooms: surviving.length },
+      "Could not refresh interviewer history; the next interval tries again",
+    );
+  }
 }
 
 /** Touches on an interval and skips a tick while the last one still runs. Returns a stop function. */

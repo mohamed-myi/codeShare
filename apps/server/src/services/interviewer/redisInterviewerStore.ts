@@ -15,7 +15,7 @@ export interface RedisInterviewerStoreOptions {
   commandTimeoutMs: number;
   keyPrefix: string;
   leaseTtlMs: number;
-  /** Matches the room key's TTL; refreshed on each save and renewal. */
+  /** Matches the room key's TTL; refreshed on save, lease renewal and room touch. */
   stateTtlMs: number;
 }
 
@@ -70,7 +70,7 @@ export function interviewerLeaseKey(keyPrefix: string, roomCode: string): string
   return `${keyPrefix}interviewer-lease:${roomCode}`;
 }
 
-/** InterviewerStore on Redis. Every write is a Lua script that checks the lease token. */
+/** InterviewerStore on Redis. Session writes check the lease token in Lua. */
 export function createRedisInterviewerStore(
   options: RedisInterviewerStoreOptions,
 ): InterviewerStore {
@@ -94,6 +94,12 @@ export function createRedisInterviewerStore(
   const stateTtl = String(options.stateTtlMs);
 
   return {
+    touchMany: async (codes) => {
+      // Pipeline expiry updates. PEXPIRE ignores missing keys, including rooms without AI.
+      await Promise.all(
+        codes.map((code) => command("PEXPIRE", ["PEXPIRE", stateKey(code), stateTtl])),
+      );
+    },
     acquireLease: async (roomCode, token) => {
       const reply = await command("SET", ["SET", leaseKey(roomCode), token, "NX", "PX", leaseTtl]);
       return reply === "OK";

@@ -93,6 +93,13 @@ function RoomSessionLayout() {
         onEndInterview={isHeaderEndShown ? endInterview : undefined}
       />
       {state.mode === "interview" && <TargetReachedNotice />}
+      <div role="status" aria-live="polite" className="sr-only">
+        {state.announcedChat && (
+          <span key={state.announcedChat.id}>
+            {state.announcedChat.authorName}: {state.announcedChat.text}
+          </span>
+        )}
+      </div>
       <main className="flex min-h-0 flex-1 flex-col">
         <RoomBanners />
         {endError && (

@@ -62,6 +62,16 @@ export function withSync(
   return {
     ...state,
     ...fields,
+    // The join snapshot restores the chat without bringing its tab forward.
+    hasSyncSinceJoin: true,
+    interviewerStartCount:
+      state.interviewerStartCount +
+      Number(
+        state.hasSyncSinceJoin &&
+          applies("interviewerEnabled") &&
+          !state.interviewerEnabled &&
+          payload.interviewerEnabled,
+      ),
     ...(isNewProblem ? PROBLEM_SCOPED_RESET : {}),
     // Absent from older servers (or invalid): the list the client has stays (AC-M3a).
     ...(applies("hintTexts") && hintTexts !== undefined ? { hintTexts } : {}),
@@ -81,7 +91,13 @@ export function withSync(
       : {}),
     // AC-M20b: the client keeps no scorecard while the AI is off.
     ...(applies("interviewerEnabled") && !payload.interviewerEnabled
-      ? { scorecard: null, latestScorecard: null }
+      ? {
+          scorecard: null,
+          latestScorecard: null,
+          announcedChat: null,
+          interviewerUnread: 0,
+          interviewerTranscript: [],
+        }
       : {}),
   };
 }

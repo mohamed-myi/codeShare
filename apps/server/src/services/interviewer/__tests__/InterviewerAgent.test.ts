@@ -534,6 +534,35 @@ describe("edit observation", () => {
 });
 
 describe("execution results", () => {
+  it.each([
+    "interview",
+    "collaboration",
+  ] as const)("uses the right running timer for a solved %s problem", async (mode) => {
+    const room = new Room("abc-def", mode);
+    room.interviewerEnabled = true;
+    room.problemId = problem.id;
+    room.interviewStartedAt = new Date(900_000);
+    const harness = createHarness({
+      room,
+      rooms: { get: async () => room, update: async (mutate) => mutate(room) },
+      complete: vi.fn().mockResolvedValue(scorecardResponse),
+    });
+    await harness.agent.tick();
+    harness.advance(10_000);
+    await harness.agent.handleExecutionResult({
+      type: "submit",
+      passed: 1,
+      total: 1,
+      firstFailure: null,
+    });
+    await vi.waitFor(() => {
+      expect(harness.messagesOf(SocketEvents.SCORECARD_READY)[0]?.payload).toMatchObject({
+        durationMs: mode === "interview" ? 110_000 : 10_000,
+        problemCount: 1,
+      });
+    });
+  });
+
   it("generates a scorecard when a submit passes all tests", async () => {
     const complete = vi
       .fn()

@@ -160,7 +160,7 @@ export class InterviewerAgent {
     await this.interventions.onTick();
   }
 
-  async handleUserMessage(text: string, authorName: string): Promise<void> {
+  async handleUserMessage(text: string, authorName: string, socketId?: string): Promise<void> {
     if (!this.isAccepting()) {
       return;
     }
@@ -170,7 +170,12 @@ export class InterviewerAgent {
       }
       if (this.isPastSessionProblem()) {
         // The handler can't tell the session's problem, so the answer comes from here.
-        await this.commit([[SocketEvents.INTERVIEWER_ERROR, { message: INTERVIEW_OVER }]]);
+        // Older instances omit the socket id. Only a candidate can chat in interview mode.
+        const sender =
+          socketId ?? this.room.users.find((user) => user.role === "candidate")?.socketId;
+        if (sender && (await this.deps.durability.holdsLease()) && !this.destroyed) {
+          this.deps.io.to(sender).emit(SocketEvents.INTERVIEWER_ERROR, { message: INTERVIEW_OVER });
+        }
         return;
       }
     }
