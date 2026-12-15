@@ -5,6 +5,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -22,7 +23,7 @@ export function AccessGate({ children }: { children: ReactNode }) {
   const [attempt, setAttempt] = useState(0);
   const retryButton = useRef<HTMLButtonElement>(null);
   const recoverFocus = useRef(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (state === "checking" || !recoverFocus.current) return;
     recoverFocus.current = false;
     if (state === "unavailable") retryButton.current?.focus();
