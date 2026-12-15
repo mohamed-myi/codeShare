@@ -78,7 +78,7 @@ export function registerSolutionHandler(
       }
 
       const problem = await deps.findProblem(problemId);
-      if (!problem || !problem.solution) {
+      if (!problem?.solution) {
         // A switch during the lookup explains a missing problem better than the lookup does.
         const current = await deps.roomStore.get(roomCode);
         if (current?.problemId !== problemId) {
