@@ -56,7 +56,14 @@ export function ProblemsPage() {
     clear: clearStoredFilters,
   } = useProblemFilters(roomCode ?? "");
   const searchQuery = filters.query;
-  const categoryFilter = filters.category;
+  // A stored category can disappear after the last imported problem in it is removed.
+  const categoryFilter =
+    filters.category && problems.some((p) => p.category === filters.category)
+      ? filters.category
+      : "";
+  useEffect(() => {
+    if (!loading && !error && filters.category && !categoryFilter) setStoredCategory("");
+  }, [loading, error, filters.category, categoryFilter, setStoredCategory]);
   const difficultyFilter = filters.difficulty;
   const [debouncedQuery, setDebouncedQuery] = useState(filters.query);
   const [pendingSelection, setPendingSelection] = useState<ProblemListItem | null>(null);
@@ -112,7 +119,9 @@ export function ProblemsPage() {
   const categories = sortCategories([...new Set(problems.map((p) => p.category))]);
   const candidateLocked = isCandidate && state.mode === "interview";
   const pickedTitle = state.problemId
-    ? (state.currentProblem?.title ?? problems.find((p) => p.id === state.problemId)?.title ?? null)
+    ? state.currentProblem?.id === state.problemId
+      ? state.currentProblem.title
+      : (problems.find((p) => p.id === state.problemId)?.title ?? null)
     : null;
 
   const query = debouncedQuery.trim();

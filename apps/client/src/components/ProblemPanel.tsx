@@ -1,4 +1,4 @@
-import type { PublicProblem } from "@codeshare/shared";
+import type { PublicProblem, TestCase } from "@codeshare/shared";
 import { DifficultyTag } from "./DifficultyTag.tsx";
 import { renderInlineCode } from "./InlineCode.tsx";
 import { ProblemHintStatus, type ProblemHintStatusProps } from "./ProblemHintStatus.tsx";
@@ -6,12 +6,16 @@ import { ProblemHintStatus, type ProblemHintStatusProps } from "./ProblemHintSta
 interface ProblemPanelProps {
   problem: PublicProblem | null;
   emptyMessage?: string;
+  visibleTestCases?: readonly TestCase[];
+  parameterNames?: readonly string[];
   hint?: ProblemHintStatusProps;
 }
 
 export function ProblemPanel({
   problem,
   emptyMessage = "Select a problem to begin.",
+  visibleTestCases = [],
+  parameterNames = [],
   hint,
 }: ProblemPanelProps) {
   if (!problem) {
@@ -44,6 +48,26 @@ export function ProblemPanel({
       <div className="whitespace-pre-wrap text-sm leading-7 text-[var(--color-text-secondary)]">
         {renderInlineCode(problem.description)}
       </div>
+
+      {visibleTestCases
+        .filter((tc) => tc.isVisible && tc.problemId === problem.id)
+        .map(({ id, input, expectedOutput }, index) => {
+          const keys = new Set([...parameterNames, ...Object.keys(input)]);
+          const args = [...keys]
+            .filter((name) => Object.hasOwn(input, name))
+            .map((name) => `${name} = ${JSON.stringify(input[name])}`);
+          return (
+            <div key={id} className="space-y-2 text-sm [overflow-wrap:anywhere]">
+              <h2 className="font-medium">Example {index + 1}</h2>
+              <p className="font-mono text-[var(--color-text-secondary)]">
+                Input: {args.join(", ")}
+              </p>
+              <p className="font-mono text-[var(--color-text-secondary)]">
+                Output: {JSON.stringify(expectedOutput)}
+              </p>
+            </div>
+          );
+        })}
 
       {problem.constraints.length > 0 && (
         <div className="border-t border-[var(--color-border-subtle)] pt-6">

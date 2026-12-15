@@ -7,6 +7,8 @@ import type { ProblemFixture } from "../seeds/data/types.js";
 // description or constraint. A name in the fixture's boilerplate.parameterNames
 // is a name, not a subscript, and is skipped for that problem.
 const BARE_SUBSCRIPT_FORMS = [
+  "index1",
+  "index2",
   "ai",
   "aj",
   "bi",

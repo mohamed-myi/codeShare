@@ -327,3 +327,19 @@ Given two words, `beginWord` and `endWord`, and a dictionary `wordList`, return 
     $txt$All the words in wordList are unique.$txt$
   ]::text[]
 WHERE slug = 'word-ladder' AND source = 'curated';
+
+UPDATE problems
+SET
+  description = $txt$Given a 1-indexed array of integers `numbers` that is already sorted in non-decreasing order, find two numbers such that they add up to a specific `target` number.
+
+Return the indices of the two numbers, `index_1` and `index_2`, added by one as an integer array `[index_1, index_2]` of length 2.
+
+You may not use the same element twice. Your solution must use only constant extra space.$txt$,
+  constraints = ARRAY[
+    $txt$2 <= numbers.length <= 3 * 10^4$txt$,
+    $txt$-1000 <= numbers[i] <= 1000$txt$,
+    $txt$numbers is sorted in non-decreasing order.$txt$,
+    $txt$-1000 <= target <= 1000$txt$,
+    $txt$The tests are generated such that there is exactly one solution.$txt$
+  ]
+WHERE slug = 'two-sum-ii-input-array-is-sorted' AND source = 'curated';

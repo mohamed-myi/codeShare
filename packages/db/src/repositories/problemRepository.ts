@@ -47,7 +47,7 @@ export const problemRepository = {
       `SELECT id, slug, title, difficulty, category
        FROM problems
        WHERE ${buildNonDeletedWhere(conditions)}
-       ORDER BY category, title`,
+       ORDER BY roadmap_order NULLS LAST, category, title`,
       params,
     );
 
@@ -107,10 +107,11 @@ export const problemRepository = {
     timeLimitMs: number;
     source: string;
     sourceUrl: string | null;
+    roadmapOrder?: number;
   }): Promise<Problem> {
     const { rows } = await pool.query<ProblemRow>(
-      `INSERT INTO problems (slug, title, difficulty, category, description, constraints, solution, time_limit_ms, source, source_url)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      `INSERT INTO problems (slug, title, difficulty, category, description, constraints, solution, time_limit_ms, source, source_url, roadmap_order)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        RETURNING *`,
       [
         data.slug,
@@ -123,6 +124,7 @@ export const problemRepository = {
         data.timeLimitMs,
         data.source,
         data.sourceUrl,
+        data.roadmapOrder ?? null,
       ],
     );
     return toProblem(rows[0]);

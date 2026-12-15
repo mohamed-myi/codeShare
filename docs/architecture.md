@@ -113,7 +113,9 @@ A hint needs agreement from both users: one asks, the other has 30 seconds to ap
 
 ## Problems
 
-Problems, test cases, boilerplate and hints are seeded from `packages/db/src/seeds/data`. A LeetCode import feature exists behind `ENABLE_PROBLEM_IMPORT`. It only accepts `leetcode.com` problem URLs, stores the result as a `user_submitted` problem, and keeps the source URL for attribution.
+Problems, test cases, boilerplate and hints are seeded from `packages/db/src/seeds/data`. The seed assigns each curated slug its position in the NeetCode 150 list from `neetcode-gh/leetcode`, sampled on 2026-12-13. Migration 009 sets the same positions on existing curated rows, including archived rows. The API sorts by position, then category and title for unnumbered imports. The client groups problems by category and keeps their numbers when filtering. The Solver shows only visible cases as examples, in starter parameter order.
+
+A LeetCode import feature exists behind `ENABLE_PROBLEM_IMPORT`. It only accepts `leetcode.com` problem URLs, stores the result as a `user_submitted` problem, and keeps the source URL for attribution.
 
 ## AI interviewer
 
@@ -264,7 +266,7 @@ On Cloud Run, the service runs 0 to 4 instances (`min_instances` and `max_instan
 
 | Table | Holds |
 |-------|-------|
-| `problems` | Title, description, difficulty, category, solution, time limit, source |
+| `problems` | Title, description, difficulty, category, solution, time limit, source and nullable `roadmap_order` (1-based NeetCode position) |
 | `test_cases` | Input and expected output as JSON, and whether the case is visible |
 | `boilerplate_templates` | Starter code, method name and parameter names per problem and language |
 | `hints` | Ordered hints per problem |

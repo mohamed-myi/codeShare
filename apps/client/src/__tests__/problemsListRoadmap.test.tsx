@@ -14,6 +14,7 @@ import type { PendingHintRequest, ProblemListItem } from "@codeshare/shared";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { expectDisabledOpacityAfterFade } from "./utils/expectDisabledOpacityAfterFade.ts";
 
 const mockNavigate = vi.hoisted(() => vi.fn());
 
@@ -584,6 +585,7 @@ describe("Problems list (t19-problem-list)", () => {
 
       expect(screen.getByText(CANDIDATE_LINE)).toBeInTheDocument();
 
+      expectDisabledOpacityAfterFade();
       for (const problem of PROBLEMS) {
         const row = rowFor(problem);
         expect(row).toBeDisabled();

@@ -52,7 +52,7 @@ export const twoPointersProblems: ProblemFixture[] = [
       difficulty: "medium",
       category: "Two Pointers",
       description:
-        "Given a 1-indexed array of integers `numbers` that is already sorted in non-decreasing order, find two numbers such that they add up to a specific `target` number.\n\nReturn the indices of the two numbers, `index1` and `index2`, added by one as an integer array `[index1, index2]` of length 2.\n\nYou may not use the same element twice. Your solution must use only constant extra space.",
+        "Given a 1-indexed array of integers `numbers` that is already sorted in non-decreasing order, find two numbers such that they add up to a specific `target` number.\n\nReturn the indices of the two numbers, `index_1` and `index_2`, added by one as an integer array `[index_1, index_2]` of length 2.\n\nYou may not use the same element twice. Your solution must use only constant extra space.",
       constraints: [
         "2 <= numbers.length <= 3 * 10^4",
         "-1000 <= numbers[i] <= 1000",

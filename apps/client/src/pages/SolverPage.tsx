@@ -431,6 +431,8 @@ export function SolverPage() {
       <div className="flex h-full flex-col overflow-y-auto">
         <ProblemPanel
           problem={state.currentProblem}
+          visibleTestCases={state.visibleTestCases}
+          parameterNames={state.parameterNames}
           emptyMessage={problemEmptyMessage}
           hint={
             state.problemId

@@ -9,9 +9,9 @@
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { expect } from "vitest";
 
-const INDEX_CSS = readFileSync(path.resolve(__dirname, "../index.css"), "utf8").replace(
+const INDEX_CSS = readFileSync(path.resolve(__dirname, "../../index.css"), "utf8").replace(
   /\/\*[\s\S]*?\*\//g,
   "",
 );
@@ -62,33 +62,31 @@ function declarationValues(bodies: string[], property: string): string[] {
   return bodies.flatMap((body) => [...body.matchAll(re)].map((m) => (m[1] ?? "").trim()));
 }
 
-describe("AC-L33: the fade-up animation leaves no opacity behind", () => {
-  it("rows still fade in, with the stagger covered, and no final opacity is held", () => {
-    const bodies = fadeUpInDeclarations();
-    const frames = keyframes("fade-up");
+export function expectDisabledOpacityAfterFade() {
+  const bodies = fadeUpInDeclarations();
+  const frames = keyframes("fade-up");
 
-    // Rows still fade in: .fade-up-in runs fade-up, which starts at opacity 0.
-    const animations = declarationValues(bodies, "animation(?:-name)?");
-    expect(animations.some((value) => /\bfade-up\b/.test(value))).toBe(true);
-    expect(frames.get("0%") ?? "").toMatch(/opacity\s*:\s*0(?:\.0+)?\s*(?:;|$)/);
+  // Rows still fade in: .fade-up-in runs fade-up, which starts at opacity 0.
+  const animations = declarationValues(bodies, "animation(?:-name)?");
+  expect(animations.some((value) => /\bfade-up\b/.test(value))).toBe(true);
+  expect(frames.get("0%") ?? "").toMatch(/opacity\s*:\s*0(?:\.0+)?\s*(?:;|$)/);
 
-    const shorthand = declarationValues(bodies, "animation").filter((v) => /\bfade-up\b/.test(v));
-    const fillModes = declarationValues(bodies, "animation-fill-mode");
-    const fills = (re: RegExp) =>
-      shorthand.some((v) => re.test(v)) || fillModes.some((v) => re.test(v));
+  const shorthand = declarationValues(bodies, "animation").filter((v) => /\bfade-up\b/.test(v));
+  const fillModes = declarationValues(bodies, "animation-fill-mode");
+  const fills = (re: RegExp) =>
+    shorthand.some((v) => re.test(v)) || fillModes.some((v) => re.test(v));
 
-    // The first frame still covers the stagger delay, so rows don't show before they fade in.
-    expect(fills(/\b(?:both|backwards)\b/)).toBe(true);
+  // The first frame still covers the stagger delay, so rows don't show before they fade in.
+  expect(fills(/\b(?:both|backwards)\b/)).toBe(true);
 
-    // No opacity is left behind: the last frame sets none, or the fill mode doesn't keep it.
-    const last = frames.get("100%") ?? "";
-    const lastSetsOpacity = /(?:^|;)\s*opacity\s*:/.test(last);
-    const fillsForwards = fills(/\b(?:both|forwards)\b/);
-    expect(
-      lastSetsOpacity && fillsForwards,
-      `fade-up last frame: "${last.trim()}"; .fade-up-in animation: ${JSON.stringify(
-        shorthand,
-      )}; fill mode: ${JSON.stringify(fillModes)}`,
-    ).toBe(false);
-  });
-});
+  // No opacity is left behind: the last frame sets none, or the fill mode doesn't keep it.
+  const last = frames.get("100%") ?? "";
+  const lastSetsOpacity = /(?:^|;)\s*opacity\s*:/.test(last);
+  const fillsForwards = fills(/\b(?:both|forwards)\b/);
+  expect(
+    lastSetsOpacity && fillsForwards,
+    `fade-up last frame: "${last.trim()}"; .fade-up-in animation: ${JSON.stringify(
+      shorthand,
+    )}; fill mode: ${JSON.stringify(fillModes)}`,
+  ).toBe(false);
+}

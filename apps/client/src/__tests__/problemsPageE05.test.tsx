@@ -434,6 +434,7 @@ describe("AC-L12: filters kept per room for the tab's session", () => {
     ["an array", JSON.stringify(["graph", "Trees", "hard"])],
     ["null", "null"],
     ["wrong field types", JSON.stringify({ query: 7, category: ["Trees"], difficulty: true })],
+    ["an obsolete category", JSON.stringify({ query: "", category: "Expired", difficulty: "" })],
     ["an unknown difficulty", JSON.stringify({ query: "", category: "", difficulty: "extreme" })],
   ];
 
@@ -484,6 +485,14 @@ describe("AC-L15: the candidate's line when a problem is already picked", () => 
     expect(findByFullText(`The interviewer picked ${byNumber(5).title}.`)).not.toBeNull();
     expect(screen.getByRole("button", { name: "Go to Solver" })).toBeInTheDocument();
     expect(findByFullText(CANDIDATE_LINE)).toBeNull();
+  });
+
+  it("uses the selected id while the previous problem detail is still present", () => {
+    joinAs("candidate", "interview");
+    pick(5);
+    mockRoomState.state.problemId = byNumber(9).id;
+    renderPage();
+    expect(findByFullText(`The interviewer picked ${byNumber(9).title}.`)).not.toBeNull();
   });
 
   it("shows the picked line only to the candidate in an interview", () => {

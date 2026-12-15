@@ -34,6 +34,9 @@ describe("problemRepository", () => {
       difficulty: "easy",
     });
 
+    expect(mockQuery.mock.calls[0]?.[0]).toContain(
+      "ORDER BY roadmap_order NULLS LAST, category, title",
+    );
     expect(mockQuery).toHaveBeenCalledWith(expect.stringContaining("deleted_at IS NULL"), [
       "Arrays",
       "easy",

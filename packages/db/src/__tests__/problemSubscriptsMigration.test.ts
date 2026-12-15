@@ -38,6 +38,7 @@ const SLUGS_WITH_BARE_SUBSCRIPTS = [
   "pacific-atlantic-water-flow",
   "reconstruct-itinerary",
   "redundant-connection",
+  "two-sum-ii-input-array-is-sorted",
   "word-ladder",
 ];
 

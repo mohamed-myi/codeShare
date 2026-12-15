@@ -61,6 +61,51 @@ describe("ProblemPanel", () => {
     expect(codeTexts).toContain("target");
   });
 
+  it("lists visible examples in order, with inputs in parameter order followed by other keys", () => {
+    const first = {
+      id: "one",
+      problemId: "p1",
+      isVisible: true,
+      orderIndex: 0,
+      input: { target: 9, nums: [2, 7, 11, 15] },
+      expectedOutput: [0, 1],
+    };
+    render(
+      <ProblemPanel
+        problem={mockProblem}
+        parameterNames={["nums", "target"]}
+        visibleTestCases={[
+          first,
+          {
+            ...first,
+            id: "two",
+            orderIndex: 1,
+            input: { extra: "other", nums: [] },
+            expectedOutput: null,
+          },
+          { ...first, id: "hidden", orderIndex: 2, isVisible: false, expectedOutput: "secret" },
+        ]}
+      />,
+    );
+    expect(
+      screen.getAllByRole("heading", { level: 2, name: /^Example/ }).map((h) => h.textContent),
+    ).toEqual(["Example 1", "Example 2"]);
+    const input = screen.getByText("Input: nums = [2,7,11,15], target = 9");
+    expect(
+      input.compareDocumentPosition(screen.getByText("Constraints:")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.getByText("Output: [0,1]")).toBeVisible();
+    expect(screen.getByText('Input: nums = [], extra = "other"')).toBeVisible();
+    expect(screen.getByText("Output: null")).toBeVisible();
+    expect(screen.queryByText(/secret/)).toBeNull();
+  });
+
+  it("omits examples without visible test cases", () => {
+    render(<ProblemPanel problem={mockProblem} visibleTestCases={[]} />);
+    expect(screen.queryByRole("heading", { name: /^Example/ })).toBeNull();
+  });
+
   it("displays constraints as a list", () => {
     render(<ProblemPanel problem={mockProblem} />);
     expect(screen.getByText("Constraints:")).toBeDefined();
