@@ -3,7 +3,7 @@ import type {
   ProblemLoadedPayload,
   UserJoinedPayload,
 } from "@codeshare/shared";
-import { INTERVIEWER_LIMITS, SocketEvents } from "@codeshare/shared";
+import { INTERVIEWER_LIMITS, SocketEvents, TIMEOUTS } from "@codeshare/shared";
 import { handlerLogContext } from "../lib/handlerContext.js";
 import { toPublicProblemDetail } from "../lib/publicProblem.js";
 import { emitVersioned } from "../lib/stateVersion.js";
@@ -30,6 +30,7 @@ export async function emitJoinedPayload(
     mode: view.mode,
     reconnectToken: view.user.reconnectToken,
     yjsToken: view.yjsToken,
+    hintConsentSeconds: Math.ceil((context.deps.hintConsentMs ?? TIMEOUTS.HINT_CONSENT_MS) / 1000),
     isImportEnabled: context.deps.isImportEnabled ?? false,
   };
   emitVersioned(context.socket, SocketEvents.USER_JOINED, {

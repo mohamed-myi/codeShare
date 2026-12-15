@@ -209,6 +209,8 @@ export interface UserJoinedPayload extends StateVersioned {
   yjsToken: string;
   // Whether problem import is on for this server. The client hides Import controls when off.
   isImportEnabled: boolean;
+  /** Only sent to the joining socket. */
+  hintConsentSeconds?: number;
   /**
    * True when the person took a new seat, false when a seated person came back with their
    * token. Only the copy sent to the others carries it. A missing value counts as false.
@@ -253,7 +255,9 @@ export interface HintDonePayload extends StateVersioned {
 }
 
 /** Sent to the requester. Older servers send no payload. */
-export type HintDeniedPayload = StateVersioned;
+export interface HintDeniedPayload extends StateVersioned {
+  reason: "declined" | "expired";
+}
 
 export interface HintErrorPayload extends StateVersioned {
   message: string;

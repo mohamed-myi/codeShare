@@ -53,6 +53,7 @@ export const userJoinedPayloadSchema = z.object({
   yjsToken: z.string(),
   stateVersion: z.number().int().nonnegative(),
   isImportEnabled: z.boolean(),
+  hintConsentSeconds: z.number().int().positive().optional(),
   // True when the person took a new seat. Only the copy sent to the others carries it.
   isArrival: z.boolean().optional(),
 });
@@ -98,6 +99,11 @@ export const hintResponseSchema = z.object({
 
 /** Store version of the room commit an event came from. See StateVersioned. */
 export const stateVersionSchema = z.number().int().nonnegative();
+
+export const hintDeniedPayloadSchema = z.object({
+  reason: z.enum(["declined", "expired"]),
+  stateVersion: stateVersionSchema.optional(),
+});
 
 export const solutionRevealedPayloadSchema = z.object({
   solution: z.string(),

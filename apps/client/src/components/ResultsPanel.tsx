@@ -12,7 +12,7 @@ import { Link } from "react-router-dom";
 interface ResultsPanelProps {
   executionResult: ExecutionResult | null;
   executionInProgress: boolean;
-  lastError: string | null;
+  runError: string | null;
   /** Who started the run in progress. Older servers don't say. */
   executionStartedBy?: ExecutionStartedBy;
   /** The last run failed outside the user's code; shows the fixed runner text. */
@@ -30,7 +30,7 @@ function runningText(startedBy: ExecutionStartedBy | undefined): string {
 export function ResultsPanel({
   executionResult,
   executionInProgress,
-  lastError,
+  runError,
   executionStartedBy,
   isRunnerUnavailable = false,
   onRetry,
@@ -54,11 +54,11 @@ export function ResultsPanel({
     return <RunnerErrorView onRetry={onRetry} />;
   }
 
-  if (lastError) {
+  if (runError) {
     return (
       <div className="p-4" data-testid="results-panel">
         <div className="border-l border-[var(--color-error)] pl-4 text-sm text-[var(--color-error-text)]">
-          {lastError}
+          {runError}
         </div>
       </div>
     );

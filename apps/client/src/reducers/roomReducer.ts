@@ -92,6 +92,8 @@ export interface ClientRoomState
   visibleTestCases: TestCase[];
   parameterNames: string[];
   lastError: string | null;
+  runError: string | null;
+  hintConsentSeconds: number;
   /** The last run failed for a reason outside the user's code; Results shows the fixed text. */
   isRunnerUnavailable: boolean;
   /** The server destroyed the room, so nothing reconnects to it. */
@@ -171,6 +173,8 @@ export const initialRoomState: ClientRoomState = {
   visibleTestCases: [],
   parameterNames: [],
   lastError: null,
+  runError: null,
+  hintConsentSeconds: 30,
   isRunnerUnavailable: false,
   roomClosed: false,
   isRejoining: false,
@@ -224,6 +228,8 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
             isRejoining: false,
             isReloadNeeded: false,
             isImportEnabled: action.payload.isImportEnabled === true,
+            lastError: null,
+            hintConsentSeconds: action.payload.hintConsentSeconds ?? 30,
             // The join's history brings back what belongs to the room's current AI session; a
             // chat or scorecard from before a Turn off must not stay on the page (AC-M5g).
             interviewerTranscript: [],
@@ -297,6 +303,7 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
           : null,
         executionResult: null,
         lastError: null,
+        runError: null,
         isRunnerUnavailable: false,
       };
 
@@ -311,6 +318,7 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
         executionStartedBy: null,
         executionResult: action.payload,
         lastError: null,
+        runError: null,
         isRunnerUnavailable: false,
       };
 
@@ -318,8 +326,12 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       const isRunner = action.payload.errorType === ExecutionErrorType.RUNNER_UNAVAILABLE;
       // A runner error shows only in Results, with fixed text, never the payload's message.
       const shown = isRunner
-        ? { lastError: null, isRunnerUnavailable: true }
-        : { lastError: action.payload.message, isRunnerUnavailable: false };
+        ? { lastError: null, runError: null, isRunnerUnavailable: true }
+        : {
+            lastError: action.payload.message,
+            runError: action.payload.message,
+            isRunnerUnavailable: false,
+          };
       if (action.isStale) return { ...state, ...shown };
       // The newer run's own result unlocks.
       const isRunActive = action.payload.isRunStillActive === true && state.executionInProgress;
@@ -362,12 +374,11 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
     }
 
     case "HINT_DENIED":
-      if (action.isStale) return { ...state, lastError: "Hint request denied." };
+      if (action.isStale) return state;
       return {
         ...state,
         pendingHintRequest: null,
         isHintStreaming: false,
-        lastError: "Hint request denied.",
       };
 
     case "TESTCASE_ADDED":
@@ -401,6 +412,9 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       return {
         ...state,
         lastError: reason,
+        ...(event === SocketEvents.CODE_RUN || event === SocketEvents.CODE_SUBMIT
+          ? { runError: reason, isRunnerUnavailable: false }
+          : {}),
         isRejoining: isJoin ? false : state.isRejoining,
         ...interviewer,
       };

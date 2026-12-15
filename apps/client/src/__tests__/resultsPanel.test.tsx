@@ -5,12 +5,12 @@ import { ResultsPanel } from "../components/ResultsPanel.tsx";
 
 describe("ResultsPanel", () => {
   it("shows placeholder when no result and not executing", () => {
-    render(<ResultsPanel executionResult={null} executionInProgress={false} lastError={null} />);
+    render(<ResultsPanel executionResult={null} executionInProgress={false} runError={null} />);
     expect(screen.getByText(/no results/i)).toBeDefined();
   });
 
   it("shows executing indicator when in progress", () => {
-    render(<ResultsPanel executionResult={null} executionInProgress={true} lastError={null} />);
+    render(<ResultsPanel executionResult={null} executionInProgress={true} runError={null} />);
     expect(screen.getByText(/running/i)).toBeDefined();
   });
 
@@ -26,7 +26,7 @@ describe("ResultsPanel", () => {
       ],
       userStdout: "",
     };
-    render(<ResultsPanel executionResult={result} executionInProgress={false} lastError={null} />);
+    render(<ResultsPanel executionResult={result} executionInProgress={false} runError={null} />);
     expect(screen.getByText(/3\/3/)).toBeDefined();
   });
 
@@ -48,7 +48,7 @@ describe("ResultsPanel", () => {
       ],
       userStdout: "",
     };
-    render(<ResultsPanel executionResult={result} executionInProgress={false} lastError={null} />);
+    render(<ResultsPanel executionResult={result} executionInProgress={false} runError={null} />);
     expect(screen.getByText(/1\/2/)).toBeDefined();
     expect(screen.getByText("[1, 0]")).toBeDefined();
     expect(screen.getByText("[0, 1]")).toBeDefined();
@@ -69,7 +69,7 @@ describe("ResultsPanel", () => {
       ],
       userStdout: "",
     };
-    render(<ResultsPanel executionResult={result} executionInProgress={false} lastError={null} />);
+    render(<ResultsPanel executionResult={result} executionInProgress={false} runError={null} />);
     expect(screen.getByText(/NameError/)).toBeDefined();
   });
 
@@ -81,7 +81,7 @@ describe("ResultsPanel", () => {
       cases: [{ index: 0, passed: true, elapsedMs: 600, slow: true }],
       userStdout: "",
     };
-    render(<ResultsPanel executionResult={result} executionInProgress={false} lastError={null} />);
+    render(<ResultsPanel executionResult={result} executionInProgress={false} runError={null} />);
     expect(screen.getByText(/slow/i)).toBeDefined();
   });
 
@@ -93,7 +93,7 @@ describe("ResultsPanel", () => {
       cases: [{ index: 0, passed: true, elapsedMs: 10 }],
       userStdout: "debug line 1\nline 2",
     };
-    render(<ResultsPanel executionResult={result} executionInProgress={false} lastError={null} />);
+    render(<ResultsPanel executionResult={result} executionInProgress={false} runError={null} />);
     expect(screen.getByText(/debug line 1/)).toBeDefined();
   });
 
@@ -107,7 +107,7 @@ describe("ResultsPanel", () => {
       output: { hasTruncatedUserStdout: true },
     };
 
-    render(<ResultsPanel executionResult={result} executionInProgress={false} lastError={null} />);
+    render(<ResultsPanel executionResult={result} executionInProgress={false} runError={null} />);
 
     expect(screen.getByText(/console output truncated/i)).toBeDefined();
   });
@@ -129,7 +129,7 @@ describe("ResultsPanel", () => {
       userStdout: "",
     };
 
-    render(<ResultsPanel executionResult={result} executionInProgress={false} lastError={null} />);
+    render(<ResultsPanel executionResult={result} executionInProgress={false} runError={null} />);
 
     expect(screen.getByText(/error output truncated/i)).toBeDefined();
   });
@@ -141,7 +141,7 @@ describe("ResultsPanel", () => {
       total: 50,
       firstFailure: null,
     };
-    render(<ResultsPanel executionResult={result} executionInProgress={false} lastError={null} />);
+    render(<ResultsPanel executionResult={result} executionInProgress={false} runError={null} />);
     expect(screen.getByText(/50\/50/)).toBeDefined();
   });
 
@@ -157,18 +157,18 @@ describe("ResultsPanel", () => {
         expected: "[0, 1]",
       },
     };
-    render(<ResultsPanel executionResult={result} executionInProgress={false} lastError={null} />);
+    render(<ResultsPanel executionResult={result} executionInProgress={false} runError={null} />);
     expect(screen.getByText(/42\/50/)).toBeDefined();
     expect(screen.getByText("[0, 0]")).toBeDefined();
     expect(screen.getByText("[0, 1]")).toBeDefined();
   });
 
-  it("shows error message from lastError", () => {
+  it("shows error message from runError", () => {
     render(
       <ResultsPanel
         executionResult={null}
         executionInProgress={false}
-        lastError="Compilation error: SyntaxError"
+        runError="Compilation error: SyntaxError"
       />,
     );
     expect(screen.getByText(/SyntaxError/)).toBeDefined();

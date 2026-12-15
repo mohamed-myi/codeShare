@@ -44,6 +44,7 @@ export interface RoomHandlerDeps {
   disconnectWork?: PendingWork;
   // Problem import is on for this server. Sent in the join payload. Absent means off.
   isImportEnabled?: boolean;
+  hintConsentMs?: number;
   // Reads the AI interviewer's stored state for the join's history. Absent when it can't run.
   interviewerStore?: InterviewerStateReader;
 }

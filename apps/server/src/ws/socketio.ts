@@ -510,6 +510,7 @@ function registerSocketHandlers(
     // Import is handled only where the problem handler runs, which needs the room docs.
     isImportEnabled: Boolean(deps?.roomDocs) && (deps?.enableProblemImport ?? true),
     interviewerStore: config.interviewers,
+    hintConsentMs: deps?.hintConsentMs,
   });
 
   if (deps?.roomDocs) {

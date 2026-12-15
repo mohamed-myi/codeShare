@@ -478,7 +478,7 @@ describe("roomReducer", () => {
     };
     const next = roomReducer(withPending, { type: "HINT_DENIED" });
     expect(next.pendingHintRequest).toBeNull();
-    expect(next.lastError).toBe("Hint request denied.");
+    expect(next.lastError).toBeNull();
   });
 
   it("handles TESTCASE_ADDED", () => {

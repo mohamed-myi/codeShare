@@ -85,7 +85,7 @@ describe("Room handler", () => {
     cleanup = server.cleanup;
 
     // setupSocketIO registers auth middleware + room handler internally
-    setupSocketIO(server.io, logger, { roomStore: store });
+    setupSocketIO(server.io, logger, { roomStore: store, hintConsentMs: 1501 });
 
     return { server, room };
   }
@@ -137,10 +137,12 @@ describe("Room handler", () => {
       const bobPayload = await bobPayloadPromise;
       expect(bobPayload.displayName).toBe("Bob");
       expect(bobPayload.role).toBe("peer");
+      expect(bobPayload.hintConsentSeconds).toBe(2);
 
       // Alice should receive broadcast about Bob joining
       const aliceBroadcast = await aliceBroadcastPromise;
       expect(aliceBroadcast.displayName).toBe("Bob");
+      expect(aliceBroadcast).not.toHaveProperty("hintConsentSeconds");
     });
 
     it("normalizes uppercase room codes for socket joins", async () => {

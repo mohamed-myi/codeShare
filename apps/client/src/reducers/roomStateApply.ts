@@ -28,6 +28,8 @@ const PROBLEM_SCOPED_RESET: Readonly<
     | "announcedHint"
     | "solution"
     | "executionResult"
+    | "runError"
+    | "isRunnerUnavailable"
   >
 > = {
   hintTexts: [],
@@ -36,6 +38,8 @@ const PROBLEM_SCOPED_RESET: Readonly<
   announcedHint: null,
   solution: null,
   executionResult: null,
+  runError: null,
+  isRunnerUnavailable: false,
 };
 
 /** Applies a full state, except the fields a newer event already set. */
@@ -66,8 +70,6 @@ export function withSync(
     ...(applies("hintStreamActive") && !payload.hintStreamActive ? { streamingHintText: "" } : {}),
     // Absent from older servers means not shown. The text stays until the problem changes.
     ...(applies("isSolutionShown") ? { isSolutionShown: isSolutionShown === true } : {}),
-    // Covers a HINT_DONE or HINT_ERROR missed while disconnected.
-    ...(skipped.length === 0 ? { lastError: null } : {}),
     ...(applies("isInterviewerSessionEnded")
       ? {
           ...interviewerFromSync(isInterviewerSessionEnded ?? false, isScorecardPending),
@@ -101,9 +103,9 @@ export function withLoadedProblem(
     parameterNames: loaded.parameterNames ?? [],
     // Only a join's load for the shown problem carries the text; a pick never does.
     solution: loaded.solution ?? null,
-    lastError: null,
-    executionResult: null,
-    isRunnerUnavailable: false,
+    ...(action.isPick || loaded.problem.id !== state.problemId
+      ? { lastError: null, executionResult: null, runError: null, isRunnerUnavailable: false }
+      : {}),
     importStatus: null,
     ...(applies("hintLimit")
       ? { hintLimit: HINT_LIMIT_BY_DIFFICULTY[loaded.problem.difficulty] }

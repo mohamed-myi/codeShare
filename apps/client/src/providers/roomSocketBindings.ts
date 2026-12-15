@@ -3,7 +3,6 @@ import type {
   EventRejectedPayload,
   ExecutionError,
   ExecutionResultPayload,
-  HintDeniedPayload,
   HintDonePayload,
   HintErrorPayload,
   HintPendingPayload,
@@ -24,6 +23,7 @@ import {
   executionStartedBySchema,
   executionStartedPayloadSchema,
   hasSolutionSchema,
+  hintDeniedPayloadSchema,
   hintTextsSchema,
   interviewEndedPayloadSchema,
   interviewerHistoryPayloadSchema,
@@ -127,7 +127,7 @@ interface RoomSocketHandlers {
   onHintChunk: (payload: { text: string }) => void;
   onHintDone: (payload: HintDonePayload) => void;
   // Older servers send no payload.
-  onHintDenied: (payload?: HintDeniedPayload) => void;
+  onHintDenied: (payload?: unknown) => void;
   onEventRejected: (payload: EventRejectedPayload) => void;
   onProblemLoaded: (payload: ProblemLoadedPayload) => void;
   onProblemError: (payload: { message: string }) => void;
@@ -290,6 +290,7 @@ export function createRoomSocketHandlers({
   let lastJoin: JoinSent | null = null;
   // A hint request is announced once, and never to the user who made it (R-13).
   let ownUserId: string | null = null;
+  let hintConsentSeconds = 30;
   // From this user's own join, so the reveal notice goes to the candidate only (AC-XD6).
   let ownRole: string | null = null;
   let lastAnnouncedHintRequestId: string | null = null;
@@ -341,6 +342,9 @@ export function createRoomSocketHandlers({
       if (payload.reconnectToken) {
         if (socket.id) (socket as MarkedSocket)[SEATED_MARKER] = socket.id;
         ownUserId = payload.userId;
+        hintConsentSeconds =
+          userJoinedPayloadSchema.shape.hintConsentSeconds.safeParse(payload.hintConsentSeconds)
+            .data ?? 30;
         ownRole = userJoinedPayloadSchema.shape.role.safeParse(payload.role).data ?? null;
       }
       storeSessionValue(payload.reconnectToken, "reconnectToken", logSessionPersistFailure);
@@ -349,7 +353,7 @@ export function createRoomSocketHandlers({
       const isImportEnabled =
         userJoinedPayloadSchema.shape.isImportEnabled.safeParse(payload.isImportEnabled).data ===
         true;
-      const joined = { ...payload, isImportEnabled };
+      const joined = { ...payload, isImportEnabled, hintConsentSeconds };
       // A new seat taken by someone else is announced once. A reconnect, a sync or the
       // person's own join is not (R-13). An invalid name gives no notice (R-11).
       const isArrival =
@@ -484,6 +488,14 @@ export function createRoomSocketHandlers({
     onHintDenied: (payload) => {
       const isStale = order.recordChange(payload, HINT_REQUEST_FIELDS);
       dispatch({ type: "HINT_DENIED", isStale });
+      const expired = hintDeniedPayloadSchema.safeParse(payload).data?.reason === "expired";
+      const duration = hintConsentSeconds === 1 ? "1 second" : `${hintConsentSeconds} seconds`;
+      notify({
+        kind: "info",
+        text: expired
+          ? `Your partner didn't answer in ${duration}. You can ask again.`
+          : "Your partner declined the hint.",
+      });
     },
     onEventRejected: (payload) => {
       void logger.warn({

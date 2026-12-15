@@ -88,7 +88,7 @@ describe("room socket bindings: single-field event order", () => {
     handlers.onHintDenied({ stateVersion: 6 });
 
     expect(state()).toMatchObject({
-      lastError: "Hint request denied.",
+      lastError: null,
       pendingHintRequest: PENDING_HINT,
     });
   });
@@ -186,7 +186,7 @@ describe("room socket bindings: single-field event order", () => {
     handlers.onProblemLoaded(problemLoadedAt(undefined, "p2"));
     handlers.onHintDenied();
 
-    expect(state()).toMatchObject({ problemId: "p2", lastError: "Hint request denied." });
+    expect(state()).toMatchObject({ problemId: "p2", lastError: null });
   });
 
   it("skips a test case that a newer full state already holds", () => {

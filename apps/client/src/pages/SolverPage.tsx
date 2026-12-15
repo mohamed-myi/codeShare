@@ -544,7 +544,7 @@ export function SolverPage() {
                 executionResult={state.executionResult}
                 executionInProgress={state.executionInProgress}
                 executionStartedBy={state.executionStartedBy}
-                lastError={state.lastError}
+                runError={state.runError}
                 isRunnerUnavailable={state.isRunnerUnavailable}
                 onRetry={
                   executionDisabled
