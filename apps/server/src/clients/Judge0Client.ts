@@ -6,6 +6,7 @@ import {
   createCircuitBreaker,
 } from "../lib/circuitBreaker.js";
 import { DependencyError, isDependencyError } from "../lib/dependencyError.js";
+import type { RunnerAccessRecorder } from "../lib/runnerAccess.js";
 
 const RAPID_API_HOST = "judge0-ce.p.rapidapi.com";
 const judge0ResponseSchema = z.object({
@@ -36,7 +37,14 @@ type Judge0Response = z.infer<typeof judge0ResponseSchema>;
 
 const PROVIDER_MESSAGE_MAX_CHARS = 200;
 
+interface KeyCheck {
+  result: "ok" | "rejected" | "failed";
+  statusCode: number;
+  providerMessage?: string;
+}
+
 export interface Judge0ClientOptions {
+  runnerAccess?: RunnerAccessRecorder;
   onCircuitStateChange?: (from: CircuitState, to: CircuitState) => void;
 }
 
@@ -73,7 +81,38 @@ export function createJudge0Client(config: Config, options?: Judge0ClientOptions
     onStateChange: options?.onCircuitStateChange,
   });
 
+  function recordResponse(response: Response): KeyCheck["result"] {
+    if (response.ok) {
+      options?.runnerAccess?.record("accepting");
+      return "ok";
+    }
+    if (judge0HttpErrorType(response.status) === "auth_rejected") {
+      options?.runnerAccess?.record("rejected");
+      return "rejected";
+    }
+    return "failed";
+  }
+
   return {
+    // Probing the key must neither consume a run nor affect the submission breaker.
+    async checkAccess(): Promise<KeyCheck> {
+      const response = await fetch(`${config.JUDGE0_API_URL}/about`, {
+        method: "GET",
+        headers: buildHeaders(config),
+        signal: AbortSignal.timeout(config.JUDGE0_REQUEST_TIMEOUT_MS),
+      });
+      const result = recordResponse(response);
+      if (response.ok) {
+        void response.body?.cancel().catch(() => {});
+        return { result, statusCode: response.status };
+      }
+      return {
+        result,
+        statusCode: response.status,
+        providerMessage: await readProviderMessage(response, config.JUDGE0_API_KEY),
+      };
+    },
+
     async submit(sourceCode: string, timeLimitMs: number): Promise<Judge0Response> {
       return circuitBreaker.execute(async () => {
         const controller = new AbortController();
@@ -117,6 +156,7 @@ export function createJudge0Client(config: Config, options?: Judge0ClientOptions
             });
           }
 
+          recordResponse(response);
           if (!response.ok) {
             throw new DependencyError({
               dependency: "judge0",

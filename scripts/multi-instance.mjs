@@ -161,7 +161,11 @@ async function startServices(options, resources) {
     resources.servers.push(server);
     return server;
   };
-  return { start, initial: { p1: await start("p1", port1), p2: await start("p2", port2) } };
+  return {
+    start,
+    stubUrl,
+    initial: { p1: await start("p1", port1), p2: await start("p2", port2) },
+  };
 }
 
 /**
@@ -170,7 +174,7 @@ async function startServices(options, resources) {
  */
 async function startAndRun(options, resources) {
   const { signal } = options;
-  const { start, initial } = await startServices(options, resources);
+  const { start, stubUrl, initial } = await startServices(options, resources);
   // Loaded after the build: they import the shared package's dist.
   const { runScenario } = await import("./lib/multi-instance-scenario.mjs");
   const { RoomClient } = await import("./lib/room-client.mjs");
@@ -190,7 +194,7 @@ async function startAndRun(options, resources) {
       },
       report: (line) => console.log(line),
     },
-    { processes: resources.servers },
+    { processes: resources.servers, stubUrl },
   );
 }
 

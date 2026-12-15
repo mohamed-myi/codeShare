@@ -22,7 +22,8 @@ export interface StatusRouteDeps {
   historyRefreshMs: number;
   version: string;
   startedAt: Date;
-  getDependencyStates: () => StatusDependency[];
+  getDependencyStates: () => StatusDependency[] | Promise<StatusDependency[]>;
+  getRunsToday?: () => Promise<number>;
   /** Requests per minute per IP; omit to leave the routes unthrottled (tests). */
   rateLimitPerMinute?: number;
   /** Bearer token for GET /metrics; without one the route answers 404. */
@@ -37,7 +38,7 @@ function readDailyCounter(name: string): number {
   return metricsRegistry.getDailyCounter(name)?.today() ?? 0;
 }
 
-function buildCurrentSnapshot(): StatusSnapshot {
+function buildCurrentSnapshot(executionsToday: number): StatusSnapshot {
   const latency = metricsRegistry.getHistogram("execution_latency_ms")?.percentiles() ?? null;
 
   return {
@@ -45,7 +46,7 @@ function buildCurrentSnapshot(): StatusSnapshot {
     activeRooms: readGauge("active_rooms"),
     socketConnections: readGauge("socket_connections"),
     yjsConnections: readGauge("yjs_connections"),
-    executionsToday: readDailyCounter("executions_completed_total"),
+    executionsToday,
     executionLatency: latency
       ? {
           p50: Math.round(latency.p50),
@@ -86,18 +87,26 @@ export async function statusRoutes(
   });
 
   app.get("/api/status", routeConfig, async (_request, reply): Promise<StatusResponse> => {
-    const dependencies = deps.getDependencyStates();
-    const anyUnavailable = dependencies.some((dependency) => !dependency.available);
+    const [dependencies, executionsToday] = await Promise.all([
+      deps.getDependencyStates(),
+      deps.getRunsToday?.().catch((err) => {
+        app.log.warn({ event: "status_runs_today_failed", err });
+        return 0;
+      }) ?? 0,
+    ]);
+    const degraded = dependencies.some(
+      (dependency) => !dependency.available || dependency.circuitState === "half_open",
+    );
 
     reply.header("cache-control", "public, max-age=10");
 
     return {
-      status: anyUnavailable ? "degraded" : "ok",
+      status: degraded ? "degraded" : "ok",
       uptimeSeconds: Math.max(1, Math.round((Date.now() - deps.startedAt.getTime()) / 1000)),
       version: deps.version,
       startedAt: deps.startedAt.toISOString(),
-      // Live values are per instance.
-      current: buildCurrentSnapshot(),
+      // Live values other than daily runs are per instance.
+      current: buildCurrentSnapshot(executionsToday),
       dependencies,
       counters: {
         roomsCreatedToday: readDailyCounter("rooms_created_total"),

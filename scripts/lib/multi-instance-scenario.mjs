@@ -11,7 +11,7 @@ import {
   unansweredHint,
 } from "./multi-instance-steps.mjs";
 import { stopProcess } from "./server-process.mjs";
-import { expect } from "./wait.mjs";
+import { expect, waitUntil } from "./wait.mjs";
 
 /**
  * @typedef {import("./multi-instance-steps.mjs").ScenarioContext} ScenarioContext
@@ -22,11 +22,25 @@ import { expect } from "./wait.mjs";
 /**
  * Runs every step in order and throws on the first failure.
  * @param {ScenarioContext} ctx
- * @param {{processes: ManagedProcess[]}} watched Every server started so far, for the log scan.
+ * @param {{processes: ManagedProcess[], stubUrl: string}} watched Every server started so far, for the log scan.
  */
 export async function runScenario(ctx, watched) {
   /** @param {string} name @param {() => Promise<void>} work */
   const step = (name, work) => runStep(name, work, ctx.report);
+  async function countChecks() {
+    const response = await fetch(`${watched.stubUrl}/__journal`, {
+      signal: AbortSignal.timeout(5_000),
+    });
+    return (await response.json()).judge0About.length;
+  }
+  await step("Both instances check runner access on startup", async () => {
+    await waitUntil(async () => (await countChecks()) >= 2, {
+      timeoutMs: 5_000,
+      what: "two runner key checks",
+      signal: ctx.signal,
+    });
+    expect((await countChecks()) === 2, "Expected one check per instance");
+  });
   /** @type {SharedRoom | undefined} */
   let joined;
   await step("A on p1 and B on p2 join 1 room and see each other", async () => {
@@ -41,8 +55,20 @@ export async function runScenario(ctx, watched) {
   await step("A runs the code; both get started and the same result", () =>
     runAndCompare(room.a, [room.a, room.b]),
   );
+  await step("Both instances count the run, excluding key checks", async () => {
+    for (const server of Object.values(ctx.servers)) {
+      const response = await fetch(`${server.url}/api/status`, {
+        signal: AbortSignal.timeout(5_000),
+      });
+      expect(
+        (await response.json()).current.executionsToday === 1,
+        "Expected one shared daily run",
+      );
+    }
+  });
   await step("B asks for a hint, A approves, both get it", () => approvedHint(room));
   await step("An unanswered hint request times out exactly once", () => unansweredHint(ctx, room));
+  expect((await countChecks()) === 2, "No duplicate runner key checks during the session");
   await step(
     "SIGKILL p1, start a new p1: A moves to p2 unchanged, B stays, C is removed once",
     () => killFirstInstance(ctx, room),

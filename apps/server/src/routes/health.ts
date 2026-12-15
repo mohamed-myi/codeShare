@@ -71,7 +71,11 @@ export async function healthRoutes(
   let previousState: HealthResponse["status"] | null = null;
   const readRoomCapacity = roomCapacityReader(deps);
 
-  async function buildHealthResponse(): Promise<HealthResponse> {
+  async function buildHealthResponse({
+    countRunner,
+  }: {
+    countRunner: boolean;
+  }): Promise<HealthResponse> {
     let dbConnected = true;
     try {
       await pool.query("SELECT 1");
@@ -93,7 +97,7 @@ export async function healthRoutes(
     const isDegraded =
       shuttingDown ||
       !dbConnected ||
-      judge0State === "open" ||
+      (countRunner && judge0State === "open") ||
       reliabilityStore?.available === false ||
       capacity === null;
 
@@ -135,7 +139,7 @@ export async function healthRoutes(
   });
 
   app.get("/api/ready", async (request, reply) => {
-    const response = await buildHealthResponse();
+    const response = await buildHealthResponse({ countRunner: false });
     appendMemoryMetrics(request, response);
     // Users seated before the first beat can't be repaired by peers, so take no traffic yet.
     const isBeating = deps?.isInstanceBeating?.() ?? true;
@@ -143,7 +147,7 @@ export async function healthRoutes(
   });
 
   app.get("/api/health", async (request): Promise<HealthResponse> => {
-    const response = await buildHealthResponse();
+    const response = await buildHealthResponse({ countRunner: true });
 
     if (previousState !== null && previousState !== response.status) {
       request.log.warn(

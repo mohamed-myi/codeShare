@@ -9,6 +9,23 @@ describe("MemoryReliabilityStore", () => {
     store = new MemoryReliabilityStore();
   });
 
+  it("retains the latest runner access state independently of daily usage", async () => {
+    expect(await store.getRunnerAccess()).toBeNull();
+    await store.recordRunnerAccess("rejected", 0);
+    expect(await store.getRunnerAccess()).toEqual({
+      status: "rejected",
+      changedAt: new Date(0).toISOString(),
+    });
+    await store.recordRunnerAccess("accepting", 1);
+    expect(await store.getRunnerAccess()).toEqual({
+      status: "accepting",
+      changedAt: new Date(1).toISOString(),
+    });
+    expect((await store.getUsageSnapshot()).judge0).toBe(0);
+    await store.clear();
+    expect(await store.getRunnerAccess()).toBeNull();
+  });
+
   it("enforces fixed-window limits per bucket and key", async () => {
     await expect(
       store.consumeFixedWindow({
@@ -276,11 +293,15 @@ describe("RedisReliabilityStore reply validation", () => {
     await expect(store.getUsageSnapshot()).resolves.toEqual({ judge0: 0, imports: 3, llm: 3 });
   });
 
-  it("deletes nothing when the KEYS reply isn't a list of strings", async () => {
+  it("deletes only the known runner key when KEYS returns invalid counter names", async () => {
     const { store, sendCommand } = storeReplying(() => [1, 2]);
 
     await store.clear();
 
-    expect(sendCommand.mock.calls.map(([command]) => command[0])).toEqual(["KEYS", "KEYS"]);
+    expect(sendCommand.mock.calls.map(([command]) => command)).toEqual([
+      ["KEYS", "t:fixed:*"],
+      ["KEYS", "t:daily:*"],
+      ["DEL", "t:runner:access"],
+    ]);
   });
 });

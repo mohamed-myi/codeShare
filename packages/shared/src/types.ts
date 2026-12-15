@@ -386,6 +386,7 @@ export interface StatusSnapshot {
   activeRooms: number;
   socketConnections: number;
   yjsConnections: number;
+  /** Shared daily quota consumed since midnight UTC, including failed submissions. */
   executionsToday: number;
   executionLatency: StatusLatencySummary | null;
   heapUsedMB: number;

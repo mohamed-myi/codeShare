@@ -45,6 +45,35 @@ describeWithRedis("RedisReliabilityStore", (redis) => {
     return keys.map(String).sort();
   }
 
+  it("shares runner access across clients until another response or a clear", async () => {
+    const peer = await connect(redis.url);
+    const other = createReliabilityStore({
+      kind: "redis",
+      client: peer.command,
+      keyPrefix,
+      commandTimeoutMs: peer.commandTimeoutMs,
+    });
+    try {
+      const key = `${keyPrefix}runner:access`;
+      for (const value of ["{", "{}", '{"status":"rejected","changedAt":"today"}']) {
+        await clients.command.set(key, value);
+        expect(await other.getRunnerAccess()).toBeNull();
+      }
+      await store.recordRunnerAccess("rejected", 0);
+      expect(await peer.command.ttl(key)).toBe(-1);
+      expect(await other.getRunnerAccess()).toEqual({
+        status: "rejected",
+        changedAt: new Date(0).toISOString(),
+      });
+      await other.recordRunnerAccess("accepting");
+      expect((await store.getRunnerAccess())?.status).toBe("accepting");
+      await store.clear();
+      expect(await other.getRunnerAccess()).toBeNull();
+    } finally {
+      await peer.close();
+    }
+  });
+
   it("enforces fixed-window limits under the key prefix", async () => {
     const options = { bucket: "ws-connect", key: "192.0.2.10", limit: 2, windowMs: 60_000 };
 
@@ -184,6 +213,8 @@ describeWithRedis("RedisReliabilityStore when Redis stops answering", (redis) =>
     const results = await Promise.allSettled([
       store.consumeFixedWindow({ bucket: "join", key: "a", limit: 5, windowMs: 60_000 }),
       store.reserveDailyQuota({ resource: "judge0", limit: 5 }),
+      store.getRunnerAccess(),
+      store.recordRunnerAccess("accepting"),
       store.getUsageSnapshot(),
     ]);
 

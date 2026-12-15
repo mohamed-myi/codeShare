@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { appMetrics, registerProcessGauges } from "../../lib/metrics/appMetrics.js";
 import { metricsRegistry } from "../../lib/metrics/registry.js";
 import { createMetricsSampler, type MetricsSampler } from "../../lib/metrics/sampler.js";
+import { MemoryReliabilityStore } from "../../lib/reliabilityStore.js";
+import { runnerDependency } from "../../lib/runnerAccess.js";
 import { type StatusRouteDeps, statusRoutes } from "../../routes/status.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -40,6 +42,7 @@ describe("status routes", () => {
       historyRefreshMs: 60_000,
       version: "test-sha",
       startedAt: new Date("2026-07-17T00:00:00.000Z"),
+      getRunsToday: async () => 7,
       getDependencyStates: () => [
         { name: "judge0", circuitState: "closed", available: true },
         { name: "openai", circuitState: "open", available: false },
@@ -81,11 +84,62 @@ describe("status routes", () => {
     expect(body.version).toBe("test-sha");
     expect(body.current.activeRooms).toBe(4);
     expect(body.current.socketConnections).toBe(6);
-    expect(body.current.executionsToday).toBe(3);
+    expect(body.current.executionsToday).toBe(7);
     expect(body.current.executionLatency?.count).toBe(1);
     expect(body.dependencies).toHaveLength(2);
     expect(body.status).toBe("degraded");
     expect(body.uptimeSeconds).toBeGreaterThan(0);
+  });
+
+  it("reports degradation while an available service is recovering", async () => {
+    await app.close();
+    app = buildApp({
+      getDependencyStates: async () => [
+        { name: "groq", circuitState: "half_open", available: true },
+      ],
+    });
+    const res = await app.inject("/api/status");
+    expect(res.json().status).toBe("degraded");
+  });
+
+  it("reports rejected access and recovery separately from the local breaker", async () => {
+    const store = new MemoryReliabilityStore();
+    await app.close();
+    app = buildApp({
+      getDependencyStates: async () => [await runnerDependency("closed", store, app.log)],
+    });
+    await store.recordRunnerAccess("rejected");
+    const first = await app.inject("/api/status");
+    expect(first.json()).toMatchObject({
+      status: "degraded",
+      dependencies: [{ name: "judge0", circuitState: "closed", available: false }],
+    });
+    await store.recordRunnerAccess("accepting");
+    expect((await app.inject("/api/status")).json().status).toBe("ok");
+  });
+
+  it("falls back to the local breaker and zero runs when the state store is down", async () => {
+    const store = new MemoryReliabilityStore();
+    vi.spyOn(store, "getRunnerAccess").mockRejectedValue(new Error("offline"));
+    await app.close();
+    app = buildApp({
+      getDependencyStates: async () => [await runnerDependency("closed", store, app.log)],
+      getRunsToday: async () => {
+        throw new Error("offline");
+      },
+    });
+    const warn = vi.spyOn(app.log, "warn");
+    const res = await app.inject("/api/status");
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({
+      status: "ok",
+      current: { executionsToday: 0 },
+      dependencies: [{ available: true, circuitState: "closed", name: "judge0" }],
+    });
+    for (const event of ["status_runner_access_failed", "status_runs_today_failed"]) {
+      expect(warn).toHaveBeenCalledWith(expect.objectContaining({ event }));
+    }
+    warn.mockRestore();
   });
 
   it("reports ok when all dependencies are available", async () => {

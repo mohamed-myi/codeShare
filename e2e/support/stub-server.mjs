@@ -73,6 +73,7 @@ function buildOpenAiContent(body) {
 const state = {
   journal: {
     judge0: [],
+    judge0About: [],
     groq: [],
     leetcode: [],
     openai: [],
@@ -83,6 +84,7 @@ const state = {
 function resetState() {
   state.journal = {
     judge0: [],
+    judge0About: [],
     groq: [],
     leetcode: [],
     openai: [],
@@ -404,6 +406,12 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "POST" && url.pathname === "/__scenario") {
     mergeScenario(await readJson(req));
     sendJson(res, 200, { ok: true, scenario: state.scenario });
+    return;
+  }
+
+  if (req.method === "GET" && url.pathname.endsWith("/judge0/about")) {
+    state.journal.judge0About.push({ at: new Date().toISOString() });
+    sendJson(res, 200, { name: "runner stub" });
     return;
   }
 

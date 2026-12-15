@@ -19,6 +19,7 @@ import type { RedisClients } from "./lib/redis/clients.js";
 import { attachRedisAdapter } from "./lib/redis/socketIoAdapter.js";
 import type { RoomDestroySource } from "./lib/roomClosures.js";
 import type { RoomTimers } from "./lib/roomTimers.js";
+import type { RunnerAccessRecorder } from "./lib/runnerAccess.js";
 import type { InstanceIdentity } from "./models/connectionOwner.js";
 import type { RoomStore } from "./models/RoomStore.js";
 import type { LapseListener } from "./models/redisRoomStore/instanceHeartbeat.js";
@@ -38,7 +39,7 @@ export interface ServerResources {
   io: SocketIOServer;
   wss: WebSocketServer;
   yjsDocs: Pick<YjsDocRegistry, "docCount" | "close">;
-  judge0Client: { getCircuitState(): CircuitState };
+  judge0Client: ReturnType<typeof createJudge0Client>;
   groqClient?: { getCircuitState(): CircuitState };
   openaiClient?: OpenAIClient;
   /** Rooms this instance holds sockets or editor connections for. */
@@ -47,6 +48,7 @@ export interface ServerResources {
 }
 
 export interface ServerRuntimeDeps {
+  runnerAccess?: RunnerAccessRecorder;
   roomStore: RoomStore;
   /** Not started yet. Started with the room deadline handlers. */
   deadlines: DeadlineScheduler;
@@ -114,6 +116,7 @@ export async function setupUpgradeRouting(
     editorRooms: () => registry.roomsWithConnections(),
   });
   const judge0Client = createJudge0Client(config, {
+    runnerAccess: runtimeDeps.runnerAccess,
     onCircuitStateChange: createCircuitStateLogger(logger, "judge0"),
   });
   const groqClient = config.GROQ_API_KEY
