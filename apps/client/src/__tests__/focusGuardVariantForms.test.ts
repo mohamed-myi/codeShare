@@ -90,7 +90,7 @@ beforeAll(() => {
   mkdirSync(base, { recursive: true });
   workDir = mkdtempSync(path.join(base, "w-"));
 
-  const clean = runGuard({});
+  const clean = runGuard({ "index.css": ".good:focus { outline: 2px solid currentColor; }" });
   cleanRunPassed = clean.status === 0;
 
   const lines = [
@@ -101,7 +101,10 @@ beforeAll(() => {
     ...ALLOWED_FORMS.map((line) => `// ${line}`),
   ];
   writeFileSync(path.join(workDir, "forms.txt"), lines.join("\n"));
-  const run = runGuard({ "Forms.tsx": `${lines.join("\n")}\n` });
+  const run = runGuard({
+    "index.css": ".bad:focus-visible { outline: none; }",
+    "Forms.tsx": `${lines.join("\n")}\n`,
+  });
   runOutput = run.output;
   flagged = Array.from(run.output.matchAll(/Forms\.tsx:(\d+)/g), (m) => m[1] ?? "");
 }, 240_000);
@@ -142,4 +145,8 @@ describe("focus ring guard covers every Tailwind variant form (AC-ND1)", () => {
       expect(guard).toMatch(pattern);
     });
   });
+});
+
+it("flags removed outlines in the stylesheet as well as in the components", () => {
+  expect(runOutput).toContain(".bad:focus-visible");
 });

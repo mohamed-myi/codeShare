@@ -1,7 +1,7 @@
 /// <reference types="node" />
 // Cleanup group c2, entry 16: the focus ring lives in the base layer, so any Tailwind outline
 // utility would win over it. No component may use one.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -103,11 +103,7 @@ describe("no utility hides the focus ring", () => {
     }
   });
 
-  // focusGuardVariantForms.test.ts runs a copy of this file in a project without the stylesheet.
-  it.skipIf(!existsSync(INDEX_CSS))(
-    "finds no :focus or :focus-visible rule in index.css that hides the outline",
-    () => {
-      expect(cssOffenders(readFileSync(INDEX_CSS, "utf8"))).toEqual([]);
-    },
-  );
+  it("finds no :focus or :focus-visible rule in index.css that hides the outline", () => {
+    expect(cssOffenders(readFileSync(INDEX_CSS, "utf8"))).toEqual([]);
+  });
 });
