@@ -221,6 +221,13 @@ describe("AC-F47 with R-7: the guide uses the shared dialog", () => {
     expect(screen.getByRole("dialog")).toContainElement(document.activeElement as HTMLElement);
   });
 
+  it("starts at the heading so opening the guide doesn't scroll to the last button", async () => {
+    setViewportWidth(1280);
+    renderHeader();
+    await userEvent.setup().click(helpButton());
+    expect(screen.getByRole("heading", { name: "How this room works" })).toHaveFocus();
+  });
+
   it("keeps Tab inside the guide", async () => {
     setViewportWidth(1280);
     renderHeader();

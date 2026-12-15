@@ -1,6 +1,6 @@
 import {
+  type ComponentPropsWithRef,
   createContext,
-  type HTMLAttributes,
   type ReactNode,
   type RefObject,
   useContext,
@@ -181,7 +181,7 @@ export function Dialog({
 }
 
 /** The dialog's heading. Its text is the dialog's accessible name. */
-export function DialogTitle({ children, ...props }: HTMLAttributes<HTMLHeadingElement>) {
+export function DialogTitle({ children, ...props }: ComponentPropsWithRef<"h2">) {
   const titleId = useContext(DialogTitleIdContext);
   return (
     <h2 {...props} id={titleId ?? undefined}>

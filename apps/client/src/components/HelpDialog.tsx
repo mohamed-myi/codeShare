@@ -1,4 +1,5 @@
 import { HINT_LIMIT_BY_DIFFICULTY } from "@codeshare/shared";
+import { useRef } from "react";
 import { getShortcutLabels } from "../lib/shortcuts.ts";
 import { Dialog, DialogTitle } from "./Dialog.tsx";
 
@@ -14,18 +15,24 @@ const BODY_CLASS = "text-sm leading-6 text-[var(--color-text-secondary)]";
 
 /** AC-F47: a short guide to the room, opened from the header's "?" button. */
 export function HelpDialog({ isOpen, onClose, hintConsentSeconds = 30 }: HelpDialogProps) {
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const shortcuts = getShortcutLabels();
   const { easy, medium, hard } = HINT_LIMIT_BY_DIFFICULTY;
 
   return (
     <Dialog
       isOpen={isOpen}
+      initialFocusRef={titleRef}
       onClose={onClose}
       className="ui-dialog max-h-[90vh] w-full max-w-md overflow-y-auto p-6"
       closeOnBackdropClick
       testId="help-dialog"
     >
-      <DialogTitle className="mb-4 text-lg tracking-[-0.03em] text-[var(--color-text-primary)]">
+      <DialogTitle
+        ref={titleRef}
+        tabIndex={-1}
+        className="mb-4 text-lg tracking-[-0.03em] text-[var(--color-text-primary)]"
+      >
         How this room works
       </DialogTitle>
 

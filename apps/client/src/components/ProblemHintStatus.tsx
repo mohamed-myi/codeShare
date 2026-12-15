@@ -114,7 +114,7 @@ export function ProblemHintStatus({
               : "text-[var(--color-text-tertiary)]"
           }`}
         >
-          <span role="status" className="truncate">
+          <span role="status" aria-live="polite" className="truncate">
             {status ? STATUS_TEXT[status] : null}
           </span>
           {status === "waiting" && seconds !== null && (

@@ -117,6 +117,10 @@ test.describe("Keyboard use of dialogs", () => {
         await page.keyboard.press("ArrowUp");
         await expect(help).toBeFocused();
         await page.keyboard.press("Enter");
+        const title = page.getByRole("heading", { name: "How this room works" });
+        await expect(title).toBeFocused();
+        await expect(title).toBeInViewport({ ratio: 1 });
+        await expect(page.getByTestId("help-dialog")).toHaveJSProperty("scrollTop", 0);
       },
       name: "How this room works",
       returnTo: menuButton,
@@ -145,9 +149,16 @@ test.describe("Phone width", () => {
       const tab = tablist.getByRole("tab", { name });
       await tab.click();
       await expect(tab).toHaveAttribute("aria-selected", "true");
-      const visiblePanels = page.getByRole("tabpanel");
-      await expect(visiblePanels).toHaveCount(1);
-      await expect(visiblePanels).toHaveAccessibleName(name);
+      // Results contains its own tab list and exactly one visible child panel (AC-L40b).
+      const panel = page.getByRole("tabpanel", { name, exact: true });
+      await expect(panel).toHaveCount(1);
+      await expect(panel).toHaveAccessibleName(name);
+      const nestedCount = name === "Results" ? 1 : 0;
+      await expect(panel.getByRole("tabpanel")).toHaveCount(nestedCount);
+      await expect(page.getByRole("tabpanel")).toHaveCount(1 + nestedCount);
+      if (name === "Results") {
+        await expect(panel.getByRole("tabpanel")).toHaveAccessibleName("Test cases");
+      }
     }
     await tablist.getByRole("tab", { name: "Problem" }).click();
     await expect(page.getByTestId("problem-title")).toBeVisible();
