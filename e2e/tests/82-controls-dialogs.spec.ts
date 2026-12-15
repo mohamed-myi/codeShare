@@ -277,7 +277,13 @@ test.describe("Controls and dialogs", () => {
       "Close scorecard at 1280 px",
     );
 
+    // The active dialog and its state must survive switching to the phone layout.
+    await scorecard.getByRole("button", { name: "Show full summary" }).click();
     await page.setViewportSize(PHONE);
+    await expect(page.getByTestId("solver-action-bar")).toBeAttached();
+    const collapse = scorecard.getByRole("button", { name: "Show less" });
+    await expect(collapse).toBeFocused();
+    await collapse.click();
     await expectAtLeast24By24(
       scorecard.getByRole("button", { name: "Close scorecard" }),
       "Close scorecard at 375 px",

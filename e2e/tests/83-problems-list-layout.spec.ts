@@ -132,6 +132,7 @@ test.describe("Problems page layout", () => {
     await page.setViewportSize(PHONE);
     await openProblemsPage(page);
 
+    await page.evaluate(() => document.fonts.ready);
     const phoneTitles = await measureTitles(page, problems);
     for (const box of phoneTitles) {
       expect(box.found, `title element of ${box.slug}`).toBe(true);

@@ -4,7 +4,7 @@ import {
   buildImportedProblemUrl,
   createRoom,
   goToProblems,
-  goToSolver,
+  importedProblemTitle,
   importProblem,
   joinRoom,
   resetTestState,
@@ -94,9 +94,14 @@ test.describe("MVP accessibility smoke", () => {
     await joinRoom(bob, roomCode, "Bob");
 
     await goToProblems(page);
-    await importProblem(page, buildImportedProblemUrl(uniqueImportSlug("a11y-hint")));
-    await goToSolver(page);
-    await goToSolver(bob);
+    const slug = uniqueImportSlug("a11y-hint");
+    await importProblem(page, buildImportedProblemUrl(slug));
+    // The server picks the import for both people. Clicking the navigation toggle
+    // as its label changes can send the page straight back to Problems.
+    for (const participant of [page, bob]) {
+      await expect(participant.getByTestId("solver-page")).toBeVisible();
+      await expect(participant.getByTestId("problem-title")).toHaveText(importedProblemTitle(slug));
+    }
     await page.getByTestId("request-hint-button").click();
 
     await bob.getByTestId("hint-consent-card").waitFor();

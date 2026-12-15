@@ -1,7 +1,7 @@
 import type { CustomTestCase } from "@codeshare/shared";
 import { ROOM_LIMITS, SocketEvents } from "@codeshare/shared";
 import { MessageSquare } from "lucide-react";
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   Group,
   Panel,
@@ -572,8 +572,9 @@ export function SolverPage() {
     </div>
   );
 
+  // Keep the same dialog subtree when sibling panels change at the phone breakpoint.
   const dialogs = (
-    <>
+    <Fragment key="dialogs">
       <ImportDialog
         isOpen={canImport && showImportDialog}
         onClose={() => setShowImportDialog(false)}
@@ -641,7 +642,7 @@ export function SolverPage() {
           onClose={interviewer.dismissScorecard}
         />
       ) : null}
-    </>
+    </Fragment>
   );
 
   if (isPhone) {

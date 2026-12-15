@@ -110,7 +110,9 @@ export default defineConfig({
       },
     },
     {
-      command: `pnpm --filter @codeshare/client exec vite --host 127.0.0.1 --port ${clientPort} --strictPort`,
+      // Serve one isolated build per run. Loading the dev module graph in every new
+      // context used to contend with the editor and the socket handshake.
+      command: `pnpm --filter @codeshare/client exec vite build --mode e2e && pnpm --filter @codeshare/client exec vite preview --mode e2e --host 127.0.0.1 --port ${clientPort} --strictPort`,
       cwd: "..",
       url: clientUrl,
       reuseExistingServer: false,

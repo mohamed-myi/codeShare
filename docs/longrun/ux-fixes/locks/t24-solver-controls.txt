@@ -1,2 +1,0 @@
-apps/client/src/__tests__/solverControls.test.tsx
-apps/client/src/__tests__/difficultyTag.test.tsx

@@ -74,20 +74,29 @@ function matchesAt(width: number, query: string): boolean {
   return false;
 }
 
-function matchDesktop(): void {
+function matchDesktop() {
+  let width = DESKTOP_WIDTH;
+  const listeners = new Set<() => void>();
   vi.stubGlobal(
     "matchMedia",
     vi.fn((query: string) => ({
-      matches: matchesAt(DESKTOP_WIDTH, query),
+      get matches() {
+        return matchesAt(width, query);
+      },
       media: query,
       onchange: null,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
+      addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
       addListener: vi.fn(),
       removeListener: vi.fn(),
       dispatchEvent: () => false,
     })),
   );
+  return (next: number) =>
+    act(() => {
+      width = next;
+      for (const listener of listeners) listener();
+    });
 }
 
 function renderSolver() {
@@ -214,6 +223,17 @@ afterEach(() => {
 });
 
 describe("AC-M5a, AC-M5f: a reload with the AI on", () => {
+  it("preserves an open scorecard when switching to the phone layout", () => {
+    const resize = matchDesktop();
+    renderSolver();
+    join(3, OLD_HISTORY);
+    trigger(SocketEvents.SCORECARD_READY, { ...scorecard(), generatedAt: "2026-01-01T00:30:00Z" });
+    const dialog = screen.getByRole("dialog");
+    resize(375);
+    expect(screen.getByTestId("solver-action-bar")).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBe(dialog);
+  });
+
   it('shows the chat and "View scorecard", which opens the last scorecard; no dialog opens by itself', async () => {
     const user = userEvent.setup();
     renderSolver();

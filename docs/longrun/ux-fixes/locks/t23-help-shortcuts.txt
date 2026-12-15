@@ -1,5 +1,0 @@
-apps/client/src/__tests__/helpGuide.test.tsx
-apps/client/src/__tests__/solverShortcuts.test.tsx
-apps/client/src/__tests__/solverShortcutsMac.test.tsx
-apps/client/src/__tests__/utils/mockMonacoEditor.tsx
-apps/client/src/__tests__/utils/solverShortcutHarness.tsx

@@ -18,6 +18,7 @@ export default defineConfig(({ mode }) => {
     cacheDir: process.env.E2E_ENV_DIR ? path.join(envDir, "vite-cache") : undefined,
     plugins: [react(), tailwindcss()],
     build: {
+      outDir: process.env.E2E_ENV_DIR ? path.join(envDir, "client") : "dist",
       rolldownOptions: {
         output: {
           codeSplitting: {

@@ -437,10 +437,10 @@ test.describe("Room header in an interview room", () => {
   });
 
   test("AC-H3f: the menu header fits while disconnected, as the candidate and the interviewer", async () => {
+    await Promise.all([candidate, interviewer].map(({ page }) => showView(page, "solver")));
+    await Promise.all([candidate.cut(), interviewer.cut()]);
     for (const person of [candidate, interviewer]) {
       await test.step(person === interviewer ? "interviewer" : "candidate", async () => {
-        await showView(person.page, "solver");
-        await person.cut();
         await expectHeaderFits(person.page, room, "disconnected");
       });
     }
