@@ -1,0 +1,8 @@
+# GPT-Live 1.1
+
+Implement [the common contract](README.md) on poc/voice-gpt-live only. Factory ID gpt-live. Test whether continuous native audio plus delegation can use a technical answer prepared before the speaker finishes.
+
+1. Confirm current schemas in [Live](https://developers.openai.com/api/docs/guides/live), [conversations](https://developers.openai.com/api/docs/guides/live-conversations) and [client delegation](https://developers.openai.com/api/docs/guides/live-delegation?delegation-mode=client). Pin GPT-Live 1.1. Record actual model, voice and protocol. Avoid substituting a turn-based model.
+2. Establish WebRTC from the supplied track with server-brokered SDP and an authorized server sideband for tools. Bind the returned call ID to the requester. Keep long-lived credentials server-side. Require both connections ready before replay. Play the remote track once. Handle ICE failure, autoplay rejection and data-channel closure.
+3. Merge timestamped transcript fragments in order. Correlate delegated requests with one current coach job. Permit partial-triggered prework before delegation. Reuse a matching result, cancel obsolete work and resolve every tool request once. Feed current context silently via documented thinking updates. Use commentary only for intentional speech. Never let native and delegated answers play twice.
+4. Test overlapping remote speech and continuous input, correction before delegation, late tool return, duplicate delegation, sideband loss and interrupt with buffered audio. The offline peer must exercise signaling, event mapping and browser media, with no live SDP exchange. Document any unobservable native timing.

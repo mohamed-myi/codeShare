@@ -1,0 +1,8 @@
+# Phonic 1.1
+
+Implement [the common contract](README.md) on poc/voice-phonic only. Factory ID phonic. Test whether asynchronous tools preserve conversational flow while code analysis is in progress.
+
+1. Verify [model selection](https://docs.phonic.co/docs/get-started/overview), [WebSocket conversations](https://docs.phonic.co/docs/build/with-web-sockets/via-web-sockets) and [tool execution](https://docs.phonic.ai/docs/build/tools/how_tools_execute). Pin 1.1, English and one voice. Include a reproducible sanitized agent configuration and verify the chosen version. Do not assume earlier demo behavior.
+2. Use an authenticated server bridge to Phonic. Send the supplied stream continuously in the negotiated format. Resample explicitly, validate frame sizes, relay audio_chunk and audio_chunk_response per current docs and schedule gap-free output. Keep transcript events distinct from audio. No public webhook dependency.
+3. Register one asynchronous read-only technical analysis tool. Correlate conversation, tool call and snapshot. Run the coach while continuing both audio directions. Deduplicate calls. Invalidate old replies immediately and return a safe documented cancellation outcome. Inject fresh context without forcing speech. If partial transcripts or mid-sentence starts are unavailable, measure this gap instead of fabricating a signal.
+4. Exercise concurrent input and tool execution, duplicate callbacks, interruption while output is queued, late audio after cancellation, malformed chunks, timeout and dropped connections. Fail closed when continuity is uncertain. Use a local protocol peer with actual audio frames and the same production handlers.
