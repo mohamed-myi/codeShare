@@ -12,6 +12,7 @@ import type { AccessService } from "../services/AccessService.js";
 import { extractRoomName, extractToken } from "./yjsConnection.js";
 
 export interface UpgradeRouting {
+  phonic?: (upgrade: PendingUpgrade) => void;
   yjsWss: WebSocketServer;
   io: SocketIOServer;
   logger: Logger;
@@ -38,6 +39,10 @@ export function registerUpgradeHandler(httpServer: http.Server, routing: Upgrade
     const url = req.url ?? "";
     const pathname = url.split("?")[0];
 
+    if (url === "/ws/phonic" && routing.phonic) {
+      routing.phonic({ req, socket, head });
+      return;
+    }
     if (pathname.startsWith("/ws/yjs")) {
       void routeYjsUpgrade(routing, { req, socket, head });
     } else if (pathname.startsWith("/ws/socket")) {

@@ -79,6 +79,7 @@ export class Trial {
       clearTimeout(this.timer);
       playback?.play();
       this.ready = true;
+      if (this.runRevision !== undefined) driver.running?.(true);
       this.view.status = "Listening";
       this.refresh();
     } catch {
@@ -96,6 +97,7 @@ export class Trial {
 
   running(active: boolean, result: ExecutionResult | null) {
     if (this.abort.signal.aborted) return;
+    if (this.ready) this.options.driver.running?.(active);
     if (active) {
       this.runRevision = this.current.revision;
       return;

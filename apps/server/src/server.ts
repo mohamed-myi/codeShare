@@ -28,6 +28,7 @@ import type { InterviewerBackend } from "./services/interviewer/createInterviewe
 import type { InterviewerSupervisor } from "./services/interviewer/InterviewerSupervisor.js";
 import { createScraperService } from "./services/ScraperService.js";
 import { createTestCaseGeneratorService } from "./services/TestCaseGeneratorService.js";
+import { phonicRoute } from "./services/voice/phonic/route.js";
 import { reconnectLocalClients } from "./ws/reconnectLocalClients.js";
 import { closeRoomSockets } from "./ws/roomClosedSockets.js";
 import { createSocketIOServer, SOCKET_IO_PATH, setupSocketIO } from "./ws/socketio.js";
@@ -216,6 +217,11 @@ export async function setupUpgradeRouting(
   // Replace Socket.io's default upgrade listener with our unified router
   httpServer.removeAllListeners("upgrade");
   registerUpgradeHandler(httpServer, {
+    phonic:
+      (config.NODE_ENV === "development" || config.NODE_ENV === "test") &&
+      config.STATE_STORE === "memory"
+        ? phonicRoute({ io, store: runtimeDeps.roomStore, origins: config.ALLOWED_ORIGINS })
+        : undefined,
     yjsWss: wss,
     io,
     logger,

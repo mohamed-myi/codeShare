@@ -1,6 +1,7 @@
 import type { ExecutionResult } from "@codeshare/shared";
 import { useEffect, useRef, useState } from "react";
 import type { Doc } from "yjs";
+import { useSocket } from "../hooks/useSocket.ts";
 import { type Factory, labels, voiceIds } from "./driver.ts";
 import { validReplay } from "./replay.ts";
 import { Trial, type TrialView } from "./session.ts";
@@ -15,6 +16,8 @@ interface Props {
 }
 
 export function VoiceLab({ doc, drivers, problem, result, running }: Props) {
+  const { socket } = useSocket();
+  const [live, setLive] = useState(false);
   const [options] = useState(() =>
     drivers.map((create) => {
       const { id, needsMic } = create();
@@ -41,16 +44,26 @@ export function VoiceLab({ doc, drivers, problem, result, running }: Props) {
   const active = status === "Listening" || status === "Muted";
   const busy = active || status === "Connecting";
   const start = () => {
-    const driver = options.find((o) => o.id === id)?.create();
+    const driver = options
+      .find((o) => o.id === id)
+      ?.create({
+        live,
+        ticket: async () => {
+          if (!socket?.connected) throw new Error("Disconnected");
+          return socket.timeout(5000).emitWithAck("phonic:ticket");
+        },
+      });
     if (!driver || busy || invalid) return;
     const trial = new Trial({ driver, doc, problem, replay, onChange: setView });
     session.current = trial;
+    if (running) trial.running(true, null);
     void trial.start();
   };
   const report = view && {
     version: 1,
     input: audio ? (replay ? "wav" : "mic") : "simulation",
     provider: id,
+    mode: id === "phonic" ? (live ? "live" : "offline") : undefined,
     scenario,
     marks: view.marks,
     metrics: summarize(view.marks),
@@ -71,6 +84,7 @@ export function VoiceLab({ doc, drivers, problem, result, running }: Props) {
           onChange={(e) => {
             setView(undefined);
             setReplay(undefined);
+            setLive(false);
             setId(e.target.value);
           }}
         >
@@ -94,6 +108,20 @@ export function VoiceLab({ doc, drivers, problem, result, running }: Props) {
             <option key={s.id}>{s.id}</option>
           ))}
         </select>
+        {id === "phonic" && (
+          <label>
+            <input
+              type="checkbox"
+              checked={live}
+              disabled={busy}
+              onChange={(e) => {
+                setView(undefined);
+                setLive(e.target.checked);
+              }}
+            />{" "}
+            Enable live Phonic and OpenAI
+          </label>
+        )}
         {audio && (
           <label>
             Replay WAV{" "}
@@ -142,6 +170,11 @@ export function VoiceLab({ doc, drivers, problem, result, running }: Props) {
           <span>
             Revision {view?.revision} · {report.metrics.answerMs.length} answers ·{" "}
             {report.metrics.earlyStarts} early starts
+            {id === "phonic" &&
+              active &&
+              view?.marks.findLast((m) => m.kind === "silenced" || m.kind === "sound")?.kind ===
+                "sound" &&
+              " · Playing audio"}
           </span>
         )}
         {report && !busy && (
@@ -155,11 +188,20 @@ export function VoiceLab({ doc, drivers, problem, result, running }: Props) {
         )}
       </div>
       <p className="mt-1">
-        {!audio
-          ? "Text simulation, microphone off. "
-          : replay
-            ? "Starting shares the recording (up to 2 minutes), code and public problem. Microphone off. "
-            : "Starting shares your microphone, code and public problem with the selected provider. "}
+        {id === "phonic" ? (
+          <>
+            {live
+              ? "Live. Phonic receives audio, transcript, code and public prompt. OpenAI analyzes transcript, code, run totals and public prompt. "
+              : "Offline simulation. Only the local CodeShare server receives audio, simulated transcript, code and public prompt. Use fixture tones for scripted responses. "}
+            {replay ? "WAV up to 2 minutes, microphone off. " : "Microphone on at Start. "}
+          </>
+        ) : !audio ? (
+          "Text simulation, microphone off. "
+        ) : replay ? (
+          "Starting shares the recording (up to 2 minutes), code and public problem. Microphone off. "
+        ) : (
+          "Starting shares your microphone, code and public problem with the selected provider. "
+        )}
         {scenarios.find((s) => s.id === scenario)?.cue}
       </p>
       {view?.caption && <p className="max-h-16 overflow-auto break-words">{view.caption}</p>}

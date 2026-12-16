@@ -1,0 +1,217 @@
+{
+  "base": "11319f00b708f6958c59aaf3e645d7a463192e86",
+  "mode": "offline",
+  "peer": "phonic-1.1 simulation v1",
+  "voice": "440 Hz marker",
+  "language": "en",
+  "node": "22.21.0",
+  "pnpm": "10.32.1",
+  "format": "WAV PCM16LE 16000 mono",
+  "inputPeak": 6000,
+  "segmentUnits": [
+    "Hz",
+    "ms"
+  ],
+  "trials": [
+    {
+      "scenario": "correction",
+      "ids": [
+        "9e0726f9-59bf-43dc-b146-5e527ae3d4f9",
+        "e8d1bb8b-f63b-47e3-ad97-677f0deaef3a",
+        "4cce414e-e99e-4dc8-9f03-99cc197a57de"
+      ],
+      "segments": [
+        [
+          400,
+          600
+        ],
+        [
+          800,
+          600
+        ],
+        [
+          0,
+          600
+        ]
+      ],
+      "sha256": "e9411bde99362c7b1980c1db96e00ce14974fdcfba5f0c54edb7b565d9b9cc8a"
+    },
+    {
+      "scenario": "pause",
+      "ids": [
+        "71bf1d2d-85b4-42e5-ac36-53b8563524bb",
+        "561b641d-fb51-4bda-95a5-f8822fd1faa3",
+        "01fd8d78-55df-4729-a190-2386d1450b60"
+      ],
+      "segments": [
+        [
+          1200,
+          500
+        ],
+        [
+          0,
+          3000
+        ],
+        [
+          800,
+          500
+        ],
+        [
+          0,
+          500
+        ]
+      ],
+      "sha256": "e4e99022d8c3dfe2634c85981d361d4eb1a13190a7e8a2ebc112f6072b9affc6"
+    },
+    {
+      "scenario": "quiet",
+      "ids": [
+        "302c1c36-45e4-4869-85b4-3ec349bca149",
+        "92c36f2b-48bf-4cac-9144-89dade15a1b6",
+        "115458f4-9c04-4e29-a141-24aa3c081cff"
+      ],
+      "segments": [
+        [
+          1600,
+          400
+        ],
+        [
+          0,
+          60300
+        ],
+        [
+          800,
+          400
+        ],
+        [
+          0,
+          400
+        ]
+      ],
+      "sha256": "3cddf451f2e0f326552f6510b5c48cb2008ae8247d62fb09aecd762dc744b8fc"
+    },
+    {
+      "scenario": "acknowledge",
+      "ids": [
+        "eb2a79ae-1bb2-4187-ad5f-89f3bc3b1efb",
+        "4e19da23-f541-4645-b65d-03f5154be4f0",
+        "621140ba-1d7f-49a6-abd9-1f4835b89c82"
+      ],
+      "segments": [
+        [
+          400,
+          600
+        ],
+        [
+          800,
+          600
+        ],
+        [
+          0,
+          600
+        ],
+        [
+          2000,
+          180
+        ],
+        [
+          0,
+          300
+        ]
+      ],
+      "sha256": "7a657d9e68348cb9917f3b2c6d22081e408197ba6a1716a0a8237196fd2939db"
+    },
+    {
+      "scenario": "interrupt",
+      "ids": [
+        "38407516-6f84-4bc9-baa7-afb2011bfce3",
+        "1f294f6f-4ed4-4af6-a660-62ac206c5722",
+        "4c1dc6d1-178c-4bd0-b042-3f85275f3422"
+      ],
+      "segments": [
+        [
+          400,
+          600
+        ],
+        [
+          800,
+          600
+        ],
+        [
+          0,
+          600
+        ],
+        [
+          2400,
+          300
+        ],
+        [
+          400,
+          500
+        ],
+        [
+          0,
+          500
+        ]
+      ],
+      "sha256": "9b98d4bdf2320f93f90a93f43e1694bf1616a7e523b52fcc8ad84d6c7cdaf531"
+    },
+    {
+      "scenario": "edit",
+      "ids": [
+        "3458dbfe-3779-42d4-b006-f7b2d8c169aa",
+        "4ec72026-c371-43cf-96f1-332efd214755",
+        "6ee3e2c7-26e4-4b60-abe8-d3d2229318a1"
+      ],
+      "segments": [
+        [
+          400,
+          600
+        ],
+        [
+          0,
+          1600
+        ]
+      ],
+      "sha256": "4ec99f7d23ef22f7197c1f94ffb0d29f5e1eac8983fad1bb3881ddd1ba67549d"
+    },
+    {
+      "scenario": "identifier",
+      "ids": [
+        "58e063d2-854b-4717-9086-b7d08568f424",
+        "12f9b643-e285-47a6-a00f-d582d3f188f3",
+        "157e85db-ba10-4fa0-ab1d-911e750414eb"
+      ],
+      "segments": [
+        [
+          2800,
+          600
+        ],
+        [
+          0,
+          500
+        ]
+      ],
+      "sha256": "9562e66bc420b5719c597c5f5743d85a394bbf7afe0b647c38d0b90e3009b9df"
+    },
+    {
+      "scenario": "clarify",
+      "ids": [
+        "e0fb580b-197b-4bb7-99dd-f017185ff866",
+        "69d4abfa-df04-465a-9723-d1fd092e99ca",
+        "ca646e96-10b4-427d-a32e-fbda29e06cf7"
+      ],
+      "segments": [
+        [
+          3200,
+          600
+        ],
+        [
+          0,
+          500
+        ]
+      ],
+      "sha256": "f7407fd4f01a4743a8cc8079be971c3a7160643d5d92a1cffde3721099111b3a"
+    }
+  ]
+}

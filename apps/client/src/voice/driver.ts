@@ -14,11 +14,12 @@ export interface VoiceDriver {
   readonly needsMic: boolean;
   open: (input: VoiceInput) => Promise<void>;
   update: (next: VoiceContext) => void;
+  running?: (active: boolean) => void;
   mute: (muted: boolean) => void;
   interrupt: () => void;
   close: () => void;
 }
-export type Factory = () => VoiceDriver;
+export type Factory = (settings?: { live: boolean; ticket: () => Promise<unknown> }) => VoiceDriver;
 
 export const mock: Factory = () => {
   let emit: VoiceInput["emit"] | undefined;

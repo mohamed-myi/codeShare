@@ -57,6 +57,10 @@ export default defineConfig(({ mode }) => {
           target: realtimeTarget,
           changeOrigin: true,
         },
+        "/ws/phonic": {
+          target: realtimeTarget,
+          ws: true,
+        },
         "/ws/yjs": {
           target: realtimeTarget,
           ws: true,
