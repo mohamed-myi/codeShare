@@ -28,6 +28,7 @@ import type { InterviewerBackend } from "./services/interviewer/createInterviewe
 import type { InterviewerSupervisor } from "./services/interviewer/InterviewerSupervisor.js";
 import { createScraperService } from "./services/ScraperService.js";
 import { createTestCaseGeneratorService } from "./services/TestCaseGeneratorService.js";
+import { registerLive } from "./services/voice/gpt-live/route.js";
 import { reconnectLocalClients } from "./ws/reconnectLocalClients.js";
 import { closeRoomSockets } from "./ws/roomClosedSockets.js";
 import { createSocketIOServer, SOCKET_IO_PATH, setupSocketIO } from "./ws/socketio.js";
@@ -213,6 +214,8 @@ export async function setupUpgradeRouting(
       : undefined,
   });
 
+  if (config.NODE_ENV === "development" || config.NODE_ENV === "test")
+    registerLive({ io, store: runtimeDeps.roomStore, allowed: config.ALLOWED_ORIGINS });
   // Replace Socket.io's default upgrade listener with our unified router
   httpServer.removeAllListeners("upgrade");
   registerUpgradeHandler(httpServer, {

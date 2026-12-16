@@ -1,20 +1,28 @@
 import type { ExecutionResult } from "@codeshare/shared";
 import { useEffect, useRef, useState } from "react";
 import type { Doc } from "yjs";
-import { type Factory, labels, voiceIds } from "./driver.ts";
+import { useSocket } from "../hooks/useSocket.ts";
+import { labels, type VoiceDriver, voiceIds } from "./driver.ts";
 import { validReplay } from "./replay.ts";
 import { Trial, type TrialView } from "./session.ts";
 import { scenarios, summarize } from "./trials.ts";
 
+export interface LabOptions {
+  socket: import("socket.io-client").Socket | null;
+  live: boolean;
+  scenario: string;
+}
 interface Props {
   doc: Doc;
-  drivers: Factory[];
+  drivers: ((lab?: LabOptions) => VoiceDriver)[];
   problem: { title: string; description: string };
   result: ExecutionResult | null;
   running: boolean;
 }
 
 export function VoiceLab({ doc, drivers, problem, result, running }: Props) {
+  const { socket } = useSocket();
+  const [live, setLive] = useState(false);
   const [options] = useState(() =>
     drivers.map((create) => {
       const { id, needsMic } = create();
@@ -41,7 +49,7 @@ export function VoiceLab({ doc, drivers, problem, result, running }: Props) {
   const active = status === "Listening" || status === "Muted";
   const busy = active || status === "Connecting";
   const start = () => {
-    const driver = options.find((o) => o.id === id)?.create();
+    const driver = options.find((o) => o.id === id)?.create({ socket, live, scenario });
     if (!driver || busy || invalid) return;
     const trial = new Trial({ driver, doc, problem, replay, onChange: setView });
     session.current = trial;
@@ -51,10 +59,14 @@ export function VoiceLab({ doc, drivers, problem, result, running }: Props) {
     version: 1,
     input: audio ? (replay ? "wav" : "mic") : "simulation",
     provider: id,
+    ...(id === "gpt-live" ? { mode: live ? "live" : "offline" } : {}),
     scenario,
     marks: view.marks,
     metrics: summarize(view.marks),
   };
+  const playing =
+    active &&
+    view?.marks.findLast((m) => m.kind === "sound" || m.kind === "silenced")?.kind === "sound";
   const button = "rounded border border-current px-2 py-1 disabled:opacity-50";
   return (
     <section
@@ -71,6 +83,7 @@ export function VoiceLab({ doc, drivers, problem, result, running }: Props) {
           onChange={(e) => {
             setView(undefined);
             setReplay(undefined);
+            setLive(false);
             setId(e.target.value);
           }}
         >
@@ -94,6 +107,20 @@ export function VoiceLab({ doc, drivers, problem, result, running }: Props) {
             <option key={s.id}>{s.id}</option>
           ))}
         </select>
+        {id === "gpt-live" && (
+          <label>
+            <input
+              type="checkbox"
+              checked={live}
+              disabled={busy}
+              onChange={(e) => {
+                setView(undefined);
+                setLive(e.target.checked);
+              }}
+            />{" "}
+            Enable live OpenAI session
+          </label>
+        )}
         {audio && (
           <label>
             Replay WAV{" "}
@@ -140,7 +167,15 @@ export function VoiceLab({ doc, drivers, problem, result, running }: Props) {
         <span role="status">{status}</span>
         {report && (
           <span>
-            Revision {view?.revision} · {report.metrics.answerMs.length} answers ·{" "}
+            Revision {view?.revision} ·{" "}
+            {id === "gpt-live" ? (
+              <>
+                Sounds {report.marks.filter((m) => m.kind === "sound").length} ·{" "}
+                {playing ? "Playing" : "Output idle"} · Answer timing unavailable ·{" "}
+              </>
+            ) : (
+              <>{report.metrics.answerMs.length} answers · </>
+            )}
             {report.metrics.earlyStarts} early starts
           </span>
         )}
@@ -155,11 +190,15 @@ export function VoiceLab({ doc, drivers, problem, result, running }: Props) {
         )}
       </div>
       <p className="mt-1">
-        {!audio
-          ? "Text simulation, microphone off. "
-          : replay
-            ? "Starting shares the recording (up to 2 minutes), code and public problem. Microphone off. "
-            : "Starting shares your microphone, code and public problem with the selected provider. "}
+        {id === "gpt-live"
+          ? live
+            ? "Live. OpenAI GPT-Live receives your microphone or WAV audio and relays audio and transcripts to the room server. The server sends your code, transcript and public problem to OpenAI for analysis. "
+            : "Offline simulation. Audio stays in this browser. Synthetic transcript, code and public problem go to the room server only. Replies are test tones. "
+          : !audio
+            ? "Text simulation, microphone off. "
+            : replay
+              ? "Starting shares the recording (up to 2 minutes), code and public problem. Microphone off. "
+              : "Starting shares your microphone, code and public problem with the selected provider. "}
         {scenarios.find((s) => s.id === scenario)?.cue}
       </p>
       {view?.caption && <p className="max-h-16 overflow-auto break-words">{view.caption}</p>}
