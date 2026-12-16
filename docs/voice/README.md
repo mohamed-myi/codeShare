@@ -10,6 +10,14 @@ Which architecture can think ahead during a coding explanation, hear a change of
 
 Each build starts from this exact tree. Implement only your assignment end to end, autonomously. Preserve the other drivers, comparison rules, existing interviewer, deployment and main branch. No PRs, merges, force pushes, production actions, live vendor calls or purchases. Commit and push only to your named branch. If you lack write access, keep the work in the cloud thread as a downloadable patch with tests and a base SHA. Never seek broader credentials.
 
+## One-time voice keys for macOS
+
+After installing dependencies, run `pnpm voice:setup` in any voice checkout. From another folder use `pnpm --dir /path/to/codeShare voice:setup`. Paste each key at the hidden prompt and press Return. Press Return on an empty prompt to leave that provider unchanged. A nonempty entry replaces the previous key for that provider. Rerun the command to update individual keys.
+
+The development server reads the current macOS user's Keychain service `com.codeshare.voice` with accounts `openai`, `deepgram` and `phonic`. All branches share the OpenAI entry. Never pass credentials as arguments, environment variables, chat messages or repository files. To remove a saved key, use Keychain Access and search for the service name.
+
+Answer y to check the newly saved keys with their respective providers or run `pnpm voice:setup --check` to check all saved keys later. Checks use read-only model, token and project endpoints. They cannot confirm billing, audio streaming or retention entitlements. Live mode still requires explicit opt-in. Linux servers and containers continue to use the read-only mounts documented per provider.
+
 ## Shared live coach
 
 All three branches use [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) through Chat Completions for technical questions. The shared request sets `reasoning_effort` to `none` so a short spoken follow-up can use the 96-token budget for output. It omits temperature and keeps `store` false. The eight-second deadline applies to each analysis. Provider speech models remain independent.

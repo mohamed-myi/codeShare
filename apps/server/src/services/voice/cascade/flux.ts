@@ -1,17 +1,14 @@
-import { readFile } from "node:fs/promises";
 import WebSocket from "ws";
 import { z } from "zod";
+import { readVoiceKey } from "../credentials.js";
 import { parseTurn, type Turn } from "./turns.js";
 
 type Path = "listen" | "speak";
 export type Dial = (path: Path) => WebSocket;
 export async function credential(name: "deepgram" | "openai") {
-  return z
-    .string()
-    .min(1)
-    .max(1024)
-    .regex(/^[!-~]+$/)
-    .parse((await readFile("/run/secrets/cascade-" + name, "utf8")).trim());
+  return name === "deepgram"
+    ? readVoiceKey({ provider: "deepgram", file: "cascade-deepgram" })
+    : readVoiceKey({ provider: "openai", file: "cascade-openai" });
 }
 export function liveDial(key: string): Dial {
   return (path) => {
@@ -20,9 +17,9 @@ export function liveDial(key: string): Dial {
         ? "model=flux-general-en&eager_eot_threshold=0.5&eot_threshold=0.85&eot_timeout_ms=4000"
         : "model=flux-sienna-en";
     return new WebSocket(
-      "wss://api.deepgram.com/v2/" + path + "?" + query + "&encoding=linear16&sample_rate=16000",
+      `wss://api.deepgram.com/v2/${path}?${query}&encoding=linear16&sample_rate=16000`,
       {
-        headers: { Authorization: "Token " + key },
+        headers: { Authorization: `Token ${key}` },
         handshakeTimeout: 8000,
         maxPayload: 262144,
         perMessageDeflate: false,
