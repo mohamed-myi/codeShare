@@ -1,14 +1,11 @@
-import { readFile } from "node:fs/promises";
 import { voicePolicy } from "@codeshare/shared";
 import WebSocket from "ws";
 import { z } from "zod";
+import { readVoiceKey } from "../credentials.js";
 import type { Append } from "./session.js";
 
 export async function credential() {
-  return z
-    .string()
-    .regex(/^[!-~]{1,1024}$/)
-    .parse((await readFile("/run/secrets/codeshare-gpt-live", "utf8")).trim());
+  return readVoiceKey({ provider: "openai", file: "codeshare-gpt-live" });
 }
 export const config = {
   model: "gpt-live-1.1",
