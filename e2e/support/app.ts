@@ -244,7 +244,7 @@ export function uniqueImportSlug(prefix: string): string {
 }
 
 export function extractRoomCode(url: string): string {
-  const match = url.match(ROOM_URL_RE);
+  const match = url.split(/[?#]/u, 1)[0].match(ROOM_URL_RE);
   if (!match) {
     throw new Error(`Could not extract room code from URL: ${url}`);
   }

@@ -6,3 +6,4 @@ export * from "./logging.js";
 export * from "./retryAfter.js";
 export * from "./types.js";
 export * from "./validation.js";
+export * from "./voice.js";

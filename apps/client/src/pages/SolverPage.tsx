@@ -36,6 +36,7 @@ import { useRoom } from "../hooks/useRoom.ts";
 import { useSocket } from "../hooks/useSocket.ts";
 import { unreadName } from "../lib/interviewerUnread.ts";
 import { matchShortcut } from "../lib/shortcuts.ts";
+import { SolverVoice } from "../voice/SolverVoice.tsx";
 
 /** At this width and wider, the AI chat of an interview room gets its own column. */
 const CHAT_COLUMN_QUERY = "(min-width: 768px)";
@@ -786,6 +787,9 @@ export function SolverPage() {
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden" data-testid="solver-page">
+      {(import.meta.env.DEV || import.meta.env.MODE === "e2e") &&
+        connected &&
+        new URLSearchParams(window.location.search).get("voiceLab") === "1" && <SolverVoice />}
       <Group orientation="horizontal" id="solver-layout">
         <Panel
           id="problem"
