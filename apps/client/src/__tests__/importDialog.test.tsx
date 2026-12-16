@@ -1,8 +1,25 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ImportDialog } from "../components/ImportDialog.tsx";
+import { ICON_BUTTON_CLASS } from "../lib/iconButton.ts";
 
 describe("ImportDialog", () => {
+  // AC-L22a: an icon-only button is at least 24 px wide, not only 24 px high.
+  it("gives the icon-only Close button the 24 by 24 px target", () => {
+    render(
+      <ImportDialog
+        isOpen={true}
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+        importStatus={null}
+        disabledReason={null}
+      />,
+    );
+
+    const close = screen.getByRole("button", { name: "Close import dialog" });
+    for (const name of ICON_BUTTON_CLASS.split(" ")) expect(close.classList).toContain(name);
+  });
+
   it("submits a valid LeetCode URL", () => {
     const onSubmit = vi.fn();
 

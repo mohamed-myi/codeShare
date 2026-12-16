@@ -213,4 +213,74 @@ describe("TestCasePanel - custom test cases", () => {
     expect(screen.getByLabelText("prices")).toHaveProperty("value", "");
     expect(screen.getByLabelText("Expected Output")).toHaveProperty("value", "");
   });
+
+  describe("AC-L42: a rejected value is linked to its field", () => {
+    function renderForm(onAdd = vi.fn()) {
+      render(
+        <TestCasePanel
+          testCases={[]}
+          parameterNames={["nums", "target"]}
+          onAddTestCase={onAdd}
+          canAddMore={true}
+        />,
+      );
+      return onAdd;
+    }
+
+    it("marks the failed field, names the error and moves focus to the field", () => {
+      renderForm();
+      fireEvent.change(screen.getByLabelText("nums"), { target: { value: "[1]" } });
+      fireEvent.change(screen.getByLabelText("target"), { target: { value: "not json" } });
+      fireEvent.click(screen.getByTestId("add-custom-testcase-button"));
+
+      const target = screen.getByLabelText("target");
+      const alert = screen.getByRole("alert");
+      expect(alert.textContent).toBe("target must be valid JSON.");
+      expect(target.getAttribute("aria-invalid")).toBe("true");
+      expect(target.getAttribute("aria-describedby")).toBe(alert.id);
+      expect(alert.id).not.toBe("");
+      expect(document.activeElement).toBe(target);
+      expect(screen.getByLabelText("nums").getAttribute("aria-invalid")).toBeNull();
+    });
+
+    it("links the Expected Output error to its field", () => {
+      renderForm();
+      fireEvent.change(screen.getByLabelText("nums"), { target: { value: "[1]" } });
+      fireEvent.change(screen.getByLabelText("target"), { target: { value: "1" } });
+      fireEvent.click(screen.getByTestId("add-custom-testcase-button"));
+
+      const expected = screen.getByLabelText("Expected Output");
+      expect(screen.getByRole("alert").textContent).toBe("Expected Output must be valid JSON.");
+      expect(expected.getAttribute("aria-invalid")).toBe("true");
+      expect(document.activeElement).toBe(expected);
+    });
+
+    it("clears both attributes when the field is edited", () => {
+      renderForm();
+      fireEvent.click(screen.getByTestId("add-custom-testcase-button"));
+      const nums = screen.getByLabelText("nums");
+      expect(nums.getAttribute("aria-invalid")).toBe("true");
+
+      fireEvent.change(nums, { target: { value: "[" } });
+
+      expect(nums.getAttribute("aria-invalid")).toBeNull();
+      expect(nums.getAttribute("aria-describedby")).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("clears both attributes when the case is added", () => {
+      const onAdd = renderForm();
+      fireEvent.click(screen.getByTestId("add-custom-testcase-button"));
+      fireEvent.change(screen.getByLabelText("nums"), { target: { value: "[1]" } });
+      fireEvent.change(screen.getByLabelText("target"), { target: { value: "1" } });
+      fireEvent.change(screen.getByLabelText("Expected Output"), { target: { value: "0" } });
+      fireEvent.click(screen.getByTestId("add-custom-testcase-button"));
+
+      expect(onAdd).toHaveBeenCalledTimes(1);
+      for (const label of ["nums", "target", "Expected Output"]) {
+        expect(screen.getByLabelText(label).getAttribute("aria-invalid")).toBeNull();
+        expect(screen.getByLabelText(label).getAttribute("aria-describedby")).toBeNull();
+      }
+    });
+  });
 });

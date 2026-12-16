@@ -33,6 +33,7 @@ interface HarnessOptions {
 
 function createHarness(options: HarnessOptions = {}) {
   const log: Entry[] = [];
+  const saved: AgentSnapshot[] = [];
   const io = {
     to: () => ({
       emit: (event: string, payload: unknown) => {
@@ -65,7 +66,10 @@ function createHarness(options: HarnessOptions = {}) {
       persist: async (snapshot) => {
         // From `savesFrom` on, saves fail, like a runner whose save missed its deadline.
         if (snapshot.scorecard.step === options.savesFrom) isSaving = false;
-        if (isSaving) log.push({ save: snapshot.scorecard.step });
+        if (isSaving) {
+          log.push({ save: snapshot.scorecard.step });
+          saved.push(structuredClone(snapshot));
+        }
         return isSaving;
       },
       holdsLease: options.holdsLease ?? (async () => true),
@@ -84,7 +88,7 @@ function createHarness(options: HarnessOptions = {}) {
   const agent = new InterviewerAgent(deps);
   const emitted = (event: string) =>
     log.flatMap((entry) => ("emit" in entry && entry.emit === event ? [entry.payload] : []));
-  return { agent, deps, room, log, complete, emitted };
+  return { agent, deps, room, log, saved, complete, emitted };
 }
 
 function gate(): { opened: Promise<void>; open: () => void } {
@@ -132,6 +136,20 @@ describe("scorecard delivery", () => {
       { save: "announced" },
       { ended: PROBLEM_ID },
     ]);
+  });
+
+  it("keeps the scorecard as the room's last one, saved with it before the room sees it (AC-M5f)", async () => {
+    const harness = createHarness();
+    await harness.agent.start();
+
+    await harness.agent.endInterview();
+
+    const [sent] = harness.emitted(SocketEvents.SCORECARD_READY);
+    const generated = harness.saved.find((snapshot) => snapshot.scorecard.step === "generated");
+    const announced = harness.saved.find((snapshot) => snapshot.scorecard.step === "announced");
+    expect(sent).toBeDefined();
+    expect(generated?.lastScorecard).toEqual(sent);
+    expect(announced?.lastScorecard).toEqual(sent);
   });
 
   it("sends nothing and keeps the session when the scorecard's save fails", async () => {

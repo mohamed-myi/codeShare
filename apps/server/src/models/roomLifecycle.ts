@@ -19,6 +19,9 @@ export interface JoinView {
   mode: RoomMode;
   yjsToken: string;
   sync: VersionedRoomState;
+  // Server only, never sent: which stored AI interviewer state belongs to the room.
+  interviewerSessionId: string | null;
+  interviewerEndedProblemId: string | null;
 }
 
 export type JoinOutcome =
@@ -365,5 +368,7 @@ function joinView(room: Room, user: RoomUserRecord): JoinView {
     yjsToken: room.yjsToken,
     // The payload shares test cases and the hint request with the room.
     sync: structuredClone(room.toSyncPayload()),
+    interviewerSessionId: room.interviewerSessionId,
+    interviewerEndedProblemId: room.interviewerEndedProblemId,
   };
 }

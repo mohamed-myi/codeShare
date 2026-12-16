@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { ICON_BUTTON_CLASS } from "../lib/iconButton.ts";
 
 export interface HeaderMenuItem {
   label: string;
@@ -92,7 +93,7 @@ export function HeaderMenu({ items, ref, className = "", label, people }: Header
         aria-controls={isOpen ? menuId : undefined}
         onClick={() => setIsOpen((open) => !open)}
         data-testid="header-menu-button"
-        className="ui-ghost-button flex items-center"
+        className={`ui-ghost-button ${ICON_BUTTON_CLASS}`}
       >
         <Menu size={16} aria-hidden="true" />
       </button>

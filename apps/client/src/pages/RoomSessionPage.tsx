@@ -8,6 +8,7 @@ import { RoomErrorBoundary } from "../components/RoomErrorBoundary.tsx";
 import { inviteUrlFor, useCopyText } from "../hooks/useCopyText.ts";
 import { useRoom } from "../hooks/useRoom.ts";
 import { useSocket } from "../hooks/useSocket.ts";
+import { useTargetReachedNotice } from "../hooks/useTargetReachedNotice.ts";
 import { Notice, NoticeProvider } from "../providers/NoticeProvider.tsx";
 import { RoomProvider } from "../providers/RoomProvider.tsx";
 import { SocketProvider } from "../providers/SocketProvider.tsx";
@@ -65,7 +66,12 @@ function RoomSessionLayout() {
   const { endInterview, endError, dismissEndError } = useHeaderEndInterview();
   useMoveToSolverOnPick(state.problemPickCount);
   // The AI panel hides its End once the AI session wraps, so the header offers it then too.
-  const isHeaderEndShown = !state.interviewerEnabled || state.interviewerPhase === "wrapped";
+  // While the next AI session starts after a switch, room state already counts it as open, so
+  // the header offers no End until the new session takes over (AC-XF1b).
+  const isNextSessionStarting =
+    state.interviewerEnabled && state.interviewerPhase === "wrapped" && state.isAiSessionOpenInSync;
+  const isHeaderEndShown =
+    !state.interviewerEnabled || (state.interviewerPhase === "wrapped" && !isNextSessionStarting);
 
   return (
     <div className="app-screen flex h-screen flex-col bg-[var(--color-bg-primary)]">
@@ -86,6 +92,7 @@ function RoomSessionLayout() {
         onSetInterviewTarget={setInterviewTarget}
         onEndInterview={isHeaderEndShown ? endInterview : undefined}
       />
+      {state.mode === "interview" && <TargetReachedNotice />}
       <main className="flex min-h-0 flex-1 flex-col">
         <RoomBanners />
         {endError && (
@@ -100,6 +107,18 @@ function RoomSessionLayout() {
       </main>
     </div>
   );
+}
+
+/** Renders nothing. Its own component, so the timer's tick never re-renders the room shell. */
+function TargetReachedNotice() {
+  const { state } = useRoom();
+  useTargetReachedNotice({
+    interviewStartedAt: state.interviewStartedAt,
+    interviewEndedAt: state.interviewEndedAt,
+    interviewElapsedMs: state.interviewElapsedMs,
+    interviewTargetMinutes: state.interviewTargetMinutes,
+  });
+  return null;
 }
 
 /**
@@ -142,7 +161,6 @@ function RoomBanners() {
   const { state, dispatch } = useRoom();
   const { roomCode } = useParams<{ roomCode: string }>();
   const { connected, connectionError } = useSocket();
-  const connectedCount = state.users.filter((u) => u.connected).length;
   const bannerError = connectionError ?? state.lastError;
 
   // A closed room never reconnects, so only this banner applies.
@@ -188,7 +206,8 @@ function RoomBanners() {
           }
         />
       )}
-      {connectedCount < 2 && <WaitingBanner roomCode={roomCode ?? state.roomCode} />}
+      {/* A partner who is seated but offline (a reload or a short drop) still counts (AC-L27). */}
+      {state.users.length < 2 && <WaitingBanner roomCode={roomCode ?? state.roomCode} />}
     </>
   );
 }

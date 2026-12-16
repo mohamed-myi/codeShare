@@ -36,6 +36,7 @@ const mocks = vi.hoisted(() => {
       calls.push({ event, args });
       return { ok: true };
     },
+    io: { reconnection: () => {} },
     timeout: (_ms: number) => ({
       emit: (event: string, ...args: unknown[]) => {
         calls.push({ event, args });

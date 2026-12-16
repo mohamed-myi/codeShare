@@ -487,6 +487,26 @@ describe("AC-F5: the Solver shows 1 panel with tabs below 768px", () => {
     expect(visibleByTestId("submit-code-button")).toHaveLength(1);
   });
 
+  it.each([
+    ["narrows below", DESKTOP_WIDTH, BELOW_BREAKPOINT],
+    ["widens to", PHONE_WIDTH, BREAKPOINT],
+  ])("AC-M7b: keeps the Add Test Case values when the window %s 768px", async (_l, from, to) => {
+    const user = userEvent.setup();
+    setViewportWidth(from);
+    renderSolver();
+    joinRoom();
+    if (queryPanelTablist()) await user.click(getPanelTab("Results"));
+    await user.click(screen.getByRole("tab", { name: /^Test Cases/ }));
+    await user.type(screen.getByLabelText("n"), "42");
+
+    resizeTo(to);
+    if (queryPanelTablist()) await user.click(getPanelTab("Results"));
+    const tab = screen.getByRole("tab", { name: /^Test Cases/ });
+    if (tab.getAttribute("aria-selected") !== "true") await user.click(tab);
+
+    expect((screen.getByLabelText("n") as HTMLInputElement).value).toBe("42");
+  });
+
   it("R-8: every button and tab in the phone layout has an accessible name", async () => {
     const user = userEvent.setup();
     setViewportWidth(PHONE_WIDTH);

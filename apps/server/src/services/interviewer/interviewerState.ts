@@ -29,7 +29,8 @@ export type ScorecardStep =
   | { step: "announced" };
 
 export const EDIT_BUFFER_LIMIT = 300;
-// The largest legal state (200 escaped messages, 300 edits and a scorecard) is about 1.7 MiB.
+// The largest legal state (200 escaped messages, 300 edits, a scorecard in progress and the
+// last scorecard, each at most 1,200 tokens) is about 1.7 MiB.
 export const INTERVIEWER_STATE_MAX_BYTES = 2 * 1024 * 1024;
 
 /** What the agent needs to continue a session on another instance. */
@@ -44,6 +45,8 @@ export interface AgentSnapshot {
   lastEditAt: number | null;
   charsSinceLastAnalysis: number;
   scorecard: ScorecardStep;
+  /** The room's last scorecard, kept across sessions so a join can offer it again. */
+  lastScorecard: Scorecard | null;
 }
 
 /** The stored form: the snapshot plus the room session it belongs to. */
@@ -133,6 +136,9 @@ const storedStateSchema = z.object({
   lastEditAt: timeSchema,
   charsSinceLastAnalysis: countSchema,
   scorecard: scorecardStepSchema,
+  // Missing in states stored before it existed; a stored scorecard that no longer parses
+  // becomes null rather than making the whole state unusable.
+  lastScorecard: scorecardSchema.nullable().catch(null),
 });
 
 const OLD_USER_AUTHOR_NAME = "Candidate";

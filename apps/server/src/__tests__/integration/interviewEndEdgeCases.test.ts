@@ -152,3 +152,23 @@ describe("the AI interviewer's answers around the end of an interview", () => {
     ]);
   });
 });
+
+describe("End from the header after the AI scored a solved problem (AC-XF1a)", () => {
+  it("stops the timer and creates no scorecard", async () => {
+    const { room, fire, errors, roomEmitted, send } = setup(
+      "interview",
+      closedSessionOnFirstProblem,
+    );
+
+    await fire(SocketEvents.INTERVIEWER_END);
+
+    expect(errors()).toEqual([]);
+    expect(room.interviewEndedAt).toBeInstanceOf(Date);
+    // The closed session gets no End, so nothing compiles a scorecard.
+    expect(send).not.toHaveBeenCalled();
+    expect(room.interviewerPendingScorecard).toBeNull();
+    const events = roomEmitted.map((e) => e.event);
+    expect(events).not.toContain(SocketEvents.SCORECARD_PENDING);
+    expect(events).toContain(SocketEvents.INTERVIEW_ENDED);
+  });
+});

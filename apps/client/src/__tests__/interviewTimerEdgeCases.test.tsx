@@ -41,7 +41,7 @@ describe("InterviewTimer target control", () => {
     await user.type(screen.getByRole("spinbutton", { name: /target minutes/i }), "30.5{Enter}");
 
     expect(onSetTarget).not.toHaveBeenCalled();
-    expect(screen.getByRole("alert")).toHaveTextContent("Enter 5 to 180 minutes.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter a whole number from 5 to 180.");
   });
 
   it("rejects an empty target", async () => {

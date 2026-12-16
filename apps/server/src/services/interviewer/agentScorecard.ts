@@ -181,6 +181,8 @@ export class ScorecardFlow {
       return;
     }
     session.scorecard = { step: "generated", scorecard };
+    // Saved with the step, before the room sees it, so a join after the emit can offer it again.
+    session.lastScorecard = scorecard;
     agent.touch();
     // A failed save leaves the stored step for the takeover to finish.
     if (!(await agent.commit([[SocketEvents.SCORECARD_READY, scorecard]]))) return;
