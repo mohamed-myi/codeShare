@@ -148,6 +148,7 @@ export async function setupUpgradeRouting(
       : undefined;
 
   const { interviewers } = setupSocketIO(io, logger, {
+    cascade: config.NODE_ENV === "development" || config.NODE_ENV === "test",
     roomStore: runtimeDeps.roomStore,
     deadlines: runtimeDeps.deadlines,
     interviewerBackend: runtimeDeps.interviewerBackend,

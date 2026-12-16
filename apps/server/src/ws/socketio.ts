@@ -52,6 +52,7 @@ import {
 } from "../services/interviewer/createInterviewers.js";
 import type { InterviewerSupervisor } from "../services/interviewer/InterviewerSupervisor.js";
 import type { GenerationContext } from "../services/TestCaseGeneratorService.js";
+import { registerCascade } from "../services/voice/cascade/route.js";
 import { emptyRoomDocs, type RoomDocs } from "./roomDocs.js";
 
 let activeIpRateLimiter: RateLimitConsumer | null = null;
@@ -72,6 +73,7 @@ interface Judge0Client {
 }
 
 export interface SocketIODeps {
+  cascade?: boolean;
   roomStore?: RoomStore;
   // Not started yet. setupSocketIO starts it with the room deadline handlers.
   deadlines?: DeadlineScheduler;
@@ -245,6 +247,11 @@ export function setupSocketIO(io: Server, logger: Logger, deps?: SocketIODeps): 
     socket.on("disconnect", cleanupAccessRevalidation);
     socket.use(createAccessEventMiddleware(logger, config)(socket));
     socket.use(authMiddleware(socket));
+    if (deps?.cascade)
+      registerCascade(socket, {
+        roomStore: config.roomStore,
+        allowed: config.allowedOrigins ?? [],
+      });
     registerSocketHandlers(io, socket, logger, deps, config);
   });
   return { interviewers };

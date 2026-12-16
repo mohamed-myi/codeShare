@@ -7,6 +7,8 @@ import { Trial, type TrialView } from "./session.ts";
 import { scenarios, summarize } from "./trials.ts";
 
 interface Props {
+  socket?: import("socket.io-client").Socket | null;
+  problemId?: string | null;
   doc: Doc;
   drivers: Factory[];
   problem: { title: string; description: string };
@@ -14,7 +16,16 @@ interface Props {
   running: boolean;
 }
 
-export function VoiceLab({ doc, drivers, problem, result, running }: Props) {
+export function VoiceLab({
+  doc,
+  drivers,
+  problem,
+  result,
+  running,
+  socket = null,
+  problemId = null,
+}: Props) {
+  const [live, setLive] = useState(false);
   const [options] = useState(() =>
     drivers.map((create) => {
       const { id, needsMic } = create();
@@ -41,7 +52,7 @@ export function VoiceLab({ doc, drivers, problem, result, running }: Props) {
   const active = status === "Listening" || status === "Muted";
   const busy = active || status === "Connecting";
   const start = () => {
-    const driver = options.find((o) => o.id === id)?.create();
+    const driver = options.find((o) => o.id === id)?.create({ socket, problemId, scenario, live });
     if (!driver || busy || invalid) return;
     const trial = new Trial({ driver, doc, problem, replay, onChange: setView });
     session.current = trial;
@@ -51,6 +62,7 @@ export function VoiceLab({ doc, drivers, problem, result, running }: Props) {
     version: 1,
     input: audio ? (replay ? "wav" : "mic") : "simulation",
     provider: id,
+    ...(id === "cascade" ? { mode: live ? "live" : "stub" } : {}),
     scenario,
     marks: view.marks,
     metrics: summarize(view.marks),
@@ -71,6 +83,7 @@ export function VoiceLab({ doc, drivers, problem, result, running }: Props) {
           onChange={(e) => {
             setView(undefined);
             setReplay(undefined);
+            setLive(false);
             setId(e.target.value);
           }}
         >
@@ -94,6 +107,20 @@ export function VoiceLab({ doc, drivers, problem, result, running }: Props) {
             <option key={s.id}>{s.id}</option>
           ))}
         </select>
+        {id === "cascade" && (
+          <label>
+            <input
+              type="checkbox"
+              checked={live}
+              disabled={busy}
+              onChange={(e) => {
+                setView(undefined);
+                setLive(e.target.checked);
+              }}
+            />{" "}
+            Opt in to live Deepgram and OpenAI
+          </label>
+        )}
         {audio && (
           <label>
             Replay WAV{" "}
@@ -155,11 +182,17 @@ export function VoiceLab({ doc, drivers, problem, result, running }: Props) {
         )}
       </div>
       <p className="mt-1">
-        {!audio
-          ? "Text simulation, microphone off. "
-          : replay
-            ? "Starting shares the recording (up to 2 minutes), code and public problem. Microphone off. "
-            : "Starting shares your microphone, code and public problem with the selected provider. "}
+        {id === "cascade"
+          ? live
+            ? "Live. Deepgram receives audio and spoken replies. OpenAI analyzes transcript, code, run counts and public prompt. "
+            : "Offline simulation. Audio, scripted transcript, code, run counts and public prompt stay on the local app server. "
+          : !audio
+            ? "Text simulation, microphone off. "
+            : replay
+              ? "Starting shares the recording (up to 2 minutes), code and public problem. Microphone off. "
+              : "Starting shares your microphone, code and public problem with the selected provider. "}
+        {id === "cascade" &&
+          (replay ? "Replay WAV, microphone off. " : "Microphone on during trial. ")}
         {scenarios.find((s) => s.id === scenario)?.cue}
       </p>
       {view?.caption && <p className="max-h-16 overflow-auto break-words">{view.caption}</p>}

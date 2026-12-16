@@ -18,7 +18,12 @@ export interface VoiceDriver {
   interrupt: () => void;
   close: () => void;
 }
-export type Factory = () => VoiceDriver;
+export type Factory = (setup?: {
+  socket: import("socket.io-client").Socket | null;
+  problemId: string | null;
+  scenario: string;
+  live: boolean;
+}) => VoiceDriver;
 
 export const mock: Factory = () => {
   let emit: VoiceInput["emit"] | undefined;
