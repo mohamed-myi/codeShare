@@ -20,7 +20,8 @@ it("uses one fixed technical prompt and cancels a superseded inference", async (
   await old;
   expect(send.mock.calls[0][1].aborted).toBe(true);
   expect(send.mock.calls[1][0]).toMatchObject({
-    model: "gpt-4.1-mini-2025-04-14",
+    model: "gpt-6-luna",
+    reasoning_effort: "none",
     messages: [
       { role: "system", content: expect.stringContaining(voicePolicy) },
       { role: "user", content: JSON.stringify({ context: latest, transcript: "actually a map" }) },
