@@ -2,6 +2,7 @@
   "name": "codeshare",
   "private": true,
   "scripts": {
+    "voice:setup": "cd apps/server && node --import tsx src/scripts/voiceSetup.ts",
     "dev": "bash scripts/run-with-env.sh turbo dev",
     "build": "turbo build",
     "test": "turbo test",

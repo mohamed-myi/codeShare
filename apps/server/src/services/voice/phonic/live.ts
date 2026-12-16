@@ -1,15 +1,11 @@
-import { readFile } from "node:fs/promises";
 import WebSocket from "ws";
-import { z } from "zod";
+import { readVoiceKey } from "../credentials.js";
 import type { Peer } from "./protocol.js";
 
 export async function credential(name: "phonic" | "openai") {
-  const value = await readFile(`/run/secrets/codeshare-${name}`, "utf8");
-  return z
-    .string()
-    .trim()
-    .regex(/^[!-~]{1,1024}$/)
-    .parse(value);
+  return name === "phonic"
+    ? readVoiceKey({ provider: "phonic", file: "codeshare-phonic" })
+    : readVoiceKey({ provider: "openai", file: "codeshare-openai" });
 }
 
 interface Options {
