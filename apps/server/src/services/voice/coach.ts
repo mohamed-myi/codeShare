@@ -8,8 +8,8 @@ interface CoachInput {
 }
 function request(context: VoiceContext, transcript: string) {
   return {
-    model: "gpt-4.1-mini-2025-04-14",
-    temperature: 0,
+    model: "gpt-6-luna",
+    reasoning_effort: "none",
     max_completion_tokens: 96,
     store: false,
     messages: [

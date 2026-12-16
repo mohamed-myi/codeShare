@@ -10,6 +10,12 @@ Which architecture can think ahead during a coding explanation, hear a change of
 
 Each build starts from this exact tree. Implement only your assignment end to end, autonomously. Preserve the other drivers, comparison rules, existing interviewer, deployment and main branch. No PRs, merges, force pushes, production actions, live vendor calls or purchases. Commit and push only to your named branch. If you lack write access, keep the work in the cloud thread as a downloadable patch with tests and a base SHA. Never seek broader credentials.
 
+## Shared live coach
+
+All three branches use [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) through Chat Completions for technical questions. The shared request sets `reasoning_effort` to `none` so a short spoken follow-up can use the 96-token budget for output. It omits temperature and keeps `store` false. The eight-second deadline applies to each analysis. Provider speech models remain independent.
+
+Use an OpenAI API project with access to `gpt-6-luna` for each branch. There is no model fallback. Run the same model on every arm and record the model ID and date for live comparisons. Offline fixtures exercise the integration without measuring live model quality or latency.
+
 ## Run and own the same experience
 
 Use Node 22.21.0 and pnpm 10.32.1. Install with pnpm install --frozen-lockfile. Rebuild @codeshare/shared then @codeshare/db. Follow the repository setup for local development. Start a solo collaboration room, select Two Sum, open the desktop solver with ?voiceLab=1 in development or the e2e build. Local simulation exercises editor sync, Run and export without a mic. Provider choices are disabled until their factory exists. Leave the existing AI interviewer off.
