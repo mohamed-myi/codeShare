@@ -208,6 +208,9 @@ export async function importProblem(
     return;
   }
   await expect(page.getByTestId("import-dialog")).toBeHidden();
+  // The saved event closes the dialog before the pick switches routes. The
+  // header can still say "Back to Solver" until the lazy Solver page mounts.
+  await expect(page.getByTestId("solver-page")).toBeVisible();
 }
 
 export async function addCustomTestCase(
