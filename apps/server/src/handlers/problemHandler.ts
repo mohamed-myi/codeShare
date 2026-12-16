@@ -1,5 +1,6 @@
 import type { ImportStatusPayload, ProblemDetail, ProblemLoadedPayload } from "@codeshare/shared";
 import {
+  formatRetryAfter,
   HINT_LIMIT_BY_DIFFICULTY,
   problemImportSchema,
   problemSelectSchema,
@@ -14,6 +15,7 @@ import { handlerLogContext } from "../lib/handlerContext.js";
 import { checkRateLimit, type RateLimitConsumer } from "../lib/ipRateLimiter.js";
 import { getClientIp } from "../lib/ipUtils.js";
 import { isOperationLimitExceededError, type OperationLimiter } from "../lib/operationLimiter.js";
+import { toPublicProblemDetail } from "../lib/publicProblem.js";
 import { globalCounters } from "../lib/rateLimitCounters.js";
 import { createStoreHandlerSession, type StoreHandlerSession } from "../lib/sessionFactory.js";
 import { type Committed, committed, emitVersioned } from "../lib/stateVersion.js";
@@ -251,7 +253,7 @@ async function loadProblemIntoRoom(
   // The switch is already committed, so the load goes out even if the reset failed.
   const isEditorReset = await resetCodeDocument(session, detail);
   const payload: ProblemLoadedPayload = {
-    problem: detail,
+    problem: toPublicProblemDetail(detail),
     visibleTestCases: detail.visibleTestCases,
     boilerplate: boilerplateText,
     parameterNames: detail.boilerplate?.parameterNames ?? [],
@@ -385,7 +387,7 @@ async function validateProblemImport(
   if (!importCheck.allowed) {
     logProblemImportRejection(session, {
       reason: "rate_limited",
-      message: `Too many import attempts. Try again in ${importCheck.retryAfterSeconds}s.`,
+      message: `Too many import attempts. ${formatRetryAfter(importCheck.retryAfterSeconds)}`,
       retryAfterSeconds: importCheck.retryAfterSeconds,
       extra: {
         client_ip: clientIp,
@@ -395,7 +397,7 @@ async function validateProblemImport(
     });
     emitImportStatusToSender(session.socket, {
       status: "failed",
-      message: `Too many import attempts. Try again in ${importCheck.retryAfterSeconds}s.`,
+      message: `Too many import attempts. ${formatRetryAfter(importCheck.retryAfterSeconds)}`,
       retryAfterSeconds: importCheck.retryAfterSeconds,
     });
     return null;
@@ -663,7 +665,7 @@ function handleImportError(
   if (isOperationLimitExceededError(err)) {
     logProblemImportRejection(session, {
       reason: "server_capacity_reached",
-      message: `Import service is busy. Try again in ${err.retryAfterSeconds}s.`,
+      message: `Import service is busy. ${formatRetryAfter(err.retryAfterSeconds)}`,
       retryAfterSeconds: err.retryAfterSeconds,
       extra: {
         operation: err.operation,
@@ -673,7 +675,7 @@ function handleImportError(
     });
     emitImportStatusToSender(session.socket, {
       status: "failed",
-      message: `Import service is busy. Try again in ${err.retryAfterSeconds}s.`,
+      message: `Import service is busy. ${formatRetryAfter(err.retryAfterSeconds)}`,
       retryAfterSeconds: err.retryAfterSeconds,
       stateVersion,
     });

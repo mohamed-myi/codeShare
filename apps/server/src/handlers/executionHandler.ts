@@ -8,6 +8,7 @@ import type {
 } from "@codeshare/shared";
 import {
   ExecutionErrorType,
+  formatRetryAfter,
   harnessResultSchema,
   RUNNER_UNAVAILABLE_MESSAGE,
   SocketEvents,
@@ -102,7 +103,11 @@ interface ExecutionProgress {
 export interface ExecutionHandlerDeps {
   roomStore: RoomStore;
   loadDoc: (roomCode: string) => Promise<Y.Doc>;
-  judge0Client: { submit(source: string, timeLimitMs: number): Promise<Judge0Response> };
+  judge0Client: {
+    submit(source: string, timeLimitMs: number): Promise<Judge0Response>;
+    // True while the breaker would refuse the call. Optional for test doubles.
+    wouldReject?(): boolean;
+  };
   dailyLimit: number;
   maxCodeBytes: number;
   ipRateLimiter?: RateLimitConsumer;
@@ -216,7 +221,7 @@ async function checkIpExecutionLimit(session: ExecutionSession): Promise<boolean
   emitToRequester(
     session,
     ExecutionErrorType.IP_LIMIT,
-    `Too many executions. Try again in ${ipCheck.retryAfterSeconds}s.`,
+    `Too many executions. ${formatRetryAfter(ipCheck.retryAfterSeconds)}`,
   );
   return false;
 }
@@ -262,8 +267,18 @@ async function takeClaim(
       event: "execution_rejected",
       ...handlerLogContext(session.roomCode, session.socket),
       execution_type: session.executionType,
-      reason: attempt.reason,
+      reason: attempt.isRunActive ? "run_active" : attempt.reason,
     });
+    if (attempt.isRunActive) {
+      // The refusal changes no run state, so it has no version and keeps the requester locked
+      // on the other run, whose execution:started may still reach them.
+      emitExecutionError(
+        { socket: session.socket },
+        { errorType: attempt.errorType, message: attempt.reason, isRunStillActive: true },
+        "socket",
+      );
+      return null;
+    }
     emitToRequester(session, attempt.errorType, attempt.reason, stateVersion);
     return null;
   }
@@ -546,6 +561,16 @@ async function runAtJudge0Slot(
   if (ended) {
     return ended;
   }
+  if (session.deps.judge0Client.wouldReject?.() === true) {
+    // The breaker would refuse the call, so no daily run is spent on it.
+    session.logger.warn({
+      event: "execution_rejected",
+      ...handlerLogContext(session.roomCode, session.socket),
+      execution_type: session.executionType,
+      reason: "circuit_open",
+    });
+    return runnerUnavailable();
+  }
   if (!(await reserveSubmission(session))) {
     return errorOutcome(
       ExecutionErrorType.GLOBAL_LIMIT,
@@ -715,7 +740,10 @@ async function handleExecution(session: ExecutionSession): Promise<void> {
   const finished = await releaseClaim(session, {
     claim: claimed.claim,
     problemId: claimed.problemId,
-    submissionReserved: progress.submissionReserved,
+    // A run that ended with the runner error gives the room's run back (the daily run stays used).
+    submissionReserved:
+      progress.submissionReserved &&
+      !(outcome.kind === "error" && outcome.errorType === ExecutionErrorType.RUNNER_UNAVAILABLE),
   });
   const check = finished?.value;
   deliverOutcome(

@@ -8,11 +8,11 @@ export const intervalsProblems: ProblemFixture[] = [
       difficulty: "easy",
       category: "Intervals",
       description:
-        "Given an array of meeting time `intervals` where `intervals[i] = [starti, endi]`, determine if a person could attend all meetings.\n\nReturn `true` if the person can attend all meetings without any overlap, `false` otherwise.",
+        "Given an array of meeting time `intervals` where `intervals[i] = [start_i, end_i]`, determine if a person could attend all meetings.\n\nReturn `true` if the person can attend all meetings without any overlap, `false` otherwise.",
       constraints: [
         "0 <= intervals.length <= 10^4",
         "intervals[i].length == 2",
-        "0 <= starti < endi <= 10^6",
+        "0 <= start_i < end_i <= 10^6",
       ],
       solution:
         "Sort intervals by start time. Iterate through adjacent pairs and check if any meeting starts before the previous one ends. If so, there is an overlap.",
@@ -115,12 +115,12 @@ export const intervalsProblems: ProblemFixture[] = [
       difficulty: "medium",
       category: "Intervals",
       description:
-        "You are given an array of non-overlapping intervals `intervals` where `intervals[i] = [starti, endi]` represent the start and the end of the `i`th interval and `intervals` is sorted in ascending order by `starti`. You are also given an interval `newInterval = [start, end]` that represents the start and end of another interval.\n\nInsert `newInterval` into `intervals` such that `intervals` is still sorted in ascending order by `starti` and `intervals` still does not have any overlapping intervals (merge overlapping intervals if necessary).\n\nReturn `intervals` after the insertion.",
+        "You are given an array of non-overlapping intervals `intervals` where `intervals[i] = [start_i, end_i]` represent the start and the end of the `i`th interval and `intervals` is sorted in ascending order by `start_i`. You are also given an interval `newInterval = [start, end]` that represents the start and end of another interval.\n\nInsert `newInterval` into `intervals` such that `intervals` is still sorted in ascending order by `start_i` and `intervals` still does not have any overlapping intervals (merge overlapping intervals if necessary).\n\nReturn `intervals` after the insertion.",
       constraints: [
         "0 <= intervals.length <= 10^4",
         "intervals[i].length == 2",
-        "0 <= starti <= endi <= 10^5",
-        "intervals is sorted by starti in ascending order.",
+        "0 <= start_i <= end_i <= 10^5",
+        "intervals is sorted by start_i in ascending order.",
         "newInterval.length == 2",
         "0 <= start <= end <= 10^5",
       ],
@@ -245,11 +245,11 @@ export const intervalsProblems: ProblemFixture[] = [
       difficulty: "medium",
       category: "Intervals",
       description:
-        "Given an array of `intervals` where `intervals[i] = [starti, endi]`, merge all overlapping intervals, and return an array of the non-overlapping intervals that cover all the intervals in the input.",
+        "Given an array of `intervals` where `intervals[i] = [start_i, end_i]`, merge all overlapping intervals, and return an array of the non-overlapping intervals that cover all the intervals in the input.",
       constraints: [
         "1 <= intervals.length <= 10^4",
         "intervals[i].length == 2",
-        "0 <= starti <= endi <= 10^4",
+        "0 <= start_i <= end_i <= 10^4",
       ],
       solution:
         "Sort intervals by start time. Iterate through and merge consecutive intervals that overlap (current start <= previous end). Extend the end of the merged interval to the maximum of both ends.",
@@ -380,11 +380,11 @@ export const intervalsProblems: ProblemFixture[] = [
       difficulty: "medium",
       category: "Intervals",
       description:
-        "Given an array of intervals `intervals` where `intervals[i] = [starti, endi]`, return the minimum number of intervals you need to remove to make the rest of the intervals non-overlapping.\n\nNote that intervals which only touch at a point are non-overlapping. For example, `[1, 2]` and `[2, 3]` are non-overlapping.",
+        "Given an array of intervals `intervals` where `intervals[i] = [start_i, end_i]`, return the minimum number of intervals you need to remove to make the rest of the intervals non-overlapping.\n\nNote that intervals which only touch at a point are non-overlapping. For example, `[1, 2]` and `[2, 3]` are non-overlapping.",
       constraints: [
         "1 <= intervals.length <= 10^5",
         "intervals[i].length == 2",
-        "-5 * 10^4 <= starti < endi <= 5 * 10^4",
+        "-5 * 10^4 <= start_i < end_i <= 5 * 10^4",
       ],
       solution:
         "Sort intervals by end time. Greedily keep the interval that ends earliest when there is an overlap (activity selection). Count the number of intervals that must be removed.",
@@ -510,8 +510,8 @@ export const intervalsProblems: ProblemFixture[] = [
       difficulty: "medium",
       category: "Intervals",
       description:
-        "Given an array of meeting time `intervals` where `intervals[i] = [starti, endi]`, return the minimum number of conference rooms required.\n\nA meeting room is required for each meeting. If two meetings overlap, they need separate rooms. Meetings that end at the same time another starts do not overlap.",
-      constraints: ["1 <= intervals.length <= 10^4", "0 <= starti < endi <= 10^6"],
+        "Given an array of meeting time `intervals` where `intervals[i] = [start_i, end_i]`, return the minimum number of conference rooms required.\n\nA meeting room is required for each meeting. If two meetings overlap, they need separate rooms. Meetings that end at the same time another starts do not overlap.",
+      constraints: ["1 <= intervals.length <= 10^4", "0 <= start_i < end_i <= 10^6"],
       solution:
         "Separate start and end times into two sorted arrays. Use two pointers: when the next event is a start, increment rooms needed; when it is an end, decrement. Track the maximum rooms needed at any point.",
       timeLimitMs: 5000,
@@ -631,12 +631,12 @@ export const intervalsProblems: ProblemFixture[] = [
       difficulty: "hard",
       category: "Intervals",
       description:
-        "You are given a 2D integer array `intervals`, where `intervals[i] = [lefti, righti]` describes the `i`th interval starting at `lefti` and ending at `righti` (inclusive). The size of an interval is defined as the number of integers it contains, or more formally `righti - lefti + 1`.\n\nYou are also given an integer array `queries`. The answer to the `j`th query is the size of the smallest interval `i` such that `lefti <= queries[j] <= righti`. If no such interval exists, the answer is `-1`.\n\nReturn an array containing the answers to the queries.",
+        "You are given a 2D integer array `intervals`, where `intervals[i] = [left_i, right_i]` describes the `i`th interval starting at `left_i` and ending at `right_i` (inclusive). The size of an interval is defined as the number of integers it contains, or more formally `right_i - left_i + 1`.\n\nYou are also given an integer array `queries`. The answer to the `j`th query is the size of the smallest interval `i` such that `left_i <= queries[j] <= right_i`. If no such interval exists, the answer is `-1`.\n\nReturn an array containing the answers to the queries.",
       constraints: [
         "1 <= intervals.length <= 10^5",
         "1 <= queries.length <= 10^5",
         "intervals[i].length == 2",
-        "1 <= lefti <= righti <= 10^7",
+        "1 <= left_i <= right_i <= 10^7",
         "1 <= queries[j] <= 10^7",
       ],
       solution:

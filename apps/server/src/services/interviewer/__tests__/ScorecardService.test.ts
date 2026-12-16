@@ -1,4 +1,5 @@
 import type { Problem } from "@codeshare/shared";
+import { scorecardSchema } from "@codeshare/shared";
 import { describe, expect, it, vi } from "vitest";
 import {
   computeCorrectness,
@@ -6,6 +7,7 @@ import {
   generateScorecard,
   summarizeExecutionHistory,
 } from "../ScorecardService.js";
+import { message } from "./interviewerFixtures.js";
 
 function history(overrides: Partial<ExecutionHistory>): ExecutionHistory {
   return {
@@ -106,6 +108,24 @@ describe("generateScorecard", () => {
       expect.arrayContaining([expect.objectContaining({ role: "system" })]),
       expect.objectContaining({ jsonSchema: expect.objectContaining({ name: "scorecard" }) }),
     );
+  });
+
+  it("counts distinct problem ids plus the scored problem, excluding legacy messages", async () => {
+    const card = await generateScorecard(
+      { complete: async () => JSON.stringify(llmPayload) },
+      {
+        problem,
+        transcript: [message(1), message(2), { ...message(3), problemId: "legacy" }],
+        history: history({}),
+        durationMs: 90_000,
+        code: "",
+      },
+    );
+    expect(scorecardSchema.parse(card)).toMatchObject({ problemCount: 2 });
+    expect(scorecardSchema.safeParse({ ...card, problemCount: undefined }).success).toBe(true);
+    for (const invalid of [0, -1, 1.5, "2"]) {
+      expect(scorecardSchema.safeParse({ ...card, problemCount: invalid }).success).toBe(false);
+    }
   });
 
   it("rejects malformed LLM output", async () => {

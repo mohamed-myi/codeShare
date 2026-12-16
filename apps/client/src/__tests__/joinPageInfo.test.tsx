@@ -2,6 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { RateLimitedError } from "../lib/accessEvents.ts";
 import { JoinPage } from "../pages/JoinPage.js";
 
 const mockNavigate = vi.fn();
@@ -180,4 +181,15 @@ describe("AC-F17: a failed request differs from a missing room", () => {
     expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
     expect(screen.queryByText("Room not found")).toBeNull();
   });
+});
+
+it("shows a retryable room limit without a network error", async () => {
+  mockCheckRoom.mockRejectedValueOnce(
+    new RateLimitedError("Too many attempts. Try again in 2 minutes."),
+  );
+  renderJoinPage();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't check the room");
+  expect(screen.getByRole("alert")).toHaveTextContent("Too many attempts. Try again in 2 minutes.");
+  expect(screen.getByRole("button", { name: "Retry" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "Go to Home" })).toHaveAttribute("href", "/");
 });

@@ -18,10 +18,18 @@ export default defineConfig(({ mode }) => {
     cacheDir: process.env.E2E_ENV_DIR ? path.join(envDir, "vite-cache") : undefined,
     plugins: [react(), tailwindcss()],
     build: {
+      outDir: process.env.E2E_ENV_DIR ? path.join(envDir, "client") : "dist",
       rolldownOptions: {
         output: {
           codeSplitting: {
             groups: [
+              {
+                // Vite's preload helper is used on every route. Letting the
+                // Monaco group claim it also loads the editor on Home.
+                name: "preload",
+                test: /vite\/preload-helper/,
+                priority: 30,
+              },
               {
                 // No maxSize: size-based splitting breaks monaco's circular
                 // module graph (TDZ "not a constructor" in static initializers).

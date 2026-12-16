@@ -178,7 +178,11 @@ describe("Solution handler", () => {
     );
     const revealed = vi.fn();
     interviewer.on(SocketEvents.SOLUTION_REVEALED, revealed);
-    const error = waitForEvent<{ message: string }>(interviewer, SocketEvents.HINT_ERROR);
+    const error = waitForEvent<{ event: string; reason: string }>(
+      interviewer,
+      SocketEvents.EVENT_REJECTED,
+      { accept: (payload) => payload.event === SocketEvents.SOLUTION_REVEAL },
+    );
 
     interviewer.emit(SocketEvents.SOLUTION_REVEAL);
     await vi.waitFor(() => expect(mockFindProblemById).toHaveBeenCalled());
@@ -187,7 +191,7 @@ describe("Solution handler", () => {
     });
     finishLookup(mockProblem);
 
-    expect((await error).message).toBe("The problem changed. Show the solution again.");
+    expect((await error).reason).toBe("The problem changed. Show the solution again.");
     expect(revealed).not.toHaveBeenCalled();
   });
 
@@ -195,11 +199,15 @@ describe("Solution handler", () => {
     const { interviewer } = await setupSingleUser();
     // (await room.read()).problemId is null by default
 
-    const error = waitForEvent<{ message: string }>(interviewer, SocketEvents.HINT_ERROR);
+    const error = waitForEvent<{ event: string; reason: string }>(
+      interviewer,
+      SocketEvents.EVENT_REJECTED,
+      { accept: (payload) => payload.event === SocketEvents.SOLUTION_REVEAL },
+    );
     interviewer.emit(SocketEvents.SOLUTION_REVEAL);
     const payload = await error;
 
-    expect(payload.message).toBe("Select a problem first.");
+    expect(payload.reason).toBe("Select a problem first.");
   });
 
   it("rejects solution reveal when problem has no solution", async () => {
@@ -214,11 +222,15 @@ describe("Solution handler", () => {
     };
     mockFindProblemById.mockResolvedValue(problemWithoutSolution);
 
-    const error = waitForEvent<{ message: string }>(interviewer, SocketEvents.HINT_ERROR);
+    const error = waitForEvent<{ event: string; reason: string }>(
+      interviewer,
+      SocketEvents.EVENT_REJECTED,
+      { accept: (payload) => payload.event === SocketEvents.SOLUTION_REVEAL },
+    );
     interviewer.emit(SocketEvents.SOLUTION_REVEAL);
     const payload = await error;
 
-    expect(payload.message).toBe("No solution available for this problem.");
+    expect(payload.reason).toBe("No solution available for this problem.");
   });
 
   it("rejects solution reveal in collaboration rooms", async () => {

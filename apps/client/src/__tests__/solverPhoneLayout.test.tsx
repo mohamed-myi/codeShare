@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockSocket } from "./utils/mock-socket.ts";
 import { joinedAt, problemLoadedAt, syncAt } from "./utils/roomOrderFixtures.ts";
 
-// Acceptance tests for longrun ux-fixes task t25-solver-phone.
+// Acceptance tests for solver phone.
 // AC-F5: below 768px the Solver shows 1 panel at a time with tabs for Problem, Code and
 // Results, and Run and Submit sit in a bar at the bottom.
 // AC-F48: the toolbar wraps (no fixed height, nothing clipped) and the results panel
@@ -40,13 +40,7 @@ vi.mock("../lib/testControls.ts", () => ({ getJoinAckDelayMs: () => 0 }));
 vi.mock("y-monaco", () => ({ MonacoBinding: vi.fn(() => ({ destroy: vi.fn() })) }));
 vi.mock("@monaco-editor/react", () => ({ default: () => <div data-testid="mock-editor" /> }));
 vi.mock("../lib/monacoEnvironment.ts", () => ({}));
-vi.mock("react-resizable-panels", () => ({
-  Panel: ({ children, ...props }: { children: ReactNode; [key: string]: unknown }) => (
-    <div data-testid={`panel-${props.id ?? "unknown"}`}>{children}</div>
-  ),
-  Group: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  Separator: ({ id }: { id?: string }) => <div data-testid={id ?? "resize-handle"} />,
-}));
+vi.mock("react-resizable-panels", () => import("./utils/mockResizablePanels.tsx"));
 
 import { SolverToolbar } from "../components/SolverToolbar.tsx";
 import { SolverPage } from "../pages/SolverPage.tsx";
@@ -491,6 +485,26 @@ describe("AC-F5: the Solver shows 1 panel with tabs below 768px", () => {
     expect(shownPanels()).toHaveLength(1);
     expect(visibleByTestId("run-code-button")).toHaveLength(1);
     expect(visibleByTestId("submit-code-button")).toHaveLength(1);
+  });
+
+  it.each([
+    ["narrows below", DESKTOP_WIDTH, BELOW_BREAKPOINT],
+    ["widens to", PHONE_WIDTH, BREAKPOINT],
+  ])("AC-M7b: keeps the Add test case values when the window %s 768px", async (_l, from, to) => {
+    const user = userEvent.setup();
+    setViewportWidth(from);
+    renderSolver();
+    joinRoom();
+    if (queryPanelTablist()) await user.click(getPanelTab("Results"));
+    await user.click(screen.getByRole("tab", { name: /^Test cases/ }));
+    await user.type(screen.getByLabelText("n"), "42");
+
+    resizeTo(to);
+    if (queryPanelTablist()) await user.click(getPanelTab("Results"));
+    const tab = screen.getByRole("tab", { name: /^Test cases/ });
+    if (tab.getAttribute("aria-selected") !== "true") await user.click(tab);
+
+    expect((screen.getByLabelText("n") as HTMLInputElement).value).toBe("42");
   });
 
   it("R-8: every button and tab in the phone layout has an accessible name", async () => {

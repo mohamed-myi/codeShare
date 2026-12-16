@@ -41,7 +41,15 @@ export interface ReliabilityStoreHealth {
   error?: string;
 }
 
+const runnerAccessSchema = z.object({
+  status: z.enum(["accepting", "rejected"]),
+  changedAt: z.iso.datetime(),
+});
+export type RunnerAccess = z.infer<typeof runnerAccessSchema>;
+
 export interface ReliabilityStore {
+  recordRunnerAccess(status: RunnerAccess["status"], now?: number): Promise<void>;
+  getRunnerAccess(): Promise<RunnerAccess | null>;
   readonly kind: ReliabilityStoreKind;
   consumeFixedWindow(options: FixedWindowLimitOptions): Promise<RateLimitCheckResult>;
   reserveDailyQuota(options: DailyQuotaOptions): Promise<DailyQuotaReservation>;
@@ -84,6 +92,7 @@ function retryAfterSeconds(ms: number): number {
 export class MemoryReliabilityStore implements ReliabilityStore {
   readonly kind = "memory" as const;
 
+  private runnerAccess: RunnerAccess | null = null;
   private readonly fixedWindows: FixedWindowTable;
   private readonly dailyCounters = new Map<string, DailyCounterMap>();
 
@@ -128,11 +137,20 @@ export class MemoryReliabilityStore implements ReliabilityStore {
     return { ...this.getOrCreateDailyCounters(utcDayKey(now)) };
   }
 
+  async recordRunnerAccess(status: RunnerAccess["status"], now = Date.now()): Promise<void> {
+    this.runnerAccess = { status, changedAt: new Date(now).toISOString() };
+  }
+
+  async getRunnerAccess(): Promise<RunnerAccess | null> {
+    return this.runnerAccess && { ...this.runnerAccess };
+  }
+
   async health(): Promise<ReliabilityStoreHealth> {
     return { available: true, kind: this.kind };
   }
 
   async clear(): Promise<void> {
+    this.runnerAccess = null;
     this.fixedWindows.clear();
     this.dailyCounters.clear();
   }
@@ -234,6 +252,21 @@ export class RedisReliabilityStore implements ReliabilityStore {
     }, blankDailyCounters());
   }
 
+  async recordRunnerAccess(status: RunnerAccess["status"], now = Date.now()): Promise<void> {
+    const value = { status, changedAt: new Date(now).toISOString() };
+    await this.send(["SET", this.redisKey("runner", "access"), JSON.stringify(value)]);
+  }
+
+  async getRunnerAccess(): Promise<RunnerAccess | null> {
+    const reply = await this.send(["GET", this.redisKey("runner", "access")]);
+    if (typeof reply !== "string") return null;
+    try {
+      return runnerAccessSchema.safeParse(JSON.parse(reply)).data ?? null;
+    } catch {
+      return null;
+    }
+  }
+
   async health(): Promise<ReliabilityStoreHealth> {
     try {
       await this.send(["PING"]);
@@ -247,7 +280,7 @@ export class RedisReliabilityStore implements ReliabilityStore {
     }
   }
 
-  /** Only deletes this store's counters; other state under the prefix stays. */
+  /** Only deletes this store's counters and runner access; other state under the prefix stays. */
   async clear(): Promise<void> {
     for (const pattern of [this.redisKey("fixed", "*"), this.redisKey("daily", "*")]) {
       const keys = keysReplySchema.safeParse(await this.send(["KEYS", pattern]));
@@ -255,6 +288,7 @@ export class RedisReliabilityStore implements ReliabilityStore {
         await this.send(["DEL", ...keys.data]);
       }
     }
+    await this.send(["DEL", this.redisKey("runner", "access")]);
   }
 
   async close(): Promise<void> {

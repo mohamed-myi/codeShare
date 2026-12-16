@@ -71,7 +71,11 @@ const INTERVIEW_USERS: RoomUser[] = [
 ];
 
 function renderHeader(
-  overrides: Partial<{ mode: "collaboration" | "interview"; connected: boolean }> = {},
+  overrides: Partial<{
+    mode: "collaboration" | "interview";
+    connected: boolean;
+    hintConsentSeconds: number;
+  }> = {},
 ) {
   const mode = overrides.mode ?? "collaboration";
   return render(
@@ -82,6 +86,7 @@ function renderHeader(
         users={mode === "interview" ? INTERVIEW_USERS : PEERS}
         connected={overrides.connected ?? true}
         currentUserId="u1"
+        hintConsentSeconds={overrides.hintConsentSeconds}
         isProblemPicked
       />
     </MemoryRouter>,
@@ -142,12 +147,32 @@ describe("AC-F47: Help guide content", () => {
   it("covers the 2 modes", async () => {
     const dialog = await openGuide();
     expect(dialog).toHaveTextContent(/collaboration/i);
-    expect(dialog).toHaveTextContent(/mock interview|interview mode|interview room|interview/i);
+    expect(dialog).toHaveTextContent(/In Interview, the interviewer/);
+    expect(dialog).toHaveTextContent(
+      "Browser Back counts as a short disconnect. Your seat is held for a few minutes, and Forward in the same tab takes you back.",
+    );
   });
 
   it("covers the hint rule", async () => {
     const dialog = await openGuide();
     expect(dialog).toHaveTextContent(/hint/i);
+  });
+
+  it.each([
+    [1, "1 second"],
+    [19, "19 seconds"],
+    [undefined, "30 seconds"],
+  ] as const)("explains consent for %s seconds and who controls AI", async (hintConsentSeconds, span) => {
+    setViewportWidth(1280);
+    renderHeader({ hintConsentSeconds });
+    await userEvent.setup().click(helpButton());
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent(
+      `In Collaboration, when your partner is in the room, a hint needs both of you: one asks and the other has ${span} to approve. Alone, you get the hint at once. Easy problems allow 1, medium 2 and hard 3. Interview rooms have no hints.`,
+    );
+    expect(dialog).toHaveTextContent(
+      "Every room has an AI interviewer. It watches the code, asks questions and gives a scorecard when you end it. In Collaboration either of you can start or end it. In Interview only the interviewer can.",
+    );
   });
 
   it("covers Run and Submit", async () => {
@@ -194,6 +219,13 @@ describe("AC-F47 with R-7: the guide uses the shared dialog", () => {
     await userEvent.setup().click(helpButton());
 
     expect(screen.getByRole("dialog")).toContainElement(document.activeElement as HTMLElement);
+  });
+
+  it("starts at the heading so opening the guide doesn't scroll to the last button", async () => {
+    setViewportWidth(1280);
+    renderHeader();
+    await userEvent.setup().click(helpButton());
+    expect(screen.getByRole("heading", { name: "How this room works" })).toHaveFocus();
   });
 
   it("keeps Tab inside the guide", async () => {

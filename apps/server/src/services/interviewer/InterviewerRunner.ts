@@ -116,16 +116,16 @@ export class InterviewerRunner {
         await this.agent.refreshRoom();
         return;
       case "interviewer_user_message":
-        await this.agent.handleUserMessage(event.text, event.authorName);
+        await this.agent.handleUserMessage(event.text, event.authorName, event.socketId);
         return;
       case "interviewer_end":
         await this.agent.endInterview();
         return;
       case "execution_result":
-        this.agent.handleExecutionResult(event.result);
+        await this.agent.handleExecutionResult(event.result);
         return;
       case "custom_test_added":
-        this.agent.noteCustomTestAdded();
+        await this.agent.noteCustomTestAdded();
         return;
       case "interviewer_handover":
         return;

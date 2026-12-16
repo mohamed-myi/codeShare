@@ -16,6 +16,8 @@ import {
  *   because the token check runs when it lands.
  */
 export interface InterviewerStore {
+  /** Renews the expiry of existing history without taking a lease. */
+  touchMany(codes: readonly string[]): Promise<void>;
   acquireLease(roomCode: string, token: string): Promise<boolean>;
   renewLease(roomCode: string, token: string): Promise<boolean>;
   holdsLease(roomCode: string, token: string): Promise<boolean>;
@@ -51,6 +53,10 @@ export class MemoryInterviewerStore implements InterviewerStore {
     this.leaseTtlMs = options.leaseTtlMs;
     this.now = options.now ?? Date.now;
     this.states = options.states ?? new Map();
+  }
+
+  async touchMany(): Promise<void> {
+    // In memory, history only expires when the room is removed.
   }
 
   async acquireLease(roomCode: string, token: string): Promise<boolean> {

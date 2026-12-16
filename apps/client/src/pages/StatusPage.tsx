@@ -3,7 +3,11 @@ import { Activity, ArrowLeft, CheckCircle2, Loader2 } from "lucide-react";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Footer } from "../components/Footer.tsx";
-import { DependencyBadge, withKnownServices } from "../components/status/DependencyBadge.tsx";
+import {
+  badgeStateFor,
+  DependencyBadge,
+  withKnownServices,
+} from "../components/status/DependencyBadge.tsx";
 import { StatTile } from "../components/status/StatTile.tsx";
 import { TimeSeriesChart } from "../components/status/TimeSeriesChart.tsx";
 import { usePageTitle } from "../hooks/usePageTitle.ts";
@@ -62,7 +66,7 @@ export function StatusPage() {
               <ArrowLeft size={12} aria-hidden="true" />
               CodeShare
             </Link>
-            <h1 className="text-xl text-[var(--color-text-primary)]">System Status</h1>
+            <h1 className="text-xl text-[var(--color-text-primary)]">Status</h1>
             <p className="text-xs text-[var(--color-text-tertiary)]">
               Live metrics from the production server. Auto-refreshes every 15 seconds.
             </p>
@@ -89,27 +93,44 @@ export function StatusPage() {
   );
 }
 
+const COMMIT_HASH = /^[0-9a-f]{40}$/;
+
+/** A full commit hash shows as its first 7 characters, with the full hash in a tooltip (AC-L16a). */
+function VersionLabel({ version }: { version: string }) {
+  if (!COMMIT_HASH.test(version)) {
+    return <>{version}</>;
+  }
+  return <span title={version}>{version.slice(0, 7)}</span>;
+}
+
 function StatusContent({ data }: { data: StatusResponse }) {
   const timestamps = data.history.map((bucket) => bucket.bucketTs);
   const latency = data.current.executionLatency;
+  const services = withKnownServices(data.dependencies);
+  // The headline follows the badges, not data.status alone: a service that
+  // isn't configured here doesn't count against it.
+  const allOperational = services.every((dependency) => {
+    const state = badgeStateFor(dependency);
+    return state === "operational" || state === "not_configured";
+  });
 
   return (
     <>
       <div
-        className={`flex items-center gap-2 rounded-lg border border-[var(--color-border-subtle)] p-4 text-sm ${
-          data.status === "ok"
+        className={`flex flex-wrap items-center gap-2 rounded-lg border border-[var(--color-border-subtle)] p-4 text-sm ${
+          allOperational
             ? "bg-[var(--color-success-subtle)] text-[var(--color-success-text)]"
             : "bg-[var(--color-warning-subtle)] text-[var(--color-warning-text)]"
         }`}
       >
-        {data.status === "ok" ? (
+        {allOperational ? (
           <CheckCircle2 size={16} aria-hidden="true" />
         ) : (
           <Activity size={16} aria-hidden="true" />
         )}
-        {data.status === "ok" ? "All systems operational" : "Partial degradation"}
-        <span className="ml-auto text-xs text-[var(--color-text-tertiary)]">
-          up {formatUptime(data.uptimeSeconds)} · {data.version}
+        {allOperational ? "All systems operational" : "Partial degradation"}
+        <span className="ml-auto min-w-0 break-all text-xs text-[var(--color-text-tertiary)]">
+          up {formatUptime(data.uptimeSeconds)} · <VersionLabel version={data.version} />
         </span>
       </div>
 
@@ -120,12 +141,12 @@ function StatusContent({ data }: { data: StatusResponse }) {
           value={String(data.current.socketConnections)}
           hint={`${data.current.yjsConnections} editor syncs`}
         />
-        <StatTile label="Executions today" value={String(data.current.executionsToday)} />
+        <StatTile label="Runs today" value={String(data.current.executionsToday)} />
         <StatTile label="Rooms created today" value={String(data.counters.roomsCreatedToday)} />
       </section>
 
       <TimeSeriesChart
-        title="Code execution latency (24h)"
+        title="Run latency (24h)"
         unit="ms"
         timestamps={timestamps}
         series={[
@@ -140,23 +161,23 @@ function StatusContent({ data }: { data: StatusResponse }) {
             points: data.history.map((bucket) => bucket.executionLatencyP95),
           },
         ]}
-        emptyMessage="No executions recorded yet. Run some code to see latency here."
+        emptyMessage="No runs recorded yet. Run some code to see latency here."
       />
 
       {latency ? (
         <p className="-mt-3 text-xs text-[var(--color-text-secondary)]">
           Since boot: p50 {latency.p50}ms · p95 {latency.p95}ms · p99 {latency.p99}ms across{" "}
-          {latency.count} executions
+          {latency.count} completed runs
         </p>
       ) : null}
 
       <TimeSeriesChart
-        title="Executions per minute (24h)"
+        title="Completed runs per minute (24h)"
         unit=""
         timestamps={timestamps}
         series={[
           {
-            name: "executions",
+            name: "completed runs",
             color: SERIES_PRIMARY,
             points: data.history.map((bucket) => bucket.executionsCompleted),
           },
@@ -167,7 +188,7 @@ function StatusContent({ data }: { data: StatusResponse }) {
       <section aria-label="Services" className="flex flex-col gap-2">
         <h2 className="text-sm text-[var(--color-text-primary)]">Services</h2>
         <div className="grid gap-2 sm:grid-cols-2">
-          {withKnownServices(data.dependencies).map((dependency) => (
+          {services.map((dependency) => (
             <DependencyBadge key={dependency.name} dependency={dependency} />
           ))}
         </div>

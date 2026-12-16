@@ -9,7 +9,7 @@ declare global {
 const MAX_JOIN_ACK_DELAY_MS = 5_000;
 
 export function getJoinAckDelayMs(): number {
-  if (!import.meta.env.DEV) {
+  if (!import.meta.env.DEV && import.meta.env.MODE !== "e2e") {
     return 0;
   }
 

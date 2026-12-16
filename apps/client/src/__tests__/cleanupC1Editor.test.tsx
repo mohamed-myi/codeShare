@@ -75,6 +75,8 @@ describe("cleanup c1 entry 18: Monaco shortcut bindings", () => {
     expect(harness.actions.map((action) => action.id)).toEqual([
       "codeshare.run",
       "codeshare.submit",
+      // AC-L32 (live-test-fixes e02) adds the Tab mode action.
+      "codeshare.toggleTabFocus",
     ]);
     const [run, submit] = harness.actions;
     expect(run?.keybindings).toEqual([CTRL_ENTER]);
@@ -87,9 +89,10 @@ describe("cleanup c1 entry 18: Monaco shortcut bindings", () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
-  it("disposes both actions when the editor unmounts", () => {
+  it("disposes every action when the editor unmounts", () => {
     const { unmount } = render(<CodeEditor onRun={vi.fn()} onSubmit={vi.fn()} />);
-    expect(harness.actions).toHaveLength(2);
+    // Run, Submit and the Tab mode action (AC-L32).
+    expect(harness.actions).toHaveLength(3);
     for (const action of harness.actions) expect(action.dispose).not.toHaveBeenCalled();
 
     unmount();

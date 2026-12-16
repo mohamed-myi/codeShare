@@ -942,7 +942,7 @@ describe("Execution handler", () => {
       const errPayload = await error;
 
       expect(errPayload.errorType).toBe(ExecutionErrorType.IP_LIMIT);
-      expect(errPayload.message).toBe("Too many executions. Try again in 17s.");
+      expect(errPayload.message).toBe("Too many executions. Try again in 1 minute.");
       expect(mockSubmit).not.toHaveBeenCalled();
     });
 

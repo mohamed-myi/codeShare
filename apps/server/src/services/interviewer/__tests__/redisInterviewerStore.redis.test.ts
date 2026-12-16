@@ -15,7 +15,7 @@ import {
   interviewerLeaseKey,
   interviewerStateKey,
 } from "../redisInterviewerStore.js";
-import { storedState } from "./interviewerFixtures.js";
+import { scorecard, storedState } from "./interviewerFixtures.js";
 import { registerInterviewerStoreContract } from "./interviewerStoreContract.js";
 
 // Long enough that no lease runs out by accident; tests that need one gone expire it.
@@ -98,6 +98,22 @@ describeWithRedis("Redis InterviewerStore", (redis) => {
       expect(stateTtl).toBeGreaterThan(STATE_TTL_MS - 1_000);
       expect(leaseTtl).toBeGreaterThan(0);
       expect(leaseTtl).toBeLessThanOrEqual(LEASE_TTL_MS);
+    });
+
+    it("refreshes saved chat and scorecard after lease release without creating missing keys", async () => {
+      const state = storedState({ lastScorecard: scorecard(), scorecard: { step: "announced" } });
+      await store.acquireLease(ROOM, "token-1");
+      await store.save(ROOM, "token-1", state);
+      await store.releaseLease(ROOM, "token-1");
+      const key = interviewerStateKey(keyPrefix, ROOM);
+      await clients.command.pExpire(key, 2_000);
+
+      await store.touchMany([ROOM, "def-xyz"]);
+
+      expect(await clients.command.pTTL(key)).toBeGreaterThan(STATE_TTL_MS - 1_000);
+      expect(await store.load(ROOM)).toEqual(state);
+      expect(await store.load("def-xyz")).toBeNull();
+      expect(await clients.command.exists(interviewerLeaseKey(keyPrefix, ROOM))).toBe(0);
     });
 
     it("refreshes the state TTL when the holder renews", async () => {

@@ -127,20 +127,24 @@ describeWithRedis("Yjs document over the size limit", (redis) => {
     });
     expect(logs.text()).not.toContain("aaaa");
     expect(attemptsSinceMerge()).toBe(3);
-    expect(a.server.registry.inspect()).toEqual({
-      docs: 0,
-      connections: 0,
-      leases: 0,
-      idleTimers: 0,
-      teardowns: 0,
-      replication: {
-        rooms: 0,
-        listeners: 0,
-        saveTimers: 0,
-        pendingSyncs: 0,
-        remoteAwarenessInstances: 0,
-        backgroundTimers: 0,
-      },
+    // The drop is logged before teardown. Redis counts both listeners until the
+    // asynchronous unsubscribe replies arrive, even after the room is detached.
+    await vi.waitFor(() => {
+      expect(a.server.registry.inspect()).toEqual({
+        docs: 0,
+        connections: 0,
+        leases: 0,
+        idleTimers: 0,
+        teardowns: 0,
+        replication: {
+          rooms: 0,
+          listeners: 0,
+          saveTimers: 0,
+          pendingSyncs: 0,
+          remoteAwarenessInstances: 0,
+          backgroundTimers: 0,
+        },
+      });
     });
     const binary = inspector.command.withTypeMapping({ [RESP_TYPES.BLOB_STRING]: Buffer });
     const saved = new Y.Doc();

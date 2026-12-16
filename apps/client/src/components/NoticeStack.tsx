@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
-import type { ReactNode, Ref } from "react";
+import { type ReactNode, type Ref, useRef } from "react";
+import { ICON_BUTTON_CLASS } from "../lib/iconButton.ts";
 
 export type NoticeKind = "error" | "info";
 
@@ -20,6 +21,7 @@ interface NoticeCardProps {
 
 /** 1 notice. The text is rendered as a text node, never as HTML. */
 export function NoticeCard({ kind, text, action, onDismiss, testId }: NoticeCardProps) {
+  const previousFocus = useRef<HTMLElement | null>(null);
   const textColor =
     kind === "error" ? "text-[var(--color-error-text)]" : "text-[var(--color-text-primary)]";
   // The card lets clicks through and only its buttons catch them, so a notice never blocks
@@ -44,9 +46,22 @@ export function NoticeCard({ kind, text, action, onDismiss, testId }: NoticeCard
       {onDismiss && (
         <button
           type="button"
-          className="ui-ghost-button pointer-events-auto p-1"
+          className={`ui-ghost-button ${ICON_BUTTON_CLASS} pointer-events-auto p-1`}
           aria-label="Dismiss notice"
-          onClick={onDismiss}
+          onFocus={({ relatedTarget }) => {
+            previousFocus.current = relatedTarget instanceof HTMLElement ? relatedTarget : null;
+          }}
+          onClick={({ currentTarget }) => {
+            const previous = previousFocus.current;
+            onDismiss();
+            if (previous?.isConnected && !currentTarget.parentElement?.contains(previous)) {
+              previous.focus();
+              if (document.activeElement === previous) return;
+            }
+            const main = document.querySelector("main");
+            if (main && !main.hasAttribute("tabindex")) main.tabIndex = -1;
+            main?.focus();
+          }}
         >
           <X size={12} />
         </button>

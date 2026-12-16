@@ -1,8 +1,25 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ImportDialog } from "../components/ImportDialog.tsx";
+import { ICON_BUTTON_CLASS } from "../lib/iconButton.ts";
 
 describe("ImportDialog", () => {
+  // AC-L22a: an icon-only button is at least 24 px wide, not only 24 px high.
+  it("gives the icon-only Close button the 24 by 24 px target", () => {
+    render(
+      <ImportDialog
+        isOpen={true}
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+        importStatus={null}
+        disabledReason={null}
+      />,
+    );
+
+    const close = screen.getByRole("button", { name: "Close import dialog" });
+    for (const name of ICON_BUTTON_CLASS.split(" ")) expect(close.classList).toContain(name);
+  });
+
   it("submits a valid LeetCode URL", () => {
     const onSubmit = vi.fn();
 
@@ -19,7 +36,7 @@ describe("ImportDialog", () => {
     fireEvent.change(screen.getByLabelText("LeetCode URL"), {
       target: { value: "https://leetcode.com/problems/two-sum/" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Import Problem" }));
+    fireEvent.click(screen.getByRole("button", { name: "Import problem" }));
 
     expect(onSubmit).toHaveBeenCalledWith("https://leetcode.com/problems/two-sum/");
   });
@@ -40,7 +57,7 @@ describe("ImportDialog", () => {
     fireEvent.change(screen.getByLabelText("LeetCode URL"), {
       target: { value: "https://example.com/problems/two-sum/" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Import Problem" }));
+    fireEvent.click(screen.getByRole("button", { name: "Import problem" }));
 
     expect(onSubmit).not.toHaveBeenCalled();
     expect(screen.getByText("Paste a valid LeetCode problem URL.")).toBeDefined();
@@ -94,7 +111,7 @@ describe("ImportDialog", () => {
     fireEvent.change(screen.getByLabelText("LeetCode URL"), {
       target: { value: "leetcode.com/problems/two-sum/description/" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Import Problem" }));
+    fireEvent.click(screen.getByRole("button", { name: "Import problem" }));
 
     expect(onSubmit).toHaveBeenCalledWith("https://leetcode.com/problems/two-sum/");
   });
@@ -153,7 +170,7 @@ describe("ImportDialog", () => {
     fireEvent.change(screen.getByLabelText("LeetCode URL"), {
       target: { value: "https://leetcode.com/problems/two-sum/" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Import Problem" }));
+    fireEvent.click(screen.getByRole("button", { name: "Import problem" }));
 
     expect(onSubmit).not.toHaveBeenCalled();
     expect(screen.getByText("Import is unavailable while code is running.")).toBeDefined();
@@ -178,7 +195,7 @@ describe("ImportDialog", () => {
     fireEvent.change(screen.getByLabelText("LeetCode URL"), {
       target: { value: "not a url" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Import Problem" }));
+    fireEvent.click(screen.getByRole("button", { name: "Import problem" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Paste a valid LeetCode problem URL.");
   });
 

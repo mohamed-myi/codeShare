@@ -251,6 +251,20 @@ describe.each(HINT_STORE_VARIANTS)("hint consent races ($name)", ({ makeStore })
 });
 
 describe.each(HINT_STORE_VARIANTS)("hint consent timeouts ($name)", ({ makeStore }) => {
+  it.each([
+    SocketEvents.HINT_APPROVE,
+    SocketEvents.HINT_DENY,
+    SocketEvents.HINT_REQUEST,
+  ])("a late %s reports expiry", async (event) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const room = await openRoom({ store: makeStore(), userNames: ["Alice", "Bob"] });
+    const requestId = await requestAsAlice(room);
+    const denial = waitForEvent<HintDeniedPayload>(room.clients[0], SocketEvents.HINT_DENIED);
+    vi.setSystemTime(Date.now() + TIMEOUTS.HINT_CONSENT_MS);
+    room.clients[1].emit(event, { requestId });
+    expect(await denial).toMatchObject({ reason: "expired" });
+  });
+
   it("an approval at the expiry resolves as a timeout, and the timer adds nothing", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const findStoredHint = vi.fn(async () => storedHint("Use a hash map"));

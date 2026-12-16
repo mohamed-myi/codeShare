@@ -107,6 +107,9 @@ export class Room {
   lastHintRequestAt: Record<string, number> = {};
   customTestCases: CustomTestCase[] = [];
   hintHistory: string[] = [];
+  // The problem whose solution the interviewer showed. An id, not a flag, so a value written
+  // back by an older release can't show for another problem. A switch clears it.
+  solutionShownProblemId: string | null = null;
   submissionsUsed = 0;
   submissionLimit: number;
   executionInProgress = false;
@@ -356,12 +359,13 @@ export class Room {
     return this.hintStreaming && !isStale(this.hintStreamStartedAt, this.hintStreamStaleMs);
   }
 
-  canExecute(): { allowed: boolean; reason?: string } {
+  /** `isRunActive` marks a refusal because another run in the room is active. */
+  canExecute(): { allowed: boolean; reason?: string; isRunActive?: boolean } {
     if (!this.problemId) {
       return { allowed: false, reason: "Select a problem before running code." };
     }
     if (this.isExecutionActive()) {
-      return { allowed: false, reason: "Execution already in progress." };
+      return { allowed: false, reason: this.runActiveReason(), isRunActive: true };
     }
     if (this.submissionsUsed >= this.submissionLimit) {
       return {
@@ -370,6 +374,17 @@ export class Room {
       };
     }
     return { allowed: true };
+  }
+
+  /** Names the person who started the active run, when the room knows them. */
+  private runActiveReason(): string {
+    const starter = this.executionStartedBy;
+    if (!starter) {
+      return "Execution already in progress.";
+    }
+    return starter.executionType === "submit"
+      ? `${starter.displayName} is already submitting the code.`
+      : `${starter.displayName} is already running the code.`;
   }
 
   canSwitchProblem(): { allowed: boolean; reason?: string } {
@@ -387,6 +402,7 @@ export class Room {
     this.hintLimit = hintLimit;
     this.hintsUsed = 0;
     this.hintHistory = [];
+    this.solutionShownProblemId = null;
     this.pendingHintRequest = null;
     this.customTestCases = [];
     // Callers check canSwitchProblem() in the same mutator, so any claim here is stale.
@@ -426,6 +442,22 @@ export class Room {
     return Math.max(0, end - this.interviewStartedAt.getTime());
   }
 
+  /** The interviewer showed the solution of the current problem. */
+  isSolutionShown(): boolean {
+    return this.problemId !== null && this.solutionShownProblemId === this.problemId;
+  }
+
+  /**
+   * Records the reveal for `problemId`. "changed" when it is no longer the current problem,
+   * "already" when its solution was shown before, so the caller answers only the requester.
+   */
+  showSolution(problemId: string): "shown" | "already" | "changed" {
+    if (this.problemId !== problemId) return "changed";
+    if (this.isSolutionShown()) return "already";
+    this.solutionShownProblemId = problemId;
+    return "shown";
+  }
+
   isFull(): boolean {
     return this.users.length >= this.maxUsers;
   }
@@ -436,12 +468,17 @@ export class Room {
     return pending && now - pending.startedAt <= SCORECARD_STALE_MS ? pending : null;
   }
 
-  /** The interviewer is on, and its session ended on the current problem or with none picked. */
+  /**
+   * The interviewer is on, and its session ended on the current problem or with none picked.
+   * After the end of an interview no new session starts, so a closed session stays ended.
+   */
   isInterviewerSessionEnded(): boolean {
     return (
       this.interviewerEnabled &&
       this.interviewerSessionId === null &&
-      (this.problemId === null || this.problemId === this.interviewerEndedProblemId)
+      (this.problemId === null ||
+        this.problemId === this.interviewerEndedProblemId ||
+        (this.mode === "interview" && this.interviewEndedAt !== null))
     );
   }
 
@@ -451,6 +488,13 @@ export class Room {
 
   occupiedUserCount(): number {
     return this.users.length;
+  }
+
+  /** A duration keeps clock skew between the server and the browser out of the countdown. */
+  hintRequestExpiresInMs(now: number): number {
+    return this.pendingHintRequest
+      ? Math.max(0, Date.parse(this.pendingHintRequest.expiresAt) - now)
+      : 0;
   }
 
   toSyncPayload(): VersionedRoomState {
@@ -474,6 +518,10 @@ export class Room {
       language: this.language,
       hintsUsed: this.hintsUsed,
       hintLimit: this.hintLimit,
+      hintTexts: [...this.hintHistory],
+      ...(this.pendingHintRequest
+        ? { hintRequestExpiresInMs: this.hintRequestExpiresInMs(Date.now()) }
+        : {}),
       pendingHintRequest: this.pendingHintRequest && {
         requestedBy: this.pendingHintRequest.requestedBy,
         requestedAt: this.pendingHintRequest.requestedAt,
@@ -488,6 +536,7 @@ export class Room {
       ...executionStaleInField(this.executionStaleAtMs()),
       executionStartedBy: this.isExecutionActive() ? this.executionStartedBy : null,
       isEditorResetPending: this.isEditorResetPending,
+      isSolutionShown: this.isSolutionShown(),
       interviewerEnabled: this.interviewerEnabled,
       isInterviewerSessionEnded: this.isInterviewerSessionEnded(),
       isScorecardPending: this.pendingScorecard() !== null,

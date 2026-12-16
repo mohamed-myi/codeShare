@@ -85,7 +85,7 @@ describe("Room handler", () => {
     cleanup = server.cleanup;
 
     // setupSocketIO registers auth middleware + room handler internally
-    setupSocketIO(server.io, logger, { roomStore: store });
+    setupSocketIO(server.io, logger, { roomStore: store, hintConsentMs: 1501 });
 
     return { server, room };
   }
@@ -137,10 +137,12 @@ describe("Room handler", () => {
       const bobPayload = await bobPayloadPromise;
       expect(bobPayload.displayName).toBe("Bob");
       expect(bobPayload.role).toBe("peer");
+      expect(bobPayload.hintConsentSeconds).toBe(2);
 
       // Alice should receive broadcast about Bob joining
       const aliceBroadcast = await aliceBroadcastPromise;
       expect(aliceBroadcast.displayName).toBe("Bob");
+      expect(aliceBroadcast).not.toHaveProperty("hintConsentSeconds");
     });
 
     it("normalizes uppercase room codes for socket joins", async () => {
@@ -191,6 +193,15 @@ describe("Room handler", () => {
       await expect(unexpectedBroadcast).rejects.toThrow(/Timed out/);
     });
 
+    it("identifies missing rooms without parsing the error text", async () => {
+      const { server } = await setup();
+      const client = connectClient(server.port, "abc-xyz");
+      await waitForEvent(client, "connect");
+      client.emit(SocketEvents.USER_JOIN, { displayName: "Alice" });
+      await expect(waitForEvent(client, SocketEvents.EVENT_REJECTED)).resolves.toMatchObject({
+        code: "room_not_found",
+      });
+    });
     it("rejects invalid join payloads without mutating the room", async () => {
       const { server, room } = await setup();
       const client = connectClient(server.port, room.roomCode);
@@ -205,6 +216,7 @@ describe("Room handler", () => {
       const rejected = await rejectedPromise;
 
       expect(rejected.event).toBe(SocketEvents.USER_JOIN);
+      expect(rejected).toMatchObject({ code: "join_unavailable" });
       expect(rejected.reason).toBe("Invalid join payload.");
       expect((await room.read()).users).toHaveLength(0);
     });
@@ -241,6 +253,7 @@ describe("Room handler", () => {
 
       expect(rejected.event).toBe(SocketEvents.USER_JOIN);
       expect(rejected.reason).toContain("Too many join attempts");
+      expect(rejected).toMatchObject({ code: "rate_limited" });
       expect(rejected.retryAfterSeconds).toBeGreaterThan(0);
     });
 
@@ -268,6 +281,7 @@ describe("Room handler", () => {
       const rejected = await rejectedPromise;
 
       expect(rejected.event).toBe(SocketEvents.USER_JOIN);
+      expect(rejected).toMatchObject({ code: "join_unavailable" });
       expect(rejected.reason).toBe("Joining is unavailable right now. Try again shortly.");
       expect((await room.read()).users).toHaveLength(0);
     });

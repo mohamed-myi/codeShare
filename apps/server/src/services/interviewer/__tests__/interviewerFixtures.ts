@@ -100,6 +100,7 @@ export function storedState(
     lastEditAt: 2_500,
     charsSinceLastAnalysis: 4,
     scorecard: { step: "none" },
+    lastScorecard: null,
     ...overrides,
   };
 }
@@ -123,5 +124,6 @@ export function largestLegalState(): StoredInterviewerState {
     })),
     phase: "wrapped",
     scorecard: generatedScorecard("\u0001".repeat(LONGEST_SCORECARD_CHARS)),
+    lastScorecard: scorecard("\u0001".repeat(LONGEST_SCORECARD_CHARS)),
   });
 }

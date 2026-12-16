@@ -7,6 +7,7 @@ import {
 import { createDbLogger } from "../logger.js";
 import { pool } from "../pool.js";
 import { fixtures } from "./data/index.js";
+import { withRoadmapOrder } from "./roadmapOrder.js";
 
 const logger = createDbLogger();
 
@@ -37,7 +38,7 @@ async function seed(): Promise<void> {
     let problemId: string | null = null;
 
     try {
-      const problem = await problemRepository.create(fixture.problem);
+      const problem = await problemRepository.create(withRoadmapOrder(fixture.problem));
       problemId = problem.id;
       logger.info("db_seed_problem_inserted", {
         problem_id: problem.id,

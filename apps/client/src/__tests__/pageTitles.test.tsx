@@ -1,4 +1,4 @@
-// Acceptance tests for longrun ux-fixes task t27-titles-labels.
+// Acceptance tests for titles labels.
 // AC-F70: each page has its own document title. This file covers the pages reached
 // through the App routes (Home, Join, Status, Privacy, Terms and Page not found).
 // The Problems and Solver titles are in pageTitlesRoom.test.tsx.

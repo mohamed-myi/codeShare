@@ -381,7 +381,9 @@ describe("interviewer handler", () => {
 
     const errorP = waitForEvent<{ message: string }>(client, SocketEvents.INTERVIEWER_ERROR);
     client.emit(SocketEvents.INTERVIEWER_USER_MESSAGE, { text: "Second." });
-    expect((await errorP).message).toMatch(/^Too many interviewer messages\. Try again in \d+s\.$/);
+    expect((await errorP).message).toMatch(
+      /^Too many interviewer messages\. Try again in \d+ minutes?\.$/,
+    );
 
     const peer = await joinPeer(server.port, room.roomCode, "Bob", fromIp("203.0.113.11"));
     const peerEchoP = waitForEvent<InterviewerMessage>(peer, SocketEvents.INTERVIEWER_MESSAGE, {

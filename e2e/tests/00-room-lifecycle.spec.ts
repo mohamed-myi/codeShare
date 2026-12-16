@@ -27,8 +27,9 @@ test.describe("MVP room lifecycle", () => {
     const bob = await browser.newPage();
     await joinRoom(bob, roomCode, "Bob");
 
-    await expect(page.getByText("Bob")).toBeVisible();
-    await expect(bob.getByText("Alice")).toBeVisible();
+    // Exact, so the "Bob joined the room" notice doesn't also match.
+    await expect(page.getByText("Bob", { exact: true })).toBeVisible();
+    await expect(bob.getByText("Alice", { exact: true })).toBeVisible();
     await expect(page.getByTestId("waiting-banner")).toBeHidden();
     await bob.close();
   });
@@ -86,11 +87,16 @@ test.describe("MVP room lifecycle", () => {
     await joinRoom(bob, roomCode, "Bob");
 
     const sessionState = await captureSessionState(page);
-    await expect.poll(() => bob.evaluate(() => sessionStorage.getItem("yjsToken"))).toBeTruthy();
-    const previousToken = await bob.evaluate(() => sessionStorage.getItem("yjsToken"));
+    await expect
+      .poll(() => bob.evaluate((code) => sessionStorage.getItem(`yjsToken:${code}`), roomCode))
+      .toBeTruthy();
+    const previousToken = await bob.evaluate(
+      (code) => sessionStorage.getItem(`yjsToken:${code}`),
+      roomCode,
+    );
     await page.close();
     await expect
-      .poll(() => bob.evaluate(() => sessionStorage.getItem("yjsToken")))
+      .poll(() => bob.evaluate((code) => sessionStorage.getItem(`yjsToken:${code}`), roomCode))
       .not.toBe(previousToken);
 
     const charlie = await browser.newPage();
@@ -103,24 +109,9 @@ test.describe("MVP room lifecycle", () => {
     const aliceRejoin = await openSessionPage(browser, roomCode, {
       sessionState,
     });
-    await expect
-      .poll(async () => {
-        return (
-          (await aliceRejoin
-            .getByTestId("room-error-notice")
-            .isVisible()
-            .catch(() => false)) ||
-          (await aliceRejoin
-            .getByTestId("reconnecting-banner")
-            .isVisible()
-            .catch(() => false)) ||
-          (await aliceRejoin
-            .getByTestId("waiting-banner")
-            .isVisible()
-            .catch(() => false))
-        );
-      })
-      .toBe(true);
+    await expect(aliceRejoin.getByRole("heading", { name: "This room is full" })).toBeVisible();
+    await expect(aliceRejoin.getByTestId("room-header")).toBeHidden();
+    await expect(aliceRejoin.getByTestId("reconnecting-banner")).toBeHidden();
 
     await bob.close();
     await charlie.close();

@@ -128,7 +128,8 @@ describe("End interview with the AI interviewer off", () => {
 
     await user.click(header().getByRole("button", { name: "End interview" }));
     const dialog = screen.getByTestId("confirm-dialog");
-    expect(dialog).toHaveTextContent("End the interview and create the scorecard?");
+    expect(dialog).toHaveTextContent("End the interview?");
+    expect(dialog).not.toHaveTextContent("scorecard");
     expect(endEvents()).toHaveLength(0);
 
     await user.click(within(dialog).getByRole("button", { name: "End interview" }));

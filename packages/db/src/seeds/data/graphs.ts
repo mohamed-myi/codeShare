@@ -363,7 +363,7 @@ export const graphsProblems: ProblemFixture[] = [
       difficulty: "medium",
       category: "Graphs",
       description:
-        "There is an `m x n` rectangular island that borders both the Pacific Ocean and the Atlantic Ocean. The Pacific Ocean touches the island's left and top edges, and the Atlantic Ocean touches the island's right and bottom edges.\n\nThe island is partitioned into a grid of square cells. You are given an `m x n` integer matrix `heights` where `heights[r][c]` represents the height above sea level of the cell at coordinate `(r, c)`.\n\nThe island receives a lot of rain, and the rain water can flow to neighboring cells directly north, south, east, and west if the neighboring cell's height is less than or equal to the current cell's height. Water can flow from any cell adjacent to an ocean into the ocean.\n\nReturn a 2D list of grid coordinates `result` where `result[i] = [ri, ci]` denotes that rain water can flow from cell `(ri, ci)` to both the Pacific and Atlantic oceans.",
+        "There is an `m x n` rectangular island that borders both the Pacific Ocean and the Atlantic Ocean. The Pacific Ocean touches the island's left and top edges, and the Atlantic Ocean touches the island's right and bottom edges.\n\nThe island is partitioned into a grid of square cells. You are given an `m x n` integer matrix `heights` where `heights[r][c]` represents the height above sea level of the cell at coordinate `(r, c)`.\n\nThe island receives a lot of rain, and the rain water can flow to neighboring cells directly north, south, east, and west if the neighboring cell's height is less than or equal to the current cell's height. Water can flow from any cell adjacent to an ocean into the ocean.\n\nReturn a 2D list of grid coordinates `result` where `result[i] = [r_i, c_i]` denotes that rain water can flow from cell `(r_i, c_i)` to both the Pacific and Atlantic oceans.",
       constraints: [
         "m == heights.length",
         "n == heights[r].length",
@@ -928,12 +928,12 @@ export const graphsProblems: ProblemFixture[] = [
       difficulty: "medium",
       category: "Graphs",
       description:
-        "There are a total of `numCourses` courses you have to take, labeled from `0` to `numCourses - 1`. You are given an array `prerequisites` where `prerequisites[i] = [ai, bi]` indicates that you must take course `bi` first if you want to take course `ai`.\n\nFor example, the pair `[0, 1]`, indicates that to take course `0` you have to first take course `1`.\n\nReturn `true` if you can finish all courses. Otherwise, return `false`.",
+        "There are a total of `numCourses` courses you have to take, labeled from `0` to `numCourses - 1`. You are given an array `prerequisites` where `prerequisites[i] = [a_i, b_i]` indicates that you must take course `b_i` first if you want to take course `a_i`.\n\nFor example, the pair `[0, 1]`, indicates that to take course `0` you have to first take course `1`.\n\nReturn `true` if you can finish all courses. Otherwise, return `false`.",
       constraints: [
         "1 <= numCourses <= 2000",
         "0 <= prerequisites.length <= 5000",
         "prerequisites[i].length == 2",
-        "0 <= ai, bi < numCourses",
+        "0 <= a_i, b_i < numCourses",
         "All the pairs prerequisites[i] are unique.",
       ],
       solution:
@@ -1053,14 +1053,14 @@ export const graphsProblems: ProblemFixture[] = [
       difficulty: "medium",
       category: "Graphs",
       description:
-        "There are a total of `numCourses` courses you have to take, labeled from `0` to `numCourses - 1`. You are given an array `prerequisites` where `prerequisites[i] = [ai, bi]` indicates that you must take course `bi` first if you want to take course `ai`.\n\nReturn the ordering of courses you should take to finish all courses. If there are many valid answers, return any of them. If it is impossible to finish all courses, return an empty array.",
+        "There are a total of `numCourses` courses you have to take, labeled from `0` to `numCourses - 1`. You are given an array `prerequisites` where `prerequisites[i] = [a_i, b_i]` indicates that you must take course `b_i` first if you want to take course `a_i`.\n\nReturn the ordering of courses you should take to finish all courses. If there are many valid answers, return any of them. If it is impossible to finish all courses, return an empty array.",
       constraints: [
         "1 <= numCourses <= 2000",
         "0 <= prerequisites.length <= numCourses * (numCourses - 1)",
         "prerequisites[i].length == 2",
-        "0 <= ai, bi < numCourses",
-        "ai != bi",
-        "All the pairs [ai, bi] are distinct.",
+        "0 <= a_i, b_i < numCourses",
+        "a_i != b_i",
+        "All the pairs [a_i, b_i] are distinct.",
       ],
       solution:
         "Use Kahn's algorithm (BFS topological sort). Build the adjacency list and in-degree counts. Start from nodes with in-degree 0, process them, and reduce neighbors' in-degrees. If all nodes are processed, return the order; otherwise return empty.",
@@ -1179,13 +1179,13 @@ export const graphsProblems: ProblemFixture[] = [
       difficulty: "medium",
       category: "Graphs",
       description:
-        "In this problem, a tree is an undirected graph that is connected and has no cycles.\n\nYou are given a graph that started as a tree with `n` nodes labeled from `1` to `n`, with one additional edge added. The added edge has two different vertices chosen from `1` to `n`, and is not an edge that already existed. The graph is given as an array `edges` of length `n` where `edges[i] = [ai, bi]` indicates that there is an edge between nodes `ai` and `bi` in the graph.\n\nReturn an edge that can be removed so that the resulting graph is a tree of `n` nodes. If there are multiple answers, return the answer that occurs last in the input.",
+        "In this problem, a tree is an undirected graph that is connected and has no cycles.\n\nYou are given a graph that started as a tree with `n` nodes labeled from `1` to `n`, with one additional edge added. The added edge has two different vertices chosen from `1` to `n`, and is not an edge that already existed. The graph is given as an array `edges` of length `n` where `edges[i] = [a_i, b_i]` indicates that there is an edge between nodes `a_i` and `b_i` in the graph.\n\nReturn an edge that can be removed so that the resulting graph is a tree of `n` nodes. If there are multiple answers, return the answer that occurs last in the input.",
       constraints: [
         "n == edges.length",
         "3 <= n <= 1000",
         "edges[i].length == 2",
-        "1 <= ai < bi <= edges.length",
-        "ai != bi",
+        "1 <= a_i < b_i <= edges.length",
+        "a_i != b_i",
         "There are no repeated edges.",
         "The given graph is connected.",
       ],
@@ -1328,13 +1328,13 @@ export const graphsProblems: ProblemFixture[] = [
       difficulty: "medium",
       category: "Graphs",
       description:
-        "You have a graph of `n` nodes. You are given an integer `n` and an array `edges` where `edges[i] = [ai, bi]` indicates that there is an edge between `ai` and `bi` in the graph.\n\nReturn the number of connected components in the graph.",
+        "You have a graph of `n` nodes. You are given an integer `n` and an array `edges` where `edges[i] = [a_i, b_i]` indicates that there is an edge between `a_i` and `b_i` in the graph.\n\nReturn the number of connected components in the graph.",
       constraints: [
         "1 <= n <= 2000",
         "1 <= edges.length <= 5000",
         "edges[i].length == 2",
-        "0 <= ai <= bi < n",
-        "ai != bi",
+        "0 <= a_i <= b_i < n",
+        "a_i != b_i",
         "There are no repeated edges.",
       ],
       solution:
@@ -1456,8 +1456,8 @@ export const graphsProblems: ProblemFixture[] = [
         "1 <= n <= 2000",
         "0 <= edges.length <= 5000",
         "edges[i].length == 2",
-        "0 <= ai, bi < n",
-        "ai != bi",
+        "0 <= a_i, b_i < n",
+        "a_i != b_i",
         "There are no repeated edges.",
       ],
       solution:
@@ -1565,7 +1565,7 @@ export const graphsProblems: ProblemFixture[] = [
       difficulty: "hard",
       category: "Graphs",
       description:
-        "A transformation sequence from word `beginWord` to word `endWord` using a dictionary `wordList` is a sequence of words `beginWord -> s1 -> s2 -> ... -> sk` such that:\n\n- Every adjacent pair of words differs by a single letter.\n- Every `si` for `1 <= i <= k` is in `wordList`. Note that `beginWord` does not need to be in `wordList`.\n- `sk == endWord`\n\nGiven two words, `beginWord` and `endWord`, and a dictionary `wordList`, return the number of words in the shortest transformation sequence from `beginWord` to `endWord`, or `0` if no such sequence exists.",
+        "A transformation sequence from word `beginWord` to word `endWord` using a dictionary `wordList` is a sequence of words `beginWord -> s_1 -> s_2 -> ... -> s_k` such that:\n\n- Every adjacent pair of words differs by a single letter.\n- Every `s_i` for `1 <= i <= k` is in `wordList`. Note that `beginWord` does not need to be in `wordList`.\n- `s_k == endWord`\n\nGiven two words, `beginWord` and `endWord`, and a dictionary `wordList`, return the number of words in the shortest transformation sequence from `beginWord` to `endWord`, or `0` if no such sequence exists.",
       constraints: [
         "1 <= beginWord.length <= 10",
         "endWord.length == beginWord.length",

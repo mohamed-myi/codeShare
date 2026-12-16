@@ -1,6 +1,6 @@
 /// <reference types="node" />
 
-// Acceptance tests for longrun ux-fixes task t24-solver-controls.
+// Acceptance tests for solver controls.
 // Covers AC-F69: each difficulty has its own color token, clearly different from
 // the other 2 and passing the contrast test, and a 3-step bar next to its text.
 // Also R-9 (colors come from the index.css tokens) for the difficulty tag.
@@ -11,7 +11,7 @@
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import type { PendingHintRequest, Problem, ProblemListItem } from "@codeshare/shared";
+import type { PendingHintRequest, ProblemListItem, PublicProblem } from "@codeshare/shared";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -41,7 +41,8 @@ const mockRoomState = vi.hoisted(() => ({
     lastError: null as string | null,
     executionResult: null,
     importStatus: null as { status: string; message?: string } | null,
-    hintText: "",
+    hintTexts: [],
+    streamingHintText: "",
     solution: null as string | null,
     isHintStreaming: false,
   },
@@ -259,7 +260,7 @@ function checkTag(text: HTMLElement, level: Level): string {
 // Fixtures
 // ---------------------------------------------------------------------------
 
-function problemOf(level: Level): Problem {
+function problemOf(level: Level): PublicProblem {
   return {
     id: `p-${level}`,
     slug: `${level}-problem`,
@@ -268,7 +269,7 @@ function problemOf(level: Level): Problem {
     category: "Arrays & Hashing",
     description: "Given `nums`, return something.",
     constraints: [],
-    solution: "Use a hash map",
+    hasSolution: true,
     timeLimitMs: 5000,
     source: "curated",
     sourceUrl: null,

@@ -2,41 +2,22 @@ name: CI
 
 on:
   push:
-    branches: [main, "longrun/*/main"]
-    # Record commits of a longrun job don't need a run and must not cancel one.
-    paths-ignore: ["docs/longrun/**", ".claude/**"]
+    branches: [main]
   pull_request:
-    branches: [main, "longrun/**"]
+    branches: [main]
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 concurrency:
   group: ci-${{ github.ref }}
-  # A longrun integration branch gets a merge every few minutes; let the running full job finish.
-  cancel-in-progress: ${{ !(startsWith(github.ref, 'refs/heads/longrun/') && endsWith(github.ref, '/main')) }}
+  cancel-in-progress: true
 
 jobs:
-  # Task pull requests into a longrun integration branch get the fast checks.
-  # The full benchmark job runs on the integration branch after each merge.
-  checks:
-    name: Task checks
-    if: github.event_name == 'pull_request' && startsWith(github.base_ref, 'longrun/')
+  browser:
+    name: Browser tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    services:
-      redis:
-        image: redis:8-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 15
-    env:
-      TEST_REDIS_URL: redis://127.0.0.1:6379
-      REQUIRE_REDIS_TESTS: "1"
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
 
@@ -54,15 +35,20 @@ jobs:
           python-version-file: .python-version
 
       - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
-      - run: pnpm typecheck
+      - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm build
-      - run: pnpm test:harness
-      - run: pnpm test --force
+      - run: pnpm e2e
+
+      - name: Preserve browser diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-results-pr
+          path: test-results/
+          retention-days: 7
 
   benchmark:
     name: Benchmark baseline
-    if: github.event_name == 'push' || github.base_ref == 'main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     services:
@@ -97,19 +83,16 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
 
-      - name: Verify complete baseline
-        run: pnpm verify:benchmark
+      - run: node scripts/benchmark-preflight.mjs
+      - run: pnpm build
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test:harness
+      - run: pnpm test --force
+      - run: pnpm test:multi-instance
 
       - name: Check shuffled test stability
         run: pnpm test:stability
-
-      - name: Preserve browser diagnostics
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: browser-results
-          path: test-results/
-          retention-days: 7
 
       - name: Upload client dist
         uses: actions/upload-artifact@v7
@@ -121,7 +104,7 @@ jobs:
   container:
     name: Container Build
     runs-on: ubuntu-24.04
-    needs: benchmark
+    needs: [benchmark, browser]
     steps:
       - uses: actions/checkout@v6
 
@@ -134,7 +117,7 @@ jobs:
             --env NODE_ENV=production \
             --env PORT=8080 \
             --env DATABASE_URL=postgresql://codeshare:codeshare@127.0.0.1:5432/codeshare \
-            --env JUDGE0_API_URL=https://judge0-ce.p.rapidapi.com \
+            --env JUDGE0_API_URL=http://127.0.0.1:9/judge0 \
             --env JUDGE0_API_KEY=ci-placeholder \
             --env JUDGE0_DAILY_LIMIT=100 \
             --env ALLOWED_ORIGINS= \

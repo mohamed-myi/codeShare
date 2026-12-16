@@ -72,6 +72,7 @@ test.describe("MVP import flows", () => {
 
     for (const slug of roomSlugs.slice(0, 3)) {
       await importProblem(page, buildImportedProblemUrl(slug));
+      await expect(page.getByTestId("problem-title")).toHaveText(importedProblemTitle(slug));
       await goToProblems(page);
     }
     await importProblem(page, {

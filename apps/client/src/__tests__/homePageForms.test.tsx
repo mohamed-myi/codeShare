@@ -176,24 +176,24 @@ describe("AC-F15: Enter submits the Home form", () => {
 });
 
 describe("AC-F72: Create and Join stay enabled and validate the name on submit", () => {
-  it("Create Room is enabled while the name is empty", () => {
+  it("Create room is enabled while the name is empty", () => {
     renderHomePage();
     expect(screen.getByTestId("create-room-button")).toBeEnabled();
   });
 
-  it("Join Room is enabled while the name and code are empty", async () => {
+  it("Join room is enabled while the name and code are empty", async () => {
     const user = userEvent.setup();
     renderHomePage();
     await switchToJoinTab(user);
     expect(screen.getByTestId("join-room-button")).toBeEnabled();
   });
 
-  it("clicking Create Room with an empty name shows the error and makes no request", async () => {
+  it("clicking Create room with an empty name shows the error and makes no request", async () => {
     const user = userEvent.setup();
     renderHomePage();
     await user.click(screen.getByTestId("create-room-button"));
 
-    expect(await screen.findByText("Enter a display name")).toBeVisible();
+    expect(await screen.findByText("Enter a display name.")).toBeVisible();
     expect(mockCreateRoom).not.toHaveBeenCalled();
     expect(mockNavigate).not.toHaveBeenCalled();
   });
@@ -204,7 +204,7 @@ describe("AC-F72: Create and Join stay enabled and validate the name on submit",
     await user.type(nameInput(), "   ");
     await user.click(screen.getByTestId("create-room-button"));
 
-    expect(await screen.findByText("Enter a display name")).toBeVisible();
+    expect(await screen.findByText("Enter a display name.")).toBeVisible();
     expect(mockCreateRoom).not.toHaveBeenCalled();
   });
 
@@ -213,18 +213,18 @@ describe("AC-F72: Create and Join stay enabled and validate the name on submit",
     renderHomePage();
     await user.type(nameInput(), "{Enter}");
 
-    expect(await screen.findByText("Enter a display name")).toBeVisible();
+    expect(await screen.findByText("Enter a display name.")).toBeVisible();
     expect(mockCreateRoom).not.toHaveBeenCalled();
   });
 
-  it("clicking Join Room with a complete code and an empty name shows the error and makes no request", async () => {
+  it("clicking Join room with a complete code and an empty name shows the error and makes no request", async () => {
     const user = userEvent.setup();
     renderHomePage();
     await switchToJoinTab(user);
     await user.type(roomCodeInput(), "abcxyz");
     await user.click(screen.getByTestId("join-room-button"));
 
-    expect(await screen.findByText("Enter a display name")).toBeVisible();
+    expect(await screen.findByText("Enter a display name.")).toBeVisible();
     expect(mockCheckRoom).not.toHaveBeenCalled();
     expect(mockNavigate).not.toHaveBeenCalled();
   });
@@ -234,7 +234,7 @@ describe("AC-F72: Create and Join stay enabled and validate the name on submit",
     renderHomePage();
     await user.click(screen.getByTestId("create-room-button"));
 
-    const error = await screen.findByText("Enter a display name");
+    const error = await screen.findByText("Enter a display name.");
     expect(
       nameInput().compareDocumentPosition(error) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
@@ -257,7 +257,7 @@ describe("AC-F16: Home errors are announced and linked to their field", () => {
     await user.click(screen.getByTestId("create-room-button"));
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Enter a display name");
+    expect(alert).toHaveTextContent("Enter a display name.");
     expect(alert.id).not.toBe("");
 
     const field = nameInput();
@@ -273,7 +273,7 @@ describe("AC-F16: Home errors are announced and linked to their field", () => {
     await user.click(screen.getByTestId("join-room-button"));
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Enter a display name");
+    expect(alert).toHaveTextContent("Enter a display name.");
     const field = nameInput();
     expect(field).toHaveAttribute("aria-invalid", "true");
     expect(describedByIds(field)).toContain(alert.id);

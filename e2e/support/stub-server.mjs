@@ -22,14 +22,61 @@ function createDefaultScenario() {
       categoryTitle: "E2E Imported",
       titlePrefix: "Imported",
     },
+    // The AI interviewer's OpenAI calls. A test picks the scorecard summary with "short" or "long".
+    openai: {
+      summary: "short",
+    },
   };
+}
+
+const SCORECARD_SUMMARIES = {
+  short: "Solid solution.",
+  long: Array.from(
+    { length: 12 },
+    () =>
+      "The candidate explained a hash map approach, wrote readable code, and tested the main cases before submitting.",
+  ).join(" "),
+};
+
+function scorecardDimension(score, evidence) {
+  return { score, evidence: [evidence] };
+}
+
+/** The model's part of a scorecard, matching SCORECARD_JSON_SCHEMA. */
+function buildScorecardContent() {
+  const summary = SCORECARD_SUMMARIES[state.scenario.openai.summary] ?? SCORECARD_SUMMARIES.short;
+  return {
+    complexity: scorecardDimension(3, "Stated O(n) time with a hash map."),
+    codeQuality: scorecardDimension(3, "Clear variable names."),
+    edgeCases: scorecardDimension(2, "Did not discuss an empty input."),
+    communication: scorecardDimension(3, "Explained the approach before coding."),
+    summary,
+    strengths: ["Clear approach"],
+    improvements: ["Discuss edge cases earlier"],
+  };
+}
+
+/**
+ * The AI interviewer's calls carry a JSON schema; its name tells them apart. A call without one
+ * is a Groq hint call. Returns null for a hint call.
+ */
+function buildOpenAiContent(body) {
+  const schemaName = body?.response_format?.json_schema?.name;
+  if (schemaName === "scorecard") return JSON.stringify(buildScorecardContent());
+  // "none" keeps the AI interviewer quiet, and a slow test never opens the OpenAI breaker.
+  if (schemaName === "intervention") {
+    return JSON.stringify({ action: "none", message: "", lineRef: null });
+  }
+  return null;
 }
 
 const state = {
   journal: {
     judge0: [],
+    judge0About: [],
     groq: [],
     leetcode: [],
+    openai: [],
   },
   scenario: createDefaultScenario(),
 };
@@ -37,8 +84,10 @@ const state = {
 function resetState() {
   state.journal = {
     judge0: [],
+    judge0About: [],
     groq: [],
     leetcode: [],
+    openai: [],
   };
   state.scenario = createDefaultScenario();
 }
@@ -65,6 +114,7 @@ function mergeScenario(nextScenario) {
     judge0: { ...state.scenario.judge0, ...(nextScenario.judge0 ?? {}) },
     groq: { ...state.scenario.groq, ...(nextScenario.groq ?? {}) },
     leetcode: { ...state.scenario.leetcode, ...(nextScenario.leetcode ?? {}) },
+    openai: { ...state.scenario.openai, ...(nextScenario.openai ?? {}) },
   };
 }
 
@@ -359,6 +409,12 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (req.method === "GET" && url.pathname.endsWith("/judge0/about")) {
+    state.journal.judge0About.push({ at: new Date().toISOString() });
+    sendJson(res, 200, { name: "runner stub" });
+    return;
+  }
+
   if (req.method === "POST" && url.pathname.endsWith("/judge0/submissions")) {
     const body = await readJson(req);
     state.journal.judge0.push({
@@ -377,6 +433,13 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === "POST" && url.pathname === "/openai/v1/chat/completions") {
     const body = await readJson(req);
+    const openAiContent = buildOpenAiContent(body);
+    if (openAiContent !== null) {
+      state.journal.openai.push({ at: new Date().toISOString(), body });
+      sendJson(res, 200, { choices: [{ message: { content: openAiContent } }] });
+      return;
+    }
+
     state.journal.groq.push({
       at: new Date().toISOString(),
       body,

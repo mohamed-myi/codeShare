@@ -22,5 +22,6 @@ describe("RoomErrorBoundary", () => {
     }
 
     expect(screen.getByText("Room failed to load")).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Dark mode" })).toBeNull();
   });
 });

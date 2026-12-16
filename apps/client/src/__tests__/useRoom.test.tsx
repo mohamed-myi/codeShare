@@ -3,6 +3,7 @@ import { act, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("react-router-dom", () => ({ useParams: () => ({ roomCode: "ABC-XYZ" }) }));
 const mockSocket = vi.hoisted(() => {
   const listeners = new Map<string, Array<(payload?: unknown) => void>>();
   return {
@@ -98,7 +99,7 @@ afterEach(() => {
 describe("useRoom", () => {
   it("emits user:join immediately when the socket is already connected", () => {
     sessionStorage.setItem("displayName", "Alice");
-    sessionStorage.setItem("reconnectToken", "token-123");
+    sessionStorage.setItem("reconnectToken:abc-xyz", "token-123");
     mockSocket.connected = true;
 
     renderWithRoomProvider(<TestHarness />);
@@ -112,7 +113,7 @@ describe("useRoom", () => {
 
   it("emits user:join only once when multiple consumers mount under StrictMode", () => {
     sessionStorage.setItem("displayName", "Alice");
-    sessionStorage.setItem("reconnectToken", "token-123");
+    sessionStorage.setItem("reconnectToken:abc-xyz", "token-123");
     mockSocket.connected = true;
 
     render(
@@ -133,7 +134,7 @@ describe("useRoom", () => {
 
   it("emits user:join on socket connect using stored display name and reconnect token", () => {
     sessionStorage.setItem("displayName", "Alice");
-    sessionStorage.setItem("reconnectToken", "token-123");
+    sessionStorage.setItem("reconnectToken:abc-xyz", "token-123");
 
     renderWithRoomProvider(<TestHarness />);
 
@@ -149,7 +150,7 @@ describe("useRoom", () => {
 
   it("emits user:join again after a disconnect clears the join marker", () => {
     sessionStorage.setItem("displayName", "Alice");
-    sessionStorage.setItem("reconnectToken", "token-123");
+    sessionStorage.setItem("reconnectToken:abc-xyz", "token-123");
 
     renderWithRoomProvider(<TestHarness />);
 
@@ -184,8 +185,8 @@ describe("useRoom", () => {
       });
     });
 
-    expect(sessionStorage.getItem("reconnectToken")).toBe("fresh-token");
-    expect(sessionStorage.getItem("yjsToken")).toBe("yjs-token-1");
+    expect(sessionStorage.getItem("reconnectToken:abc-xyz")).toBe("fresh-token");
+    expect(sessionStorage.getItem("yjsToken:abc-xyz")).toBe("yjs-token-1");
     expect(screen.getByTestId("current-user-id").textContent).toBe("user-1");
     expect(screen.getByTestId("user-count").textContent).toBe("1");
   });
@@ -207,8 +208,8 @@ describe("useRoom", () => {
       });
     });
 
-    expect(sessionStorage.getItem("reconnectToken")).toBe("fresh-token");
-    expect(sessionStorage.getItem("yjsToken")).toBe("yjs-token-1");
+    expect(sessionStorage.getItem("reconnectToken:abc-xyz")).toBe("fresh-token");
+    expect(sessionStorage.getItem("yjsToken:abc-xyz")).toBe("yjs-token-1");
     expect(screen.getByTestId("current-user-id").textContent).toBe("");
     expect(screen.getByTestId("user-count").textContent).toBe("0");
 
@@ -244,8 +245,8 @@ describe("useRoom", () => {
       });
     });
 
-    expect(sessionStorage.getItem("reconnectToken")).toBe("fresh-token");
-    expect(sessionStorage.getItem("yjsToken")).toBe("yjs-token-1");
+    expect(sessionStorage.getItem("reconnectToken:abc-xyz")).toBe("fresh-token");
+    expect(sessionStorage.getItem("yjsToken:abc-xyz")).toBe("yjs-token-1");
     expect(screen.getByTestId("current-user-id").textContent).toBe("user-1");
     expect(screen.getByTestId("user-count").textContent).toBe("2");
   });
@@ -286,6 +287,25 @@ describe("useRoom", () => {
       configurable: true,
       value: originalSessionStorage,
     });
+  });
+
+  it.each(["running", "submitting"])("keeps the %s participant's name out of logs", (action) => {
+    renderWithRoomProvider(<TestHarness />);
+
+    act(() => {
+      mockSocket.trigger(SocketEvents.EVENT_REJECTED, {
+        event: SocketEvents.CODE_RUN,
+        reason: `Alice is already ${action} the code.`,
+      });
+    });
+
+    expect(mockBrowserLogger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: "client_socket_event_rejected",
+        context: expect.objectContaining({ reason: "run_active" }),
+      }),
+    );
+    expect(JSON.stringify(mockBrowserLogger.warn.mock.calls)).not.toContain("Alice");
   });
 
   it("logs rejected socket events with the rejected event name and reason", () => {

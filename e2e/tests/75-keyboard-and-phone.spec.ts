@@ -52,7 +52,9 @@ test.describe("Keyboard use of dialogs", () => {
     await resetTestState(request);
   });
 
-  test("every room dialog traps focus, closes on Escape and returns focus", async ({ page }) => {
+  test("the Import, Share, Help and Leave dialogs trap focus, close on Escape and return focus", async ({
+    page,
+  }) => {
     // Without a share sheet, Share opens the room code dialog on every platform.
     await page.addInitScript(() => {
       Object.defineProperty(Navigator.prototype, "share", { value: undefined, configurable: true });
@@ -65,7 +67,7 @@ test.describe("Keyboard use of dialogs", () => {
     const importButton = page.getByTestId("solver-import-button");
     await checkDialogKeyboard(page, {
       open: pressOn(page, importButton),
-      name: "Import Problem",
+      name: "Import problem",
       returnTo: importButton,
     });
     // The URL field is the Import dialog's chosen first focus.
@@ -77,7 +79,7 @@ test.describe("Keyboard use of dialogs", () => {
     const shareButton = page.getByTestId("room-code");
     await checkDialogKeyboard(page, {
       open: pressOn(page, shareButton),
-      name: "Share Room",
+      name: "Share room",
       returnTo: shareButton,
     });
 
@@ -109,10 +111,16 @@ test.describe("Keyboard use of dialogs", () => {
         await page.keyboard.press("Enter");
         const help = page.getByRole("menuitem", { name: "Help" });
         await expect(page.getByRole("menuitem").first()).toBeFocused();
-        // ArrowUp from the first item wraps to the last, which is Help.
+        // ArrowUp wraps to the theme checkbox, immediately after Help.
+        await page.keyboard.press("ArrowUp");
+        await expect(page.getByRole("menuitemcheckbox", { name: "Dark mode" })).toBeFocused();
         await page.keyboard.press("ArrowUp");
         await expect(help).toBeFocused();
         await page.keyboard.press("Enter");
+        const title = page.getByRole("heading", { name: "How this room works" });
+        await expect(title).toBeFocused();
+        await expect(title).toBeInViewport({ ratio: 1 });
+        await expect(page.getByTestId("help-dialog")).toHaveJSProperty("scrollTop", 0);
       },
       name: "How this room works",
       returnTo: menuButton,
@@ -141,9 +149,16 @@ test.describe("Phone width", () => {
       const tab = tablist.getByRole("tab", { name });
       await tab.click();
       await expect(tab).toHaveAttribute("aria-selected", "true");
-      const visiblePanels = page.getByRole("tabpanel");
-      await expect(visiblePanels).toHaveCount(1);
-      await expect(visiblePanels).toHaveAccessibleName(name);
+      // Results contains its own tab list and exactly one visible child panel (AC-L40b).
+      const panel = page.getByRole("tabpanel", { name, exact: true });
+      await expect(panel).toHaveCount(1);
+      await expect(panel).toHaveAccessibleName(name);
+      const nestedCount = name === "Results" ? 1 : 0;
+      await expect(panel.getByRole("tabpanel")).toHaveCount(nestedCount);
+      await expect(page.getByRole("tabpanel")).toHaveCount(1 + nestedCount);
+      if (name === "Results") {
+        await expect(panel.getByRole("tabpanel")).toHaveAccessibleName("Test cases");
+      }
     }
     await tablist.getByRole("tab", { name: "Problem" }).click();
     await expect(page.getByTestId("problem-title")).toBeVisible();
@@ -186,8 +201,11 @@ test.describe("Phone width", () => {
     const header = page.getByTestId("room-header");
     await expect(header.getByRole("link", { name: "CodeShare" })).toBeVisible();
     await expect(header.getByRole("button", { name: `Share room ${roomCode}` })).toBeVisible();
-    await expect(header.getByText("Bob")).toBeVisible();
-    await expect(header.getByRole("img", { name: "Bob online" })).toBeVisible();
+    await expect(header.getByRole("img", { name: "Bob, online", exact: true })).toBeVisible();
+    await expect(header.getByRole("img", { name: "Bob, online", exact: true })).toHaveAttribute(
+      "title",
+      "Bob, online",
+    );
     await expect(header.getByText("Collaboration")).toHaveCount(0);
     await expect(header.getByTestId("help-button")).toHaveCount(0);
     await expect(header.getByTestId("leave-room-button")).toHaveCount(0);
@@ -223,7 +241,9 @@ test.describe("Phone width", () => {
 
     const header = page.getByTestId("room-header");
     await expect(header.getByRole("timer")).toBeVisible();
-    await expect(header.getByRole("img", { name: "Cara online" })).toBeVisible();
+    await expect(
+      header.getByRole("img", { name: "Cara, Candidate, online", exact: true }),
+    ).toBeVisible();
     await expect(header.getByRole("button", { name: "Room menu" })).toBeVisible();
     expect(await hasHorizontalOverflow(page)).toBe(false);
     await candidate.close();

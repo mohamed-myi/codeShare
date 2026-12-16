@@ -6,10 +6,11 @@ import type {
   HintDonePayload,
   HintPendingPayload,
   ImportStatus,
+  InterviewerHistoryPayload,
   InterviewerMessage,
   InterviewerStatePayload,
-  Problem,
   ProblemLoadedPayload,
+  PublicProblem,
   RoomClosedPayload,
   RoomState,
   Scorecard,
@@ -18,7 +19,7 @@ import type {
   UserJoinedPayload,
 } from "@codeshare/shared";
 import { ExecutionErrorType, SocketEvents } from "@codeshare/shared";
-import { withLoadedProblem, withOlderHintText, withSync } from "./roomStateApply.ts";
+import { withLoadedProblem, withOlderHintDone, withSync } from "./roomStateApply.ts";
 import type { SyncField } from "./roomSyncFields.ts";
 
 /** A full state or problem load, without the fields a newer event already set. */
@@ -26,9 +27,16 @@ interface OrderedApply {
   skipped?: readonly SyncField[];
 }
 
+export type JoinFailure =
+  | { kind: "full" | "unavailable" | "not_found" }
+  | { kind: "rate_limited"; retryAfterSeconds: number };
+
 export type RoomAction =
+  | { type: "JOIN_FAILED"; payload: JoinFailure }
+  | { type: "JOIN_RETRY" }
   | { type: "USER_JOINED"; payload: UserJoinedPayload }
   | { type: "USER_LEFT"; payload: { userId: string } }
+  | { type: "USER_REMOVED"; payload: { userId: string } }
   | ({ type: "ROOM_SYNC"; payload: RoomState } & OrderedApply)
   // The test cases added after the load. A switch shows only these.
   | ({
@@ -44,7 +52,9 @@ export type RoomAction =
   | { type: "EXECUTION_RESULT"; payload: ExecutionResult; isStale?: boolean }
   | { type: "EXECUTION_ERROR"; payload: ExecutionError; isStale?: boolean }
   | { type: "EXECUTION_LOCK_EXPIRED" }
-  | { type: "HINT_PENDING"; payload: HintPendingPayload }
+  | { type: "HINT_PENDING"; payload: HintPendingPayload; announce?: boolean }
+  | { type: "REVIEW_HINT"; requestId: string }
+  | { type: "HINT_REVIEW_FOCUSED" }
   | { type: "HINT_CHUNK"; payload: { text: string } }
   | { type: "HINT_DONE"; payload: HintDonePayload; isStale?: boolean }
   | { type: "HINT_DENIED"; isStale?: boolean }
@@ -52,7 +62,8 @@ export type RoomAction =
   | { type: "IMPORT_STATUS"; payload: { status: ImportStatus; message?: string } }
   | { type: "TESTCASE_ADDED"; payload: { testCase: CustomTestCase } }
   | { type: "TESTCASE_ERROR"; payload: { message: string } }
-  | { type: "SOLUTION_REVEALED"; payload: SolutionRevealedPayload }
+  // Stale: a newer state already set isSolutionShown, so only the text applies.
+  | { type: "SOLUTION_REVEALED"; payload: SolutionRevealedPayload; isStale?: boolean }
   | { type: "EVENT_REJECTED"; payload: { event: string; reason: string } }
   | { type: "ERROR_DISMISSED" }
   | { type: "ROOM_CLOSED"; payload: RoomClosedPayload }
@@ -61,10 +72,12 @@ export type RoomAction =
   | { type: "YJS_TOKEN_ROTATED" }
   // Unversioned: a runner's state, which can't turn the interviewer on or off.
   | { type: "INTERVIEWER_STATE"; payload: InterviewerStatePayload; isUnversioned?: boolean }
+  | { type: "INTERVIEWER_HISTORY"; payload: InterviewerHistoryPayload }
   | { type: "INTERVIEWER_MESSAGE"; payload: InterviewerMessage }
   | { type: "INTERVIEWER_ERROR"; payload: { message: string } }
   | { type: "INTERVIEWER_ERROR_CLEARED" }
   | { type: "INTERVIEWER_MARK_READ" }
+  | { type: "INTERVIEWER_ANNOUNCED"; lastId: string }
   | { type: "SCORECARD_PENDING" }
   | { type: "SCORECARD_READY"; payload: Scorecard }
   | { type: "SCORECARD_DISMISS" }
@@ -74,29 +87,58 @@ export type RoomAction =
 export interface ClientRoomState
   extends Omit<
     RoomState,
-    "executionStaleInMs" | "isInterviewerSessionEnded" | "isScorecardPending" | "stateVersion"
+    | "executionStaleInMs"
+    | "hintRequestExpiresInMs"
+    | "isInterviewerSessionEnded"
+    | "isScorecardPending"
+    | "isSolutionShown"
+    | "hintTexts"
+    | "stateVersion"
   > {
+  /** The interviewer showed the current problem's solution. False when absent or invalid. */
+  isSolutionShown: boolean;
   currentUserId: string | null;
-  currentProblem: Problem | null;
+  currentProblem: PublicProblem | null;
   visibleTestCases: TestCase[];
   parameterNames: string[];
   lastError: string | null;
+  runError: string | null;
+  hintConsentSeconds: number;
+  hintDeadline: number | null;
+  /** Only a live request creates a notice. A sync can update the card without announcing it. */
+  hintRequestNotice: { requestId: string; name: string } | null;
+  reviewHintId: string | null;
   /** The last run failed for a reason outside the user's code; Results shows the fixed text. */
   isRunnerUnavailable: boolean;
   /** The server destroyed the room, so nothing reconnects to it. */
   roomClosed: boolean;
   /** The seat is still held, so the join is retried. */
   isRejoining: boolean;
+  joinFailure: JoinFailure | null;
   /** The join retries ran out; only a reload tries again. */
   isReloadNeeded: boolean;
   executionResult: ExecutionResult | null;
   importStatus: { status: ImportStatus; message?: string } | null;
-  hintText: string;
+  /** The text of each hint delivered for the current problem, in delivery order. */
+  hintTexts: string[];
+  /** The text of the AI hint streaming now. Client only: room state never carries it. */
+  streamingHintText: string;
+  /**
+   * A chunk of the current stream arrived, so its `hint:done` isn't a stored hint (AC-M9a).
+   * Client only: room state never clears it, unlike `streamingHintText`.
+   */
+  hasStreamChunks: boolean;
+  /** The last hint a live `hint:done` delivered, for the announcement. Never from room state. */
+  announcedHint: { number: number; text: string } | null;
   isHintStreaming: boolean;
   solution: string | null;
   interviewerTranscript: InterviewerMessage[];
   interviewerPhase: InterviewerStatePayload["phase"];
   interviewerUnread: number;
+  /** Messages from the latest render, including events React batched together. */
+  announcedChat: { messages: InterviewerMessage[]; pending: boolean } | null;
+  hasSyncSinceJoin: boolean;
+  interviewerStartCount: number;
   interviewerError: string | null;
   /** The scorecard shown in the dialog; null while the dialog is closed. */
   scorecard: Scorecard | null;
@@ -105,9 +147,19 @@ export interface ClientRoomState
    * and one sent again after a server takeover isn't shown twice.
    */
   latestScorecard: Scorecard | null;
+  /** An `interviewer:state` arrived since this user's own join, so the join's history phase is old. */
+  hasInterviewerStateSinceJoin: boolean;
   scorecardPending: boolean;
-  /** Counts hint streams that started with a chunk, never with room state (AC-D3, R-13). */
-  hintStreamStartCount: number;
+  /**
+   * The last applied room state said the AI is on, its session isn't ended and no scorecard is
+   * pending. With the phase still "wrapped", the next AI session is starting (AC-XF1b).
+   */
+  isAiSessionOpenInSync: boolean;
+  /**
+   * Counts hints shown live: a stream's first chunk, or a `hint:done` with no stream before it.
+   * Never room state (AC-M9a, AC-M9b, R-13).
+   */
+  hintShownCount: number;
   /** Counts real picks and switches, so the room shell can move to the Solver on each. */
   problemPickCount: number;
   /** The server's import setting, from this user's own join. Off until a join says it's on. */
@@ -131,6 +183,7 @@ export const initialRoomState: ClientRoomState = {
   executionInProgress: false,
   executionStartedBy: null,
   isEditorResetPending: false,
+  isSolutionShown: false,
   interviewerEnabled: false,
   createdAt: "",
   lastActivityAt: "",
@@ -139,22 +192,36 @@ export const initialRoomState: ClientRoomState = {
   visibleTestCases: [],
   parameterNames: [],
   lastError: null,
+  runError: null,
+  hintConsentSeconds: 30,
+  hintDeadline: null,
+  hintRequestNotice: null,
+  reviewHintId: null,
   isRunnerUnavailable: false,
   roomClosed: false,
   isRejoining: false,
+  joinFailure: null,
   isReloadNeeded: false,
   executionResult: null,
   importStatus: null,
-  hintText: "",
+  hintTexts: [],
+  streamingHintText: "",
+  hasStreamChunks: false,
+  announcedHint: null,
   isHintStreaming: false,
   interviewerTranscript: [],
   interviewerPhase: "awaiting_approach",
   interviewerUnread: 0,
+  announcedChat: null,
+  hasSyncSinceJoin: false,
+  interviewerStartCount: 0,
   interviewerError: null,
   scorecard: null,
   latestScorecard: null,
+  hasInterviewerStateSinceJoin: false,
   scorecardPending: false,
-  hintStreamStartCount: 0,
+  isAiSessionOpenInSync: false,
+  hintShownCount: 0,
   problemPickCount: 0,
   solution: null,
   isImportEnabled: false,
@@ -184,9 +251,22 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
         ? {
             ...state,
             currentUserId,
+            joinFailure: null,
             isRejoining: false,
             isReloadNeeded: false,
             isImportEnabled: action.payload.isImportEnabled === true,
+            lastError: null,
+            hintConsentSeconds: action.payload.hintConsentSeconds ?? 30,
+            hintRequestNotice: null,
+            reviewHintId: null,
+            // The join's history brings back what belongs to the room's current AI session; a
+            // chat or scorecard from before a Turn off must not stay on the page (AC-M5g).
+            interviewerTranscript: [],
+            announcedChat: null,
+            hasSyncSinceJoin: false,
+            latestScorecard: null,
+            scorecard: null,
+            hasInterviewerStateSinceJoin: false,
           }
         : { ...state, currentUserId };
       const existingIndex = state.users.findIndex((u) => u.id === action.payload.userId);
@@ -206,6 +286,9 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
         ),
       };
 
+    case "USER_REMOVED":
+      return { ...state, users: state.users.filter((u) => u.id !== action.payload.userId) };
+
     case "PROBLEM_LOADED": {
       const loaded = withLoadedProblem(state, action);
       const withRun = loaded.executionInProgress ? loaded : { ...loaded, executionStartedBy: null };
@@ -218,9 +301,24 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
     case "IMPORT_STATUS":
       return { ...state, importStatus: action.payload };
 
+    case "REVIEW_HINT":
+      return state.pendingHintRequest?.requestId === action.requestId
+        ? { ...state, reviewHintId: action.requestId }
+        : state;
+    case "HINT_REVIEW_FOCUSED":
+      return { ...state, reviewHintId: null };
     case "HINT_PENDING":
       return {
         ...state,
+        hintDeadline: Date.now() + action.payload.expiresInMs,
+        ...(action.announce
+          ? {
+              hintRequestNotice: {
+                requestId: action.payload.requestId,
+                name: action.payload.displayName,
+              },
+            }
+          : {}),
         pendingHintRequest: {
           requestedBy: action.payload.requestedBy,
           requestedAt: new Date().toISOString(),
@@ -228,13 +326,20 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
         },
       };
 
+    // The error ends the stream its chunks came from, so their text goes (AC-XD3a).
     case "HINT_ERROR":
-      if (action.isStale) return { ...state, lastError: action.payload.message };
+      if (action.isStale) {
+        return { ...state, lastError: action.payload.message, streamingHintText: "" };
+      }
       return {
         ...state,
         lastError: action.payload.message,
+        streamingHintText: "",
+        hasStreamChunks: false,
         isHintStreaming: false,
         pendingHintRequest: null,
+        hintDeadline: null,
+        reviewHintId: null,
       };
 
     case "EXECUTION_STARTED":
@@ -246,6 +351,7 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
           : null,
         executionResult: null,
         lastError: null,
+        runError: null,
         isRunnerUnavailable: false,
       };
 
@@ -260,6 +366,7 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
         executionStartedBy: null,
         executionResult: action.payload,
         lastError: null,
+        runError: null,
         isRunnerUnavailable: false,
       };
 
@@ -267,8 +374,12 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       const isRunner = action.payload.errorType === ExecutionErrorType.RUNNER_UNAVAILABLE;
       // A runner error shows only in Results, with fixed text, never the payload's message.
       const shown = isRunner
-        ? { lastError: null, isRunnerUnavailable: true }
-        : { lastError: action.payload.message, isRunnerUnavailable: false };
+        ? { lastError: null, runError: null, isRunnerUnavailable: true }
+        : {
+            lastError: action.payload.message,
+            runError: action.payload.message,
+            isRunnerUnavailable: false,
+          };
       if (action.isStale) return { ...state, ...shown };
       // The newer run's own result unlocks.
       const isRunActive = action.payload.isRunStillActive === true && state.executionInProgress;
@@ -286,31 +397,40 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
     case "HINT_CHUNK":
       return {
         ...state,
-        hintText: state.hintText + action.payload.text,
+        streamingHintText: state.streamingHintText + action.payload.text,
+        hasStreamChunks: true,
         isHintStreaming: true,
         // Only the first chunk of a stream counts; a stream known from room state doesn't.
-        hintStreamStartCount: state.isHintStreaming
-          ? state.hintStreamStartCount
-          : state.hintStreamStartCount + 1,
+        hintShownCount: state.isHintStreaming ? state.hintShownCount : state.hintShownCount + 1,
       };
 
-    case "HINT_DONE":
-      if (action.isStale) return withOlderHintText(state, action.payload);
+    case "HINT_DONE": {
+      if (action.isStale) return withOlderHintDone(state, action.payload);
+      const hintTexts = [...state.hintTexts, action.payload.fullHint];
       return {
         ...state,
-        hintText: action.payload.fullHint,
+        hintTexts,
+        streamingHintText: "",
+        hasStreamChunks: false,
+        announcedHint: { number: hintTexts.length, text: action.payload.fullHint },
+        // A stored hint has no chunk before it; a stream already counted its first chunk.
+        hintShownCount: state.hasStreamChunks ? state.hintShownCount : state.hintShownCount + 1,
         hintsUsed: state.hintsUsed + 1,
         isHintStreaming: false,
         pendingHintRequest: null,
+        hintDeadline: null,
+        reviewHintId: null,
       };
+    }
 
     case "HINT_DENIED":
-      if (action.isStale) return { ...state, lastError: "Hint request denied." };
+      if (action.isStale) return state;
       return {
         ...state,
         pendingHintRequest: null,
+        hintDeadline: null,
+        reviewHintId: null,
         isHintStreaming: false,
-        lastError: "Hint request denied.",
       };
 
     case "TESTCASE_ADDED":
@@ -327,7 +447,12 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       // A reveal can arrive after a switch. Older servers send no problemId.
       const { problemId } = action.payload;
       if (problemId !== undefined && problemId !== state.problemId) return state;
-      return { ...state, solution: action.payload.solution };
+      if (action.isStale && !state.isSolutionShown) return state;
+      return {
+        ...state,
+        solution: action.payload.solution,
+        ...(action.isStale ? {} : { isSolutionShown: true }),
+      };
     }
 
     case "EVENT_REJECTED": {
@@ -340,6 +465,9 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       return {
         ...state,
         lastError: reason,
+        ...(event === SocketEvents.CODE_RUN || event === SocketEvents.CODE_SUBMIT
+          ? { runError: reason, isRunnerUnavailable: false }
+          : {}),
         isRejoining: isJoin ? false : state.isRejoining,
         ...interviewer,
       };
@@ -351,6 +479,10 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
     case "ROOM_CLOSED":
       return { ...state, roomClosed: true, isRejoining: false, lastError: action.payload.reason };
 
+    case "JOIN_FAILED":
+      return { ...state, joinFailure: action.payload, isRejoining: false, isReloadNeeded: false };
+    case "JOIN_RETRY":
+      return { ...state, joinFailure: null, isRejoining: true, lastError: null };
     case "JOIN_RETRYING":
       return { ...state, isRejoining: true, lastError: null };
 
@@ -373,12 +505,33 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       return {
         ...state,
         interviewerEnabled: enabled,
+        interviewerStartCount:
+          state.interviewerStartCount + Number(enabled && !state.interviewerEnabled),
         interviewerPhase: action.payload.phase,
         interviewerTranscript: action.payload.transcript,
         interviewerError: null,
+        hasInterviewerStateSinceJoin: true,
         // Only a wrapped session has a scorecard on the way.
         scorecardPending: action.payload.phase === "wrapped" && state.scorecardPending,
-        ...(enabled ? {} : { interviewerUnread: 0 }),
+        // AC-M20b: the client keeps no scorecard while the AI is off.
+        ...(enabled
+          ? {}
+          : { interviewerUnread: 0, announcedChat: null, scorecard: null, latestScorecard: null }),
+      };
+    }
+
+    case "INTERVIEWER_HISTORY": {
+      if (!state.interviewerEnabled) return state;
+      const { transcript, phase, lastScorecard } = action.payload;
+      const replayed = new Set(transcript.map((message) => message.id));
+      // A live message that came after this user's join and isn't in the replay stays.
+      const live = state.interviewerTranscript.filter((message) => !replayed.has(message.id));
+      return {
+        ...state,
+        interviewerTranscript: [...transcript, ...live],
+        ...(state.hasInterviewerStateSinceJoin ? {} : { interviewerPhase: phase }),
+        // Offered again through "View scorecard"; the dialog doesn't open by itself (AC-M5f).
+        latestScorecard: state.latestScorecard ?? lastScorecard,
       };
     }
 
@@ -386,8 +539,23 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
       if (state.interviewerTranscript.some((message) => message.id === action.payload.id)) {
         return state;
       }
+      const viewer = state.users.find((user) => user.id === state.currentUserId);
+      // Only candidates send messages in interviews. Peers can share a display name.
+      const announce =
+        action.payload.role === "interviewer" ||
+        (state.mode === "interview"
+          ? viewer?.role === "interviewer"
+          : viewer && viewer.displayName !== action.payload.authorName);
       return {
         ...state,
+        announcedChat: announce
+          ? {
+              messages: state.announcedChat?.pending
+                ? [...state.announcedChat.messages, action.payload]
+                : [action.payload],
+              pending: true,
+            }
+          : state.announcedChat,
         interviewerTranscript: [...state.interviewerTranscript, action.payload],
         interviewerUnread:
           action.payload.role === "interviewer"
@@ -402,6 +570,12 @@ export function roomReducer(state: ClientRoomState, action: RoomAction): ClientR
 
     case "INTERVIEWER_ERROR_CLEARED":
       return state.interviewerError === null ? state : { ...state, interviewerError: null };
+
+    case "INTERVIEWER_ANNOUNCED": {
+      const batch = state.announcedChat;
+      if (!batch?.pending || batch.messages.at(-1)?.id !== action.lastId) return state;
+      return { ...state, announcedChat: { messages: batch.messages, pending: false } };
+    }
 
     case "INTERVIEWER_MARK_READ":
       return state.interviewerUnread === 0 ? state : { ...state, interviewerUnread: 0 };

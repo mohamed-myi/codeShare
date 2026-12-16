@@ -5,7 +5,14 @@ import {
   problemRepository,
   testCaseRepository,
 } from "@codeshare/db";
-import { type Hint, SocketEvents } from "@codeshare/shared";
+import {
+  type ConnectRefusalData,
+  type EventRejectedPayload,
+  formatRetryAfter,
+  type Hint,
+  JOIN_REJECTION_CODES,
+  SocketEvents,
+} from "@codeshare/shared";
 import type { Logger } from "pino";
 import { Server, type Socket } from "socket.io";
 import { registerEditorResetHandler } from "../handlers/editorResetHandler.js";
@@ -28,7 +35,11 @@ import { globalCounters } from "../lib/rateLimitCounters.js";
 import type { RoomDestroySource } from "../lib/roomClosures.js";
 import { normalizeRoomCode } from "../lib/roomCode.js";
 import { RoomTimers } from "../lib/roomTimers.js";
-import { createAuthMiddleware } from "../middleware/authMiddleware.js";
+import {
+  createAuthMiddleware,
+  isLeavingRoom,
+  ROOM_UNAVAILABLE_MESSAGE,
+} from "../middleware/authMiddleware.js";
 import { type InstanceIdentity, soloInstance } from "../models/connectionOwner.js";
 import { MemoryRoomStore } from "../models/MemoryRoomStore.js";
 import type { RoomStore } from "../models/RoomStore.js";
@@ -56,6 +67,8 @@ interface Judge0Client {
     time: string | null;
     memory: number | null;
   }>;
+  // True while the breaker would refuse the call. Optional for test doubles.
+  wouldReject?(): boolean;
 }
 
 export interface SocketIODeps {
@@ -270,6 +283,10 @@ interface ConnectionLimitCheck {
   clientIp: string;
 }
 
+function handshakeError(message: string, data: ConnectRefusalData = { code: "unavailable" }) {
+  return Object.assign(new Error(message), { data });
+}
+
 /** Returns the handshake error when the connection is rate limited or the limiter fails. */
 async function connectionLimitError(check: ConnectionLimitCheck): Promise<Error | null> {
   const logContext = {
@@ -287,7 +304,7 @@ async function connectionLimitError(check: ConnectionLimitCheck): Promise<Error 
     logContext,
   });
   if (!result) {
-    return new Error("Connections are unavailable right now. Try again shortly.");
+    return handshakeError("Connections are unavailable right now. Try again shortly.");
   }
   if (result.allowed) {
     return null;
@@ -302,7 +319,10 @@ async function connectionLimitError(check: ConnectionLimitCheck): Promise<Error 
     },
     "Socket handshake rejected: rate limited",
   );
-  return new Error(`Too many websocket connections. Try again in ${result.retryAfterSeconds}s.`);
+  return handshakeError(
+    `Too many websocket connections. ${formatRetryAfter(result.retryAfterSeconds)}`,
+    { code: "rate_limited", retryAfterSeconds: result.retryAfterSeconds },
+  );
 }
 
 function createHandshakeMiddleware(logger: Logger, config: SocketIOConfig) {
@@ -322,7 +342,11 @@ function createHandshakeMiddleware(logger: Logger, config: SocketIOConfig) {
           },
           "Socket handshake rejected: private access required",
         );
-        return next(new Error("Access required"));
+        return next(
+          validation.reason === "service_unavailable"
+            ? handshakeError("Unable to verify access.")
+            : handshakeError("Access required", { code: "access_required" }),
+        );
       }
       socket.data.accessCookie = socket.handshake.headers.cookie;
     }
@@ -339,7 +363,7 @@ function createHandshakeMiddleware(logger: Logger, config: SocketIOConfig) {
         },
         "Socket handshake rejected: missing roomCode",
       );
-      return next(new Error("Missing required roomCode query parameter"));
+      return next(handshakeError("Missing required roomCode query parameter"));
     }
 
     const origin = socket.handshake.headers.origin;
@@ -363,7 +387,7 @@ function createHandshakeMiddleware(logger: Logger, config: SocketIOConfig) {
         },
         "Socket handshake rejected: origin not allowed",
       );
-      return next(new Error("Origin not allowed"));
+      return next(handshakeError("Origin not allowed"));
     }
 
     const clientIp = extractClientIp({
@@ -395,19 +419,29 @@ function createHandshakeMiddleware(logger: Logger, config: SocketIOConfig) {
 
 function createAccessEventMiddleware(logger: Logger, config: SocketIOConfig) {
   return (socket: Socket) => {
-    return (_event: [string, ...unknown[]], next: (err?: Error) => void): void => {
-      if (!config.accessService) {
-        next();
-        return;
-      }
-
-      void validateSocketAccess(socket, logger, config).then((allowed) => {
-        if (allowed) {
-          next();
-          return;
+    return async (event: [string, ...unknown[]], next: (err?: Error) => void): Promise<void> => {
+      if (!config.accessService) return next();
+      const name = event[0];
+      const dropped = () => name !== SocketEvents.ROOM_LEAVE && isLeavingRoom(socket);
+      if (dropped()) return next(new Error("silent"));
+      const decision = await validateSocketAccess(socket, logger, config);
+      if (dropped()) return next(new Error("silent"));
+      if (decision === "allowed") return next();
+      if (decision === "unavailable") {
+        if (name === SocketEvents.ROOM_LEAVE) {
+          const ack = event.at(-1);
+          if (typeof ack === "function") ack({ ok: false });
+        } else {
+          socket.emit(SocketEvents.EVENT_REJECTED, {
+            event: name,
+            reason: ROOM_UNAVAILABLE_MESSAGE,
+            ...(name === SocketEvents.USER_JOIN
+              ? { code: JOIN_REJECTION_CODES.JOIN_UNAVAILABLE }
+              : {}),
+          } satisfies EventRejectedPayload);
         }
-        next(new Error("Access required"));
-      });
+      }
+      next(new Error("silent"));
     };
   };
 }
@@ -430,15 +464,21 @@ async function validateSocketAccess(
   socket: Socket,
   logger: Logger,
   config: SocketIOConfig,
-): Promise<boolean> {
+): Promise<"allowed" | "unavailable" | "denied"> {
   const validation = await config.accessService
     ?.validateCookie(socket.data.accessCookie as string | undefined)
     .catch(() => ({ allowed: false as const, reason: "service_unavailable" }));
   if (validation?.allowed) {
-    return true;
+    return "allowed";
   }
-
-  const reason = validation?.reason ?? "service_unavailable";
+  if (!validation || validation.reason === "service_unavailable") {
+    logger.warn(
+      { event: "socket_access_check_unavailable", socket_id: socket.id },
+      "Unable to verify access",
+    );
+    return "unavailable";
+  }
+  const reason = validation.reason;
   logger.warn(
     {
       event: "socket_access_revalidation_failed",
@@ -450,7 +490,7 @@ async function validateSocketAccess(
   );
   socket.emit(SocketEvents.ACCESS_REQUIRED, { reason });
   setTimeout(() => socket.disconnect(true), 0);
-  return false;
+  return "denied";
 }
 
 function registerSocketHandlers(
@@ -469,6 +509,8 @@ function registerSocketHandlers(
     disconnectWork: config.disconnectWork,
     // Import is handled only where the problem handler runs, which needs the room docs.
     isImportEnabled: Boolean(deps?.roomDocs) && (deps?.enableProblemImport ?? true),
+    interviewerStore: config.interviewers,
+    hintConsentMs: deps?.hintConsentMs,
   });
 
   if (deps?.roomDocs) {

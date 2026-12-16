@@ -42,8 +42,9 @@ describe("room session banners", () => {
     renderSession({ roomClosed: true, lastError: CLOSED_REASON }, { connected: false });
 
     const closed = screen.getByTestId("room-closed-banner");
+    expect(closed).toHaveClass("border-[var(--color-border-section)]");
     expect(closed).toHaveTextContent(CLOSED_REASON);
-    expect(screen.getByRole("link", { name: "Back to home" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "Go to Home" })).toHaveAttribute("href", "/");
     expect(screen.queryByText(/Reconnecting/)).not.toBeInTheDocument();
     expect(screen.queryByTestId("room-error-notice")).not.toBeInTheDocument();
     expect(screen.queryByTestId("waiting-banner")).not.toBeInTheDocument();
@@ -53,6 +54,9 @@ describe("room session banners", () => {
     renderSession({ isRejoining: true }, { connected: true });
 
     expect(screen.getByTestId("reconnecting-banner")).toBeInTheDocument();
+    expect(screen.getByTestId("reconnecting-banner")).toHaveClass(
+      "border-[var(--color-border-section)]",
+    );
     expect(screen.queryByTestId("room-error-notice")).not.toBeInTheDocument();
   });
 
@@ -75,6 +79,9 @@ describe("room session banners", () => {
     renderSession({ roomClosed: false }, { connected: false });
 
     expect(screen.getByTestId("reconnecting-banner")).toBeInTheDocument();
+    expect(screen.getByTestId("reconnecting-banner")).toHaveClass(
+      "border-[var(--color-border-section)]",
+    );
     expect(screen.getByText("Reconnecting...")).toBeInTheDocument();
     expect(screen.queryByTestId("room-closed-banner")).not.toBeInTheDocument();
   });

@@ -116,4 +116,30 @@ describe.each(LIFECYCLE_STORE_VARIANTS)("room leave ack: $name", ({ make }) => {
 
     await expect(departed).resolves.toBeDefined();
   });
+
+  it("acks ok true for 2 leaves sent back to back, with 1 notice", async () => {
+    const { roomCode, alex, blair } = await pair();
+    const alexDepartures = collectDepartures(alex);
+
+    const acks: unknown[] = await Promise.all([
+      blair.timeout(ACK_TIMEOUT_MS).emitWithAck(SocketEvents.ROOM_LEAVE),
+      blair.timeout(ACK_TIMEOUT_MS).emitWithAck(SocketEvents.ROOM_LEAVE),
+    ]);
+
+    expect(acks.map((ack) => roomLeaveAckSchema.parse(ack))).toEqual([{ ok: true }, { ok: true }]);
+    await vi.waitFor(() => expect(alexDepartures).toHaveLength(1));
+    expect((await store.get(roomCode))?.users.map((user) => user.displayName)).toEqual(["Alex"]);
+  });
+
+  it("sends no user:left when the leaver's socket closes after the leave", async () => {
+    const { alex, blair } = await pair();
+    const lefts: unknown[] = [];
+    alex.on(SocketEvents.USER_LEFT, (payload: unknown) => lefts.push(payload));
+
+    await blair.timeout(ACK_TIMEOUT_MS).emitWithAck(SocketEvents.ROOM_LEAVE);
+    blair.disconnect();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    expect(lefts).toEqual([]);
+  });
 });

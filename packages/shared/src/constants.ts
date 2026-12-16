@@ -36,6 +36,15 @@ export const TIMEOUTS = {
 export const JOIN_REJECTION_CODES = {
   // The seat is held by a live socket, or by an instance whose heartbeat hasn't expired yet.
   SESSION_ACTIVE: "session_active",
+  ROOM_NOT_FOUND: "room_not_found",
+  RATE_LIMITED: "rate_limited",
+  JOIN_UNAVAILABLE: "join_unavailable",
+} as const;
+
+export const CONNECT_REFUSAL_CODES = {
+  ACCESS_REQUIRED: "access_required",
+  RATE_LIMITED: "rate_limited",
+  UNAVAILABLE: "unavailable",
 } as const;
 
 export type JoinRejectionCode = (typeof JOIN_REJECTION_CODES)[keyof typeof JOIN_REJECTION_CODES];

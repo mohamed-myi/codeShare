@@ -11,7 +11,10 @@ import { startRoomTouch } from "./roomTouch.js";
 const TOUCH_INTERVAL_MS = 60_000;
 
 export interface RoomUpkeepOptions {
-  rooms: Pick<RoomRuntime, "store" | "closures" | "instance" | "heartbeat" | "deadlines">;
+  rooms: Pick<
+    RoomRuntime,
+    "store" | "closures" | "instance" | "heartbeat" | "deadlines" | "interviewerBackend"
+  >;
   config: Pick<Config, "ROOM_IDLE_TTL_MS" | "ROOM_SWEEP_INTERVAL_MS">;
   logger: Logger;
   /** Undefined until the server listens. */
@@ -59,6 +62,7 @@ export function startRoomUpkeep(options: RoomUpkeepOptions): () => void {
   const stopTouch = startRoomTouch({
     store: rooms.store,
     heldRooms: options.heldRooms,
+    interviewerStore: rooms.interviewerBackend.store,
     onRoomGone: (roomCode) => rooms.closures.cleanUp(roomCode),
     logger,
     intervalMs: options.touchIntervalMs ?? TOUCH_INTERVAL_MS,

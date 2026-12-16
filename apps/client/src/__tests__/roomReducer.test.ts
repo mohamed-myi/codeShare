@@ -63,7 +63,7 @@ function problemLoadedPayload(): ProblemLoadedPayload {
       category: "Arrays & Hashing",
       description: "Given an array...",
       constraints: [],
-      solution: null,
+      hasSolution: false,
       timeLimitMs: 5000,
       source: "curated",
       sourceUrl: null,
@@ -94,7 +94,8 @@ describe("roomReducer", () => {
     const stateWithPriorProblem = {
       ...initialRoomState,
       hintsUsed: 2,
-      hintText: "some old hint",
+      hintTexts: ["some old hint"],
+      streamingHintText: "an old stream",
       customTestCases: [{ input: { x: 1 }, expectedOutput: 1 }],
       pendingHintRequest: { requestedBy: "user1", requestedAt: "2024-01-01", requestId: "r1" },
       executionResult: { type: "run" as const, passed: 1, total: 1, cases: [], userStdout: "" },
@@ -111,7 +112,7 @@ describe("roomReducer", () => {
         category: "Arrays & Hashing",
         description: "Given an array...",
         constraints: ["2 <= nums.length <= 10^4"],
-        solution: "Use a hash map",
+        hasSolution: true,
         timeLimitMs: 5000,
         source: "curated" as const,
         sourceUrl: "https://leetcode.com/problems/two-sum/",
@@ -142,7 +143,8 @@ describe("roomReducer", () => {
     expect(next.hintsUsed).toBe(0);
     expect(next.customTestCases).toEqual([]);
     expect(next.pendingHintRequest).toBeNull();
-    expect(next.hintText).toBe("");
+    expect(next.hintTexts).toEqual([]);
+    expect(next.streamingHintText).toBe("");
     expect(next.lastError).toBeNull();
     expect(next.executionResult).toBeNull();
     expect(next.solution).toBeNull();
@@ -158,7 +160,7 @@ describe("roomReducer", () => {
         category: "Linked List",
         description: "...",
         constraints: [],
-        solution: "Use a min heap",
+        hasSolution: true,
         timeLimitMs: 5000,
         source: "curated" as const,
         sourceUrl: null,
@@ -187,6 +189,7 @@ describe("roomReducer", () => {
       type: "HINT_PENDING",
       payload: {
         requestId: "r1",
+        expiresInMs: 30000,
         requestedBy: "user1",
         displayName: "Alice",
         hintsUsed: 0,
@@ -199,7 +202,7 @@ describe("roomReducer", () => {
   });
 
   it("ROOM_SYNC clears a stream whose HINT_DONE was missed", () => {
-    const streaming = { ...initialRoomState, isHintStreaming: true, hintText: "Think " };
+    const streaming = { ...initialRoomState, isHintStreaming: true, streamingHintText: "Think " };
 
     const next = roomReducer(streaming, { type: "ROOM_SYNC", payload: roomSync() });
 
@@ -447,23 +450,24 @@ describe("roomReducer", () => {
   });
 
   it("handles HINT_CHUNK by appending text", () => {
-    const withHint = { ...initialRoomState, hintText: "Use a " };
+    const withHint = { ...initialRoomState, streamingHintText: "Use a " };
     const next = roomReducer(withHint, {
       type: "HINT_CHUNK",
       payload: { text: "hash map" },
     });
-    expect(next.hintText).toBe("Use a hash map");
+    expect(next.streamingHintText).toBe("Use a hash map");
     expect(next.isHintStreaming).toBe(true);
   });
 
   it("handles HINT_DONE", () => {
-    const withHint = { ...initialRoomState, hintText: "partial", hintsUsed: 1 };
+    const withHint = { ...initialRoomState, streamingHintText: "partial", hintsUsed: 1 };
     const next = roomReducer(withHint, {
       type: "HINT_DONE",
       payload: { fullHint: "Complete hint text", hintsRemaining: 0 },
     });
 
-    expect(next.hintText).toBe("Complete hint text");
+    expect(next.hintTexts).toEqual(["Complete hint text"]);
+    expect(next.streamingHintText).toBe("");
     expect(next.hintsUsed).toBe(2);
     expect(next.isHintStreaming).toBe(false);
   });
@@ -475,7 +479,7 @@ describe("roomReducer", () => {
     };
     const next = roomReducer(withPending, { type: "HINT_DENIED" });
     expect(next.pendingHintRequest).toBeNull();
-    expect(next.lastError).toBe("Hint request denied.");
+    expect(next.lastError).toBeNull();
   });
 
   it("handles TESTCASE_ADDED", () => {
@@ -580,7 +584,7 @@ describe("roomReducer", () => {
         category: "Arrays & Hashing",
         description: "...",
         constraints: [],
-        solution: "...",
+        hasSolution: true,
         timeLimitMs: 5000,
         source: "curated" as const,
         sourceUrl: null,
@@ -601,14 +605,14 @@ describe("roomReducer", () => {
       payload: { text: "Consider" },
     });
     expect(next.isHintStreaming).toBe(true);
-    expect(next.hintText).toBe("Consider");
+    expect(next.streamingHintText).toBe("Consider");
   });
 
   it("HINT_DONE sets isHintStreaming to false and clears pendingHintRequest", () => {
     const streaming = {
       ...initialRoomState,
       isHintStreaming: true,
-      hintText: "partial",
+      streamingHintText: "partial",
       pendingHintRequest: { requestedBy: "u1", requestedAt: "2024-01-01", requestId: "r1" },
     };
     const next = roomReducer(streaming, {
@@ -650,7 +654,7 @@ describe("roomReducer", () => {
         category: "Arrays",
         description: "...",
         constraints: [],
-        solution: null,
+        hasSolution: false,
         timeLimitMs: 5000,
         source: "curated" as const,
         sourceUrl: null,

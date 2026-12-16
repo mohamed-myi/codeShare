@@ -44,3 +44,33 @@ describe("notice click-through", () => {
     expect(onClick).toHaveBeenCalledOnce();
   });
 });
+
+it.each([
+  true,
+  false,
+])("dismiss returns to the previous control when connected (%s), otherwise main", (connected) => {
+  function page(showPrevious: boolean, showNotice: boolean) {
+    return (
+      <main>
+        {showPrevious && <button type="button">Run</button>}
+        {showNotice && (
+          <NoticeCard
+            kind="info"
+            text="Sticky"
+            onDismiss={() => view.rerender(page(connected, false))}
+          />
+        )}
+      </main>
+    );
+  }
+
+  const view = render(page(true, true));
+  const previous = screen.getByRole("button", { name: "Run" });
+  const dismiss = screen.getByRole("button", { name: "Dismiss notice" });
+  previous.focus();
+  dismiss.focus();
+  if (!connected) view.rerender(page(false, true));
+  fireEvent.click(dismiss);
+  expect(dismiss).not.toBeInTheDocument();
+  expect(connected ? previous : screen.getByRole("main")).toHaveFocus();
+});

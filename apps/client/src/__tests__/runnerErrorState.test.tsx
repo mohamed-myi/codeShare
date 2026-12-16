@@ -62,7 +62,7 @@ describe("ResultsPanel runner error", () => {
         <ResultsPanel
           executionResult={null}
           executionInProgress={false}
-          lastError={null}
+          runError={null}
           isRunnerUnavailable
           onRetry={onRetry}
         />
@@ -91,7 +91,7 @@ describe("ResultsPanel runner error", () => {
         <ResultsPanel
           executionResult={null}
           executionInProgress
-          lastError={null}
+          runError={null}
           isRunnerUnavailable
         />
       </MemoryRouter>,
@@ -111,7 +111,8 @@ describe("hint text while code runs", () => {
         pendingHintRequest={null}
         isHintStreaming={false}
         executionInProgress
-        hintText=""
+        hintTexts={[]}
+        streamingHintText=""
         currentUserId="u1"
         mode="collaboration"
         onRequestHint={vi.fn()}

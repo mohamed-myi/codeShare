@@ -1,3 +1,0 @@
-apps/client/src/__tests__/presenceColor.test.ts
-apps/client/src/__tests__/codeEditorPresence.test.tsx
-apps/client/src/__tests__/yjsProviderPresence.test.tsx

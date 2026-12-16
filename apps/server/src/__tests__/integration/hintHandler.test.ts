@@ -765,7 +765,7 @@ describe("Hint handler - single user LLM streaming fallback", () => {
     client.emit(SocketEvents.HINT_REQUEST);
     const payload = await errorP;
 
-    expect(payload.message).toBe("Too many hint requests. Try again in 42s.");
+    expect(payload.message).toBe("Too many hint requests. Try again in 1 minute.");
     expect(mockGroqClient.streamCompletion).not.toHaveBeenCalled();
   });
 
@@ -1440,7 +1440,7 @@ describe("Hint handler - two-user mutual consent flow", () => {
     // Bob denies
     clientB.emit(SocketEvents.HINT_DENY, { requestId });
 
-    await deniedP;
+    expect(await deniedP).toMatchObject({ reason: "declined" });
 
     expect((await room.read()).pendingHintRequest).toBeNull();
     expect((await room.read()).hintsUsed).toBe(0);
@@ -1538,7 +1538,7 @@ describe("Hint handler - 30s consent timeout and disconnect", () => {
     // Advance past the 30s consent timeout
     await vi.advanceTimersByTimeAsync(TIMEOUTS.HINT_CONSENT_MS);
 
-    await deniedP;
+    expect(await deniedP).toMatchObject({ reason: "expired" });
 
     expect((await room.read()).pendingHintRequest).toBeNull();
     expect((await room.read()).hintsUsed).toBe(0);

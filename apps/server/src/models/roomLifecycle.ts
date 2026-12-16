@@ -19,6 +19,9 @@ export interface JoinView {
   mode: RoomMode;
   yjsToken: string;
   sync: VersionedRoomState;
+  // Server only, never sent: which stored AI interviewer state belongs to the room.
+  interviewerSessionId: string | null;
+  interviewerEndedProblemId: string | null;
 }
 
 export type JoinOutcome =
@@ -122,12 +125,37 @@ export interface DepartedUser {
   displayName: string;
 }
 
-/** Marks the user on this socket as left. Null when no connected user has it, or already left. */
-export function markLeft(room: Room, socketId: string): DepartedUser | null {
-  const user = room.findBySocketId(socketId);
-  if (!user || user.hasLeft) return null;
-  user.hasLeft = true;
-  return { userId: user.id, displayName: user.displayName };
+export interface LeavingUserRemoval {
+  departed: DepartedUser;
+  yjsToken: string;
+  // Only these sockets get the rotated Yjs token.
+  connectedSocketIds: string[];
+  remainingUsers: number;
+}
+
+/**
+ * Leave room: removes the user on this socket at once and rotates the Yjs token, so their token
+ * stops working. The room stays, and its idle time starts at the leave. Null when no user has
+ * the socket.
+ */
+export function removeLeavingUser(
+  room: Room,
+  request: { socketId: string; nowMs: number },
+): LeavingUserRemoval | null {
+  const user = room.findBySocketId(request.socketId);
+  if (!user) return null;
+  room.users = room.users.filter((candidate) => candidate.id !== user.id);
+  room.lastActivityAt = new Date(request.nowMs);
+  return {
+    departed: { userId: user.id, displayName: user.displayName },
+    yjsToken: room.rotateYjsToken(),
+    connectedSocketIds: connectedSocketIds(room),
+    remainingUsers: room.users.length,
+  };
+}
+
+function connectedSocketIds(room: Room): string[] {
+  return room.users.flatMap((other) => (other.connected && other.socketId ? [other.socketId] : []));
 }
 
 export type GraceExpiryOutcome =
@@ -141,7 +169,7 @@ export type GraceExpiryOutcome =
       connectedSocketIds: string[];
       createdAtMs: number;
       submissionsUsed: number;
-      // Null when the user pressed Leave room, so the others were already told.
+      // Null for a user an older release marked as left: the others were already told.
       departed: DepartedUser | null;
     };
 
@@ -165,15 +193,14 @@ export function removeExpiredUser(
   }
 
   room.users = room.users.filter((candidate) => candidate.id !== request.userId);
+  // hasLeft is only set by older releases, which kept the seat after Leave room.
   const departed = user.hasLeft ? null : { userId: user.id, displayName: user.displayName };
   // Rotate even when the room is now empty, so the removed user's token stops working.
   return {
     kind: "removed",
     yjsToken: room.rotateYjsToken(),
     remainingUsers: room.users.length,
-    connectedSocketIds: room.users.flatMap((other) =>
-      other.connected && other.socketId ? [other.socketId] : [],
-    ),
+    connectedSocketIds: connectedSocketIds(room),
     createdAtMs: room.createdAt.getTime(),
     submissionsUsed: room.submissionsUsed,
     departed,
@@ -341,5 +368,7 @@ function joinView(room: Room, user: RoomUserRecord): JoinView {
     yjsToken: room.yjsToken,
     // The payload shares test cases and the hint request with the room.
     sync: structuredClone(room.toSyncPayload()),
+    interviewerSessionId: room.interviewerSessionId,
+    interviewerEndedProblemId: room.interviewerEndedProblemId,
   };
 }

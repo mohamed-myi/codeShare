@@ -4,10 +4,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from "react-router-dom";
 import { CopiedAnnouncement } from "../components/CopiedAnnouncement.tsx";
 import { Header } from "../components/Header.tsx";
+import { JoinFailurePage } from "../components/JoinFailurePage.tsx";
 import { RoomErrorBoundary } from "../components/RoomErrorBoundary.tsx";
 import { inviteUrlFor, useCopyText } from "../hooks/useCopyText.ts";
+import { focusPageStart } from "../hooks/useFocusReset.ts";
 import { useRoom } from "../hooks/useRoom.ts";
 import { useSocket } from "../hooks/useSocket.ts";
+import { useTargetReachedNotice } from "../hooks/useTargetReachedNotice.ts";
 import { Notice, NoticeProvider } from "../providers/NoticeProvider.tsx";
 import { RoomProvider } from "../providers/RoomProvider.tsx";
 import { SocketProvider } from "../providers/SocketProvider.tsx";
@@ -56,27 +59,57 @@ function useMoveToSolverOnPick(pickCount: number) {
 }
 
 function RoomSessionLayout() {
-  const { state } = useRoom();
-  const { socket, connected } = useSocket();
+  const { state, retryJoin } = useRoom();
+  const { roomCode } = useParams();
+  const { socket, connected, connectionRefusal } = useSocket();
+  const [afterRetry, setAfterRetry] = useState(false);
+  const failure =
+    connectionRefusal?.code === "rate_limited"
+      ? { kind: "rate_limited" as const, retryAfterSeconds: connectionRefusal.retryAfterSeconds }
+      : connectionRefusal?.code === "unavailable"
+        ? { kind: "unavailable" as const }
+        : state.joinFailure;
+  useEffect(() => {
+    if (!afterRetry || failure) return;
+    focusPageStart();
+    if (!state.isRejoining && connected) setAfterRetry(false);
+  }, [afterRetry, failure, state.isRejoining, connected]);
   const setInterviewTarget = useCallback(
     (minutes: number) => socket?.emit(SocketEvents.INTERVIEW_TARGET_SET, { minutes }),
     [socket],
   );
   const { endInterview, endError, dismissEndError } = useHeaderEndInterview();
   useMoveToSolverOnPick(state.problemPickCount);
+  if (failure)
+    return (
+      <JoinFailurePage
+        failure={failure}
+        afterRetry={afterRetry}
+        retry={() => {
+          setAfterRetry(true);
+          retryJoin();
+        }}
+      />
+    );
   // The AI panel hides its End once the AI session wraps, so the header offers it then too.
-  const isHeaderEndShown = !state.interviewerEnabled || state.interviewerPhase === "wrapped";
+  // While the next AI session starts after a switch, room state already counts it as open, so
+  // the header offers no End until the new session takes over (AC-XF1b).
+  const isNextSessionStarting =
+    state.interviewerEnabled && state.interviewerPhase === "wrapped" && state.isAiSessionOpenInSync;
+  const isHeaderEndShown =
+    !state.interviewerEnabled || (state.interviewerPhase === "wrapped" && !isNextSessionStarting);
 
   return (
     <div className="app-screen flex h-screen flex-col bg-[var(--color-bg-primary)]">
       <Header
-        roomCode={state.roomCode}
+        roomCode={state.roomCode || roomCode?.toLowerCase() || ""}
         mode={state.mode}
         users={state.users}
         connected={connected}
         isRoomClosed={state.roomClosed}
         currentUserId={state.currentUserId}
         isProblemPicked={state.problemId !== null}
+        hintConsentSeconds={state.hintConsentSeconds}
         interviewTimer={{
           interviewStartedAt: state.interviewStartedAt,
           interviewEndedAt: state.interviewEndedAt,
@@ -86,6 +119,8 @@ function RoomSessionLayout() {
         onSetInterviewTarget={setInterviewTarget}
         onEndInterview={isHeaderEndShown ? endInterview : undefined}
       />
+      {state.mode === "interview" && <TargetReachedNotice />}
+      <InterviewerAnnouncer />
       <main className="flex min-h-0 flex-1 flex-col">
         <RoomBanners />
         {endError && (
@@ -100,6 +135,42 @@ function RoomSessionLayout() {
       </main>
     </div>
   );
+}
+
+function InterviewerAnnouncer() {
+  const { state, dispatch } = useRoom();
+  const batch = state.announcedChat;
+  useEffect(() => {
+    const last = batch?.messages.at(-1);
+    if (last && batch?.pending) dispatch({ type: "INTERVIEWER_ANNOUNCED", lastId: last.id });
+  }, [batch, dispatch]);
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-atomic="false"
+      aria-relevant="additions"
+      className="sr-only"
+    >
+      {batch?.messages.map((message) => (
+        <div key={message.id}>
+          {message.authorName}: {message.text}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Renders nothing. Its own component, so the timer's tick never re-renders the room shell. */
+function TargetReachedNotice() {
+  const { state } = useRoom();
+  useTargetReachedNotice({
+    interviewStartedAt: state.interviewStartedAt,
+    interviewEndedAt: state.interviewEndedAt,
+    interviewElapsedMs: state.interviewElapsedMs,
+    interviewTargetMinutes: state.interviewTargetMinutes,
+  });
+  return null;
 }
 
 /**
@@ -142,21 +213,22 @@ function RoomBanners() {
   const { state, dispatch } = useRoom();
   const { roomCode } = useParams<{ roomCode: string }>();
   const { connected, connectionError } = useSocket();
-  const connectedCount = state.users.filter((u) => u.connected).length;
   const bannerError = connectionError ?? state.lastError;
+  const navigate = useNavigate();
+  const notice = state.hintRequestNotice;
 
   // A closed room never reconnects, so only this banner applies.
   if (state.roomClosed) {
     return (
       <div
         data-testid="room-closed-banner"
-        className="flex items-center justify-center gap-3 border-b border-[var(--color-border-subtle)] px-6 py-2 text-center text-xs text-[var(--color-text-secondary)]"
+        className="flex items-center justify-center gap-3 border-b border-[var(--color-border-section)] px-6 py-2 text-center text-xs text-[var(--color-text-secondary)]"
         role="status"
       >
         <DoorClosed size={12} />
         {state.lastError ?? ROOM_CLOSED_FALLBACK}
         <Link to="/" className="ui-ghost-button text-xs">
-          Back to home
+          Go to Home
         </Link>
       </div>
     );
@@ -167,12 +239,26 @@ function RoomBanners() {
       {(!connected || state.isRejoining) && (
         <div
           data-testid="reconnecting-banner"
-          className="flex items-center justify-center gap-2 border-b border-[var(--color-border-subtle)] px-6 py-2 text-center text-xs text-[var(--color-warning-text)]"
+          className="flex items-center justify-center gap-2 border-b border-[var(--color-border-section)] px-6 py-2 text-center text-xs text-[var(--color-warning-text)]"
           role="status"
         >
           <WifiOff size={12} />
           Reconnecting to the room...
         </div>
+      )}
+      {notice && notice.requestId === state.pendingHintRequest?.requestId && (
+        <Notice
+          key={notice.requestId}
+          kind="info"
+          text={`${notice.name} requested a hint`}
+          action={{
+            label: "Review",
+            onClick: () => {
+              dispatch({ type: "REVIEW_HINT", requestId: notice.requestId });
+              navigate(`/room/${roomCode}/session/solve`, { replace: true });
+            },
+          }}
+        />
       )}
       {bannerError && (
         <Notice
@@ -188,7 +274,10 @@ function RoomBanners() {
           }
         />
       )}
-      {connectedCount < 2 && <WaitingBanner roomCode={roomCode ?? state.roomCode} />}
+      {/* A partner who is seated but offline (a reload or a short drop) still counts (AC-L27). */}
+      {state.users.length < 2 && (
+        <WaitingBanner roomCode={roomCode?.toLowerCase() ?? state.roomCode} />
+      )}
     </>
   );
 }
@@ -201,7 +290,7 @@ function WaitingBanner({ roomCode }: { roomCode: string }) {
   return (
     <div
       data-testid="waiting-banner"
-      className="flex items-center justify-center gap-2 border-b border-[var(--color-border-subtle)] px-6 py-2 text-center text-xs text-[var(--color-text-tertiary)]"
+      className="flex items-center justify-center gap-2 border-b border-[var(--color-border-section)] px-6 py-2 text-center text-xs text-[var(--color-text-tertiary)]"
     >
       <Clock size={12} aria-hidden="true" />
       Waiting for partner...

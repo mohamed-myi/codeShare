@@ -1,6 +1,6 @@
 import { HttpResponse, http } from "msw";
-import { describe, expect, it } from "vitest";
-import { checkRoom, createRoom } from "../lib/api.js";
+import { describe, expect, it, vi } from "vitest";
+import { checkRoom, createRoom, fetchProblems } from "../lib/api.js";
 import { server } from "./mocks/server.js";
 
 describe("createRoom", () => {
@@ -41,5 +41,31 @@ describe("checkRoom", () => {
 
     const result = await checkRoom("zzz-zzz");
     expect(result.exists).toBe(false);
+  });
+});
+
+describe("protected requests", () => {
+  it.each([
+    401, 429, 500, 503, 0,
+  ])("sends only expired access to the gate (status %i)", async (status) => {
+    const expired = vi.fn();
+    window.addEventListener("codeshare:access-required", expired);
+    try {
+      const respond = () => (status ? new HttpResponse(null, { status }) : HttpResponse.error());
+      server.use(
+        http.get("*/api/rooms/abc-xyz", respond),
+        http.post("*/api/rooms", respond),
+        http.get("*/api/problems", respond),
+      );
+      for (const load of [
+        () => checkRoom("abc-xyz"),
+        () => createRoom("collaboration", "Alice"),
+        () => fetchProblems(),
+      ])
+        await expect(load()).rejects.toThrow();
+      expect(expired).toHaveBeenCalledTimes(status === 401 ? 3 : 0);
+    } finally {
+      window.removeEventListener("codeshare:access-required", expired);
+    }
   });
 });

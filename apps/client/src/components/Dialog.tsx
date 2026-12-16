@@ -1,6 +1,6 @@
 import {
+  type ComponentPropsWithRef,
   createContext,
-  type HTMLAttributes,
   type ReactNode,
   type RefObject,
   useContext,
@@ -42,6 +42,8 @@ interface DialogProps {
   closeOnBackdropClick?: boolean;
   /** Element to focus on open. Defaults to the first focusable element in the panel. */
   initialFocusRef?: RefObject<HTMLElement | null>;
+  /** A dialog opened by a server event can have a different return target from its opener. */
+  returnFocusRef?: RefObject<HTMLElement | null>;
   testId?: string;
   backdropTestId?: string;
 }
@@ -84,6 +86,7 @@ export function Dialog({
   overlayClassName = "ui-overlay p-4",
   closeOnBackdropClick = false,
   initialFocusRef,
+  returnFocusRef,
   testId,
   backdropTestId,
 }: DialogProps) {
@@ -133,9 +136,18 @@ export function Dialog({
       if (index !== -1) openDialogStack.splice(index, 1);
       document.removeEventListener("keydown", handleKeyDown);
       document.removeEventListener("focusin", handleFocusIn);
-      if (opener?.isConnected) opener.focus();
+      const target = returnFocusRef ? returnFocusRef.current : opener;
+      if (target?.isConnected && target !== document.body) {
+        target.focus();
+        if (document.activeElement === target) return;
+      }
+      const main = document.querySelector("main");
+      if (main) {
+        if (!main.hasAttribute("tabindex")) main.tabIndex = -1;
+        main.focus();
+      }
     };
-  }, [isOpen, initialFocusRef]);
+  }, [isOpen, initialFocusRef, returnFocusRef]);
 
   if (!isOpen) return null;
 
@@ -169,7 +181,7 @@ export function Dialog({
 }
 
 /** The dialog's heading. Its text is the dialog's accessible name. */
-export function DialogTitle({ children, ...props }: HTMLAttributes<HTMLHeadingElement>) {
+export function DialogTitle({ children, ...props }: ComponentPropsWithRef<"h2">) {
   const titleId = useContext(DialogTitleIdContext);
   return (
     <h2 {...props} id={titleId ?? undefined}>

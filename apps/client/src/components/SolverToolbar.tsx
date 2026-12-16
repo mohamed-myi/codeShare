@@ -8,6 +8,8 @@ import {
   PanelLeftOpen,
   Play,
 } from "lucide-react";
+import type { Ref } from "react";
+import { ICON_BUTTON_CLASS } from "../lib/iconButton.ts";
 import { getAriaKeyShortcuts, getShortcutLabels } from "../lib/shortcuts.ts";
 
 interface SolverToolbarProps {
@@ -15,6 +17,7 @@ interface SolverToolbarProps {
   onSubmit: () => void;
   /** Opens the Show solution confirm, which the page owns so a hidden toolbar can't trap it. */
   onRequestReveal: () => void;
+  revealButton?: Ref<HTMLButtonElement>;
   onOpenImport: () => void;
   onToggleProblemPanel: () => void;
   onToggleResultsPanel: () => void;
@@ -23,6 +26,8 @@ interface SolverToolbarProps {
   executionDisabled: boolean;
   importDisabled: boolean;
   solutionAvailable: boolean;
+  /** The solution is shown, so the button is off and reads "Solution shown". Default false. */
+  isSolutionShown?: boolean;
   connected: boolean;
   canImport: boolean;
   canRevealSolution: boolean;
@@ -38,6 +43,7 @@ export function SolverToolbar({
   onRun,
   onSubmit,
   onRequestReveal,
+  revealButton,
   onOpenImport,
   onToggleProblemPanel,
   onToggleResultsPanel,
@@ -45,6 +51,7 @@ export function SolverToolbar({
   executionDisabled,
   importDisabled,
   solutionAvailable,
+  isSolutionShown = false,
   connected,
   canImport,
   canRevealSolution,
@@ -68,13 +75,18 @@ export function SolverToolbar({
         <button
           type="button"
           data-testid="reveal-solution-button"
+          ref={revealButton}
           className="ui-ghost-button px-0 py-1.5 text-xs"
           onClick={onRequestReveal}
-          disabled={actionsDisabled || !solutionAvailable}
-          title={!solutionAvailable ? "No solution available for imported problems." : undefined}
+          disabled={actionsDisabled || !solutionAvailable || isSolutionShown}
+          title={
+            !solutionAvailable && !isSolutionShown
+              ? "No solution available for imported problems."
+              : undefined
+          }
         >
           <Eye size={12} aria-hidden="true" />
-          Show solution
+          {isSolutionShown ? "Solution shown" : "Show solution"}
         </button>
       )}
       {canImport && (
@@ -98,7 +110,7 @@ export function SolverToolbar({
             type="button"
             onClick={onToggleProblemPanel}
             data-testid="toggle-problem-panel"
-            className="text-[var(--color-text-tertiary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]"
+            className={`${ICON_BUTTON_CLASS} text-[var(--color-text-tertiary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]`}
             title={problemLabel}
             aria-label={problemLabel}
           >
@@ -112,7 +124,7 @@ export function SolverToolbar({
             type="button"
             onClick={onToggleResultsPanel}
             data-testid="toggle-results-panel"
-            className="text-[var(--color-text-tertiary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]"
+            className={`${ICON_BUTTON_CLASS} text-[var(--color-text-tertiary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]`}
             title={resultsLabel}
             aria-label={resultsLabel}
           >
@@ -147,7 +159,7 @@ export function SolverRunButtons({ onRun, onSubmit, disabled }: SolverRunButtons
         className="ui-ghost-button px-0 py-1.5 text-xs"
         onClick={onRun}
         disabled={disabled}
-        title={`Run the visible tests (${shortcuts.run})`}
+        title={`Run the visible tests and your test cases (${shortcuts.run})`}
         aria-keyshortcuts={ariaShortcuts.run}
       >
         <Play size={12} aria-hidden="true" />

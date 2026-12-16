@@ -10,7 +10,7 @@
 //   either the number input itself, or a button that reveals a number or text input
 //   named /target|minutes/i. Enter (or a Set/Save/Apply button) commits the value.
 
-import { type Problem, SocketEvents } from "@codeshare/shared";
+import { type PublicProblem, SocketEvents } from "@codeshare/shared";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
@@ -145,13 +145,13 @@ const PROBLEM = {
   category: "Arrays & Hashing",
   description: "Find two numbers.",
   constraints: [],
-  solution: null,
+  hasSolution: false,
   timeLimitMs: 2000,
   source: "seed",
   sourceUrl: null,
   createdAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-01-01T00:00:00.000Z",
-} as unknown as Problem;
+} as unknown as PublicProblem;
 
 const STARTED_AT = "2026-12-12T10:00:00.000Z";
 const ENDED_AT = "2026-12-12T10:30:00.000Z";
@@ -377,7 +377,7 @@ describe("AC-F12: shared elapsed timer in the header", () => {
     room.sync({
       ...runningInterview,
       problemId: "p2",
-      currentProblem: { ...PROBLEM, id: "p2", title: "Contains Duplicate" } as Problem,
+      currentProblem: { ...PROBLEM, id: "p2", title: "Contains Duplicate" } as PublicProblem,
       interviewElapsedMs: 262_000,
     });
 

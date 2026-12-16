@@ -8,6 +8,18 @@ describe("SolverResultsTabs", () => {
     expect(screen.getByTestId("results-tab-interviewer")).toBeDefined();
   });
 
+  it.each([
+    [1, "1 unread message"],
+    [3, "3 unread messages"],
+  ] as const)("names %i unread messages", (count, name) => {
+    render(
+      <SolverResultsTabs activeTab="results" interviewerUnread={count} onTabChange={vi.fn()} />,
+    );
+    expect(screen.getByTestId("results-tab-interviewer")).toHaveAccessibleName(
+      `AI interviewer, ${name}`,
+    );
+    expect(screen.getByTestId("interviewer-unread-badge")).toHaveAttribute("aria-hidden", "true");
+  });
   it("leaves out the AI interviewer tab when the chat has its own column", () => {
     render(
       <SolverResultsTabs

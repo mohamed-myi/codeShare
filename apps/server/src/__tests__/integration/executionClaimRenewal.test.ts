@@ -136,7 +136,7 @@ describe("execution claim renewal", () => {
   async function roundTrip(client: ClientSocket): Promise<void> {
     const rejected = waitForEvent<{ reason: string }>(client, SocketEvents.EVENT_REJECTED);
     client.emit(SocketEvents.CODE_RUN);
-    expect((await rejected).reason).toBe("Execution already in progress.");
+    expect((await rejected).reason).toBe("Alice is already running the code.");
   }
 
   it("keeps a queued run locked past the stale window, then delivers its result", async () => {

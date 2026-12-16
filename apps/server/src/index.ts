@@ -24,6 +24,11 @@ import { createReliabilityStore } from "./lib/reliabilityStore.js";
 import { createRoomBus } from "./lib/roomBus.js";
 import { createRoomRuntime } from "./lib/roomRuntime.js";
 import { startRoomUpkeep } from "./lib/roomUpkeep.js";
+import {
+  createRunnerAccessRecorder,
+  runJudge0KeyCheck,
+  runnerDependency,
+} from "./lib/runnerAccess.js";
 import { registerCors } from "./plugins/cors.js";
 import { registerPrivateAccessProtection } from "./plugins/privateAccess.js";
 import { registerRateLimit } from "./plugins/rateLimit.js";
@@ -169,11 +174,11 @@ try {
 }
 metricsSampler.start();
 
-function collectDependencyStates(): StatusDependency[] {
+async function collectDependencyStates(): Promise<StatusDependency[]> {
   const states: StatusDependency[] = [];
   const judge0State = resources?.judge0Client.getCircuitState();
   if (judge0State) {
-    states.push({ name: "judge0", circuitState: judge0State, available: judge0State !== "open" });
+    states.push(await runnerDependency(judge0State, reliabilityStore, logger));
   }
   const groqState = resources?.groqClient?.getCircuitState();
   if (groqState) {
@@ -221,6 +226,7 @@ await app.register(statusRoutes, {
     version: config.APP_VERSION,
     startedAt: serverStartedAt,
     getDependencyStates: collectDependencyStates,
+    getRunsToday: async () => (await reliabilityStore.getUsageSnapshot()).judge0,
     rateLimitPerMinute: config.RATE_LIMIT_STATUS,
     metricsAuthToken: config.METRICS_AUTH_TOKEN,
   },
@@ -253,6 +259,7 @@ logger.info({
 
 const httpServer = app.server;
 resources = await setupUpgradeRouting(httpServer, config, logger, accessService, {
+  runnerAccess: createRunnerAccessRecorder(reliabilityStore, logger),
   roomStore,
   deadlines: deadlineScheduler,
   roomTimers: rooms.timers,
@@ -266,6 +273,8 @@ resources = await setupUpgradeRouting(httpServer, config, logger, accessService,
   operationLimiters,
   redis: redisClients ? { clients: redisClients, keyPrefix } : undefined,
 });
+
+void runJudge0KeyCheck(resources.judge0Client, logger, config.NODE_ENV);
 
 shutdownState = createGracefulShutdown({
   httpServer,

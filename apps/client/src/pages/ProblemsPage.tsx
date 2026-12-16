@@ -1,4 +1,4 @@
-import type { ProblemListItem } from "@codeshare/shared";
+import type { ProblemListItem, RoomState } from "@codeshare/shared";
 import { SocketEvents } from "@codeshare/shared";
 import { Download, SlidersHorizontal } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -9,6 +9,11 @@ import { ImportDialog } from "../components/ImportDialog.tsx";
 import { Select } from "../components/Select.tsx";
 import { useMediaQuery } from "../hooks/useMediaQuery.ts";
 import { usePageTitle } from "../hooks/usePageTitle.ts";
+import {
+  type DifficultyFilter,
+  isDifficultyFilter,
+  useProblemFilters,
+} from "../hooks/useProblemFilters.ts";
 import { useProblems } from "../hooks/useProblems.ts";
 import { useRoom } from "../hooks/useRoom.ts";
 import { useSocket } from "../hooks/useSocket.ts";
@@ -23,18 +28,60 @@ const DIFFICULTY_OPTIONS = [
   { value: "hard", label: "Hard" },
 ];
 
+/**
+ * Search matches the title or the category (substring, case ignored), or the roadmap
+ * number when the query is a whole number (AC-L10).
+ */
+function matchesQuery(problem: ProblemListItem, number: number | null, query: string): boolean {
+  const needle = query.toLowerCase();
+  if (problem.title.toLowerCase().includes(needle)) return true;
+  if (problem.category.toLowerCase().includes(needle)) return true;
+  return /^\d+$/.test(query) && Number(query) === number;
+}
+
+function switchMessage(
+  room: Pick<RoomState, "mode" | "interviewStartedAt" | "interviewEndedAt" | "interviewerEnabled">,
+): string {
+  const interview = room.mode === "interview";
+  const lines = [
+    interview
+      ? "This resets the shared code and test cases for both of you."
+      : "This resets the shared code, test cases and hints for both of you.",
+  ];
+  if (interview && room.interviewStartedAt && !room.interviewEndedAt)
+    lines.push("The timer keeps running.");
+  if (room.interviewerEnabled && (!interview || !room.interviewEndedAt))
+    lines.push("The AI interviewer starts again on the new problem.");
+  return lines.join(" ");
+}
+
 export function ProblemsPage() {
   const { roomCode } = useParams<{ roomCode: string }>();
   usePageTitle("Problems", roomCode);
   const navigate = useNavigate();
   const { socket, connected } = useSocket();
   const { state } = useRoom();
-  const { problems, loading, error } = useProblems();
+  const { problems, loading, error, reload } = useProblems();
 
-  const [searchQuery, setSearchQuery] = useState("");
-  const [debouncedQuery, setDebouncedQuery] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("");
-  const [difficultyFilter, setDifficultyFilter] = useState("");
+  // Kept per room for the tab's session, so the list is filtered on the first render (AC-L12).
+  const {
+    filters,
+    setQuery: setSearchQuery,
+    setCategory: setStoredCategory,
+    setDifficulty: setStoredDifficulty,
+    clear: clearStoredFilters,
+  } = useProblemFilters(roomCode ?? "");
+  const searchQuery = filters.query;
+  // A stored category can disappear after the last imported problem in it is removed.
+  const categoryFilter =
+    filters.category && problems.some((p) => p.category === filters.category)
+      ? filters.category
+      : "";
+  useEffect(() => {
+    if (!loading && !error && filters.category && !categoryFilter) setStoredCategory("");
+  }, [loading, error, filters.category, categoryFilter, setStoredCategory]);
+  const difficultyFilter = filters.difficulty;
+  const [debouncedQuery, setDebouncedQuery] = useState(filters.query);
   const [pendingSelection, setPendingSelection] = useState<ProblemListItem | null>(null);
   const [showImportDialog, setShowImportDialog] = useState(false);
   const [phoneFiltersOpen, setPhoneFiltersOpen] = useState(false);
@@ -42,6 +89,13 @@ export function ProblemsPage() {
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const retryButton = useRef<HTMLButtonElement>(null);
+  const retrying = useRef(false);
+  useEffect(() => {
+    if (loading || !retrying.current) return;
+    retrying.current = false;
+    (error ? retryButton : searchInputRef).current?.focus();
+  }, [loading, error]);
   const phoneFiltersRef = useRef<HTMLDivElement>(null);
   // Set by the Filters button, so only a click that opens the panel moves focus into it.
   const focusPhoneFiltersRef = useRef(false);
@@ -76,7 +130,8 @@ export function ProblemsPage() {
     if (!canImport) setShowImportDialog(false);
   }, [canImport]);
 
-  // The panel renders outside the sticky bar, so focus brings it into view after a scroll.
+  // Opening Filters moves focus to Category. The panel sits in the sticky bar, so it is
+  // already in view and the focus move doesn't scroll the list (AC-L14).
   useEffect(() => {
     if (!phoneFiltersOpen || !focusPhoneFiltersRef.current) return;
     focusPhoneFiltersRef.current = false;
@@ -86,28 +141,42 @@ export function ProblemsPage() {
   const ordered = useMemo(() => orderByRoadmap(problems), [problems]);
   const categories = sortCategories([...new Set(problems.map((p) => p.category))]);
   const candidateLocked = isCandidate && state.mode === "interview";
-
-  const filtered = ordered.filter(({ problem: p }) => {
-    if (categoryFilter && p.category !== categoryFilter) return false;
-    if (difficultyFilter && p.difficulty !== difficultyFilter) return false;
-    if (
-      debouncedQuery.trim() &&
-      !p.title.toLowerCase().includes(debouncedQuery.trim().toLowerCase())
-    )
-      return false;
-    return true;
-  });
+  const pickedTitle = state.problemId
+    ? state.currentProblem?.id === state.problemId
+      ? state.currentProblem.title
+      : (problems.find((p) => p.id === state.problemId)?.title ?? null)
+    : null;
 
   const query = debouncedQuery.trim();
+  const filtered = ordered.filter(({ problem: p, number }) => {
+    if (categoryFilter && p.category !== categoryFilter) return false;
+    if (difficultyFilter && p.difficulty !== difficultyFilter) return false;
+    return !query || matchesQuery(p, number, query);
+  });
   const activeFilterCount = (categoryFilter ? 1 : 0) + (difficultyFilter ? 1 : 0);
   const isFiltering = Boolean(query) || activeFilterCount > 0;
 
+  // A filter change applies a search still waiting on its debounce, so the list and count
+  // show everything entered so far.
+  function flushSearch(): void {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    setDebouncedQuery(searchQuery);
+  }
+
+  function setCategoryFilter(category: string): void {
+    flushSearch();
+    setStoredCategory(category);
+  }
+
+  function setDifficulty(difficulty: DifficultyFilter): void {
+    flushSearch();
+    setStoredDifficulty(difficulty);
+  }
+
   function clearFilters(): void {
     if (debounceRef.current) clearTimeout(debounceRef.current);
-    setSearchQuery("");
+    clearStoredFilters();
     setDebouncedQuery("");
-    setCategoryFilter("");
-    setDifficultyFilter("");
     // The Clear filters button unmounts itself, so focus goes back to the search.
     searchInputRef.current?.focus();
   }
@@ -164,8 +233,10 @@ export function ProblemsPage() {
     <Select
       ariaLabel="Difficulty"
       value={difficultyFilter}
-      onChange={setDifficultyFilter}
-      placeholder="Difficulty"
+      onChange={(value) => {
+        if (isDifficultyFilter(value)) setDifficulty(value);
+      }}
+      placeholder="All difficulties"
       options={DIFFICULTY_OPTIONS}
       className="text-[1.1rem]"
     />
@@ -198,6 +269,17 @@ export function ProblemsPage() {
         <p className="text-sm text-[var(--color-error-text)]" role="alert">
           {error}
         </p>
+        <button
+          ref={retryButton}
+          type="button"
+          className="ui-ghost-button ml-3 text-sm"
+          onClick={() => {
+            retrying.current = true;
+            reload();
+          }}
+        >
+          Retry
+        </button>
       </div>
     );
   }
@@ -220,11 +302,25 @@ export function ProblemsPage() {
               : `${problems.length} ${problems.length === 1 ? "problem" : "problems"}`}
           </span>
         </div>
-        {candidateLocked && (
-          <p className="mt-2 text-sm text-[var(--color-text-secondary)]">
-            The interviewer picks the problem. You'll move to it automatically.
-          </p>
-        )}
+        {candidateLocked &&
+          (pickedTitle !== null ? (
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <p className="text-sm text-[var(--color-text-secondary)]">
+                The interviewer picked <span>{pickedTitle}</span>.
+              </p>
+              <button
+                type="button"
+                onClick={() => navigate(`/room/${roomCode}/session/solve`)}
+                className="ui-ghost-button text-sm"
+              >
+                Go to Solver
+              </button>
+            </div>
+          ) : (
+            <p className="mt-2 text-sm text-[var(--color-text-secondary)]">
+              The interviewer picks the problem. You'll move to it automatically.
+            </p>
+          ))}
         {isJoiningRoom && (
           <p
             className="mt-2 text-xs text-[var(--color-text-tertiary)]"
@@ -237,10 +333,12 @@ export function ProblemsPage() {
       </div>
 
       <div
-        className={`sticky top-0 z-10 grid gap-x-8 gap-y-4 bg-[var(--color-bg-primary)] px-6 py-6 md:grid-cols-[minmax(0,1fr)_132px_132px_auto] md:items-end md:px-12 ${
+        className={`sticky top-0 z-10 grid border-b border-[var(--color-border-section)] gap-x-8 bg-[var(--color-bg-primary)] px-6 py-6 md:grid-cols-[minmax(0,1fr)_132px_176px_auto] md:items-end md:px-12 ${
           isPhone
-            ? "grid-cols-[minmax(0,1fr)_auto] items-end"
-            : "border-b border-[var(--color-border-subtle)]"
+            ? // No row gap here: the open panel carries its own top padding, so the bar
+              // grows by exactly the panel's height.
+              "grid-cols-[minmax(0,1fr)_auto] items-end"
+            : "gap-y-4"
         }`}
         data-testid="problems-filter-bar"
       >
@@ -277,6 +375,20 @@ export function ProblemsPage() {
             {importButton}
           </>
         )}
+
+        {isPhone && phoneFiltersOpen && (
+          // A whole-pixel height: the selects alone give a fractional one (55.39 px), and
+          // the browser rounds the scroll anchoring shift to a whole pixel, which could
+          // move the list 1 px more than the panel's height (AC-L14).
+          <div
+            id="problems-phone-filters"
+            ref={phoneFiltersRef}
+            className="col-span-2 grid min-h-14 grid-cols-2 gap-4 pt-4"
+          >
+            {categorySelect}
+            {difficultySelect}
+          </div>
+        )}
       </div>
 
       {isPhone && (
@@ -284,16 +396,6 @@ export function ProblemsPage() {
           className="grid gap-4 border-b border-[var(--color-border-subtle)] px-6 pb-6"
           data-testid="problems-phone-filters"
         >
-          {phoneFiltersOpen && (
-            <div
-              id="problems-phone-filters"
-              ref={phoneFiltersRef}
-              className="grid grid-cols-2 gap-4"
-            >
-              {categorySelect}
-              {difficultySelect}
-            </div>
-          )}
           {importButton}
         </div>
       )}
@@ -323,6 +425,16 @@ export function ProblemsPage() {
               <div className="divide-y divide-[var(--color-border-subtle)]">
                 {group.entries.map(({ problem, number }, i) => {
                   const isCurrent = problem.id === state.problemId;
+                  const currentTag = isCurrent && (
+                    <span className="shrink-0 rounded-[var(--radius-sm)] border border-[var(--color-border-strong)] px-1.5 text-xs text-[var(--color-text-secondary)]">
+                      Current
+                    </span>
+                  );
+                  // Below 640 px there is no category column, the title can take 2 lines and
+                  // the difficulty sits under it, so the longest title fits at 375 px (AC-L8a).
+                  const layout = isPhone
+                    ? "min-h-12 grid-cols-[24px_minmax(0,1fr)] items-start gap-3 px-6 py-3"
+                    : "h-12 grid-cols-[44px_minmax(0,2fr)_minmax(0,1fr)_72px] items-center gap-4 px-6 md:px-12";
                   return (
                     <button
                       type="button"
@@ -332,7 +444,7 @@ export function ProblemsPage() {
                       disabled={selectionDisabled || candidateLocked}
                       aria-current={isCurrent ? "true" : undefined}
                       style={{ ["--stagger-delay" as string]: `${Math.min(i * 50, 400)}ms` }}
-                      className={`fade-up-in grid h-12 w-full grid-cols-[44px_minmax(0,2fr)_minmax(0,1fr)_72px] items-center gap-4 border-l-2 px-6 text-left transition-all duration-[140ms] ease-in-out hover:bg-[var(--color-hover-overlay)] disabled:opacity-40 md:px-12 ${
+                      className={`fade-up-in grid w-full ${layout} border-l-2 text-left transition-colors duration-[140ms] ease-in-out hover:bg-[var(--color-hover-overlay)] focus-visible:outline-offset-[-3px] disabled:opacity-40 ${
                         isCurrent
                           ? "border-l-[var(--color-accent)] bg-[var(--color-accent-subtle)]"
                           : "border-l-transparent"
@@ -341,20 +453,36 @@ export function ProblemsPage() {
                       <span className="text-sm text-[var(--color-text-tertiary)] tabular-nums">
                         {number}
                       </span>
-                      <span className="inline-flex min-w-0 items-center gap-2 overflow-hidden">
-                        <span className="truncate text-base tracking-[-0.02em] text-[var(--color-text-primary)]">
-                          {problem.title}
-                        </span>
-                        {isCurrent && (
-                          <span className="shrink-0 rounded-[var(--radius-sm)] border border-[var(--color-border-strong)] px-1.5 text-xs text-[var(--color-text-secondary)]">
-                            Current
+                      {isPhone ? (
+                        <span className="flex min-w-0 flex-col gap-1">
+                          <span
+                            title={problem.title}
+                            className="line-clamp-2 text-base tracking-[-0.02em] text-[var(--color-text-primary)]"
+                          >
+                            {problem.title}
                           </span>
-                        )}
-                      </span>
-                      <span className="truncate text-sm text-[var(--color-text-tertiary)]">
-                        {problem.category}
-                      </span>
-                      <DifficultyTag difficulty={problem.difficulty} className="justify-end" />
+                          <span className="inline-flex items-center gap-3">
+                            <DifficultyTag difficulty={problem.difficulty} />
+                            {currentTag}
+                          </span>
+                        </span>
+                      ) : (
+                        <>
+                          <span className="inline-flex min-w-0 items-center gap-2 overflow-hidden">
+                            <span
+                              title={problem.title}
+                              className="truncate text-base tracking-[-0.02em] text-[var(--color-text-primary)]"
+                            >
+                              {problem.title}
+                            </span>
+                            {currentTag}
+                          </span>
+                          <span className="truncate text-sm text-[var(--color-text-tertiary)]">
+                            {problem.category}
+                          </span>
+                          <DifficultyTag difficulty={problem.difficulty} className="justify-end" />
+                        </>
+                      )}
                     </button>
                   );
                 })}
@@ -367,7 +495,7 @@ export function ProblemsPage() {
       <ConfirmDialog
         isOpen={pendingSelection !== null}
         title={`Switch to ${pendingSelection?.title ?? "this problem"}?`}
-        message="This resets the shared code and hints for both of you."
+        message={switchMessage(state)}
         confirmLabel="Switch problem"
         onCancel={() => setPendingSelection(null)}
         onConfirm={() => {

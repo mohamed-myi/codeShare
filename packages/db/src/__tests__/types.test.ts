@@ -24,6 +24,7 @@ describe("toProblem", () => {
       time_limit_ms: 5000,
       source: "curated",
       source_url: null,
+      roadmap_order: null,
       deleted_at: null,
       created_at: "2026-01-01T00:00:00Z",
       updated_at: "2026-01-01T00:00:00Z",

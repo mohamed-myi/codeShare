@@ -105,11 +105,12 @@ describe.each(STORES)("handlers on the room store: %s", (_name, makeStore) => {
     ip.open();
 
     await vi.waitFor(() => expect(errors.flat()).toHaveLength(1));
+    // The refusal goes to the later press and names the person whose run started.
+    const winner = errors[0].length === 1 ? "Bob" : "Alice";
     expect(errors.flat()[0]).toEqual({
       errorType: ExecutionErrorType.ROOM_LIMIT,
-      message: "Execution already in progress.",
-      // From the rejected claim's commit.
-      stateVersion: expect.any(Number),
+      message: `${winner} is already running the code.`,
+      isRunStillActive: true,
     });
     await vi.waitFor(() => expect(judge0.submit).toHaveBeenCalledTimes(1));
     const result = waitForEvent<RunResult>(alice, SocketEvents.EXECUTION_RESULT);
@@ -326,7 +327,7 @@ describe.each(STORES)("handlers on the room store: %s", (_name, makeStore) => {
     await vi.waitFor(() => expect(importProblem).toHaveBeenCalledTimes(1));
     bob.emit(SocketEvents.PROBLEM_IMPORT, { leetcodeUrl: LEETCODE_URL });
 
-    expect((await busy).message).toBe("Import service is busy. Try again in 1s.");
+    expect((await busy).message).toBe("Import service is busy. Try again in 1 minute.");
     expect((await f.room()).importsUsed).toBe(1);
     imported.resolve({ id: NEW_PROBLEM_ID, sourceUrl: LEETCODE_URL });
     await saved;

@@ -4,7 +4,9 @@ import { Loader2 } from "lucide-react";
 import { type FormEvent, type KeyboardEvent, useId, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Select } from "../components/Select.tsx";
+import { ThemeToggle } from "../components/ThemeToggle.tsx";
 import { usePageTitle } from "../hooks/usePageTitle.ts";
+import { AccessRequiredError, RateLimitedError } from "../lib/accessEvents.ts";
 import { checkRoom, createRoom } from "../lib/api.js";
 import {
   EMPTY_DISPLAY_NAME_ERROR,
@@ -12,11 +14,7 @@ import {
   FIELD_LABEL_CLASS,
 } from "../lib/formStyles.ts";
 import { getBrowserLogger } from "../lib/logger.ts";
-import {
-  formatRoomCode,
-  normalizeRoomCodeInput,
-  stripRoomCodeInput,
-} from "../lib/roomCodeUtils.js";
+import { extractRoomCode, formatRoomCode, normalizeRoomCodeInput } from "../lib/roomCodeUtils.js";
 
 type Tab = "create" | "join";
 
@@ -30,13 +28,13 @@ const MODE_OPTIONS = [
   },
   {
     value: "interview",
-    label: "Mock Interview",
+    label: "Interview",
     description: "One person interviews, the other solves.",
   },
 ];
 
 const FOOTER_LINKS = [
-  { to: "/status", label: "System status" },
+  { to: "/status", label: "Status" },
   { to: "/privacy", label: "Privacy" },
   { to: "/terms", label: "Terms" },
 ] as const;
@@ -52,6 +50,7 @@ export function HomePage() {
   const [nameError, setNameError] = useState<string | null>(null);
   const [codeError, setCodeError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<Tab>("create");
+  const inactiveTab = activeTab === "create" ? "join" : "create";
   const [roomCodeInput, setRoomCodeInput] = useState("");
   // Keys each alert, so a repeated failed submit mounts a new one that is announced again.
   const [submitCount, setSubmitCount] = useState(0);
@@ -101,7 +100,7 @@ export function HomePage() {
   }
 
   function handleRoomCodeChange(raw: string) {
-    const stripped = stripRoomCodeInput(raw);
+    const stripped = extractRoomCode(raw);
     setRoomCodeInput(formatRoomCode(stripped));
     setCodeError(null);
     setError(null);
@@ -148,8 +147,13 @@ export function HomePage() {
         throw error;
       }
       navigate(`/room/${roomCode}/session`);
-    } catch {
-      setError("Failed to create room. Please try again.");
+    } catch (err) {
+      if (!(err instanceof AccessRequiredError))
+        setError(
+          err instanceof RateLimitedError
+            ? err.message
+            : "Failed to create room. Please try again.",
+        );
       setLoading(false);
     }
   }
@@ -159,7 +163,7 @@ export function HomePage() {
     const trimmed = displayName.trim();
     const normalized = normalizeRoomCodeInput(roomCodeInput);
     if (!normalized) {
-      setCodeError("Enter the 6-character room code.");
+      setCodeError("Enter the room code, like abc-xyz.");
     }
     if (!trimmed) {
       setNameError(EMPTY_DISPLAY_NAME_ERROR);
@@ -180,7 +184,7 @@ export function HomePage() {
         info.maxUsers !== undefined &&
         info.userCount >= info.maxUsers
       ) {
-        setCodeError("Room is full.");
+        setCodeError("This room is full. Ask your partner for a new invite, or create a room.");
         setLoading(false);
         return;
       }
@@ -197,8 +201,11 @@ export function HomePage() {
         throw error;
       }
       navigate(`/room/${normalized}/session`);
-    } catch {
-      setError("Failed to join room. Please try again.");
+    } catch (err) {
+      if (!(err instanceof AccessRequiredError))
+        setError(
+          err instanceof RateLimitedError ? err.message : "Failed to join room. Please try again.",
+        );
       setLoading(false);
     }
   }
@@ -209,10 +216,11 @@ export function HomePage() {
       data-testid="home-page"
     >
       <div className="mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-7xl flex-1 flex-col">
-        <div className="flex h-14 shrink-0 items-center border-b border-[var(--color-border-subtle)] text-sm text-[var(--color-text-secondary)]">
+        <div className="flex h-14 shrink-0 items-center border-b border-[var(--color-border-section)] text-sm text-[var(--color-text-secondary)]">
           <span className="font-medium tracking-[-0.02em] text-[var(--color-text-primary)]">
             CodeShare
           </span>
+          <ThemeToggle className="ml-auto" />
         </div>
         <div className="grid flex-1 items-start gap-16 pt-10 sm:pt-24 lg:grid-cols-[minmax(0,1fr)_400px] lg:pt-20">
           <section className="max-w-3xl" data-testid="home-hero">
@@ -241,11 +249,11 @@ export function HomePage() {
                 onKeyDown={handleTabKeyDown}
                 className={`flex-1 border-b pb-3 text-left text-sm transition-all duration-[140ms] ease-in-out ${
                   activeTab === "create"
-                    ? "border-white/80 text-[var(--color-text-primary)]"
-                    : "border-white/10 text-[var(--color-text-tertiary)] hover:text-[var(--color-text-secondary)]"
+                    ? "border-[var(--color-accent)]/80 text-[var(--color-text-primary)]"
+                    : "border-[var(--color-accent)]/10 text-[var(--color-text-tertiary)] hover:text-[var(--color-text-secondary)]"
                 }`}
               >
-                Create Room
+                Create room
               </button>
               <button
                 type="button"
@@ -262,14 +270,20 @@ export function HomePage() {
                 onKeyDown={handleTabKeyDown}
                 className={`flex-1 border-b pb-3 text-left text-sm transition-all duration-[140ms] ease-in-out ${
                   activeTab === "join"
-                    ? "border-white/80 text-[var(--color-text-primary)]"
-                    : "border-white/10 text-[var(--color-text-tertiary)] hover:text-[var(--color-text-secondary)]"
+                    ? "border-[var(--color-accent)]/80 text-[var(--color-text-primary)]"
+                    : "border-[var(--color-accent)]/10 text-[var(--color-text-tertiary)] hover:text-[var(--color-text-secondary)]"
                 }`}
               >
-                Join Room
+                Join room
               </button>
             </div>
 
+            <div
+              role="tabpanel"
+              hidden
+              id={panelId(inactiveTab)}
+              aria-labelledby={tabId(inactiveTab)}
+            />
             <div role="tabpanel" id={panelId(activeTab)} aria-labelledby={tabId(activeTab)}>
               <form
                 className="mt-10 space-y-6"
@@ -288,12 +302,11 @@ export function HomePage() {
                       placeholder="abc-xyz"
                       value={roomCodeInput}
                       onChange={(e) => handleRoomCodeChange(e.target.value)}
-                      maxLength={7}
                       autoComplete="off"
                       aria-invalid={codeError ? true : undefined}
                       aria-describedby={codeError ? codeErrorId : undefined}
                       data-testid="room-code-input"
-                      className="ui-line-control font-[var(--font-family-mono)] text-base tracking-[0.22em]"
+                      className="ui-line-control font-mono text-base tracking-[0.22em]"
                     />
                     {codeError && (
                       <p
@@ -356,7 +369,7 @@ export function HomePage() {
                     className="ui-flat-button w-full justify-center"
                   >
                     {loading && <Loader2 size={16} className="animate-spin" />}
-                    {loading ? "Creating..." : "Create Room"}
+                    {loading ? "Creating..." : "Create room"}
                   </button>
                 ) : (
                   <button
@@ -366,7 +379,7 @@ export function HomePage() {
                     className="ui-flat-button w-full justify-center"
                   >
                     {loading && <Loader2 size={16} className="animate-spin" />}
-                    {loading ? "Joining..." : "Join Room"}
+                    {loading ? "Joining..." : "Join room"}
                   </button>
                 )}
 

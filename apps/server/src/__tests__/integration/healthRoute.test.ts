@@ -59,6 +59,16 @@ describe("GET /api/health (extended)", () => {
     expect(body.dbConnected).toBe(false);
   });
 
+  it("keeps readiness independent of an open runner circuit", async () => {
+    app = buildApp({ getJudge0State: () => "open" });
+    const res = await app.inject({ method: "GET", url: "/api/ready" });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({
+      status: "ok",
+      judge0: { available: false, circuitState: "open" },
+    });
+  });
+
   it("returns 'degraded' when Judge0 circuit OPEN", async () => {
     mockPool.query.mockResolvedValueOnce({});
     app = buildApp({

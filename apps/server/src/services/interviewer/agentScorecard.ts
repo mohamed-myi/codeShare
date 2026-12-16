@@ -181,6 +181,8 @@ export class ScorecardFlow {
       return;
     }
     session.scorecard = { step: "generated", scorecard };
+    // Saved with the step, before the room sees it, so a join after the emit can offer it again.
+    session.lastScorecard = scorecard;
     agent.touch();
     // A failed save leaves the stored step for the takeover to finish.
     if (!(await agent.commit([[SocketEvents.SCORECARD_READY, scorecard]]))) return;
@@ -197,6 +199,11 @@ export class ScorecardFlow {
   private async generate(wrap: Wrap, code: string): Promise<Scorecard> {
     const { agent } = this;
     const { session, problem } = wrap;
+    const now = agent.now();
+    const durationMs =
+      agent.room.mode === "interview"
+        ? agent.room.interviewElapsedMs(now)
+        : Math.max(0, now - (session.sessionStartedAt ?? now));
     if (!(await agent.deps.reserveLLMCall())) {
       throw new Error("Daily LLM quota exhausted before scorecard generation.");
     }
@@ -208,7 +215,7 @@ export class ScorecardFlow {
           code,
           transcript: session.transcript,
           history: session.history,
-          durationMs: agent.now() - (session.sessionStartedAt ?? agent.now()),
+          durationMs,
         },
       ),
     );
@@ -218,6 +225,8 @@ export class ScorecardFlow {
   private async codeForScorecard(): Promise<string | null> {
     const { agent } = this;
     try {
+      // End stops the room timer before notifying the runner. Its old snapshot may still be running.
+      if (agent.room.mode === "interview" && !(await agent.refreshRoom())) return null;
       const code = await agent.doc.currentCode();
       if (await agent.deps.durability.holdsLease()) return code;
       throw new LeaseLostError();

@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -197,7 +198,9 @@ describe("Join tab - join flow", () => {
     fireEvent.click(screen.getByTestId("join-room-button"));
 
     await waitFor(() => {
-      expect(screen.getByText("Room is full.")).toBeDefined();
+      expect(
+        screen.getByText("This room is full. Ask your partner for a new invite, or create a room."),
+      ).toBeDefined();
     });
   });
 
@@ -241,4 +244,41 @@ describe("Join tab - join flow", () => {
     });
     expect(screen.queryByText("Room not found. Check the code and try again.")).toBeNull();
   });
+});
+
+it.each([
+  ["https://codeshare.example.com/room/ZZQ-ZZQ/session?x=1", "zzq-zzq"],
+  ["codeshare.example.com/ROOM/ABCXYZ/", "abc-xyz"],
+  ["/room/abcdef#link", "abc-def"],
+  [" S6F-IVX ", "s6f-ivx"],
+  ["https://codeshare-abc234xyz.example.com/", ""],
+  ["https://example.com/?next=/room/abc-xyz", ""],
+])("extracts a room code only from the invite path of %s", async (text, code) => {
+  const user = userEvent.setup();
+  renderHomePage();
+  switchToJoinTab();
+  const field = screen.getByTestId("room-code-input");
+  await user.click(field);
+  await user.paste(text);
+  expect(field).toHaveValue(code);
+  if (!code) {
+    await user.click(screen.getByTestId("join-room-button"));
+    expect(screen.getByText("Enter the room code, like abc-xyz.")).toBeInTheDocument();
+  }
+});
+it.each(["join", "create"])("displays whole minute wait text on %s", async (tab) => {
+  const limited = () => new HttpResponse(null, { status: 429, headers: { "retry-after": "948" } });
+  server.use(http.get("*/api/rooms/abc-xyz", limited), http.post("*/api/rooms", limited));
+  renderHomePage();
+  if (tab === "join") {
+    switchToJoinTab();
+    fireEvent.change(screen.getByTestId("room-code-input"), { target: { value: "abc-xyz" } });
+  }
+  fireEvent.change(screen.getByPlaceholderText("Your display name"), {
+    target: { value: "Alice" },
+  });
+  fireEvent.click(screen.getByTestId(`${tab}-room-button`));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Too many attempts. Try again in 16 minutes.",
+  );
 });

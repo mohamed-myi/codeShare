@@ -1,7 +1,7 @@
 /// <reference types="node" />
 
-// Acceptance tests for longrun ux-fixes task t24-solver-controls.
-// Covers AC-F34 (bottom tab roles and arrow keys), AC-F45 (outline Request Hint,
+// Acceptance tests for solver controls.
+// Covers AC-F34 (bottom tab roles and arrow keys), AC-F45 (outline Request hint,
 // Submit as the only filled button), AC-F54 (inline code in hint text), and the
 // parts of R-8 and R-9 these controls touch.
 //
@@ -11,7 +11,7 @@
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import type { Problem } from "@codeshare/shared";
+import type { PublicProblem } from "@codeshare/shared";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
@@ -188,7 +188,7 @@ function hasBorder(button: Element): boolean {
 // Fixtures
 // ---------------------------------------------------------------------------
 
-const problem: Problem = {
+const problem: PublicProblem = {
   id: "p1",
   slug: "two-sum",
   title: "Two Sum",
@@ -197,7 +197,7 @@ const problem: Problem = {
   description:
     "Given an array of integers `nums` and an integer `target`, return the indices of the two numbers.",
   constraints: ["2 <= nums.length <= 10^4"],
-  solution: "Use a hash map",
+  hasSolution: true,
   timeLimitMs: 5000,
   source: "curated",
   sourceUrl: null,
@@ -212,7 +212,8 @@ function hintProps(overrides: Partial<ProblemHintStatusProps> = {}): ProblemHint
     pendingHintRequest: null,
     isHintStreaming: false,
     executionInProgress: false,
-    hintText: "",
+    hintTexts: [],
+    streamingHintText: "",
     currentUserId: "user-1",
     mode: "collaboration",
     onRequestHint: vi.fn(),
@@ -269,7 +270,7 @@ function TabsHarness({
   );
 }
 
-const TEST_CASES = /^Test Cases/;
+const TEST_CASES = /^Test cases/;
 const RESULTS = /^Results/;
 const AI = /^AI interviewer/;
 
@@ -385,18 +386,18 @@ describe("AC-F34: Solver bottom tabs", () => {
 // AC-F45
 // ---------------------------------------------------------------------------
 
-describe("AC-F45: outline Request Hint, Submit as the only filled button", () => {
-  it("draws Request Hint as an outline button: a visible border and no solid fill", () => {
+describe("AC-F45: outline Request hint, Submit as the only filled button", () => {
+  it("draws Request hint as an outline button: a visible border and no solid fill", () => {
     render(<ProblemHintStatus {...hintProps()} />);
-    const button = screen.getByRole("button", { name: "Request Hint" });
+    const button = screen.getByRole("button", { name: "Request hint" });
     expect(classesOf(button)).not.toContain("ui-flat-button");
-    expect(isFilled(button), "Request Hint must not be a filled button").toBe(false);
-    expect(hasBorder(button), "Request Hint must have a visible border").toBe(true);
+    expect(isFilled(button), "Request hint must not be a filled button").toBe(false);
+    expect(hasBorder(button), "Request hint must have a visible border").toBe(true);
   });
 
-  it("keeps Request Hint an outline button while it is disabled", () => {
+  it("keeps Request hint an outline button while it is disabled", () => {
     render(<ProblemHintStatus {...hintProps({ executionInProgress: true })} />);
-    const button = screen.getByRole("button", { name: "Request Hint" });
+    const button = screen.getByRole("button", { name: "Request hint" });
     expect(button).toBeDisabled();
     expect(isFilled(button)).toBe(false);
     expect(hasBorder(button)).toBe(true);
@@ -411,10 +412,10 @@ describe("AC-F45: outline Request Hint, Submit as the only filled button", () =>
     ]);
   });
 
-  it("R-9: draws the outline Request Hint with token colors only", () => {
+  it("R-9: draws the outline Request hint with token colors only", () => {
     render(<ProblemHintStatus {...hintProps()} />);
-    const button = screen.getByRole("button", { name: "Request Hint" });
-    expect(hasBorder(button), "Request Hint must have a visible border").toBe(true);
+    const button = screen.getByRole("button", { name: "Request hint" });
+    expect(hasBorder(button), "Request hint must have a visible border").toBe(true);
     expectNoHardCodedColor(button);
     for (const cls of classesOf(button)) {
       if (cls === "ui-flat-button") continue;
@@ -448,7 +449,7 @@ describe("AC-F54: inline code in hint text", () => {
     render(
       <ProblemPanel
         problem={problem}
-        hint={hintProps({ hintsUsed: 1, hintText: "Store each `num` in a `dict` as you go." })}
+        hint={hintProps({ hintsUsed: 1, hintTexts: ["Store each `num` in a `dict` as you go."] })}
       />,
     );
     const output = hintOutput();
@@ -462,7 +463,7 @@ describe("AC-F54: inline code in hint text", () => {
     render(
       <ProblemPanel
         problem={problem}
-        hint={hintProps({ hintsUsed: 1, hintText: "Compare against `target - x`." })}
+        hint={hintProps({ hintsUsed: 1, hintTexts: ["Compare against `target - x`."] })}
       />,
     );
     const hintCode = hintOutput().querySelector("code");
@@ -477,7 +478,7 @@ describe("AC-F54: inline code in hint text", () => {
     render(
       <ProblemPanel
         problem={problem}
-        hint={hintProps({ isHintStreaming: true, hintText: "Try a `set` to " })}
+        hint={hintProps({ isHintStreaming: true, streamingHintText: "Try a `set` to " })}
       />,
     );
     const output = hintOutput();
@@ -489,7 +490,10 @@ describe("AC-F54: inline code in hint text", () => {
 
   it("renders code at the start and end of the hint and keeps plain hints unchanged", () => {
     const { rerender } = render(
-      <ProblemPanel problem={problem} hint={hintProps({ hintsUsed: 1, hintText: "`a` or `b`" })} />,
+      <ProblemPanel
+        problem={problem}
+        hint={hintProps({ hintsUsed: 1, hintTexts: ["`a` or `b`"] })}
+      />,
     );
     expect(hintOutput().textContent).toBe("a or b");
     expect(Array.from(hintOutput().querySelectorAll("code")).map((c) => c.textContent)).toEqual([
@@ -500,7 +504,7 @@ describe("AC-F54: inline code in hint text", () => {
     rerender(
       <ProblemPanel
         problem={problem}
-        hint={hintProps({ hintsUsed: 1, hintText: "Think about what you have seen." })}
+        hint={hintProps({ hintsUsed: 1, hintTexts: ["Think about what you have seen."] })}
       />,
     );
     expect(hintOutput().textContent).toBe("Think about what you have seen.");
@@ -513,7 +517,7 @@ describe("AC-F54: inline code in hint text", () => {
         problem={problem}
         hint={hintProps({
           hintsUsed: 1,
-          hintText: 'Use `<b>bold</b>` and <img src="x" onerror="alert(1)"> here.',
+          hintTexts: ['Use `<b>bold</b>` and <img src="x" onerror="alert(1)"> here.'],
         })}
       />,
     );
@@ -524,18 +528,17 @@ describe("AC-F54: inline code in hint text", () => {
     expect(output.textContent).toContain('<img src="x" onerror="alert(1)">');
   });
 
-  it("R-8: announces a finished hint through a polite live region", () => {
+  // AC-M9c changes this: the Solver page announces a live hint once, so the list itself isn't
+  // a live region and a hint from room state isn't read.
+  it("R-8: keeps a finished hint outside any live region of the panel", () => {
     const { rerender } = render(<ProblemPanel problem={problem} hint={hintProps()} />);
     rerender(
       <ProblemPanel
         problem={problem}
-        hint={hintProps({ hintsUsed: 1, hintText: "Use a `dict`." })}
+        hint={hintProps({ hintsUsed: 1, hintTexts: ["Use a `dict`."] })}
       />,
     );
     const region = hintOutput().closest('[aria-live], [role="status"], [role="log"]');
-    expect(region, "the hint is not inside a live region").not.toBeNull();
-    expect(region?.getAttribute("role")).not.toBe("alert");
-    const live = region?.getAttribute("aria-live");
-    if (live !== null && live !== undefined) expect(live).toBe("polite");
+    expect(region, "the hint is inside a live region").toBeNull();
   });
 });

@@ -45,6 +45,8 @@ export const SocketEvents = {
   // AI interviewer agent
   INTERVIEWER_TOGGLE: "interviewer:toggle", // C -> S
   INTERVIEWER_STATE: "interviewer:state", // S -> A
+  // The room's AI chat, phase and last scorecard, to the joining socket only
+  INTERVIEWER_HISTORY: "interviewer:history", // S -> C
   INTERVIEWER_USER_MESSAGE: "interviewer:user:message", // C -> S
   INTERVIEWER_MESSAGE: "interviewer:message", // S -> A
   INTERVIEWER_END: "interviewer:end", // C -> S
@@ -54,6 +56,8 @@ export const SocketEvents = {
 
   // Interview timer
   INTERVIEW_TARGET_SET: "interview:target:set", // C -> S, the interviewer sets the target
+  INTERVIEW_TARGET_CHANGED: "interview:target:changed", // S -> others, a new target was set
+  INTERVIEW_ENDED: "interview:ended", // S -> A, End stopped the timer
 
   // Test cases
   TESTCASE_ADD: "testcase:add", // C -> S

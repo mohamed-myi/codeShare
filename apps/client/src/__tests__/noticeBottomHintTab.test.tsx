@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockSocket } from "./utils/mock-socket.ts";
 import { joinedAt, PENDING_HINT, problemLoadedAt, syncAt } from "./utils/roomOrderFixtures.ts";
 
-// Acceptance tests for longrun ux-fixes task d1-notice-bottom.
+// Acceptance tests for notice bottom.
 // AC-D1: the notice overlay sits at the bottom of the viewport. It never covers the header,
 // the Solver toolbar row, or Run and Submit. Below 768px in the Solver it sits above the
 // bottom action bar.
@@ -40,13 +40,7 @@ vi.mock("../lib/testControls.ts", () => ({ getJoinAckDelayMs: () => 0 }));
 vi.mock("y-monaco", () => ({ MonacoBinding: vi.fn(() => ({ destroy: vi.fn() })) }));
 vi.mock("@monaco-editor/react", () => ({ default: () => <div data-testid="mock-editor" /> }));
 vi.mock("../lib/monacoEnvironment.ts", () => ({}));
-vi.mock("react-resizable-panels", () => ({
-  Panel: ({ children, ...props }: { children: ReactNode; [key: string]: unknown }) => (
-    <div data-testid={`panel-${props.id ?? "unknown"}`}>{children}</div>
-  ),
-  Group: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  Separator: ({ id }: { id?: string }) => <div data-testid={id ?? "resize-handle"} />,
-}));
+vi.mock("react-resizable-panels", () => import("./utils/mockResizablePanels.tsx"));
 
 import { NoticeStack } from "../components/NoticeStack.tsx";
 import { SolverPage } from "../pages/SolverPage.tsx";
@@ -64,6 +58,9 @@ const DESKTOP_WIDTH = 1280;
 let viewportWidth = DESKTOP_WIDTH;
 
 function evaluateQuery(query: string, width: number): boolean {
+  // "not all and (...)" is the exact opposite of the condition after it.
+  const negated = /^\s*not all and\s+/i.exec(query);
+  if (negated) return !evaluateQuery(query.slice(negated[0].length), width);
   return query.split(",").some((part) =>
     part
       .trim()
@@ -343,6 +340,50 @@ describe("AC-D3: a streaming hint brings the Problem tab forward below 768px", (
     hintChunk("Second hint");
 
     expect(selectedPanel()).toBe("Problem");
+  });
+
+  it("opens the peer AI panel from the phone bar in Collaboration", async () => {
+    const user = userEvent.setup();
+    setViewportWidth(PHONE_WIDTH);
+    renderSolver();
+    joinRoom();
+    await user.click(
+      within(screen.getByTestId("solver-action-bar")).getByRole("button", {
+        name: "AI interviewer",
+      }),
+    );
+    expect(
+      screen.getByText(
+        "The AI interviewer watches your code as you type, asks the questions a real interviewer would, and scores the session when you end it.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("starts the pending countdown on a reconnect without a live notice", () => {
+    vi.useFakeTimers();
+    try {
+      setViewportWidth(PHONE_WIDTH);
+      renderSolver();
+      const version = joinRoom();
+      act(() => {
+        mocks.socket.trigger(
+          SocketEvents.ROOM_SYNC,
+          syncAt(version, {
+            users: USERS,
+            pendingHintRequest: PENDING_HINT,
+            hintRequestExpiresInMs: 4300,
+          }),
+        );
+      });
+      expect(screen.getByTestId("hint-consent-card")).toHaveTextContent("5 s left.");
+      expect(screen.queryByRole("button", { name: "Review" })).toBeNull();
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(screen.getByTestId("hint-consent-card")).toHaveTextContent("4 s left.");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does not move the person for a hint request that hasn't started streaming", async () => {

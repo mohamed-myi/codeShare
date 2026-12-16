@@ -98,19 +98,19 @@ export function openHintRequest(
 
 function decideHintRequest(room: Room, options: OpenHintRequestOptions): HintRequestDecision {
   const requester = room.findBySocketId(options.socketId);
-  if (!requester) return rejectRequest(room, "not_in_room");
+  if (!requester) return rejectRequest(room, options.now, "not_in_room");
 
   const lastRequestAt = room.lastHintRequestAt[requester.id];
   if (lastRequestAt !== undefined && options.now - lastRequestAt < options.cooldownMs) {
-    return rejectRequest(room, "cooldown_active");
+    return rejectRequest(room, options.now, "cooldown_active");
   }
   // Any attempt past the cooldown starts a new window, even one rejected below.
   recordRequestTime(room, requester.id, options.now);
 
   const problemId = room.problemId;
-  if (!problemId) return rejectRequest(room, "problem_not_selected");
+  if (!problemId) return rejectRequest(room, options.now, "problem_not_selected");
   const reason = requestBlockReason(room);
-  if (reason) return rejectRequest(room, reason);
+  if (reason) return rejectRequest(room, options.now, reason);
 
   const approver = room.users.find(
     (user) => user.connected && user.socketId !== null && user.id !== requester.id,
@@ -130,7 +130,7 @@ function decideHintRequest(room: Room, options: OpenHintRequestOptions): HintReq
     requestId: options.requestId,
     requesterId: requester.id,
     approverSocketId: approver.socketId,
-    notice: pendingNotice(room, { requestId: options.requestId, requester }),
+    notice: pendingNotice(room, options.now, { requestId: options.requestId, requester }),
     sync: room.toSyncPayload(),
   };
 }
@@ -196,13 +196,17 @@ function requestBlockReason(room: Room): HintRequestBlockReason | null {
   return null;
 }
 
-function rejectRequest(room: Room, reason: HintRequestBlockReason): HintRequestDecision {
+function rejectRequest(
+  room: Room,
+  now: number,
+  reason: HintRequestBlockReason,
+): HintRequestDecision {
   return {
     kind: "rejected",
     reason,
     hintsUsed: room.hintsUsed,
     hintLimit: room.hintLimit,
-    pendingNotice: reason === "not_in_room" ? null : currentPendingNotice(room),
+    pendingNotice: reason === "not_in_room" ? null : currentPendingNotice(room, now),
   };
 }
 
@@ -222,21 +226,23 @@ function resolvePastDue(room: Room, now: number): ResolvedHintRequest | null {
   return resolvePending(room, pending);
 }
 
-function currentPendingNotice(room: Room): HintPendingPayload | null {
+function currentPendingNotice(room: Room, now: number): HintPendingPayload | null {
   const pending = room.pendingHintRequest;
   if (!pending) return null;
 
   const requester = room.users.find((user) => user.id === pending.requestedBy);
-  return requester ? pendingNotice(room, { requestId: pending.requestId, requester }) : null;
+  return requester ? pendingNotice(room, now, { requestId: pending.requestId, requester }) : null;
 }
 
 function pendingNotice(
   room: Room,
+  now: number,
   options: { requestId: string; requester: { id: string; displayName: string } },
 ): HintPendingPayload {
   return {
     requestId: options.requestId,
     requestedBy: options.requester.id,
+    expiresInMs: room.hintRequestExpiresInMs(now),
     displayName: options.requester.displayName,
     hintsUsed: room.hintsUsed,
     hintLimit: room.hintLimit,

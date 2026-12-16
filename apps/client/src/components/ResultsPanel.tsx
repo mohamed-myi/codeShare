@@ -7,12 +7,13 @@ import type {
 } from "@codeshare/shared";
 import { RUNNER_UNAVAILABLE_MESSAGE } from "@codeshare/shared";
 import { Check, Loader2, X } from "lucide-react";
+import { type RefObject, useLayoutEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 
 interface ResultsPanelProps {
   executionResult: ExecutionResult | null;
   executionInProgress: boolean;
-  lastError: string | null;
+  runError: string | null;
   /** Who started the run in progress. Older servers don't say. */
   executionStartedBy?: ExecutionStartedBy;
   /** The last run failed outside the user's code; shows the fixed runner text. */
@@ -30,11 +31,31 @@ function runningText(startedBy: ExecutionStartedBy | undefined): string {
 export function ResultsPanel({
   executionResult,
   executionInProgress,
-  lastError,
+  runError,
   executionStartedBy,
   isRunnerUnavailable = false,
   onRetry,
 }: ResultsPanelProps) {
+  const retryRef = useRef<HTMLButtonElement>(null);
+  const retryPanel = useRef<HTMLElement | null>(null);
+
+  useLayoutEffect(() => {
+    if (executionInProgress || !retryPanel.current) return;
+    // Respect a user who moved on while waiting for the runner.
+    if (isRunnerUnavailable && document.activeElement === retryPanel.current)
+      retryRef.current?.focus();
+    retryPanel.current = null;
+  }, [executionInProgress, isRunnerUnavailable]);
+
+  function retry() {
+    const button = retryRef.current;
+    if (button && button === document.activeElement) {
+      retryPanel.current = button.closest<HTMLElement>('[role="tabpanel"]');
+      retryPanel.current?.focus();
+    }
+    onRetry?.();
+  }
+
   if (executionInProgress) {
     return (
       <div className="flex h-full items-center justify-center p-4">
@@ -51,14 +72,14 @@ export function ResultsPanel({
   }
 
   if (isRunnerUnavailable) {
-    return <RunnerErrorView onRetry={onRetry} />;
+    return <RunnerErrorView retryRef={retryRef} onRetry={onRetry && retry} />;
   }
 
-  if (lastError) {
+  if (runError) {
     return (
       <div className="p-4" data-testid="results-panel">
         <div className="border-l border-[var(--color-error)] pl-4 text-sm text-[var(--color-error-text)]">
-          {lastError}
+          {runError}
         </div>
       </div>
     );
@@ -81,7 +102,13 @@ export function ResultsPanel({
   return <SubmitResultView result={executionResult} />;
 }
 
-function RunnerErrorView({ onRetry }: { onRetry?: () => void }) {
+function RunnerErrorView({
+  onRetry,
+  retryRef,
+}: {
+  onRetry?: () => void;
+  retryRef: RefObject<HTMLButtonElement | null>;
+}) {
   return (
     <div className="p-4" data-testid="results-panel">
       <div
@@ -95,6 +122,7 @@ function RunnerErrorView({ onRetry }: { onRetry?: () => void }) {
         <button
           type="button"
           className="ui-flat-button px-3 py-1.5 text-xs"
+          ref={retryRef}
           onClick={onRetry}
           disabled={!onRetry}
         >
@@ -140,10 +168,10 @@ function RunResultView({ result }: { result: RunResult }) {
 
       {result.userStdout && (
         <div className="mt-3 border-t border-[var(--color-border-subtle)] pt-2">
-          <h4 className="mb-2 text-xs uppercase tracking-[0.08em] text-[var(--color-text-tertiary)]">
-            Console Output
-          </h4>
-          <pre className="whitespace-pre-wrap border-l border-[var(--color-border-subtle)] pl-4 font-[var(--font-family-mono)] text-xs leading-6 text-[var(--color-text-secondary)]">
+          <h2 className="mb-2 text-xs uppercase tracking-[0.08em] text-[var(--color-text-tertiary)]">
+            Console output
+          </h2>
+          <pre className="whitespace-pre-wrap border-l border-[var(--color-border-subtle)] pl-4 font-mono text-xs leading-6 text-[var(--color-text-secondary)]">
             {result.userStdout}
           </pre>
           {result.output?.hasTruncatedUserStdout && (
@@ -182,7 +210,7 @@ function CaseResultView({ caseResult }: { caseResult: CaseResult }) {
 
       {caseResult.error && (
         <>
-          <pre className="mt-2 whitespace-pre-wrap font-[var(--font-family-mono)] text-xs leading-6 text-[var(--color-error-text)]">
+          <pre className="mt-2 whitespace-pre-wrap font-mono text-xs leading-6 text-[var(--color-error-text)]">
             {caseResult.error}
           </pre>
           {caseResult.isErrorTruncated && (
@@ -198,22 +226,20 @@ function CaseResultView({ caseResult }: { caseResult: CaseResult }) {
           {caseResult.input && (
             <div>
               <span className="font-medium text-[var(--color-text-tertiary)]">Input: </span>
-              <span className="font-[var(--font-family-mono)] text-[var(--color-text-secondary)]">
+              <span className="font-mono text-[var(--color-text-secondary)]">
                 {caseResult.input}
               </span>
             </div>
           )}
           <div>
             <span className="font-medium text-[var(--color-text-tertiary)]">Expected: </span>
-            <span className="font-[var(--font-family-mono)] text-[var(--color-text-secondary)]">
+            <span className="font-mono text-[var(--color-text-secondary)]">
               {caseResult.expected}
             </span>
           </div>
           <div>
             <span className="font-medium text-[var(--color-text-tertiary)]">Got: </span>
-            <span className="font-[var(--font-family-mono)] text-[var(--color-text-secondary)]">
-              {caseResult.got}
-            </span>
+            <span className="font-mono text-[var(--color-text-secondary)]">{caseResult.got}</span>
           </div>
         </div>
       )}
@@ -247,20 +273,20 @@ function SubmitResultView({ result }: { result: SubmitResult }) {
           {result.firstFailure.input && (
             <div>
               <span className="font-medium text-[var(--color-text-tertiary)]">Input: </span>
-              <span className="font-[var(--font-family-mono)] text-[var(--color-text-secondary)]">
+              <span className="font-mono text-[var(--color-text-secondary)]">
                 {result.firstFailure.input}
               </span>
             </div>
           )}
           <div>
             <span className="font-medium text-[var(--color-text-tertiary)]">Expected: </span>
-            <span className="font-[var(--font-family-mono)] text-[var(--color-text-secondary)]">
+            <span className="font-mono text-[var(--color-text-secondary)]">
               {result.firstFailure.expected}
             </span>
           </div>
           <div>
             <span className="font-medium text-[var(--color-text-tertiary)]">Got: </span>
-            <span className="font-[var(--font-family-mono)] text-[var(--color-text-secondary)]">
+            <span className="font-mono text-[var(--color-text-secondary)]">
               {result.firstFailure.got}
             </span>
           </div>

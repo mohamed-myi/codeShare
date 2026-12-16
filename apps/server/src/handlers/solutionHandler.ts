@@ -2,9 +2,8 @@ import type { Problem } from "@codeshare/shared";
 import { SocketEvents } from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server, Socket } from "socket.io";
-import { emitMessageEvent } from "../lib/errorEmitter.js";
 import { handlerLogContext } from "../lib/handlerContext.js";
-import { emitVersioned } from "../lib/stateVersion.js";
+import { committed, emitVersioned } from "../lib/stateVersion.js";
 import type { Room } from "../models/Room.js";
 import type { RoomStore } from "../models/RoomStore.js";
 
@@ -13,9 +12,28 @@ export interface SolutionHandlerDeps {
   findProblem: (problemId: string) => Promise<Problem | null>;
 }
 
+type RefusalReason =
+  | "not_interview_mode"
+  | "problem_not_selected"
+  | "problem_changed"
+  | "problem_not_found"
+  | "solution_missing";
+
+const REFUSAL_TEXT: Record<RefusalReason, string> = {
+  not_interview_mode: "Solutions can only be revealed in interview mode.",
+  problem_not_selected: "Select a problem first.",
+  problem_changed: "The problem changed. Show the solution again.",
+  problem_not_found: "Problem not found.",
+  solution_missing: "No solution available for this problem.",
+};
+
+const FAILED_TEXT = "Failed to reveal solution. Please try again.";
+
 /**
- * Handles: solution:reveal (interview mode, interviewer only)
- * Fetches solution from DB and broadcasts to both users.
+ * Handles: solution:reveal (interview mode, interviewer only).
+ * The first reveal for the current problem is stored on the room and sent to the room. A
+ * repeat for the problem already shown answers the requester only, so nobody gets a second
+ * notice. Every refusal answers the requester with event:rejected.
  * Auth middleware enforces interview mode + interviewer role.
  */
 export function registerSolutionHandler(
@@ -24,79 +42,75 @@ export function registerSolutionHandler(
   logger: Logger,
   deps: SolutionHandlerDeps,
 ): void {
+  const reject = (roomCode: string, reason: RefusalReason | "failed", problemId?: string) => {
+    if (reason !== "failed") {
+      logger.info({
+        event: "solution_reveal_rejected",
+        ...handlerLogContext(roomCode, socket),
+        problem_id: problemId ?? null,
+        reason,
+      });
+    }
+    socket.emit(SocketEvents.EVENT_REJECTED, {
+      event: SocketEvents.SOLUTION_REVEAL,
+      reason: reason === "failed" ? FAILED_TEXT : REFUSAL_TEXT[reason],
+    });
+  };
+
   socket.on(SocketEvents.SOLUTION_REVEAL, async () => {
     const roomCode = socket.data.roomCode as string;
     let room: Room | undefined;
 
     try {
-      // A read-only snapshot. The reveal changes no room state.
       room = await deps.roomStore.get(roomCode);
-      if (!room) return;
-
+      if (!room) {
+        reject(roomCode, "failed");
+        return;
+      }
       if (room.mode !== "interview") {
-        logger.info({
-          event: "solution_reveal_rejected",
-          ...handlerLogContext(roomCode, socket),
-          reason: "not_interview_mode",
-        });
-        emitMessageEvent(
-          { socket },
-          SocketEvents.HINT_ERROR,
-          "Solutions can only be revealed in interview mode.",
-        );
+        reject(roomCode, "not_interview_mode");
+        return;
+      }
+      const problemId = room.problemId;
+      if (!problemId) {
+        reject(roomCode, "problem_not_selected");
         return;
       }
 
-      if (!room.problemId) {
-        logger.info({
-          event: "solution_reveal_rejected",
-          ...handlerLogContext(roomCode, socket),
-          reason: "problem_not_selected",
-        });
-        emitMessageEvent({ socket }, SocketEvents.HINT_ERROR, "Select a problem first.");
+      const problem = await deps.findProblem(problemId);
+      if (!problem?.solution) {
+        // A switch during the lookup explains a missing problem better than the lookup does.
+        const current = await deps.roomStore.get(roomCode);
+        if (current?.problemId !== problemId) {
+          reject(roomCode, "problem_changed", problemId);
+          return;
+        }
+        reject(roomCode, problem ? "solution_missing" : "problem_not_found", problemId);
+        return;
+      }
+      const solution = problem.solution;
+
+      // Already shown: nothing to store, so no commit and no room broadcast.
+      if (room.isSolutionShown()) {
+        answerRequester(socket, solution, problemId, room.version);
         return;
       }
 
-      const problem = await deps.findProblem(room.problemId);
-      const current = await deps.roomStore.get(roomCode);
-      if (current?.problemId !== room.problemId) {
-        logger.info({
-          event: "solution_reveal_rejected",
-          ...handlerLogContext(roomCode, socket),
-          problem_id: room.problemId,
-          reason: "problem_changed",
-        });
-        emitMessageEvent(
-          { socket },
-          SocketEvents.HINT_ERROR,
-          "The problem changed. Show the solution again.",
-        );
+      const outcome = await deps.roomStore.update(
+        roomCode,
+        committed((draft) => draft.showSolution(problemId)),
+      );
+      if (!outcome) {
+        reject(roomCode, "failed");
         return;
       }
-
-      if (!problem) {
-        logger.warn({
-          event: "solution_reveal_rejected",
-          ...handlerLogContext(roomCode, socket),
-          problem_id: room.problemId,
-          reason: "problem_not_found",
-        });
-        emitMessageEvent({ socket }, SocketEvents.HINT_ERROR, "Problem not found.");
+      if (outcome.value === "changed") {
+        reject(roomCode, "problem_changed", problemId);
         return;
       }
-
-      if (!problem.solution) {
-        logger.info({
-          event: "solution_reveal_rejected",
-          ...handlerLogContext(roomCode, socket),
-          problem_id: room.problemId,
-          reason: "solution_missing",
-        });
-        emitMessageEvent(
-          { socket },
-          SocketEvents.HINT_ERROR,
-          "No solution available for this problem.",
-        );
+      if (outcome.value === "already") {
+        // A reveal that raced this one stored it first and sent the broadcast.
+        answerRequester(socket, solution, problemId, outcome.stateVersion);
         return;
       }
 
@@ -104,16 +118,14 @@ export function registerSolutionHandler(
         {
           event: "solution_revealed",
           ...handlerLogContext(roomCode, socket),
-          problem_id: room.problemId,
+          problem_id: problemId,
         },
         "Solution revealed",
       );
-
-      // A read, not a commit: the version of the state the reveal was checked against.
       emitVersioned(io.to(roomCode), SocketEvents.SOLUTION_REVEALED, {
-        solution: problem.solution,
-        problemId: room.problemId,
-        stateVersion: current.version,
+        solution,
+        problemId,
+        stateVersion: outcome.stateVersion,
       });
     } catch (err) {
       logger.error(
@@ -125,11 +137,16 @@ export function registerSolutionHandler(
         },
         "Failed to reveal solution",
       );
-      emitMessageEvent(
-        { socket },
-        SocketEvents.HINT_ERROR,
-        "Failed to reveal solution. Please try again.",
-      );
+      reject(roomCode, "failed");
     }
   });
+}
+
+function answerRequester(
+  socket: Socket,
+  solution: string,
+  problemId: string,
+  stateVersion: number,
+): void {
+  emitVersioned(socket, SocketEvents.SOLUTION_REVEALED, { solution, problemId, stateVersion });
 }

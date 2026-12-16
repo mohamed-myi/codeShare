@@ -77,7 +77,7 @@ describe("entry 7: the Status link in a runner error opens a new tab", () => {
         <ResultsPanel
           executionResult={null}
           executionInProgress={false}
-          lastError={null}
+          runError={null}
           isRunnerUnavailable
         />
       </MemoryRouter>,
@@ -95,7 +95,7 @@ describe("entry 12: the running status is announced", () => {
       <ResultsPanel
         executionResult={null}
         executionInProgress
-        lastError={null}
+        runError={null}
         executionStartedBy={{ displayName: "Alex", executionType: "run" }}
       />,
     );

@@ -14,6 +14,7 @@ export interface ProblemRow {
   time_limit_ms: number;
   source: string;
   source_url: string | null;
+  roadmap_order: number | null;
   deleted_at: string | null;
   created_at: string;
   updated_at: string;

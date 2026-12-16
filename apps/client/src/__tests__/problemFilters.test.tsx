@@ -1,6 +1,6 @@
 /// <reference types="node" />
 
-// Acceptance tests for longrun ux-fixes task t20-problem-filters.
+// Acceptance tests for problem filters.
 // Covers AC-F52, AC-F25, AC-F53, AC-F26, AC-F28, R-7 and R-12.
 //
 // Client tests run without CSS, so the menu width (AC-F25) is asserted on the
@@ -26,6 +26,9 @@ const mockRoomState = vi.hoisted(() => ({
     language: "python",
     hintsUsed: 0,
     hintLimit: 2,
+    interviewerEnabled: false,
+    interviewStartedAt: null as string | null,
+    interviewEndedAt: null as string | null,
     pendingHintRequest: null as PendingHintRequest | null,
     customTestCases: [],
     submissionsUsed: 0,
@@ -40,7 +43,8 @@ const mockRoomState = vi.hoisted(() => ({
     lastError: null as string | null,
     executionResult: null,
     importStatus: null as { status: string; message?: string } | null,
-    hintText: "",
+    hintTexts: [],
+    streamingHintText: "",
     solution: null as string | null,
     isHintStreaming: false,
   },
@@ -240,6 +244,9 @@ beforeEach(() => {
   mockProblems.loading = false;
   mockProblems.error = null;
   mockRoomState.state.mode = "collaboration";
+  mockRoomState.state.interviewerEnabled = false;
+  mockRoomState.state.interviewStartedAt = null;
+  mockRoomState.state.interviewEndedAt = null;
   mockRoomState.state.problemId = null;
   mockRoomState.state.currentUserId = null;
   mockRoomState.state.users = [];
@@ -389,7 +396,7 @@ describe("AC-F26: filters at phone width", () => {
     expect(difficultyCombobox()).toBeInTheDocument();
   });
 
-  it("keeps only the search box sticky at phone width", async () => {
+  it("keeps the search box and the open filters sticky at phone width (AC-L14)", async () => {
     setViewportWidth(PHONE_WIDTH);
     const user = userEvent.setup();
     renderPage();
@@ -398,8 +405,8 @@ describe("AC-F26: filters at phone width", () => {
     expect(stickyAncestor(search), "search box should be inside a sticky element").not.toBeNull();
 
     await user.click(screen.getByRole("button", { name: /^Filters\b/ }));
-    expect(stickyAncestor(categoryCombobox()), "Category should not be sticky").toBeNull();
-    expect(stickyAncestor(difficultyCombobox()), "Difficulty should not be sticky").toBeNull();
+    expect(stickyAncestor(categoryCombobox()), "Category should be sticky").not.toBeNull();
+    expect(stickyAncestor(difficultyCombobox()), "Difficulty should be sticky").not.toBeNull();
   });
 
   it("filters the list from the phone filters", async () => {
@@ -438,7 +445,9 @@ describe("AC-F28 and R-7: switch dialog", () => {
     // R-7: rendered by the shared dialog component (through ConfirmDialog).
     expect(dialog).toHaveAttribute("data-testid", "confirm-dialog");
     expect(
-      within(dialog).getByText("This resets the shared code and hints for both of you."),
+      within(dialog).getByText(
+        "This resets the shared code, test cases and hints for both of you.",
+      ),
     ).toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: "Confirm" })).toBeNull();
     expect(mockSocket.emit).not.toHaveBeenCalled();
@@ -450,6 +459,48 @@ describe("AC-F28 and R-7: switch dialog", () => {
     });
     expect(mockNavigate).toHaveBeenCalledWith("/room/abc-xyz/session/solve");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it.each([
+    [
+      "collaboration",
+      false,
+      false,
+      true,
+      "This resets the shared code, test cases and hints for both of you. The AI interviewer starts again on the new problem.",
+    ],
+    [
+      "interview",
+      false,
+      false,
+      false,
+      "This resets the shared code and test cases for both of you.",
+    ],
+    [
+      "interview",
+      true,
+      false,
+      true,
+      "This resets the shared code and test cases for both of you. The timer keeps running. The AI interviewer starts again on the new problem.",
+    ],
+    ["interview", true, true, true, "This resets the shared code and test cases for both of you."],
+  ] as const)("explains a switch in %s, started %s ended %s AI %s", async (mode, started, ended, ai, text) => {
+    const user = userEvent.setup();
+    joinAsPeer();
+    Object.assign(mockRoomState.state, {
+      problemId: "p-two-sum",
+      mode,
+      interviewerEnabled: ai,
+      interviewStartedAt: started ? "2026-01-01T00:00:00Z" : null,
+      interviewEndedAt: ended ? "2026-01-01T00:01:00Z" : null,
+    });
+    if (mode === "interview")
+      mockRoomState.state.users = [
+        { id: "user-1", displayName: "Alice", role: "interviewer", connected: true },
+      ];
+    renderPage();
+    await user.click(screen.getByTestId("problem-option-group-anagrams"));
+    expect(within(await screen.findByRole("dialog")).getByText(text)).toBeVisible();
   });
 
   it("does not switch when the dialog is cancelled", async () => {

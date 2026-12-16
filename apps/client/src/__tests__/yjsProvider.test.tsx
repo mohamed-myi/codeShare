@@ -127,7 +127,7 @@ describe("YjsProvider", () => {
   });
 
   it("logs Yjs connection lifecycle transitions", async () => {
-    sessionStorage.setItem("yjsToken", "yjs-token-1");
+    sessionStorage.setItem("yjsToken:abc-xyz", "yjs-token-1");
     mockUseRoom.mockReturnValue({ state: { currentUserId: "user-1" } });
 
     renderWithRoute(<YjsProvider>child</YjsProvider>);
@@ -168,7 +168,7 @@ describe("YjsProvider", () => {
   });
 
   it("does not recreate the provider when rerendered with a fresh logger instance", () => {
-    sessionStorage.setItem("yjsToken", "yjs-token-1");
+    sessionStorage.setItem("yjsToken:abc-xyz", "yjs-token-1");
     mockUseRoom.mockReturnValue({ state: { currentUserId: "user-1" } });
     mockGetBrowserLogger.mockImplementation(() => ({
       info: vi.fn(),
@@ -192,7 +192,7 @@ describe("YjsProvider", () => {
   });
 
   it("destroys the editor provider once the room has closed and makes no new one", () => {
-    sessionStorage.setItem("yjsToken", "yjs-token-1");
+    sessionStorage.setItem("yjsToken:abc-xyz", "yjs-token-1");
     mockUseRoom.mockReturnValue({ state: { currentUserId: "user-1", roomClosed: false } });
     const { rerender } = renderWithRoute(<YjsProvider>child</YjsProvider>);
     expect(providerInstances).toHaveLength(1);

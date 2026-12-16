@@ -1,10 +1,10 @@
-// Acceptance tests for longrun ux-fixes task t27-titles-labels.
+// Acceptance tests for titles labels.
 // AC-F35 and R-8: every icon-only button has a screen reader label. Every button, link,
 // tab and menu item on every page has an accessible name.
 // The pages are swept in their main states: the App routes, and the room shell with the
 // Problems page and the Solver, in both modes and at desktop and phone width.
 
-import type { Problem, StatusResponse } from "@codeshare/shared";
+import type { PublicProblem, StatusResponse } from "@codeshare/shared";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -47,13 +47,7 @@ vi.mock("../providers/YjsProvider.tsx", () => ({
 vi.mock("y-monaco", () => ({ MonacoBinding: vi.fn(() => ({ destroy: vi.fn() })) }));
 vi.mock("@monaco-editor/react", () => ({ default: () => <div data-testid="mock-editor" /> }));
 vi.mock("../lib/monacoEnvironment.ts", () => ({}));
-vi.mock("react-resizable-panels", () => ({
-  Panel: ({ children, ...props }: { children: ReactNode; [key: string]: unknown }) => (
-    <div data-testid={`panel-${props.id ?? "unknown"}`}>{children}</div>
-  ),
-  Group: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  Separator: ({ id }: { id?: string }) => <div data-testid={id ?? "resize-handle"} />,
-}));
+vi.mock("react-resizable-panels", () => import("./utils/mockResizablePanels.tsx"));
 
 import { ProblemsPage } from "../pages/ProblemsPage.tsx";
 import { RoomSessionPage } from "../pages/RoomSessionPage.tsx";
@@ -69,6 +63,7 @@ const CONTROL_SELECTOR = [
   '[role="link"]',
   '[role="tab"]',
   '[role="menuitem"]',
+  '[role="menuitemcheckbox"]',
   '[role="combobox"]',
 ].join(",");
 
@@ -147,7 +142,9 @@ function setViewportWidth(width: number): void {
   vi.stubGlobal(
     "matchMedia",
     vi.fn((query: string) => {
-      const q = query.toLowerCase();
+      // "not all and (...)" is the exact opposite of the condition after it.
+      const negated = /^\s*not all and\s+/.test(query.toLowerCase());
+      const q = query.toLowerCase().replace(/^\s*not all and\s+/, "");
       let matches = false;
       const min = /min-width\s*:\s*(\d+)px/.exec(q);
       const max = /max-width\s*:\s*(\d+)px/.exec(q);
@@ -155,6 +152,7 @@ function setViewportWidth(width: number): void {
       if (min) matches = width >= Number(min[1]);
       else if (max) matches = width <= Number(max[1]);
       else if (lt) matches = width < Number(lt[1]);
+      if (negated) matches = !matches;
       return {
         matches,
         media: query,
@@ -226,13 +224,13 @@ const PROBLEM = {
   category: "Arrays & Hashing",
   description: "Find two numbers.",
   constraints: [],
-  solution: "def two_sum(): pass",
+  hasSolution: true,
   timeLimitMs: 2000,
   source: "seed",
   sourceUrl: null,
   createdAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-01-01T00:00:00.000Z",
-} as unknown as Problem;
+} as unknown as PublicProblem;
 
 const PEERS = [
   { id: "u1", displayName: "Alice", role: "peer", connected: true },

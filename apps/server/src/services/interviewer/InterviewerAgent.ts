@@ -27,6 +27,7 @@ import {
   startCoding,
 } from "./agentSession.js";
 import { DocObserver } from "./docObserver.js";
+import { INTERVIEW_OVER, isInterviewOver } from "./interviewerRoom.js";
 import type { AgentSnapshot } from "./interviewerState.js";
 import { DEFAULT_TRIGGER_CONFIG, type TriggerConfig } from "./triggerEngine.js";
 
@@ -159,9 +160,24 @@ export class InterviewerAgent {
     await this.interventions.onTick();
   }
 
-  async handleUserMessage(text: string, authorName: string): Promise<void> {
-    if (this.destroyed || !this.problem || this.session.phase === "wrapped") {
+  async handleUserMessage(text: string, authorName: string, socketId?: string): Promise<void> {
+    if (!this.isAccepting()) {
       return;
+    }
+    if (this.room.mode === "interview") {
+      if (!(await this.refreshRoom()) || !this.isAccepting()) {
+        return;
+      }
+      if (this.isPastSessionProblem()) {
+        // The handler can't tell the session's problem, so the answer comes from here.
+        // Older instances omit the socket id. Only a candidate can chat in interview mode.
+        const sender =
+          socketId ?? this.room.users.find((user) => user.role === "candidate")?.socketId;
+        if (sender && (await this.deps.durability.holdsLease()) && !this.destroyed) {
+          this.deps.io.to(sender).emit(SocketEvents.INTERVIEWER_ERROR, { message: INTERVIEW_OVER });
+        }
+        return;
+      }
     }
     const message = appendMessage(this.session, { role: "user", text, authorName });
     const trigger: InterviewerTrigger =
@@ -180,8 +196,11 @@ export class InterviewerAgent {
     await isEchoed;
   }
 
-  handleExecutionResult(result: ExecutionResult): void {
-    if (this.destroyed || !this.problem || this.session.phase === "wrapped") {
+  async handleExecutionResult(result: ExecutionResult): Promise<void> {
+    if (!this.isAccepting()) {
+      return;
+    }
+    if (this.room.mode === "interview" && !(await this.isOnSessionProblem())) {
       return;
     }
     recordExecution(this.session.history, result);
@@ -207,7 +226,10 @@ export class InterviewerAgent {
     await this.scorecards.wrapUp("session_end");
   }
 
-  noteCustomTestAdded(): void {
+  async noteCustomTestAdded(): Promise<void> {
+    if (this.room.mode === "interview" && !(await this.isOnSessionProblem(false))) {
+      return;
+    }
     this.session.history.customTestsAdded += 1;
     this.touch();
     void this.flush();
@@ -288,6 +310,31 @@ export class InterviewerAgent {
         "Interviewer step failed",
       );
     }
+  }
+
+  /** The session has a problem and isn't wrapped up, so room events can reach it. */
+  private isAccepting(): boolean {
+    return !this.destroyed && this.problem !== null && this.session.phase !== "wrapped";
+  }
+
+  /**
+   * After the end of an interview the session stays on the problem it was on, while the room
+   * may move on. Run results, custom tests and chat from the newer problem don't belong to it.
+   */
+  private isPastSessionProblem(): boolean {
+    return isInterviewOver(this.room) && this.room.problemId !== this.session.armedProblemId;
+  }
+
+  /**
+   * Reads the room again, so a pick made since the last tick is seen, then checks the event
+   * still belongs to the session. Only interview rooms need it: they are the only ones that
+   * can end. Collaboration rooms skip the read, so their events stay synchronous.
+   */
+  private async isOnSessionProblem(needsProblem = true): Promise<boolean> {
+    if (!(await this.refreshRoom())) {
+      return false;
+    }
+    return (!needsProblem || this.isAccepting()) && !this.isPastSessionProblem();
   }
 
   private async refreshAndTick(): Promise<void> {

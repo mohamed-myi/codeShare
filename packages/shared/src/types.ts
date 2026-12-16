@@ -28,6 +28,12 @@ export interface Problem {
   updatedAt: string;
 }
 
+/**
+ * A problem as it leaves the server: no solution text, only whether one is stored (R-21).
+ * The text goes out only in `solution:revealed`.
+ */
+export type PublicProblem = Omit<Problem, "solution"> & { hasSolution: boolean };
+
 export interface TestCase {
   id: string;
   problemId: string;
@@ -90,7 +96,14 @@ export interface RoomState extends StateVersioned {
   language: SupportedLanguage;
   hintsUsed: number;
   hintLimit: number;
+  /**
+   * The text of each hint delivered for the current problem, in delivery order. Absent from
+   * older servers; clients then keep the list they have.
+   */
+  hintTexts?: string[];
   pendingHintRequest: PendingHintRequest | null;
+  /** Relative to the server snapshot, absent with no request. */
+  hintRequestExpiresInMs?: number;
   hintStreamActive: boolean;
   customTestCases: CustomTestCase[];
   submissionsUsed: number;
@@ -105,6 +118,11 @@ export interface RoomState extends StateVersioned {
   executionStartedBy?: ExecutionStartedBy;
   /** A problem switch couldn't reset the editor, so it still holds the old problem's code. */
   isEditorResetPending: boolean;
+  /**
+   * The interviewer showed the solution of the current problem. Absent from older servers;
+   * clients then treat it as false.
+   */
+  isSolutionShown?: boolean;
   interviewerEnabled: boolean;
   /**
    * The interviewer is on, and its session ended on the room's current problem.
@@ -193,6 +211,13 @@ export interface UserJoinedPayload extends StateVersioned {
   yjsToken: string;
   // Whether problem import is on for this server. The client hides Import controls when off.
   isImportEnabled: boolean;
+  /** Only sent to the joining socket. */
+  hintConsentSeconds?: number;
+  /**
+   * True when the person took a new seat, false when a seated person came back with their
+   * token. Only the copy sent to the others carries it. A missing value counts as false.
+   */
+  isArrival?: boolean;
 }
 
 export interface UserLeftPayload extends StateVersioned {
@@ -200,13 +225,19 @@ export interface UserLeftPayload extends StateVersioned {
 }
 
 export interface ProblemLoadedPayload extends StateVersioned, ProblemLoadedPick {
-  problem: Problem;
+  problem: PublicProblem;
   visibleTestCases: TestCase[];
   boilerplate: string;
   parameterNames: string[];
+  /**
+   * The shown solution. Only a join's load carries it, and only when the interviewer showed
+   * the solution of the loaded problem (R-21). A pick never carries it.
+   */
+  solution?: string;
 }
 
 export interface HintPendingPayload extends StateVersioned {
+  expiresInMs: number;
   requestId: string;
   requestedBy: string;
   displayName: string;
@@ -227,7 +258,9 @@ export interface HintDonePayload extends StateVersioned {
 }
 
 /** Sent to the requester. Older servers send no payload. */
-export type HintDeniedPayload = StateVersioned;
+export interface HintDeniedPayload extends StateVersioned {
+  reason: "declined" | "expired";
+}
 
 export interface HintErrorPayload extends StateVersioned {
   message: string;
@@ -322,8 +355,19 @@ export interface Scorecard {
   strengths: string[];
   improvements: string[];
   problemTitle: string;
+  problemCount?: number;
   durationMs: number;
   generatedAt: string;
+}
+
+/**
+ * Sent to a joining socket only: the chat of the room's current AI session, its phase and the
+ * last scorecard. Unlike `interviewer:state` and `scorecard:ready`, it opens nothing.
+ */
+export interface InterviewerHistoryPayload extends StateVersioned {
+  phase: "awaiting_approach" | "coding" | "wrapped";
+  transcript: InterviewerMessage[];
+  lastScorecard: Scorecard | null;
 }
 
 // --- Status Page ---
@@ -348,6 +392,7 @@ export interface StatusSnapshot {
   activeRooms: number;
   socketConnections: number;
   yjsConnections: number;
+  /** Shared daily quota consumed since midnight UTC, including failed submissions. */
   executionsToday: number;
   executionLatency: StatusLatencySummary | null;
   heapUsedMB: number;
@@ -399,6 +444,9 @@ export interface ProblemDetail extends Problem {
   visibleTestCases: TestCase[];
   boilerplate: BoilerplateTemplate | null;
 }
+
+/** The body of `GET /api/problems/:id`: the detail without the solution text (R-21). */
+export type PublicProblemDetail = Omit<ProblemDetail, "solution"> & { hasSolution: boolean };
 
 export interface DependencyHealth {
   available: boolean;

@@ -77,7 +77,7 @@ export function useInterviewTimer({
   const isStarted = typeof interviewStartedAt === "string";
   const isRunning = isStarted && !interviewEndedAt;
   const serverElapsedMs = isStarted ? Math.max(0, interviewElapsedMs ?? 0) : 0;
-  const key = `${interviewStartedAt ?? ""}|${interviewEndedAt ?? ""}|${serverElapsedMs}`;
+  const key = timerBaseKey({ interviewStartedAt, interviewEndedAt, interviewElapsedMs });
 
   const [base, setBase] = useState<Base>(() => ({
     key,
@@ -104,6 +104,17 @@ export function useInterviewTimer({
     : current.elapsedMs;
 
   return { isStarted, isRunning, elapsedMs };
+}
+
+/** Changes with each room state that re-bases the timer, never with a local tick. */
+export function timerBaseKey({
+  interviewStartedAt,
+  interviewEndedAt,
+  interviewElapsedMs,
+}: InterviewTimerInput): string {
+  const isStarted = typeof interviewStartedAt === "string";
+  const serverElapsedMs = isStarted ? Math.max(0, interviewElapsedMs ?? 0) : 0;
+  return `${interviewStartedAt ?? ""}|${interviewEndedAt ?? ""}|${serverElapsedMs}`;
 }
 
 /** "M:SS"; minutes keep growing past 59. */

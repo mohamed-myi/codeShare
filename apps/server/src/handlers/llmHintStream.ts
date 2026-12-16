@@ -175,13 +175,21 @@ async function generateLLMHint(
   request: PreparedLLMHintRequest,
 ): Promise<GeneratedHint> {
   let generatedHint = "";
-  const maxAccumulateChars = ctx.deps.maxLLMHintChars * 2;
+  // AC-XD3b: the sent chunks stop at the maximum. Reading goes on up to 2 times the maximum,
+  // so the full-solution check sees more of the model's text.
+  const maxSentChars = ctx.deps.maxLLMHintChars;
+  const maxAccumulateChars = maxSentChars * 2;
+  let sentChars = 0;
   const groqStart = Date.now();
 
   try {
     for await (const chunk of ctx.deps.groqClient?.streamCompletion(request.messages) ?? []) {
       generatedHint += chunk;
-      ctx.io.to(ctx.roomCode).emit(SocketEvents.HINT_CHUNK, { text: chunk });
+      const sendable = chunk.slice(0, Math.max(maxSentChars - sentChars, 0));
+      if (sendable.length > 0) {
+        sentChars += sendable.length;
+        ctx.io.to(ctx.roomCode).emit(SocketEvents.HINT_CHUNK, { text: sendable });
+      }
       if (generatedHint.length > maxAccumulateChars) {
         break;
       }

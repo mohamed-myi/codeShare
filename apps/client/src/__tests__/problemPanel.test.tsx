@@ -1,9 +1,9 @@
-import type { Problem } from "@codeshare/shared";
+import type { PublicProblem } from "@codeshare/shared";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ProblemPanel } from "../components/ProblemPanel.tsx";
 
-const mockProblem: Problem = {
+const mockProblem: PublicProblem = {
   id: "p1",
   slug: "two-sum",
   title: "Two Sum",
@@ -12,7 +12,7 @@ const mockProblem: Problem = {
   description:
     "Given an array of integers `nums` and an integer `target`, return indices of the two numbers such that they add up to `target`.",
   constraints: ["2 <= nums.length <= 10^4", "-10^9 <= nums[i] <= 10^9"],
-  solution: "Use a hash map",
+  hasSolution: true,
   timeLimitMs: 5000,
   source: "curated",
   sourceUrl: null,
@@ -25,7 +25,8 @@ const baseHintProps = {
   hintLimit: 2,
   pendingHintRequest: null,
   isHintStreaming: false,
-  hintText: "",
+  hintTexts: [],
+  streamingHintText: "",
   currentUserId: "user1",
   mode: "collaboration" as const,
   executionInProgress: false,
@@ -60,6 +61,51 @@ describe("ProblemPanel", () => {
     expect(codeTexts).toContain("target");
   });
 
+  it("lists visible examples in order, with inputs in parameter order followed by other keys", () => {
+    const first = {
+      id: "one",
+      problemId: "p1",
+      isVisible: true,
+      orderIndex: 0,
+      input: { target: 9, nums: [2, 7, 11, 15] },
+      expectedOutput: [0, 1],
+    };
+    render(
+      <ProblemPanel
+        problem={mockProblem}
+        parameterNames={["nums", "target"]}
+        visibleTestCases={[
+          first,
+          {
+            ...first,
+            id: "two",
+            orderIndex: 1,
+            input: { extra: "other", nums: [] },
+            expectedOutput: null,
+          },
+          { ...first, id: "hidden", orderIndex: 2, isVisible: false, expectedOutput: "secret" },
+        ]}
+      />,
+    );
+    expect(
+      screen.getAllByRole("heading", { level: 2, name: /^Example/ }).map((h) => h.textContent),
+    ).toEqual(["Example 1", "Example 2"]);
+    const input = screen.getByText("Input: nums = [2,7,11,15], target = 9");
+    expect(
+      input.compareDocumentPosition(screen.getByText("Constraints:")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.getByText("Output: [0,1]")).toBeVisible();
+    expect(screen.getByText('Input: nums = [], extra = "other"')).toBeVisible();
+    expect(screen.getByText("Output: null")).toBeVisible();
+    expect(screen.queryByText(/secret/)).toBeNull();
+  });
+
+  it("omits examples without visible test cases", () => {
+    render(<ProblemPanel problem={mockProblem} visibleTestCases={[]} />);
+    expect(screen.queryByRole("heading", { name: /^Example/ })).toBeNull();
+  });
+
   it("displays constraints as a list", () => {
     render(<ProblemPanel problem={mockProblem} />);
     expect(screen.getByText("Constraints:")).toBeDefined();
@@ -67,7 +113,7 @@ describe("ProblemPanel", () => {
   });
 
   it("shows attribution for user_submitted problems with sourceUrl", () => {
-    const imported: Problem = {
+    const imported: PublicProblem = {
       ...mockProblem,
       source: "user_submitted",
       sourceUrl: "https://leetcode.com/problems/two-sum/",
@@ -126,7 +172,7 @@ describe("ProblemPanel - Hint integration", () => {
         }}
       />,
     );
-    expect(screen.getByText("Waiting for partner's approval...")).toBeDefined();
+    expect(screen.getByText("Waiting for partner's approval.")).toBeDefined();
   });
 
   it("shows approve/deny for partner", () => {
@@ -197,7 +243,7 @@ describe("ProblemPanel - Hint integration", () => {
         hint={{
           ...baseHintProps,
           isHintStreaming: true,
-          hintText: "Consider using",
+          streamingHintText: "Consider using",
         }}
       />,
     );
@@ -212,7 +258,7 @@ describe("ProblemPanel - Hint integration", () => {
         problem={mockProblem}
         hint={{
           ...baseHintProps,
-          hintText: "Use a hash map approach",
+          hintTexts: ["Use a hash map approach"],
           hintsUsed: 1,
           hintLimit: 2,
         }}

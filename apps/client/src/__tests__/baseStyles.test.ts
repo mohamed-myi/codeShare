@@ -1,6 +1,6 @@
 /// <reference types="node" />
 
-// Acceptance tests for longrun ux-fixes task t05-base-styles.
+// Acceptance tests for base styles.
 // Client tests run without CSS, so these assert on the text of index.css
 // in the style of themeContrast.test.ts (see SPEC "How each kind of
 // criterion is tested").

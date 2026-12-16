@@ -3,6 +3,7 @@ import { lazy, Suspense } from "react";
 import { Route, Routes } from "react-router-dom";
 import { AccessGate } from "./components/AccessGate.js";
 import { SkipLink } from "./components/SkipLink.js";
+import { useFocusReset } from "./hooks/useFocusReset.ts";
 
 const HomePage = lazy(async () => {
   const module = await import("./pages/HomePage.tsx");
@@ -50,8 +51,10 @@ const TermsPage = lazy(async () => {
 });
 
 export function App() {
+  useFocusReset();
   return (
     <>
+      <span id="page-start" className="sr-only" tabIndex={-1} />
       <SkipLink />
       <Suspense fallback={<RouteFallback />}>
         <Routes>

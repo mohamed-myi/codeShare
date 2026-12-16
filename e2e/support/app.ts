@@ -14,7 +14,7 @@ export type RoomMode = "collaboration" | "interview";
 
 const ROOM_MODE_LABEL: Record<RoomMode, string> = {
   collaboration: "Collaboration",
-  interview: "Mock Interview",
+  interview: "Interview",
 };
 
 export async function resetTestState(request: APIRequestContext): Promise<void> {
@@ -57,8 +57,25 @@ export async function createRoom(
   }
   await page.getByTestId("create-room-button").click();
   await expect(page).toHaveURL(ROOM_URL_RE);
-  await expect(page.getByTestId("room-header")).toContainText(options.displayName);
+  await expectNameInHeader(page, options.displayName);
   return extractRoomCode(page.url());
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Waits for a person in the room header: the name in the full header, or the avatar named
+ * "<name>, ..." in the menu header (AC-H3c), where the name is only in the avatar's label.
+ */
+export async function expectNameInHeader(page: Page, displayName: string): Promise<void> {
+  const header = page.getByTestId("room-header");
+  const asText = header.getByText(displayName, { exact: true });
+  const asAvatar = header.getByRole("img", {
+    name: new RegExp(`^${escapeRegExp(displayName)}, `),
+  });
+  await expect(asText.or(asAvatar).first()).toBeVisible();
 }
 
 export async function joinRoom(page: Page, roomCode: string, displayName: string): Promise<void> {
@@ -67,7 +84,7 @@ export async function joinRoom(page: Page, roomCode: string, displayName: string
   await page.getByLabel("Display name").fill(displayName);
   await page.getByTestId("join-room-button").click();
   await expect(page).toHaveURL(new RegExp(`/room/${roomCode}/session$`));
-  await expect(page.getByTestId("room-header")).toContainText(displayName);
+  await expectNameInHeader(page, displayName);
 }
 
 export async function openSessionPage(
@@ -117,17 +134,16 @@ export async function goToProblems(page: Page): Promise<void> {
 }
 
 export async function goToSolver(page: Page): Promise<void> {
-  // A partner's pick can move this page to the Solver on its own, which relabels the toggle
-  // to "Problems". Click only the button named "Back to Solver". The move can still relabel
-  // that button as the click lands and send the page back, so try again until the Solver shows.
-  const solverPage = page.getByTestId("solver-page");
-  const backToSolver = page.getByRole("button", { name: "Back to Solver" });
-  await expect(solverPage.or(backToSolver).first()).toBeVisible();
-  await expect(async () => {
-    if (await solverPage.isVisible()) return;
-    await backToSolver.click({ timeout: 2_000 });
-    await expect(solverPage).toBeVisible({ timeout: 2_000 });
-  }).toPass({ timeout: 15_000 });
+  // React can keep the Problems tree mounted while the lazy Solver route loads.
+  // Once the URL changes, clicking its old toggle would navigate back to Problems.
+  const solver = page.getByTestId("solver-page");
+  const back = page.getByRole("button", { name: "Back to Solver" });
+  await expect(solver.or(back).first()).toBeVisible();
+  if (!page.url().endsWith("/solve") && !(await solver.isVisible())) {
+    await back.click();
+  }
+  await expect(page).toHaveURL(/\/solve$/);
+  await expect(solver).toBeVisible();
 }
 
 export async function selectProblem(
@@ -143,6 +159,7 @@ export async function selectProblem(
     await page.getByRole("button", { name: "Switch problem" }).click();
   }
   await expect(page).toHaveURL(/\/solve$/);
+  await expect(page.getByTestId("solver-page")).toBeVisible();
 }
 
 export async function setEditorCode(page: Page, code: string): Promise<void> {
@@ -150,7 +167,10 @@ export async function setEditorCode(page: Page, code: string): Promise<void> {
   await page.evaluate((value) => {
     window.__codeshareEditor?.setValue(value);
   }, code);
-  const token = await page.evaluate(() => window.sessionStorage.getItem("yjsToken"));
+  const token = await page.evaluate(
+    (code) => window.sessionStorage.getItem(`yjsToken:${code}`),
+    extractRoomCode(page.url()),
+  );
   if (!token) throw new Error("Editor synchronization requires the room's Yjs token");
   await waitForSharedCode({
     url: `${serverUrl.replace(/^http/, "ws")}/ws/yjs`,
@@ -188,6 +208,9 @@ export async function importProblem(
     return;
   }
   await expect(page.getByTestId("import-dialog")).toBeHidden();
+  // The saved event closes the dialog before the pick switches routes. The
+  // header can still say "Back to Solver" until the lazy Solver page mounts.
+  await expect(page.getByTestId("solver-page")).toBeVisible();
 }
 
 export async function addCustomTestCase(
@@ -226,4 +249,12 @@ export function extractRoomCode(url: string): string {
     throw new Error(`Could not extract room code from URL: ${url}`);
   }
   return match[1];
+}
+
+export type Theme = "dark" | "light";
+
+export async function openThemedPage(browser: Browser, theme: Theme) {
+  const page = await browser.newPage();
+  await page.addInitScript((choice) => localStorage.setItem("codeshare:theme", choice), theme);
+  return page;
 }

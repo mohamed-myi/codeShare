@@ -1,6 +1,6 @@
 import type { CustomTestCase, TestCase } from "@codeshare/shared";
 import { Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 interface TestCasePanelProps {
   testCases: TestCase[];
@@ -8,6 +8,9 @@ interface TestCasePanelProps {
   parameterNames?: string[];
   onAddTestCase?: (testCase: CustomTestCase) => void;
   canAddMore?: boolean;
+  /** The form's typed values, when the page keeps them across remounts (AC-M7b). */
+  draft?: TestCaseDraft;
+  onDraftChange?: (draft: TestCaseDraft) => void;
 }
 
 export function TestCasePanel({
@@ -16,6 +19,8 @@ export function TestCasePanel({
   parameterNames = [],
   onAddTestCase,
   canAddMore = false,
+  draft,
+  onDraftChange,
 }: TestCasePanelProps) {
   const keyedCustomTestCases = buildKeyedCustomTestCases(customTestCases);
 
@@ -31,9 +36,9 @@ export function TestCasePanel({
     <div className="overflow-y-auto px-4 py-5" data-testid="testcases-panel">
       {testCases.length > 0 && (
         <>
-          <h3 className="mb-3 text-xs uppercase tracking-[0.08em] text-[var(--color-text-tertiary)]">
-            Test Cases
-          </h3>
+          <h2 className="mb-3 text-xs uppercase tracking-[0.08em] text-[var(--color-text-tertiary)]">
+            Test cases
+          </h2>
           <div className="space-y-4">
             {testCases.map((tc, i) => (
               <div
@@ -45,14 +50,14 @@ export function TestCasePanel({
                   {Object.entries(tc.input).map(([key, value]) => (
                     <div key={key} className="flex gap-1">
                       <span className="font-medium text-[var(--color-text-tertiary)]">{key}:</span>
-                      <span className="font-[var(--font-family-mono)] text-[var(--color-text-secondary)]">
+                      <span className="font-mono text-[var(--color-text-secondary)]">
                         {formatValue(value)}
                       </span>
                     </div>
                   ))}
                   <div className="flex gap-1 border-t border-[var(--color-border-subtle)] pt-1">
                     <span className="font-medium text-[var(--color-text-tertiary)]">Expected:</span>
-                    <span className="font-[var(--font-family-mono)] text-[var(--color-text-secondary)]">
+                    <span className="font-mono text-[var(--color-text-secondary)]">
                       {formatValue(tc.expectedOutput)}
                     </span>
                   </div>
@@ -65,9 +70,9 @@ export function TestCasePanel({
 
       {customTestCases.length > 0 && (
         <div className="mt-3">
-          <h3 className="mb-3 text-xs uppercase tracking-[0.08em] text-[var(--color-text-tertiary)]">
-            Custom Test Cases
-          </h3>
+          <h2 className="mb-3 text-xs uppercase tracking-[0.08em] text-[var(--color-text-tertiary)]">
+            Custom test cases
+          </h2>
           <div className="space-y-4">
             {keyedCustomTestCases.map(({ testCase: ct, key }, i) => (
               <div key={key} className="border-l border-[var(--color-border-subtle)] pl-4 text-xs">
@@ -76,14 +81,14 @@ export function TestCasePanel({
                   {Object.entries(ct.input).map(([key, value]) => (
                     <div key={key} className="flex gap-1">
                       <span className="font-medium text-[var(--color-text-tertiary)]">{key}:</span>
-                      <span className="font-[var(--font-family-mono)] text-[var(--color-text-secondary)]">
+                      <span className="font-mono text-[var(--color-text-secondary)]">
                         {formatValue(value)}
                       </span>
                     </div>
                   ))}
                   <div className="flex gap-1 border-t border-[var(--color-border-subtle)] pt-1">
                     <span className="font-medium text-[var(--color-text-tertiary)]">Expected:</span>
-                    <span className="font-[var(--font-family-mono)] text-[var(--color-text-secondary)]">
+                    <span className="font-mono text-[var(--color-text-secondary)]">
                       {formatValue(ct.expectedOutput)}
                     </span>
                   </div>
@@ -95,31 +100,65 @@ export function TestCasePanel({
       )}
 
       {parameterNames.length > 0 && canAddMore && onAddTestCase && (
-        <AddTestCaseForm parameterNames={parameterNames} onAdd={onAddTestCase} />
+        <AddTestCaseForm
+          parameterNames={parameterNames}
+          onAdd={onAddTestCase}
+          draft={draft}
+          onDraftChange={onDraftChange}
+        />
       )}
     </div>
   );
 }
 
+/** What has been typed in the Add test case form: 1 string per parameter, plus `__expected`. */
+export type TestCaseDraft = Record<string, string>;
+
+/** The form opts out of the page's Run and Submit shortcuts (AC-M7a). */
+export const SHORTCUTS_OFF_ATTRIBUTE = "data-shortcuts";
+
 interface AddTestCaseFormProps {
   parameterNames: string[];
   onAdd: (testCase: CustomTestCase) => void;
+  draft?: TestCaseDraft;
+  onDraftChange?: (draft: TestCaseDraft) => void;
 }
 
-function AddTestCaseForm({ parameterNames, onAdd }: AddTestCaseFormProps) {
-  const [values, setValues] = useState<Record<string, string>>(() =>
-    buildInitialValues(parameterNames),
-  );
-  const [validationError, setValidationError] = useState<string | null>(null);
+const EXPECTED_KEY = "__expected";
 
+function AddTestCaseForm({ parameterNames, onAdd, draft, onDraftChange }: AddTestCaseFormProps) {
+  const [localValues, setLocalValues] = useState<TestCaseDraft>({});
+  const controlled = draft !== undefined && onDraftChange !== undefined;
+  const values = controlled ? draft : localValues;
+  const [validationError, setValidationError] = useState<{
+    field: string;
+    message: string;
+  } | null>(null);
+  const fieldRefs = useRef(new Map<string, HTMLInputElement>());
+  const errorId = useId();
+  const parameterKey = parameterNames.join("\u0000");
+
+  // A form that owns its values starts over for a problem with other parameters. When the page
+  // owns them, it decides when they clear (on a new problem, not on a resent one).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: parameterKey stands for the names' content.
   useEffect(() => {
-    setValues(buildInitialValues(parameterNames));
+    if (!controlled) setLocalValues({});
     setValidationError(null);
-  }, [parameterNames]);
+  }, [parameterKey]);
+
+  // AC-L42: the field that failed takes focus once its error shows.
+  useEffect(() => {
+    if (validationError) fieldRefs.current.get(validationError.field)?.focus();
+  }, [validationError]);
+
+  function setValues(next: TestCaseDraft) {
+    if (controlled) onDraftChange(next);
+    else setLocalValues(next);
+  }
 
   function handleValueChange(name: string, value: string) {
     setValidationError(null);
-    setValues((current) => ({ ...current, [name]: value }));
+    setValues({ ...values, [name]: value });
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -127,33 +166,46 @@ function AddTestCaseForm({ parameterNames, onAdd }: AddTestCaseFormProps) {
     const input: Record<string, unknown> = {};
     for (const name of parameterNames) {
       try {
-        input[name] = JSON.parse(values[name]);
+        input[name] = JSON.parse(values[name] ?? "");
       } catch {
-        setValidationError(`${name} must be valid JSON.`);
+        setValidationError({ field: name, message: `${name} must be valid JSON.` });
         return;
       }
     }
     let expectedOutput: unknown;
     try {
-      expectedOutput = JSON.parse(values.__expected);
+      expectedOutput = JSON.parse(values[EXPECTED_KEY] ?? "");
     } catch {
-      setValidationError("Expected Output must be valid JSON.");
+      setValidationError({ field: EXPECTED_KEY, message: "Expected output must be valid JSON." });
       return;
     }
     onAdd({ input, expectedOutput });
     setValidationError(null);
-    setValues(buildInitialValues(parameterNames));
+    setValues({});
+  }
+
+  function fieldProps(name: string) {
+    const failed = validationError?.field === name;
+    return {
+      ref: (element: HTMLInputElement | null) => {
+        if (element) fieldRefs.current.set(name, element);
+        else fieldRefs.current.delete(name);
+      },
+      "aria-invalid": failed ? (true as const) : undefined,
+      "aria-describedby": failed ? errorId : undefined,
+    };
   }
 
   return (
     <form
       onSubmit={handleSubmit}
       data-testid="custom-testcase-form"
+      {...{ [SHORTCUTS_OFF_ATTRIBUTE]: "off" }}
       className="mt-6 border-t border-dashed border-[var(--color-border-strong)] pt-4"
     >
-      <h4 className="mb-3 text-xs uppercase tracking-[0.08em] text-[var(--color-text-tertiary)]">
-        Add Test Case
-      </h4>
+      <h2 className="mb-3 text-xs uppercase tracking-[0.08em] text-[var(--color-text-tertiary)]">
+        Add test case
+      </h2>
       <div className="space-y-2">
         {parameterNames.map((name) => (
           <div key={name}>
@@ -167,10 +219,11 @@ function AddTestCaseForm({ parameterNames, onAdd }: AddTestCaseFormProps) {
               id={`param-${name}`}
               type="text"
               data-testid={`custom-input-${name}`}
-              className="ui-line-control mt-1 font-[var(--font-family-mono)] text-xs"
+              className="ui-line-control mt-1 font-mono text-xs"
               value={values[name] ?? ""}
               onChange={(e) => handleValueChange(name, e.target.value)}
               placeholder={`JSON value for ${name}`}
+              {...fieldProps(name)}
             />
           </div>
         ))}
@@ -179,22 +232,23 @@ function AddTestCaseForm({ parameterNames, onAdd }: AddTestCaseFormProps) {
             htmlFor="expected-output"
             className="block text-xs font-medium text-[var(--color-text-tertiary)]"
           >
-            Expected Output
+            Expected output
           </label>
           <input
             id="expected-output"
             type="text"
             data-testid="custom-expected-output"
-            className="ui-line-control mt-1 font-[var(--font-family-mono)] text-xs"
-            value={values.__expected ?? ""}
-            onChange={(e) => handleValueChange("__expected", e.target.value)}
+            className="ui-line-control mt-1 font-mono text-xs"
+            value={values[EXPECTED_KEY] ?? ""}
+            onChange={(e) => handleValueChange(EXPECTED_KEY, e.target.value)}
             placeholder="JSON expected output"
+            {...fieldProps(EXPECTED_KEY)}
           />
         </div>
       </div>
       {validationError && (
-        <p className="mt-2 text-xs text-[var(--color-error-text)]" role="alert">
-          {validationError}
+        <p id={errorId} className="mt-2 text-xs text-[var(--color-error-text)]" role="alert">
+          {validationError.message}
         </p>
       )}
       <button
@@ -212,15 +266,6 @@ function AddTestCaseForm({ parameterNames, onAdd }: AddTestCaseFormProps) {
 function formatValue(value: unknown): string {
   if (typeof value === "string") return JSON.stringify(value);
   return JSON.stringify(value);
-}
-
-function buildInitialValues(parameterNames: string[]): Record<string, string> {
-  const initial: Record<string, string> = {};
-  for (const name of parameterNames) {
-    initial[name] = "";
-  }
-  initial.__expected = "";
-  return initial;
 }
 
 function buildKeyedCustomTestCases(testCases: CustomTestCase[]) {

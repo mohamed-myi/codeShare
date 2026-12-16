@@ -72,7 +72,7 @@ describe("createJudge0Client", () => {
     expect(error).toMatchObject({
       dependency: "judge0",
       operation: "submit",
-      errorType: "http_error",
+      errorType: "rate_limited",
       statusCode: 429,
       isTimeout: false,
     });

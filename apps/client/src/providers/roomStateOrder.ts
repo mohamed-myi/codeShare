@@ -12,12 +12,15 @@ export const LOAD_FIELDS: readonly SyncField[] = [
   "problemId",
   "hintsUsed",
   "hintLimit",
+  "hintTexts",
   "pendingHintRequest",
+  "hintRequestExpiresInMs",
   "hintStreamActive",
   "customTestCases",
   "executionInProgress",
   "executionStaleInMs",
   "executionStartedBy",
+  "isSolutionShown",
   "isInterviewerSessionEnded",
 ];
 
@@ -46,6 +49,10 @@ export interface RoomStateOrder {
   ) => boolean;
   /** Checks an event without recording it. */
   isStale: (payload: unknown, fields: readonly SyncField[]) => boolean;
+  /** Records the AI's on or off value from an applied versioned event. */
+  recordAiEnabled: (payload: unknown, enabled: boolean) => void;
+  /** Returns true when the AI was turned on or off after the event's version (AC-M5d). */
+  isBeforeAiToggle: (payload: unknown) => boolean;
   /** Returns true when the problem shown changed after the event's version. */
   isBeforeProblemChange: (payload: unknown) => boolean;
   /** Returns true when a full list that already holds the case was applied. */
@@ -79,6 +86,8 @@ export function createRoomStateOrder(): RoomStateOrder {
   let added: AddedCase[] = [];
   // The first problem seen has no known change version.
   let shownProblem: { id: string | null; changedAt: number } | null = null;
+  // Not the last sync that held the field: only one that changed it turned the AI on or off.
+  let ai: { enabled: boolean; toggledAt?: number } = { enabled: false };
 
   const isOlder = (version: number, fields: readonly SyncField[], isSameVersionStale = false) =>
     fields.some((field) => {
@@ -95,6 +104,9 @@ export function createRoomStateOrder(): RoomStateOrder {
   const showProblem = (version: number, id: string | null) => {
     if (shownProblem?.id === id) return;
     shownProblem = { id, changedAt: shownProblem === null ? -1 : version };
+  };
+  const noteAiEnabled = (version: number, enabled: boolean) => {
+    if (enabled !== ai.enabled) ai = { enabled, toggledAt: version };
   };
   const plan = (
     version: number,
@@ -119,6 +131,7 @@ export function createRoomStateOrder(): RoomStateOrder {
         setAt = {};
         added = [];
         shownProblem = null;
+        ai = { enabled: false };
       }
       if (order) incarnation = { roomCode: order.roomCode, createdAt: order.createdAt };
       const version = order?.stateVersion;
@@ -127,6 +140,7 @@ export function createRoomStateOrder(): RoomStateOrder {
         isSameVersionStale: false,
         problemId: sync.problemId,
       });
+      if (!skipped.includes("interviewerEnabled")) noteAiEnabled(version, sync.interviewerEnabled);
       return { skipped, customTestCases: [...sync.customTestCases, ...customTestCases] };
     },
     acceptLoad: (payload) => {
@@ -148,6 +162,14 @@ export function createRoomStateOrder(): RoomStateOrder {
     isStale: (payload, fields) => {
       const version = stateVersionOf(payload);
       return version !== undefined && isOlder(version, fields);
+    },
+    recordAiEnabled: (payload, enabled) => {
+      const version = stateVersionOf(payload);
+      if (version !== undefined) noteAiEnabled(version, enabled);
+    },
+    isBeforeAiToggle: (payload) => {
+      const version = stateVersionOf(payload);
+      return version !== undefined && ai.toggledAt !== undefined && version < ai.toggledAt;
     },
     isBeforeProblemChange: (payload) => {
       const version = stateVersionOf(payload);

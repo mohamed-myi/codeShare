@@ -1,7 +1,13 @@
-import { CLIENT_LOG_EVENTS, SocketEvents } from "@codeshare/shared";
+import {
+  CLIENT_LOG_EVENTS,
+  type ConnectRefusalData,
+  connectRefusalDataSchema,
+  SocketEvents,
+} from "@codeshare/shared";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { io, type Socket } from "socket.io-client";
+import { notifyAccessRequired } from "../lib/accessEvents.ts";
 import { getBrowserLogger } from "../lib/logger.ts";
 import { getRealtimeHttpBase } from "../lib/realtimeUrl.ts";
 
@@ -9,15 +15,17 @@ interface SocketContextValue {
   socket: Socket | null;
   connected: boolean;
   connectionError: string | null;
+  connectionRefusal: ConnectRefusalData | null;
+  reconnect: () => void;
 }
 
 const SocketContext = createContext<SocketContextValue>({
   socket: null,
   connected: false,
   connectionError: null,
+  connectionRefusal: null,
+  reconnect: () => {},
 });
-
-const ACCESS_REQUIRED_EVENT = "codeshare:access-required";
 
 export function useSocketContext(): SocketContextValue {
   return useContext(SocketContext);
@@ -27,6 +35,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
   const { roomCode } = useParams<{ roomCode: string }>();
   const [socket, setSocket] = useState<Socket | null>(null);
   const [connected, setConnected] = useState(false);
+  const [connectionRefusal, setConnectionRefusal] = useState<ConnectRefusalData | null>(null);
   const [connectionError, setConnectionError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -49,6 +58,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       lastSocketId = s.id;
       setConnected(true);
       setConnectionError(null);
+      setConnectionRefusal(null);
       void logger.info({
         event: CLIENT_LOG_EVENTS.CLIENT_SOCKET_CONNECTED,
         roomCode: normalizedRoomCode,
@@ -65,7 +75,12 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     };
     const handleConnectError = (error: Error) => {
       setConnected(false);
-      setConnectionError(error.message);
+      if (s.active === false) {
+        const refusal = connectRefusalDataSchema.safeParse("data" in error ? error.data : undefined)
+          .data ?? { code: "unavailable" as const };
+        if (refusal.code === "access_required") notifyAccessRequired();
+        else setConnectionRefusal(refusal);
+      } else setConnectionError(error.message);
       void logger.error({
         event: CLIENT_LOG_EVENTS.CLIENT_SOCKET_CONNECT_FAILED,
         roomCode: normalizedRoomCode,
@@ -73,7 +88,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       });
     };
     const handleAccessRequired = (payload: { reason?: string }) => {
-      window.dispatchEvent(new CustomEvent(ACCESS_REQUIRED_EVENT, { detail: payload }));
+      notifyAccessRequired(payload);
     };
 
     s.on("connect", handleConnect);
@@ -90,8 +105,18 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       setSocket(null);
       setConnected(false);
       setConnectionError(null);
+      setConnectionRefusal(null);
     };
   }, [roomCode]);
 
-  return <SocketContext value={{ socket, connected, connectionError }}>{children}</SocketContext>;
+  const reconnect = () => {
+    setConnectionRefusal(null);
+    setConnectionError(null);
+    socket?.connect();
+  };
+  return (
+    <SocketContext value={{ socket, connected, connectionError, connectionRefusal, reconnect }}>
+      {children}
+    </SocketContext>
+  );
 }

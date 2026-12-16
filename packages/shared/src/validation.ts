@@ -1,8 +1,19 @@
 import { z } from "zod";
-import { INTERVIEW_TIMER_LIMITS, INTERVIEWER_LIMITS, ROOM_CODE } from "./constants.js";
+import {
+  CONNECT_REFUSAL_CODES,
+  INTERVIEW_TIMER_LIMITS,
+  INTERVIEWER_LIMITS,
+  JOIN_REJECTION_CODES,
+  ROOM_CODE,
+} from "./constants.js";
 import { ExecutionErrorType, ExecutionType, RoomMode, UserRole } from "./enums.js";
 import { normalizeLeetCodeUrl } from "./leetcodeUrl.js";
-import type { ExecutionError, ExecutionResult, InterviewerStatePayload } from "./types.js";
+import type {
+  ExecutionError,
+  ExecutionResult,
+  InterviewerHistoryPayload,
+  InterviewerStatePayload,
+} from "./types.js";
 
 const roomCodePattern = new RegExp(
   `^[${ROOM_CODE.ALPHABET}]{${ROOM_CODE.SEGMENT_LENGTH}}-[${ROOM_CODE.ALPHABET}]{${ROOM_CODE.SEGMENT_LENGTH}}$`,
@@ -12,6 +23,20 @@ const roomCodePattern = new RegExp(
 
 /** A display name as the server accepts it on join. */
 export const displayNameSchema = z.string().trim().min(1).max(30);
+
+const retryAfterSeconds = z.number().nonnegative();
+export const eventRejectedPayloadSchema = z.object({
+  event: z.string(),
+  reason: z.string(),
+  retryAfterSeconds: retryAfterSeconds.optional(),
+  code: z.enum(JOIN_REJECTION_CODES).optional(),
+});
+export const connectRefusalDataSchema = z.discriminatedUnion("code", [
+  z.object({ code: z.literal(CONNECT_REFUSAL_CODES.RATE_LIMITED), retryAfterSeconds }),
+  z.object({ code: z.literal(CONNECT_REFUSAL_CODES.UNAVAILABLE) }),
+  z.object({ code: z.literal(CONNECT_REFUSAL_CODES.ACCESS_REQUIRED) }),
+]);
+export type ConnectRefusalData = z.infer<typeof connectRefusalDataSchema>;
 
 export const userJoinSchema = z.object({
   displayName: displayNameSchema,
@@ -28,6 +53,9 @@ export const userJoinedPayloadSchema = z.object({
   yjsToken: z.string(),
   stateVersion: z.number().int().nonnegative(),
   isImportEnabled: z.boolean(),
+  hintConsentSeconds: z.number().int().positive().optional(),
+  // True when the person took a new seat. Only the copy sent to the others carries it.
+  isArrival: z.boolean().optional(),
 });
 
 export const roomCodeSchema = z.string().trim().toLowerCase().regex(roomCodePattern);
@@ -72,6 +100,23 @@ export const hintResponseSchema = z.object({
 /** Store version of the room commit an event came from. See StateVersioned. */
 export const stateVersionSchema = z.number().int().nonnegative();
 
+export const hintRequestExpiresInMsSchema = z.number().int().nonnegative();
+
+export const hintPendingPayloadSchema = z.object({
+  expiresInMs: hintRequestExpiresInMsSchema,
+  requestId: z.string().min(1),
+  requestedBy: z.string().min(1),
+  displayName: displayNameSchema,
+  hintsUsed: z.number().int().nonnegative(),
+  hintLimit: z.number().int().nonnegative(),
+  stateVersion: stateVersionSchema.optional(),
+});
+
+export const hintDeniedPayloadSchema = z.object({
+  reason: z.enum(["declined", "expired"]),
+  stateVersion: stateVersionSchema.optional(),
+});
+
 export const solutionRevealedPayloadSchema = z.object({
   solution: z.string(),
   // Optional, since servers released before it was added don't send it.
@@ -80,6 +125,15 @@ export const solutionRevealedPayloadSchema = z.object({
 });
 
 export type SolutionRevealedPayload = z.infer<typeof solutionRevealedPayloadSchema>;
+
+/** Room state's isSolutionShown. Clients treat an absent or invalid value as false. */
+export const isSolutionShownSchema = z.boolean();
+
+/** Room state's hintTexts. Clients ignore an invalid value and keep their list. */
+export const hintTextsSchema = z.array(z.string());
+
+/** The shown solution in a join's problem:loaded. Clients ignore an invalid value. */
+export const joinSolutionSchema = z.string();
 
 // Milliseconds until the run's claim goes stale, measured when the server sends it.
 const executionStaleInMsSchema = z.number().nonnegative();
@@ -106,6 +160,12 @@ export const executionStartedBySchema = z
   .nullable();
 
 export type ExecutionStartedBy = z.infer<typeof executionStartedBySchema>;
+
+/**
+ * Whether a problem has a stored solution. An invalid value counts as false, so a client never
+ * offers Show solution on a malformed load (R-1, R-21).
+ */
+export const hasSolutionSchema = z.boolean().catch(false);
 
 /**
  * The fields a problem load carries only for a real pick or switch. A join, reload or
@@ -178,6 +238,23 @@ export const interviewTargetSetSchema = z.object({
 });
 
 export type InterviewTargetSetPayload = z.infer<typeof interviewTargetSetSchema>;
+
+/** Sent to the others when the interviewer sets a new target. */
+export const interviewTargetChangedPayloadSchema = z.object({
+  minutes: interviewTargetMinutesSchema,
+  setBy: displayNameSchema,
+  stateVersion: stateVersionSchema.optional(),
+});
+
+export type InterviewTargetChangedPayload = z.infer<typeof interviewTargetChangedPayloadSchema>;
+
+/** Sent to the room once when End stops the interview timer. */
+export const interviewEndedPayloadSchema = z.object({
+  endedBy: displayNameSchema,
+  stateVersion: stateVersionSchema.optional(),
+});
+
+export type InterviewEndedPayload = z.infer<typeof interviewEndedPayloadSchema>;
 
 /**
  * The interview timer in room state. The elapsed time is measured by the server when it sends
@@ -326,8 +403,16 @@ export const scorecardSchema = scorecardLLMSchema.extend({
     customTestsAdded: z.number().int().min(0),
   }),
   problemTitle: z.string(),
+  problemCount: z.number().int().positive().optional(),
   durationMs: z.number().min(0),
   generatedAt: z.string(),
+});
+
+export const interviewerHistoryPayloadSchema: z.ZodType<InterviewerHistoryPayload> = z.object({
+  phase: z.enum(["awaiting_approach", "coding", "wrapped"]),
+  transcript: z.array(interviewerMessageSchema).max(INTERVIEWER_LIMITS.MAX_TRANSCRIPT_MESSAGES),
+  lastScorecard: scorecardSchema.nullable(),
+  stateVersion: stateVersionSchema.optional(),
 });
 
 // --- Status Page Schemas ---

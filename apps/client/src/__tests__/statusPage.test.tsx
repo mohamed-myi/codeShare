@@ -85,7 +85,8 @@ describe("StatusPage", () => {
     renderStatusPage();
 
     await waitFor(() => {
-      expect(screen.getByText("All systems operational")).toBeDefined();
+      // The default fixture reports openai with an open circuit (AC-M2a).
+      expect(screen.getByText("Partial degradation")).toBeDefined();
     });
 
     expect(screen.getByText("Active rooms")).toBeDefined();
@@ -100,6 +101,69 @@ describe("StatusPage", () => {
     await waitFor(() => {
       expect(screen.getByText("Partial degradation")).toBeDefined();
     });
+  });
+
+  it("shows Partial degradation when a dependency is half open", async () => {
+    mockStatus(
+      buildStatus({
+        dependencies: [
+          { name: "judge0", circuitState: "half_open", available: true },
+          { name: "groq", circuitState: "closed", available: true },
+          { name: "openai", circuitState: "closed", available: true },
+        ],
+      }),
+    );
+    renderStatusPage();
+
+    await waitFor(() => {
+      expect(screen.getByText("Partial degradation")).toBeDefined();
+    });
+    expect(screen.getByText("Recovering")).toBeDefined();
+  });
+
+  it("shows Outage for a closed circuit whose dependency is unavailable", async () => {
+    mockStatus(
+      buildStatus({
+        dependencies: [{ name: "judge0", circuitState: "closed", available: false }],
+      }),
+    );
+    renderStatusPage();
+
+    await waitFor(() => {
+      expect(screen.getByText("Outage")).toBeDefined();
+    });
+    expect(screen.queryByText("Operational")).toBeNull();
+    expect(screen.getByText("Partial degradation")).toBeDefined();
+  });
+
+  it("keeps All systems operational when a known service is not configured", async () => {
+    mockStatus(
+      buildStatus({
+        status: "degraded",
+        dependencies: [
+          { name: "judge0", circuitState: "closed", available: true },
+          { name: "groq", circuitState: "closed", available: true },
+        ],
+      }),
+    );
+    renderStatusPage();
+
+    await waitFor(() => {
+      expect(screen.getByText("All systems operational")).toBeDefined();
+    });
+    expect(screen.getByText("Not configured")).toBeDefined();
+  });
+
+  it("names the run tile and charts after what they count (AC-M2f)", async () => {
+    mockStatus(buildStatus());
+    renderStatusPage();
+
+    await waitFor(() => {
+      expect(screen.getByText("Runs today")).toBeDefined();
+    });
+    expect(screen.getByText("Run latency (24h)")).toBeDefined();
+    expect(screen.getByText("Completed runs per minute (24h)")).toBeDefined();
+    expect(screen.getByText(/across 42 completed runs/)).toBeDefined();
   });
 
   it("renders a labeled badge per dependency, not color alone", async () => {

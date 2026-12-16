@@ -1,4 +1,4 @@
-// Acceptance tests for longrun ux-fixes task t09-cursors (AC-F1, R-9, R-11).
+// Acceptance tests for cursors (AC-F1, R-9, R-11).
 //
 // CodeEditor draws each remote person's cursor and selection from the Yjs
 // awareness state, in that person's palette color, with their display name as

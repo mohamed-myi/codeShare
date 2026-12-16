@@ -46,13 +46,7 @@ vi.mock("../lib/testControls.ts", () => ({ getJoinAckDelayMs: () => 0 }));
 vi.mock("y-monaco", () => ({ MonacoBinding: vi.fn(() => ({ destroy: vi.fn() })) }));
 vi.mock("@monaco-editor/react", () => import("./utils/mockMonacoEditor.tsx"));
 vi.mock("../lib/monacoEnvironment.ts", () => ({}));
-vi.mock("react-resizable-panels", () => ({
-  Panel: ({ children, ...props }: { children: ReactNode; [key: string]: unknown }) => (
-    <div data-testid={`panel-${props.id ?? "unknown"}`}>{children}</div>
-  ),
-  Group: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  Separator: ({ id }: { id?: string }) => <div data-testid={id ?? "resize-handle"} />,
-}));
+vi.mock("react-resizable-panels", () => import("./utils/mockResizablePanels.tsx"));
 
 import { resetMockMonaco } from "./utils/mockMonacoEditor.tsx";
 import {
@@ -214,6 +208,7 @@ describe("AC-F38 and AC-F47: Run and Submit tooltips", () => {
 
     const text = await tooltipText(user, screen.getByTestId("run-code-button"));
 
+    expect(text).toContain("Run the visible tests and your test cases (");
     expect(text).toMatch(/ctrl\s*\+\s*enter/i);
     expect(text).not.toMatch(/shift/i);
   });

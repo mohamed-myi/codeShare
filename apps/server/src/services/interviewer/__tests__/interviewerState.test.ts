@@ -33,6 +33,30 @@ describe("interviewer state encoding", () => {
     expect(decodeInterviewerState(encodeInterviewerState(state))).toEqual(state);
   });
 
+  it("round trips the last scorecard", () => {
+    const state = storedState({ lastScorecard: generatedScorecard().scorecard });
+
+    expect(decodeInterviewerState(encodeInterviewerState(state))).toEqual(state);
+  });
+
+  it("loads a state stored before the last scorecard was kept, with none", () => {
+    const raw = encodedWith((json) => {
+      delete json.lastScorecard;
+    });
+
+    expect(decodeInterviewerState(raw).lastScorecard).toBeNull();
+  });
+
+  it("drops a stored last scorecard that no longer parses and still loads the state", () => {
+    const raw = encodedWith((json) => {
+      json.lastScorecard = { summary: 42 };
+    });
+
+    const state = decodeInterviewerState(raw);
+    expect(state.lastScorecard).toBeNull();
+    expect(state.transcript).toEqual(storedState().transcript);
+  });
+
   it("accepts fields from a newer release", () => {
     const raw = encodedWith((json) => {
       json.futureField = { nested: true };
@@ -110,7 +134,7 @@ describe("interviewer state encoding", () => {
     expect(second).toMatchObject({ authorName: "Cam", problemId: PROBLEM_ID });
   });
 
-  it("drops an old message that has no problem to give it", () => {
+  it("keeps an old message that has no problem to give it under legacy (AC-NF2)", () => {
     const raw = encodedWith((json) => {
       json.armedProblemId = null;
       const [first] = json.transcript as Array<Record<string, unknown>>;
@@ -119,8 +143,9 @@ describe("interviewer state encoding", () => {
 
     const transcript = decodeInterviewerState(raw).transcript;
 
-    expect(transcript).toHaveLength(1);
-    expect(transcript[0]?.problemId).toBe(PROBLEM_ID);
+    expect(transcript).toHaveLength(2);
+    expect(transcript[0]?.problemId).toBe("legacy");
+    expect(transcript[1]?.problemId).toBe(PROBLEM_ID);
   });
 
   it("rejects a stored message with an empty author name", () => {

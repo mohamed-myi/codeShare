@@ -1,6 +1,6 @@
 /// <reference types="node" />
 
-// Acceptance tests for longrun ux-fixes task t09-cursors (AC-F1, R-9, R-11).
+// Acceptance tests for cursors (AC-F1, R-9, R-11).
 //
 // Contract for apps/client/src/lib/presenceColor.ts:
 // - `PRESENCE_COLORS` is the fixed palette. Each entry is the name of a CSS

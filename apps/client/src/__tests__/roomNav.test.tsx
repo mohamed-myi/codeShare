@@ -5,7 +5,7 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { type Problem, SocketEvents } from "@codeshare/shared";
+import { type PublicProblem, SocketEvents } from "@codeshare/shared";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
@@ -36,6 +36,7 @@ const mocks = vi.hoisted(() => {
       calls.push({ event, args });
       return { ok: true };
     },
+    io: { reconnection: () => {} },
     timeout: (_ms: number) => ({
       emit: (event: string, ...args: unknown[]) => {
         calls.push({ event, args });
@@ -153,13 +154,13 @@ const PICKED_PROBLEM = {
   category: "Arrays & Hashing",
   description: "Find two numbers.",
   constraints: [],
-  solution: null,
+  hasSolution: false,
   timeLimitMs: 2000,
   source: "seed",
   sourceUrl: null,
   createdAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-01-01T00:00:00.000Z",
-} as unknown as Problem;
+} as unknown as PublicProblem;
 
 const pickedState: Partial<ClientRoomState> = {
   problemId: PICKED_PROBLEM.id,
@@ -483,8 +484,14 @@ describe("AC-F6: phone header below 640px", () => {
     expect(leavesSeenAtHome).toBe(1);
   });
 
-  it("keeps Leave room in the header bar at 640px and wider", () => {
-    renderRoom(pickedState, { width: 640 });
+  it("keeps Leave room in the header bar at 840px and wider in a Collaboration room", () => {
+    renderRoom(pickedState, { width: 840 });
+
+    expect(within(header()).getByRole("button", { name: "Leave room" })).toBeInTheDocument();
+  });
+
+  it("keeps Leave room in the header bar at 1280px and wider in an interview room", () => {
+    renderRoom({ ...pickedState, mode: "interview" }, { width: 1280 });
 
     expect(within(header()).getByRole("button", { name: "Leave room" })).toBeInTheDocument();
   });

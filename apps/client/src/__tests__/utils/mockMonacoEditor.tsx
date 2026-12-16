@@ -11,6 +11,9 @@ import { useEffect, useRef } from "react";
  *   key event is stopped there, as Monaco does.
  * - Cmd/Ctrl+Enter and Cmd/Ctrl+Shift+Enter are Monaco's own "insert line" keys,
  *   so without a command of the app's own, Monaco stops them at the editor too.
+ * - Ctrl+M is Monaco's own "Toggle Tab key moves focus" key: without a command of the
+ *   app's own, the mock counts a built-in toggle and stops the key.
+ * - `editor.updateOptions` records each options object in `mockMonacoState.options`.
  *
  * Usage: `vi.mock("@monaco-editor/react", () => import("./utils/mockMonacoEditor.tsx"))`.
  */
@@ -63,6 +66,8 @@ export function createMockMonacoState() {
     keyDownListeners: [] as Listener[],
     focusListeners: [] as Listener[],
     blurListeners: [] as Listener[],
+    options: [] as Array<Record<string, unknown>>,
+    builtInTabFocusToggles: 0,
   };
 }
 
@@ -74,6 +79,8 @@ export function resetMockMonaco() {
   mockMonacoState.keyDownListeners = fresh.keyDownListeners;
   mockMonacoState.focusListeners = fresh.focusListeners;
   mockMonacoState.blurListeners = fresh.blurListeners;
+  mockMonacoState.options = fresh.options;
+  mockMonacoState.builtInTabFocusToggles = fresh.builtInTabFocusToggles;
 }
 
 class Range {
@@ -120,7 +127,9 @@ function createMockEditor(textarea: HTMLTextAreaElement) {
     hasTextFocus: () => document.activeElement === textarea,
     hasWidgetFocus: () => document.activeElement === textarea,
     layout: () => undefined,
-    updateOptions: () => undefined,
+    updateOptions: (options: Record<string, unknown>) => {
+      mockMonacoState.options.push(options);
+    },
     deltaDecorations: () => [],
     createDecorationsCollection: () => ({ clear: () => undefined, set: () => undefined }),
     revealLineInCenterIfOutsideViewport: () => undefined,
@@ -205,6 +214,12 @@ export default function MockMonacoEditor({ beforeMount, onMount, options }: Mock
         keybinding === (KeyMod.CtrlCmd | KeyCode.Enter) ||
         keybinding === (KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.Enter)
       ) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      // Monaco's built-in "Toggle Tab key moves focus" binding.
+      if (keybinding === (KeyMod.CtrlCmd | KeyCode.KeyM)) {
+        mockMonacoState.builtInTabFocusToggles += 1;
         event.preventDefault();
         event.stopPropagation();
       }

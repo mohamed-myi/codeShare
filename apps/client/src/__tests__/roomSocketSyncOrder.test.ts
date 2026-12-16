@@ -41,9 +41,10 @@ describe("room socket bindings: full room state order", () => {
     handlers.onRoomSync(syncAt(5));
     handlers.onProblemError({ message: "Failed." });
 
-    handlers.onRoomSync(syncAt(5));
+    handlers.onRoomSync(syncAt(5, { hintLimit: 3 }));
 
-    expect(state().lastError).toBeNull();
+    expect(state().hintLimit).toBe(3);
+    expect(state().lastError).toBe("Failed.");
   });
 
   it("ignores a late full state after a newer PROBLEM_LOADED", () => {
@@ -64,7 +65,7 @@ describe("room socket bindings: full room state order", () => {
 
     handlers.onRoomSync(syncAt(5, { pendingHintRequest: PENDING_HINT }));
 
-    expect(state()).toMatchObject({ hintsUsed: 1, hintText: "Use a map." });
+    expect(state()).toMatchObject({ hintsUsed: 1, hintTexts: ["Use a map."] });
     expect(state().pendingHintRequest).toBeNull();
   });
 

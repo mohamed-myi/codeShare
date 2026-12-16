@@ -1,26 +1,40 @@
 import type { InterviewerMessage } from "@codeshare/shared";
-import { Bot, CircleStop, ClipboardList, Loader2, Send } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Bot, CircleStop, ClipboardList, Loader2, Power, Send } from "lucide-react";
+import {
+  type FocusEvent,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { requestLineHighlight } from "../lib/editorHighlight.ts";
 import { selectVisibleTranscript } from "../reducers/roomReducer.ts";
 
 interface InterviewerPanelProps {
   enabled: boolean;
+  focusAfterToggle?: boolean;
   phase: "awaiting_approach" | "coding" | "wrapped";
   /** The full transcript. Only the current problem's messages show. */
   transcript: InterviewerMessage[];
   /** The current problem; null shows every message. */
   problemId?: string | null;
   /** Who is looking: the empty state speaks to that role, and the interviewer can't chat. */
-  viewerRole?: "interviewer" | "candidate";
+  viewerRole?: "interviewer" | "candidate" | "peer";
   error: string | null;
   scorecardPending: boolean;
   /** A scorecard arrived on this page, so it can be opened again after its dialog closes. */
   hasScorecard?: boolean;
   onViewScorecard?: () => void;
+  viewScorecardRef?: RefObject<HTMLButtonElement | null>;
   connected: boolean;
   canToggle: boolean;
-  onToggle: (enabled: boolean) => void;
+  /** The interview room's timer stopped: the AI can't start again (AC-M17c, AC-XF2). */
+  isInterviewEnded?: boolean;
+  /** Opens the Start confirm, which the page owns (AC-M20c). */
+  onRequestStart?: () => void;
+  /** Opens the Turn off confirm, which the page owns (AC-M20b). */
+  onRequestTurnOff?: () => void;
   onSendMessage: (text: string) => void;
   /** Opens the End interview confirm, which the page owns so a remount can't drop it. */
   onRequestEnd: () => void;
@@ -70,6 +84,7 @@ function MessageBubble({ message }: { message: InterviewerMessage }) {
 /** Chat surface for the AI interviewer: transcript, replies, end-interview. */
 export function InterviewerPanel({
   enabled,
+  focusAfterToggle = false,
   phase,
   transcript,
   problemId = null,
@@ -78,9 +93,12 @@ export function InterviewerPanel({
   scorecardPending,
   hasScorecard = false,
   onViewScorecard,
+  viewScorecardRef,
   connected,
   canToggle,
-  onToggle,
+  isInterviewEnded = false,
+  onRequestStart,
+  onRequestTurnOff,
   onSendMessage,
   onRequestEnd,
   onSeen,
@@ -92,6 +110,36 @@ export function InterviewerPanel({
   const setDraft = onDraftChange ?? setLocalDraft;
   const scrollRef = useRef<HTMLDivElement>(null);
   const { messages, hiddenCount } = selectVisibleTranscript(transcript, problemId);
+  // R-24: the control that last had focus. When a state change removes it, focus moves on.
+  const lastFocusedRef = useRef<HTMLElement | null>(null);
+  const phaseLabelRef = useRef<HTMLSpanElement>(null);
+  const startRef = useRef<HTMLButtonElement>(null);
+  const offTextRef = useRef<HTMLParagraphElement>(null);
+
+  const trackFocus = {
+    onFocus: (event: FocusEvent<HTMLElement>) => {
+      lastFocusedRef.current = event.currentTarget;
+    },
+    // Focus that moves to another element, such as a confirm, forgets the control. A removed
+    // control reports no next element, so it's kept for the effect below.
+    onBlur: (event: FocusEvent) => {
+      if (event.relatedTarget !== null) lastFocusedRef.current = null;
+    },
+  };
+
+  // AC-M20d, AC-XF3: after the AI comes on, goes off or wraps up, focus that was on a removed
+  // control goes to the phase label, or in the off state to Start or the AI tab's text.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs on the changes that remove controls
+  useLayoutEffect(() => {
+    if (!focusAfterToggle) {
+      if (!lastFocusedRef.current || lastFocusedRef.current.isConnected) return;
+      const active = document.activeElement;
+      if (active && active !== document.body && active.isConnected) return;
+    }
+    lastFocusedRef.current = null;
+    const target = enabled ? phaseLabelRef.current : (startRef.current ?? offTextRef.current);
+    target?.focus();
+  }, [enabled, phase, isInterviewEnded, canToggle, focusAfterToggle]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll on new messages
   useEffect(() => {
@@ -116,46 +164,83 @@ export function InterviewerPanel({
 
   if (!enabled) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-        <Bot size={24} className="text-[var(--color-text-tertiary)]" aria-hidden="true" />
-        <p className="max-w-sm text-sm text-[var(--color-text-secondary)]">
-          {viewerRole === "interviewer"
-            ? "The AI interviewer watches the candidate's code as they type, asks them the questions a real interviewer would, and scores the candidate when the interview ends."
-            : "The AI interviewer watches your code as you type, asks the questions a real interviewer would, and scores your interview when you finish."}
-        </p>
-        {canToggle ? (
-          <button
-            type="button"
-            data-testid="interviewer-enable-button"
-            onClick={() => onToggle(true)}
-            disabled={!connected}
-            className="ui-flat-button px-3 py-1.5 text-xs"
+      <div className="flex h-full flex-col overflow-y-auto p-6 text-center">
+        <div className="my-auto flex shrink-0 flex-col items-center gap-3">
+          <Bot size={24} className="text-[var(--color-text-tertiary)]" aria-hidden="true" />
+          <p
+            ref={offTextRef}
+            tabIndex={-1}
+            className="max-w-sm text-sm text-[var(--color-text-secondary)]"
           >
-            Start AI interview
-          </button>
-        ) : (
-          <p className="text-xs text-[var(--color-text-tertiary)]">
-            Only the interviewer can enable the AI interviewer in this room.
+            {isInterviewEnded
+              ? "The interview has ended."
+              : viewerRole === "peer"
+                ? "The AI interviewer watches your code as you type, asks the questions a real interviewer would, and scores the session when you end it."
+                : viewerRole === "interviewer"
+                  ? "The AI interviewer watches the candidate's code as they type, asks them the questions a real interviewer would, and scores the candidate when the interview ends."
+                  : "The AI interviewer watches your code as you type, asks the questions a real interviewer would, and scores your interview when you finish."}
           </p>
-        )}
-        {error ? <p className="text-xs text-[var(--color-error-text)]">{error}</p> : null}
+          {isInterviewEnded ? null : canToggle ? (
+            <button
+              ref={startRef}
+              type="button"
+              data-testid="interviewer-enable-button"
+              onClick={onRequestStart}
+              disabled={!connected}
+              className="ui-flat-button shrink-0 px-3 py-1.5 text-xs"
+              {...trackFocus}
+            >
+              Start AI interview
+            </button>
+          ) : (
+            <p className="text-xs text-[var(--color-text-tertiary)]">
+              Only the interviewer can enable the AI interviewer in this room.
+            </p>
+          )}
+          {error ? (
+            <p role="alert" className="text-xs text-[var(--color-error-text)]">
+              {error}
+            </p>
+          ) : null}
+        </div>
       </div>
     );
   }
 
   return (
     <div className="flex h-full flex-col" data-testid="interviewer-panel">
-      <div className="flex shrink-0 items-center justify-between border-b border-[var(--color-border-subtle)] px-3 py-2">
-        <span className="text-xs text-[var(--color-text-secondary)]">{PHASE_LABELS[phase]}</span>
+      {/* AC-M20e: the label and the buttons wrap to a second row when they don't fit. */}
+      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-[var(--color-border-subtle)] px-3 py-2">
+        <span
+          ref={phaseLabelRef}
+          tabIndex={-1}
+          className="mr-auto text-xs text-[var(--color-text-secondary)]"
+        >
+          {PHASE_LABELS[phase]}
+        </span>
         {hasScorecard && onViewScorecard ? (
           <button
             type="button"
             data-testid="interviewer-view-scorecard-button"
+            ref={viewScorecardRef}
             onClick={onViewScorecard}
             className="ui-ghost-button px-0 py-1 text-xs"
           >
             <ClipboardList size={12} aria-hidden="true" />
             View scorecard
+          </button>
+        ) : null}
+        {canToggle ? (
+          <button
+            type="button"
+            data-testid="interviewer-turn-off-button"
+            onClick={onRequestTurnOff}
+            disabled={!connected || scorecardPending}
+            className="ui-ghost-button px-0 py-1 text-xs"
+            {...trackFocus}
+          >
+            <Power size={12} aria-hidden="true" />
+            Turn off AI interviewer
           </button>
         ) : null}
         {phase !== "wrapped" && canToggle ? (
@@ -165,6 +250,7 @@ export function InterviewerPanel({
             onClick={onRequestEnd}
             disabled={!connected || scorecardPending}
             className="ui-ghost-button px-0 py-1 text-xs"
+            {...trackFocus}
           >
             <CircleStop size={12} aria-hidden="true" />
             End interview
@@ -193,11 +279,19 @@ export function InterviewerPanel({
           {scorecardPending ? (
             <>
               <Loader2 size={12} className="animate-spin" aria-hidden="true" />
-              <span>Compiling your scorecard...</span>
+              <span>
+                {viewerRole === "interviewer"
+                  ? "Compiling the candidate's scorecard..."
+                  : "Compiling your scorecard..."}
+              </span>
             </>
           ) : null}
         </div>
-        {error ? <p className="text-xs text-[var(--color-error-text)]">{error}</p> : null}
+        {error ? (
+          <p role="alert" className="text-xs text-[var(--color-error-text)]">
+            {error}
+          </p>
+        ) : null}
       </div>
 
       {phase !== "wrapped" && viewerRole !== "interviewer" ? (

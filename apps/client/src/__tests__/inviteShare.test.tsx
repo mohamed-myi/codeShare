@@ -252,6 +252,7 @@ describe("AC-F79 navigator.share", () => {
     await openShareControl(share);
 
     await waitFor(() => expect(share).toHaveBeenCalled());
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

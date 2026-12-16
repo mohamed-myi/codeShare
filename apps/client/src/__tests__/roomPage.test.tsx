@@ -31,7 +31,7 @@ const mockRoomState = vi.hoisted(() => ({
       category: string;
       description: string;
       constraints: string[];
-      solution: string | null;
+      hasSolution: boolean;
       timeLimitMs: number;
       source: string;
       sourceUrl: string | null;
@@ -43,7 +43,8 @@ const mockRoomState = vi.hoisted(() => ({
     lastError: null as string | null,
     executionResult: null,
     importStatus: null as { status: string; message?: string } | null,
-    hintText: "",
+    hintTexts: [],
+    streamingHintText: "",
     solution: null as string | null,
     isHintStreaming: false,
   },
@@ -90,15 +91,7 @@ vi.mock("@monaco-editor/react", () => ({
 
 vi.mock("../lib/monacoEnvironment.ts", () => ({}));
 
-vi.mock("react-resizable-panels", () => ({
-  Panel: ({ children, ...props }: { children: React.ReactNode; [key: string]: unknown }) => (
-    <div data-testid={`panel-${props.id ?? "unknown"}`}>{children}</div>
-  ),
-  Group: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  Separator: ({ id, ...props }: { id?: string; [key: string]: unknown }) => (
-    <div data-testid={id ?? "resize-handle"} id={id} {...props} />
-  ),
-}));
+vi.mock("react-resizable-panels", () => import("./utils/mockResizablePanels.tsx"));
 
 import { SolverPage } from "../pages/SolverPage.tsx";
 
@@ -120,7 +113,8 @@ afterEach(() => {
   mockRoomState.state.currentUserId = null;
   mockRoomState.state.problemId = null;
   mockRoomState.state.solution = null;
-  mockRoomState.state.hintText = "";
+  mockRoomState.state.hintTexts = [];
+  mockRoomState.state.streamingHintText = "";
   mockRoomState.state.pendingHintRequest = null;
   mockRoomState.state.isHintStreaming = false;
   mockRoomState.state.currentProblem = null;
@@ -277,7 +271,7 @@ describe("SolverPage", () => {
       category: "Arrays",
       description: "Find two numbers.",
       constraints: [],
-      solution: null,
+      hasSolution: false,
       timeLimitMs: 5000,
       source: "curated",
       sourceUrl: null,
@@ -288,7 +282,7 @@ describe("SolverPage", () => {
 
     render(<SolverPage />);
 
-    expect(screen.getByText("Waiting for partner's approval...")).toBeDefined();
+    expect(screen.getByText("Waiting for partner's approval.")).toBeDefined();
   });
 
   it("shows Reveal button for interviewer in interview mode", () => {
@@ -303,7 +297,7 @@ describe("SolverPage", () => {
       category: "Arrays",
       description: "Find two numbers.",
       constraints: [],
-      solution: "Use a hash map.",
+      hasSolution: true,
       timeLimitMs: 5000,
       source: "curated",
       sourceUrl: null,
@@ -340,10 +334,10 @@ describe("SolverPage", () => {
     expect(screen.getByText("Walk the array once and store complements.")).toBeDefined();
   });
 
-  it("shows tab bar with Test Cases and Results tabs", () => {
+  it("shows tab bar with Test cases and Results tabs", () => {
     render(<SolverPage />);
 
-    expect(screen.getByText("Test Cases")).toBeDefined();
+    expect(screen.getByText("Test cases")).toBeDefined();
     expect(screen.getByText("Results")).toBeDefined();
   });
 
@@ -381,7 +375,7 @@ describe("SolverPage", () => {
     fireEvent.change(screen.getByLabelText("LeetCode URL"), {
       target: { value: "https://leetcode.com/problems/two-sum/" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Import Problem" }));
+    fireEvent.click(screen.getByRole("button", { name: "Import problem" }));
 
     expect(mockSocket.emit).toHaveBeenCalledWith(SocketEvents.PROBLEM_IMPORT, {
       leetcodeUrl: "https://leetcode.com/problems/two-sum/",

@@ -1,6 +1,11 @@
 import crypto from "node:crypto";
 import type { EventRejectedPayload, JoinRejectionCode, UserJoinPayload } from "@codeshare/shared";
-import { JOIN_REJECTION_CODES, SocketEvents, userJoinSchema } from "@codeshare/shared";
+import {
+  formatRetryAfter,
+  JOIN_REJECTION_CODES,
+  SocketEvents,
+  userJoinSchema,
+} from "@codeshare/shared";
 import type { Logger } from "pino";
 import type { Server, Socket } from "socket.io";
 import type { DeadlineScheduler } from "../lib/deadlines/deadline.js";
@@ -24,6 +29,7 @@ import {
 } from "../models/roomLifecycle.js";
 import { cancelGraceExpiry } from "./roomDisconnectHandler.js";
 import { consumeJoinAttempt, isSeatRetryAllowed } from "./roomJoinLimit.js";
+import type { InterviewerStateReader } from "./roomJoinPayload.js";
 import { emitJoinedPayload, emitPresenceBroadcast, viewAfterRoomJoin } from "./roomJoinPayload.js";
 import { fetchLiveSocketIds, type SeatedJoin, undoDroppedJoin } from "./roomJoinRecovery.js";
 
@@ -38,6 +44,9 @@ export interface RoomHandlerDeps {
   disconnectWork?: PendingWork;
   // Problem import is on for this server. Sent in the join payload. Absent means off.
   isImportEnabled?: boolean;
+  hintConsentMs?: number;
+  // Reads the AI interviewer's stored state for the join's history. Absent when it can't run.
+  interviewerStore?: InterviewerStateReader;
 }
 
 export interface RoomHandlerContext {
@@ -293,7 +302,7 @@ async function finishJoin(
 
   await emitJoinedPayload(context, roomCode, view);
   if (seated.outcome.kind !== "duplicate") {
-    emitPresenceBroadcast(context, roomCode, view);
+    emitPresenceBroadcast(context, roomCode, view, seated.outcome.kind === "joined");
   }
   logSeated(context, roomCode, { ...view, kind: seated.outcome.kind });
 }
@@ -349,11 +358,13 @@ function rejectJoin(
   emitJoinRejected(context.socket, clientReason, { code: clientCodeFor(rejectionReason) });
 }
 
-/** The code a client acts on, for the refusals that have one. */
-function clientCodeFor(rejectionReason: string): JoinRejectionCode | undefined {
-  return rejectionReason === JOIN_REJECTION_CODES.SESSION_ACTIVE
-    ? JOIN_REJECTION_CODES.SESSION_ACTIVE
-    : undefined;
+function clientCodeFor(rejectionReason: string): JoinRejectionCode {
+  if (
+    rejectionReason === JOIN_REJECTION_CODES.SESSION_ACTIVE ||
+    rejectionReason === JOIN_REJECTION_CODES.ROOM_NOT_FOUND
+  )
+    return rejectionReason;
+  return JOIN_REJECTION_CODES.JOIN_UNAVAILABLE;
 }
 
 function emitJoinRejected(
@@ -364,6 +375,7 @@ function emitJoinRejected(
   const payload: EventRejectedPayload = {
     event: SocketEvents.USER_JOIN,
     reason: clientReason,
+    code: JOIN_REJECTION_CODES.JOIN_UNAVAILABLE,
     ...extra,
   };
   socket.emit(SocketEvents.EVENT_REJECTED, payload);
@@ -393,8 +405,8 @@ async function isJoinRateLimited(context: RoomHandlerContext, roomCode: string):
   );
   emitJoinRejected(
     context.socket,
-    `Too many join attempts. Try again in ${joinCheck.retryAfterSeconds}s.`,
-    { retryAfterSeconds: joinCheck.retryAfterSeconds },
+    `Too many join attempts. ${formatRetryAfter(joinCheck.retryAfterSeconds)}`,
+    { code: JOIN_REJECTION_CODES.RATE_LIMITED, retryAfterSeconds: joinCheck.retryAfterSeconds },
   );
   return true;
 }

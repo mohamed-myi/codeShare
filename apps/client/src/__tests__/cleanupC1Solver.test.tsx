@@ -11,12 +11,13 @@ import type { ReactNode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockSocket } from "./utils/mock-socket.ts";
+import { mockPanelsState, resetMockResizablePanels } from "./utils/mockResizablePanels.tsx";
 import { joinedAt, problemLoadedAt, syncAt } from "./utils/roomOrderFixtures.ts";
 
-// Cleanup group c1 (docs/longrun/ux-fixes/cleanup/c1.md), at the Solver page:
+// Solver page regression checks
 // entries 1-3 (Retry and opening Results), 4 and 14 (page shortcut guards), 6-9 (both
 // confirms live in SolverPage, keep the chat draft, and keep their buttons' guards),
-// 10 (AI on doesn't move off Test Cases), 11 (Import doesn't reopen), 15 (scorecard
+// 10 (AI on doesn't move off Test cases), 11 (Import doesn't reopen), 15 (scorecard
 // status region) and 16 (resize handle names).
 
 const mocks = vi.hoisted(() => ({
@@ -53,36 +54,8 @@ vi.mock("../lib/testControls.ts", () => ({ getJoinAckDelayMs: () => 0 }));
 vi.mock("y-monaco", () => ({ MonacoBinding: vi.fn(() => ({ destroy: vi.fn() })) }));
 vi.mock("@monaco-editor/react", () => ({ default: () => <div data-testid="mock-editor" /> }));
 vi.mock("../lib/monacoEnvironment.ts", () => ({}));
-// Panels keep a collapsed flag behind their imperative handle; separators pass props through.
-vi.mock("react-resizable-panels", () => ({
-  Panel: ({
-    children,
-    id,
-    panelRef,
-  }: {
-    children: ReactNode;
-    id?: string;
-    panelRef?: { current: unknown };
-  }) => {
-    const key = id ?? "unknown";
-    if (panelRef) {
-      panelRef.current = {
-        isCollapsed: () => mocks.collapsed[key] === true,
-        collapse: () => {
-          mocks.collapsed[key] = true;
-        },
-        expand: () => {
-          mocks.collapsed[key] = false;
-        },
-      };
-    }
-    return <div data-testid={`panel-${key}`}>{children}</div>;
-  },
-  Group: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  Separator: (props: Record<string, unknown>) => (
-    <hr tabIndex={0} aria-valuenow={50} data-testid={String(props.id)} {...props} />
-  ),
-}));
+// The shared panel mock records each panel's collapsed flag in mockPanelsState.
+vi.mock("react-resizable-panels", () => import("./utils/mockResizablePanels.tsx"));
 
 import { InterviewerPanel } from "../components/InterviewerPanel.tsx";
 import { SolverPage } from "../pages/SolverPage.tsx";
@@ -96,7 +69,6 @@ type Role = "interviewer" | "candidate";
 const PHONE_WIDTH = 375;
 const NARROW_WIDTH = 700;
 const DESKTOP_WIDTH = 1024;
-const SOLUTION = "def two_sum(nums, target):\n    return [0, 1]";
 
 // ---------------------------------------------------------------------------
 // matchMedia against a simulated width, with change events.
@@ -105,6 +77,9 @@ let viewportWidth = DESKTOP_WIDTH;
 const mediaLists = new Set<() => void>();
 
 function evaluate(query: string): boolean {
+  // "not all and (...)" is the exact opposite of the condition after it.
+  const negated = /^\s*not all and\s+/i.exec(query);
+  if (negated) return !evaluate(query.slice(negated[0].length));
   const min = /\(min-width:\s*(\d+)px\)/.exec(query);
   const max = /\(max-width:\s*(\d+)px\)/.exec(query);
   const below = /\(width\s*<\s*(\d+)px\)/.exec(query);
@@ -234,7 +209,7 @@ function joinInterview(role: Role): void {
     mocks.socket.trigger(SocketEvents.ROOM_SYNC, interviewSync(3, role));
     mocks.socket.trigger(SocketEvents.PROBLEM_LOADED, {
       ...loaded,
-      problem: { ...loaded.problem, solution: SOLUTION },
+      problem: { ...loaded.problem, hasSolution: true },
     });
   });
 }
@@ -307,7 +282,8 @@ function resultsToggle(): HTMLElement {
 
 beforeEach(() => {
   sessionStorage.setItem("displayName", "Alice");
-  mocks.collapsed = {};
+  resetMockResizablePanels();
+  mocks.collapsed = mockPanelsState.collapsed;
   mediaLists.clear();
   setWidth(DESKTOP_WIDTH);
   installMatchMedia();
@@ -578,15 +554,15 @@ describe("entry 9: a confirm closes when its control is disabled", () => {
 });
 
 describe("entry 10: the AI coming on at desktop width", () => {
-  it("keeps Test Cases selected in an interview room at 1024px", async () => {
+  it("keeps Test cases selected in an interview room at 1024px", async () => {
     const user = userEvent.setup();
     renderSolver();
     joinInterview("candidate");
 
-    await user.click(screen.getByRole("tab", { name: "Test Cases" }));
+    await user.click(screen.getByRole("tab", { name: "Test cases" }));
     startAiInterviewer();
 
-    expect(screen.getByRole("tab", { name: "Test Cases" })).toHaveAttribute(
+    expect(screen.getByRole("tab", { name: "Test cases" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
@@ -659,5 +635,112 @@ describe("entry 16: the resize handles have names", () => {
 
     expect(screen.getByRole("separator", { name: "Resize problem panel" })).toBeInTheDocument();
     expect(screen.getByRole("separator", { name: "Resize results panel" })).toBeInTheDocument();
+  });
+});
+
+describe("Solver headings and keyboard navigation", () => {
+  it.each([
+    true,
+    false,
+  ])("keeps a single problem h1 on each tab with optional sections: %s", async (withSections) => {
+    const user = userEvent.setup();
+    renderSolver();
+    joinCollaboration();
+    const loaded = problemLoadedAt(nextVersion(), "p1");
+    trigger(SocketEvents.PROBLEM_LOADED, {
+      ...loaded,
+      problem: { ...loaded.problem, constraints: withSections ? ["n > 0"] : [] },
+      visibleTestCases: withSections ? loaded.visibleTestCases : [],
+    });
+    if (withSections) {
+      trigger(SocketEvents.TESTCASE_ADDED, {
+        testCase: { input: { n: 2 }, expectedOutput: 2 },
+        stateVersion: nextVersion(),
+      });
+    }
+    trigger(SocketEvents.EXECUTION_RESULT, {
+      type: "run",
+      passed: 1,
+      total: 1,
+      cases: [],
+      userStdout: "Hello",
+      stateVersion: nextVersion(),
+    });
+
+    for (const tab of ["testcases", "results", "interviewer"]) {
+      await user.click(screen.getByTestId(`results-tab-${tab}`));
+      const headings = screen.getAllByRole("heading");
+      expect(headings[0]?.tagName).toBe("H1");
+      expect(headings[0]).toHaveTextContent("Problem p1");
+      for (const heading of headings.slice(1)) expect(heading.tagName).toBe("H2");
+      if (tab === "results")
+        expect(screen.getByRole("heading", { name: /console output/i })).toBeVisible();
+      if (tab === "testcases") {
+        expect(screen.getByRole("heading", { name: /add test case/i })).toBeVisible();
+        expect(Boolean(screen.queryByRole("heading", { name: /constraints/i }))).toBe(withSections);
+        expect(Boolean(screen.queryByRole("heading", { name: /^test cases$/i }))).toBe(
+          withSections,
+        );
+        expect(Boolean(screen.queryByRole("heading", { name: /^custom test cases$/i }))).toBe(
+          withSections,
+        );
+      }
+    }
+  });
+
+  it.each([
+    PHONE_WIDTH,
+    DESKTOP_WIDTH,
+  ])("links each tab and moves focus and selection with Home and End at %i", async (width) => {
+    const user = userEvent.setup();
+    setWidth(width);
+    renderSolver();
+    joinInterview("interviewer");
+    for (const name of width === PHONE_WIDTH
+      ? ["Solver panels", "Results panel"]
+      : ["Results panel"]) {
+      const tabs = within(screen.getByRole("tablist", { name })).getAllByRole("tab");
+      const first = tabs[0];
+      const last = tabs.at(-1);
+      if (!first || !last) throw new Error("Missing tabs");
+      first.focus();
+      for (const [key, selected] of [
+        ["End", last],
+        ["Home", first],
+        ["End", last],
+      ] as const) {
+        await user.keyboard(`{${key}}`);
+        expect(selected).toHaveFocus();
+        for (const tab of tabs) {
+          expect(tab).toHaveAttribute("aria-selected", String(tab === selected));
+          const panel = document.getElementById(tab.getAttribute("aria-controls") ?? "");
+          expect(tab.id).not.toBe("");
+          expect(panel).toHaveAttribute("role", "tabpanel");
+          expect(panel).toHaveAttribute("aria-labelledby", tab.id);
+          expect(panel?.hidden).toBe(tab !== selected);
+        }
+      }
+    }
+  });
+
+  it("keeps keyboard focus through a failed retry and respects subsequent focus changes", async () => {
+    const user = userEvent.setup();
+    renderSolver();
+    joinCollaboration();
+    runnerUnavailable();
+    const retry = screen.getByRole("button", { name: "Retry" });
+    retry.focus();
+    await user.keyboard("{Enter}");
+    startExecution("run", "Alice");
+    expect(screen.getByRole("tabpanel", { name: "Results" })).toHaveFocus();
+    runnerUnavailable();
+    const next = screen.getByRole("button", { name: "Retry" });
+    expect(next).toHaveFocus();
+    await user.keyboard("{Enter}");
+    startExecution("run", "Alice");
+    const tab = screen.getByTestId("results-tab-results");
+    tab.focus();
+    runnerUnavailable();
+    expect(tab).toHaveFocus();
   });
 });

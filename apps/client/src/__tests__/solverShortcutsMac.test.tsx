@@ -44,13 +44,7 @@ vi.mock("../lib/testControls.ts", () => ({ getJoinAckDelayMs: () => 0 }));
 vi.mock("y-monaco", () => ({ MonacoBinding: vi.fn(() => ({ destroy: vi.fn() })) }));
 vi.mock("@monaco-editor/react", () => import("./utils/mockMonacoEditor.tsx"));
 vi.mock("../lib/monacoEnvironment.ts", () => ({}));
-vi.mock("react-resizable-panels", () => ({
-  Panel: ({ children, ...props }: { children: ReactNode; [key: string]: unknown }) => (
-    <div data-testid={`panel-${props.id ?? "unknown"}`}>{children}</div>
-  ),
-  Group: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  Separator: ({ id }: { id?: string }) => <div data-testid={id ?? "resize-handle"} />,
-}));
+vi.mock("react-resizable-panels", () => import("./utils/mockResizablePanels.tsx"));
 
 import { resetMockMonaco } from "./utils/mockMonacoEditor.tsx";
 import {
@@ -138,6 +132,7 @@ describe("AC-F38 on a Mac", () => {
     const run = await tooltipText(user, screen.getByTestId("run-code-button"));
     const submit = await tooltipText(user, screen.getByTestId("submit-code-button"));
 
+    expect(run).toContain("Run the visible tests and your test cases (");
     expect(run).toMatch(new RegExp(`${CMD}\\s*\\+?\\s*(enter|↵|⏎)`, "i"));
     expect(run).not.toMatch(/shift|⇧/i);
     expect(submit).toMatch(new RegExp(`${CMD}\\s*\\+?\\s*(shift|⇧)\\s*\\+?\\s*(enter|↵|⏎)`, "i"));

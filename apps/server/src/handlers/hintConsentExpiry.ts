@@ -64,6 +64,7 @@ export function announceDenied(
   if (resolution.requesterSocketId) {
     emitVersioned(target.io.to(resolution.requesterSocketId), SocketEvents.HINT_DENIED, {
       stateVersion: resolution.sync.stateVersion,
+      reason: options.reason === "peer_denied" ? "declined" : "expired",
     });
   }
 }

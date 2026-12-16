@@ -5,11 +5,30 @@ import type {
   RoomMode,
   StatusResponse,
 } from "@codeshare/shared";
-import { CLIENT_LOG_EVENTS, statusResponseSchema } from "@codeshare/shared";
+import { CLIENT_LOG_EVENTS, formatRetryAfter, statusResponseSchema } from "@codeshare/shared";
+import { AccessRequiredError, notifyAccessRequired, RateLimitedError } from "./accessEvents.ts";
 import { getBrowserLogger } from "./logger.ts";
 
 const BASE = "/api";
 const logger = getBrowserLogger();
+
+async function rateLimitError(response: Response) {
+  const payload: unknown = await response.json().catch(() => null);
+  const text =
+    payload &&
+    typeof payload === "object" &&
+    "error" in payload &&
+    typeof payload.error === "string"
+      ? payload.error.trim()
+      : "";
+  if (
+    text === "Invite session limit reached." ||
+    /^Too many attempts\. Try again in \d+ minutes?\.$/.test(text)
+  )
+    return new RateLimitedError(text);
+  const wait = formatRetryAfter(Number(response.headers.get("retry-after")));
+  return new RateLimitedError(`Too many attempts. ${wait}`);
+}
 
 async function parseJsonResponse<T>(
   requestPath: string,
@@ -30,6 +49,15 @@ async function parseJsonResponse<T>(
     },
     error: new Error(`Request failed with status ${response.status}`),
   });
+  if (
+    response.status === 401 &&
+    !requestPath.startsWith("/api/access/") &&
+    requestPath !== "/api/status"
+  ) {
+    notifyAccessRequired();
+    throw new AccessRequiredError("Access required.");
+  }
+  if (response.status === 429) throw await rateLimitError(response);
   throw new Error(`${failureMessage}: ${response.status}`);
 }
 
@@ -104,6 +132,7 @@ export async function loginWithInviteCode(code: string): Promise<AccessSessionRe
     return res.json() as Promise<AccessSessionResponse>;
   }
 
+  if (res.status === 429) throw await rateLimitError(res);
   const body = (await res.json().catch(() => null)) as { error?: string } | null;
   throw new Error(body?.error ?? "Invalid invite code.");
 }

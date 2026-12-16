@@ -4,7 +4,7 @@ import {
   buildImportedProblemUrl,
   createRoom,
   goToProblems,
-  goToSolver,
+  importedProblemTitle,
   importProblem,
   joinRoom,
   resetTestState,
@@ -69,10 +69,10 @@ test.describe("MVP accessibility smoke", () => {
     await joinCtx.close();
   });
 
-  test("privacy and terms pages are free of obvious axe violations and fit a narrow screen", async ({
+  test("status, privacy and terms pages are free of obvious axe violations and fit a narrow screen", async ({
     page,
   }) => {
-    for (const path of ["/privacy", "/terms"]) {
+    for (const path of ["/status", "/privacy", "/terms"]) {
       await page.setViewportSize({ width: 1280, height: 720 });
       await page.goto(path);
       await page.getByRole("heading", { level: 1 }).waitFor();
@@ -94,9 +94,14 @@ test.describe("MVP accessibility smoke", () => {
     await joinRoom(bob, roomCode, "Bob");
 
     await goToProblems(page);
-    await importProblem(page, buildImportedProblemUrl(uniqueImportSlug("a11y-hint")));
-    await goToSolver(page);
-    await goToSolver(bob);
+    const slug = uniqueImportSlug("a11y-hint");
+    await importProblem(page, buildImportedProblemUrl(slug));
+    // The server picks the import for both people. Clicking the navigation toggle
+    // as its label changes can send the page straight back to Problems.
+    for (const participant of [page, bob]) {
+      await expect(participant.getByTestId("solver-page")).toBeVisible();
+      await expect(participant.getByTestId("problem-title")).toHaveText(importedProblemTitle(slug));
+    }
     await page.getByTestId("request-hint-button").click();
 
     await bob.getByTestId("hint-consent-card").waitFor();

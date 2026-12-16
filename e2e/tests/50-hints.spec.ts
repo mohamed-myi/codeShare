@@ -75,7 +75,7 @@ test.describe("MVP hint flows", () => {
 
     await page.getByRole("button", { name: /request hint/i }).click();
     await bob.getByTestId("deny-hint-button").click();
-    await expect(page.getByText("Hint request denied.")).toBeVisible();
+    await expect(page.getByText("Your partner declined the hint.")).toBeVisible();
     await bob.close();
 
     const timeoutPage = await browser.newPage();
@@ -91,7 +91,9 @@ test.describe("MVP hint flows", () => {
     await timeoutPage.getByRole("button", { name: /request hint/i }).click();
     await expect(dan.getByTestId("hint-consent-card")).toBeVisible();
     await expect(dan.getByTestId("hint-consent-card")).toBeHidden();
-    await expect(timeoutPage.getByText("Hint request denied.")).toBeVisible();
+    await expect(
+      timeoutPage.getByText("Your partner didn't answer in 2 seconds. You can ask again."),
+    ).toBeVisible();
     await dan.close();
     await timeoutPage.close();
   });

@@ -21,6 +21,9 @@ const baseEnv = {
   GROQ_API_KEY: "e2e-stub",
   GROQ_MODEL: "llama-3.3-70b-versatile",
   GROQ_API_URL: `${stubUrl}/openai/v1/chat/completions`,
+  // The AI interviewer runs against the same stub, which tells its calls apart by JSON schema.
+  OPENAI_API_KEY: "e2e-stub",
+  OPENAI_API_URL: `${stubUrl}/openai/v1/chat/completions`,
   LEETCODE_GRAPHQL_URL: `${stubUrl}/graphql`,
   PORT: serverPort,
   NODE_ENV: "test",
@@ -73,6 +76,7 @@ export default defineConfig({
   ],
   timeout: 60_000,
   use: {
+    colorScheme: "dark",
     baseURL: clientUrl,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
@@ -107,13 +111,17 @@ export default defineConfig({
       },
     },
     {
-      command: `pnpm --filter @codeshare/client exec vite --host 127.0.0.1 --port ${clientPort} --strictPort`,
+      // Serve one isolated build per run. Loading the dev module graph in every new
+      // context used to contend with the editor and the socket handshake.
+      command: `pnpm --filter @codeshare/client exec vite build --mode e2e && pnpm --filter @codeshare/client exec vite preview --mode e2e --host 127.0.0.1 --port ${clientPort} --strictPort`,
       cwd: "..",
       url: clientUrl,
       reuseExistingServer: false,
       timeout: 120_000,
       env: {
         ...process.env,
+        // Exercise React's production bundle. Only the isolated e2e mode enables test controls.
+        NODE_ENV: "production",
         VITE_REALTIME_URL: serverUrl,
         E2E_SERVER_URL: serverUrl,
         E2E_STUB_URL: stubUrl,

@@ -1,5 +1,5 @@
 import { SocketEvents } from "@codeshare/shared";
-import { act, render, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -108,6 +108,32 @@ beforeEach(() => {
 });
 
 describe("AC-F37 / R-13: hint request notice fires once per request", () => {
+  it("keeps Review beyond 6 seconds, opens Solver from Problems, and clears it on resolution", () => {
+    vi.useFakeTimers();
+    try {
+      renderRoom();
+      joinRoom();
+      act(() => {
+        mocks.socket.trigger(SocketEvents.HINT_PENDING, {
+          ...BOB_REQUEST,
+          expiresInMs: 30000,
+          stateVersion: 3,
+        });
+      });
+      act(() => {
+        vi.advanceTimersByTime(6100);
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Review" }));
+      expect(screen.getByTestId("solver-view")).toBeInTheDocument();
+      act(() => {
+        mocks.socket.trigger(SocketEvents.HINT_DENIED, { stateVersion: 4 });
+      });
+      expect(hintNoticeCount("Bob")).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("doesn't announce the partner's request again when the server re-sends it after a rejection", () => {
     renderRoom();
     joinRoom();
@@ -131,8 +157,12 @@ describe("AC-F37 / R-13: hint request notice fires once per request", () => {
     });
     rejectWithPending(BOB_REQUEST, 4);
     rejectWithPending(BOB_REQUEST, 5);
+    const first = screen.getByText("Bob requested a hint");
     act(() => {
       mocks.socket.trigger(SocketEvents.HINT_DENIED, { stateVersion: 6 });
+    });
+    expect(first).not.toBeInTheDocument();
+    act(() => {
       mocks.socket.trigger(SocketEvents.HINT_PENDING, {
         ...BOB_REQUEST,
         requestId: "req-2",
@@ -141,7 +171,8 @@ describe("AC-F37 / R-13: hint request notice fires once per request", () => {
       });
     });
 
-    expect(hintNoticeCount("Bob")).toBe(2);
+    expect(hintNoticeCount("Bob")).toBe(1);
+    expect(screen.getByText("Bob requested a hint")).not.toBe(first);
   });
 
   it("doesn't announce this user's own pending request re-sent after their request was rejected", () => {
@@ -153,6 +184,41 @@ describe("AC-F37 / R-13: hint request notice fires once per request", () => {
     expect(hintNoticeCount("Alice")).toBe(0);
     for (const region of politeRegions()) {
       expect(region.textContent ?? "").not.toMatch(/requested a hint/i);
+    }
+  });
+});
+
+describe("Hint refusal notices", () => {
+  it.each([
+    [1, "expired", "Your partner didn't answer in 1 second. You can ask again."],
+    [1.5, "expired", "Your partner didn't answer in 30 seconds. You can ask again."],
+    [undefined, "expired", "Your partner didn't answer in 30 seconds. You can ask again."],
+    [5, "declined", "Your partner declined the hint."],
+    [5, "unexpected", "Your partner declined the hint."],
+    [5, undefined, "Your partner declined the hint."],
+  ] as const)("announces %s seconds and %s only in the polite region", (seconds, reason, expected) => {
+    vi.useFakeTimers();
+    try {
+      renderRoom();
+      act(() => {
+        mocks.socket.trigger(SocketEvents.USER_JOINED, {
+          ...joinedAt(1, true),
+          hintConsentSeconds: seconds,
+        });
+        mocks.socket.trigger(SocketEvents.USER_JOINED, {
+          ...joinedAt(2, false),
+          hintConsentSeconds: 77,
+        });
+        mocks.socket.trigger(SocketEvents.HINT_DENIED, { reason, stateVersion: 3 });
+      });
+      expect(screen.getByText(expected).closest('[aria-live="polite"]')).not.toBeNull();
+      expect(screen.queryByRole("alert")?.textContent ?? "").toBe("");
+      act(() => vi.advanceTimersByTime(5999));
+      expect(screen.getByText(expected)).toBeDefined();
+      act(() => vi.advanceTimersByTime(1));
+      expect(screen.queryByText(expected)).toBeNull();
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

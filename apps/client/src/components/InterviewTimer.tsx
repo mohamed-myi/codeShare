@@ -8,7 +8,8 @@ import {
 } from "../hooks/useInterviewTimer.ts";
 
 const { MIN_TARGET_MINUTES, MAX_TARGET_MINUTES } = INTERVIEW_TIMER_LIMITS;
-const RANGE_MESSAGE = `Enter ${MIN_TARGET_MINUTES} to ${MAX_TARGET_MINUTES} minutes.`;
+const RANGE_MESSAGE = `Enter a whole number from ${MIN_TARGET_MINUTES} to ${MAX_TARGET_MINUTES}.`;
+const DIGITS_ONLY = /^\d+$/;
 
 export interface InterviewTimerProps extends InterviewTimerInput {
   interviewTargetMinutes?: number | null;
@@ -24,6 +25,8 @@ export interface InterviewTimerProps extends InterviewTimerInput {
   onTargetFormOpenChange?: (isOpen: boolean) => void;
   /** Where focus goes when the form closes and there is no Target button. */
   targetReturnFocusRef?: RefObject<HTMLElement | null>;
+  /** The "Ended" label, so the header can move focus to it after End (AC-L53a). */
+  endedLabelRef?: RefObject<HTMLSpanElement | null>;
 }
 
 /**
@@ -37,6 +40,7 @@ export function InterviewTimer({
   isTargetFormOpen,
   onTargetFormOpenChange,
   targetReturnFocusRef,
+  endedLabelRef,
   ...fields
 }: InterviewTimerProps) {
   const { interviewStartedAt, interviewEndedAt, interviewElapsedMs, interviewTargetMinutes } =
@@ -61,17 +65,37 @@ export function InterviewTimer({
       {isStarted && (
         <span
           role="timer"
-          aria-label={`Interview time ${formatElapsed(elapsedMs)}${isEnded ? ", ended" : ""}`}
-          className={`font-[var(--font-family-mono)] tabular-nums ${
+          aria-label={`Interview time ${formatElapsed(elapsedMs)}${isEnded ? ", ended" : ""}${
+            isOverTarget ? `, past the ${target} min target` : ""
+          }`}
+          className={`font-mono tabular-nums ${
             isOverTarget ? "text-[var(--color-warning-text)]" : "text-[var(--color-text-primary)]"
           }`}
         >
           {formatElapsed(elapsedMs)}
         </span>
       )}
+      {isEnded && (
+        // Focusable from script only, so End can leave focus here when its button goes.
+        <span
+          ref={endedLabelRef}
+          tabIndex={-1}
+          className="whitespace-nowrap text-[var(--color-text-secondary)]"
+          data-testid="interview-ended"
+        >
+          Ended
+        </span>
+      )}
       {target !== null && (
-        <span className="text-[var(--color-text-tertiary)]" data-testid="interview-target">
-          / {target} min
+        // Visually hidden below 350 px so the phone header fits, and below 640 px after the end to
+        // make room for "Ended"; screen readers still read it.
+        <span
+          className={`whitespace-nowrap text-[var(--color-text-tertiary)] max-[350px]:sr-only ${
+            isEnded ? "max-sm:sr-only" : ""
+          }`}
+          data-testid="interview-target"
+        >
+          {isStarted ? `/ ${target} min` : `Target ${target} min`}
         </span>
       )}
       {isControlShown && (
@@ -152,8 +176,10 @@ function TargetControl({
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const parsed = interviewTargetMinutesSchema.safeParse(Number(value.trim()));
-    if (value.trim() === "" || !parsed.success) {
+    const trimmed = value.trim();
+    // Digits only, so "7.5", "1e1" and "+10" never pass as numbers (AC-L49).
+    const parsed = interviewTargetMinutesSchema.safeParse(Number(trimmed));
+    if (!DIGITS_ONLY.test(trimmed) || !parsed.success) {
       setError(RANGE_MESSAGE);
       return;
     }
@@ -170,9 +196,9 @@ function TargetControl({
           aria-label={hasTarget ? "Change interview target" : "Add interview target"}
           aria-expanded={isOpen}
           onClick={() => (isOpen ? close() : setIsOpen(true))}
-          className="text-[var(--color-text-secondary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]"
+          className="whitespace-nowrap text-[var(--color-text-secondary)] transition-colors duration-[140ms] ease-in-out hover:text-[var(--color-text-primary)]"
         >
-          Target
+          {hasTarget ? "Change target" : "Add target"}
         </button>
       )}
       {isOpen && (
@@ -192,7 +218,13 @@ function TargetControl({
             if (next === null) return;
             dismissRef.current();
           }}
-          className="ui-select-menu absolute top-full right-0 z-20 mt-2 flex w-56 flex-col gap-2 p-3"
+          // From the room menu there's no Target button to hang under, so the form sits
+          // under the header, 16 px from the right edge, inside the viewport (AC-L25).
+          className={`ui-select-menu z-20 flex flex-col gap-2 p-3 ${
+            isButtonHidden
+              ? "fixed top-14 right-4 w-[min(14rem,calc(100vw-2rem))]"
+              : "absolute top-full right-0 mt-2 w-56"
+          }`}
         >
           <label className="flex flex-col gap-1 text-[var(--color-text-secondary)]">
             Target minutes
@@ -219,10 +251,14 @@ function TargetControl({
             </p>
           )}
           <div className="flex justify-end gap-3">
-            <button type="button" onClick={close} className="text-[var(--color-text-secondary)]">
+            <button
+              type="button"
+              onClick={close}
+              className="min-w-6 px-3 text-[var(--color-text-secondary)]"
+            >
               Cancel
             </button>
-            <button type="submit" className="text-[var(--color-accent-text)]">
+            <button type="submit" className="min-w-6 px-3 text-[var(--color-accent-text)]">
               Set
             </button>
           </div>

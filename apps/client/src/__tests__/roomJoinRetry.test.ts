@@ -19,14 +19,14 @@ const SEAT_HELD: EventRejectedPayload = {
 // Every retry waits less than this.
 const MAX_RETRY_WAIT_MS = 3_000;
 
-function setup() {
+function setup(roomCode = "abc-xyz") {
   const dispatch = vi.fn<(action: RoomAction) => void>();
   const emit = vi.fn();
   const socket = { id: "socket-1", connected: true, emit, io: { reconnection: vi.fn() } };
   const handlers = createRoomSocketHandlers({
     dispatch,
     logger: { debug: vi.fn(), warn: vi.fn(), error: vi.fn() },
-    roomCode: "abc-xyz",
+    roomCode,
     socket: socket as unknown as Socket,
     logSessionPersistFailure: vi.fn(),
   });
@@ -52,7 +52,7 @@ describe("room socket bindings: join retry while the seat is held", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     sessionStorage.setItem("displayName", "Alice");
-    sessionStorage.setItem("reconnectToken", TOKEN);
+    sessionStorage.setItem("reconnectToken:abc-xyz", TOKEN);
   });
 
   afterEach(() => {
@@ -60,6 +60,27 @@ describe("room socket bindings: join retry while the seat is held", () => {
     sessionStorage.clear();
   });
 
+  it("leaves the first room’s session intact through a second join and a Yjs rotation", () => {
+    const first = setup("ABC-XYZ");
+    first.handlers.onConnect();
+    first.handlers.onUserJoined(ownJoin());
+    const second = setup("def-ghi");
+    second.handlers.onConnect();
+    expect(second.joins()).toEqual([{ displayName: "Alice" }]);
+    second.handlers.onUserJoined({
+      ...ownJoin(),
+      reconnectToken: "another-token",
+      yjsToken: "another-yjs-token",
+    });
+    second.handlers.onYjsTokenRotated({ yjsToken: "rotated" });
+    const back = setup("abc-xyz");
+    back.handlers.onConnect();
+    expect(back.joins()).toEqual([
+      { displayName: "Alice", reconnectToken: ownJoin().reconnectToken },
+    ]);
+    expect(sessionStorage.getItem("yjsToken:abc-xyz")).toEqual(ownJoin().yjsToken);
+    expect(sessionStorage.getItem("yjsToken:def-ghi")).toEqual("rotated");
+  });
   it("retries a token rejoin with the same token until it joins, showing it reconnects", () => {
     const { handlers, joins, dispatched } = setup();
     handlers.onConnect();
@@ -107,7 +128,9 @@ describe("room socket bindings: join retry while the seat is held", () => {
   });
 
   it("never retries a first join without a token", () => {
-    sessionStorage.removeItem("reconnectToken");
+    sessionStorage.removeItem("reconnectToken:abc-xyz");
+    sessionStorage.setItem("reconnectToken", TOKEN);
+    sessionStorage.setItem("reconnectToken:def-ghi", TOKEN);
     const { handlers, joins, dispatched } = setup();
     handlers.onConnect();
 
@@ -115,7 +138,7 @@ describe("room socket bindings: join retry while the seat is held", () => {
     vi.advanceTimersByTime(JOIN_RETRY_LIMIT_MS);
 
     expect(joins()).toEqual([{ displayName: "Alice" }]);
-    expect(dispatched("EVENT_REJECTED")).toHaveLength(1);
+    expect(dispatched("JOIN_FAILED")).toHaveLength(1);
     expect(dispatched("JOIN_RETRYING")).toHaveLength(0);
   });
 
